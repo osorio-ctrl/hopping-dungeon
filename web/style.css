@@ -47,3 +47,4 @@ header,#stats,#inventory,.travel{position:fixed;background:#0b1630de;padding:11p
   strong{font-size:12px;letter-spacing:.5px}
 }
 @media(max-height:450px){.zoom{bottom:38px}#stats{bottom:35px}.travel{padding:3px;bottom:26px}#distance{width:18vw}}
+dialog a{color:var(--cyan)}

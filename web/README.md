@@ -19,6 +19,31 @@ La integración parte de la revisión `3f653c2` de `atmosphere-seamless-preview`
 3. [render.js](render.js) aplica las texturas y el sombreado de hierba, roca, nieve y agua según la posición y la pendiente. El posprocesado usa 32 niveles por canal y tramado. El botón de píxel ajusta la resolución de salida y mantiene intactos los vértices.
 4. [field.js](field.js) coloca los sprites en posiciones cartesianas 3D sobre el globo. Se reutilizan los objetos cercanos y la semilla depende de sus coordenadas. Los cristales recogidos permanecen ausentes hasta recargar la página.
 
+## Verificación del relieve
+
+Se comparó la rama `web` de TerraGenesis en `e9b8938ae190fba12859f6a5b313607069ea4eeb` con Hopping Dungeon, antes y después de integrar la vegetación y el agua. El árbol Git de `web/terrain` se conserva en `173a4f7b2510364c76394e5d73efc40e7b3ac622`. La referencia del visor utiliza las mismas opciones predeterminadas de relieve calibrado, intensidad 0,65 y batimetría desactivada.
+
+| Prueba en Chromium con los mismos mosaicos de entrada | Mallas |
+| --- | ---: |
+| Todas las teselas geográficas de los niveles 0 al 4 | 682 |
+| Montenvers, Aconcagua y Río, una por nivel del 5 al 18 en cada zona | 42 |
+| Cerca de ambos polos, niveles 8 y 13 | 4 |
+| **Total** | **728** |
+
+Los dos cálculos produjeron los mismos 12.303.200 bytes para 3.075.800 alturas Float32. La huella SHA-256 de la secuencia fue `3f0e9e3efd50f93d2bdb0c0840637eaf795626cfceef0fcb194ae3e24e43d0fd`. La prueba cubre la ruta de cálculo de alturas. El visor también puede omitir teselas completamente marinas y conservar una malla padre al fallar una descarga. La caché, el respaldo ETOPO y la selección de niveles del juego son distintos. El resultado no garantiza identidad de todas las teselas de alta resolución del planeta ni de las dos aplicaciones completas.
+
+Con Playwright y una copia de la revisión mencionada, ejecuta desde la raíz de Hopping Dungeon
+
+```sh
+python tests/terrain_parity.py /ruta/a/terragenesis-earth/web
+```
+
+## Pasto y agua sobre la malla
+
+El [pasto](grass/system.js) se dibuja mediante instancias independientes en un marco tangente local. Cada grupo de 16 m consulta las alturas visibles, interpola las raíces y se vuelve a calcular al terminar de refinar el terreno. El [atlas de Beyond](grass/grass-atlas.png) y [grassGrid.js](grass/grassGrid.js) conservan los bytes originales. El port de Three.js a Cesium incluye [extracción de siluetas](grass/atlas.js), [ruido periódico](grass/noise.js), tres densidades de población, [viento y reacción al movimiento](grass/material.js). Se descartan zonas de agua, pendientes excesivas y terrenos por encima de 2.950 m.
+
+[OceanSim](anywater/ocean.js) ejecuta en la GPU los [shaders de AnyWater](anywater/fft.js) de espectro JONSWAP, evolución, transformada inversa y cálculo de pendientes. Las cuatro bandas abarcan 600, 85, 12 y 2,1 metros. Las texturas de desplazamiento alimentan el paralaje, el brillo de crestas y la espuma del [material de agua](anywater/surface.js). La simulación cercana se limita a 30 actualizaciones por segundo en escritorio y 20 en pantallas táctiles. La vista lejana y los equipos sin `EXT_color_buffer_float` usan el mismo material en reposo. Las olas son visuales y el bote sigue la cota del mar. El posprocesado de [render.js](render.js) se aplica al fotograma completo.
+
 ## Resolución y conexión
 
 | Cobertura | Recursos incorporados |
@@ -70,6 +95,6 @@ python -m playwright install chromium
 python tests/flight.py
 ```
 
-La [prueba](../tests/flight.py) usa escritorio y móvil emulado. Comprueba que se mantengan escena, cámara, lienzo, modo 3D y escala vertical durante el descenso, el desplazamiento y la vuelta. Cuenta los fotogramas sin teselas visibles tras el arranque y guarda las capturas en `outputs/`. Ese recuento no mide la tasa de fotogramas. Para usar otro ejecutable de Chromium, define `CHROMIUM_PATH`.
+La [prueba](../tests/flight.py) usa escritorio y móvil emulado. Comprueba que se mantengan escena, cámara, lienzo, modo 3D y escala vertical durante el descenso, el desplazamiento y la vuelta. Cuenta los fotogramas sin teselas visibles tras el arranque y guarda las capturas en `outputs/`. También verifica que se generen plantas, que se retiren al alejarse y que cambien los píxeles del mar entre fotogramas en un dispositivo con simulación habilitada. El recuento de fotogramas no mide la tasa de refresco. Para usar otro ejecutable de Chromium, define `CHROMIUM_PATH`.
 
 La versión portátil incorpora [CesiumJS 1.127.0](https://github.com/CesiumGS/cesium/tree/1.127) bajo Apache 2.0. El [empaquetador](../scripts/standalone.mjs) integra los workers y recursos del motor en el HTML para poder abrirlo localmente.

@@ -8,7 +8,11 @@ Elige un punto del planeta y acerca la cámara hasta ver al mago caminando por l
 | --- | --- |
 | ![Globo terrestre visto desde el espacio](docs/media/orbita.png) | ![Mago en la ladera de Montenvers](docs/media/mago.png) |
 
-Capturas de Chromium durante un mismo recorrido. También puedes ver el [globo](docs/media/mobile-orbita.png) y la [ladera](docs/media/mobile-mago.png) en pantalla móvil emulada.
+![Oleaje y espuma de AnyWater en el Caribe](docs/media/caribe.png)
+
+En Montenvers, camina por la ladera para ver cómo el viento y el personaje mueven las plantas. Para probar el oleaje pulsa **? → Caribe → Mago**. El control de tamaño de píxel afecta a toda la imagen.
+
+Capturas de Chromium durante la misma sesión. También puedes ver el [globo](docs/media/mobile-orbita.png) y la [ladera](docs/media/mobile-mago.png) en pantalla móvil emulada, junto con el [oleaje del Caribe](docs/media/mobile-caribe.png).
 
 ## Abrir el juego
 
@@ -49,3 +53,11 @@ El relieve usa elevaciones geográficas a escala vertical 1:1. El motor conserva
 Toda la Tierra está disponible sin conexión. Montenvers, Aconcagua y Río de Janeiro tienen mosaicos adicionales incluidos. En otras zonas, el juego solicita los datos de mayor resolución a medida que avanzas. Si faltan datos utiliza el atlas ETOPO. La [guía de geografía y materiales](web/README.md) detalla la resolución y las fuentes.
 
 El mago y los objetos son sprites pixel art orientados hacia la cámara y colocados en coordenadas 3D. Las rocas y plantas son decorativas. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
+
+## Vegetación y agua
+
+La hierba usa el atlas de [Beyond the Last Dawn](https://github.com/osorio-ctrl/Beyond-the-Last-Dawn/tree/0067c0a14864329d796e4768dce9ed3605f24105/src/vegetation), con su distribución y animación adaptadas para Cesium. Grass assets by Dylearn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). El juego extrae y empaqueta las siluetas al cargar. [Licencia](web/grass/LICENSE.txt).
+
+[API y shaders de AnyWater](https://github.com/apekshik/anywater/tree/071bc0677d5ba1b7ea256d70b07f2433492bf678/web) de Apekshik Panigrahi, con código de Ultra Water y Dave Hoskins. [Licencia MIT](web/anywater/LICENSE.txt) y [avisos de terceros](web/anywater/ultra-water.txt). La simulación de olas necesita WebGL 2 y soporte de texturas renderizables de punto flotante. En dispositivos sin esa extensión se ve el material de agua en reposo.
+
+Consulta la [verificación del relieve](web/README.md#verificación-del-relieve) para conocer las zonas comparadas y repetir el ensayo.

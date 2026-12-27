@@ -1,3 +1,5 @@
+import {grassLayer} from './grass/system.js';
+import {ocean} from './anywater/ocean.js';
 import {asset} from './assets.js';
 import {terrainProvider} from './terrain/provider.js';
 import {prepareLocal} from './terrain/local.js';
@@ -53,6 +55,9 @@ async function boot(){
   globe.loadingDescendantLimit=mobile?8:14;
   globe.baseColor=C.Color.fromCssColorString('#3478a1');
   const mat=appearance(C,scene,atlas);
+  const water=ocean(C,scene,mat,mobile);
+  const grass=grassLayer(C,scene,data,mobile);
+  grass.ready.catch(failure);
   const cast=actors(C,scene,data);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',MAX,MIN,MAX),heading:number('heading',7,-360,360)*rad,tilt:number('tilt',24,12,85)};
@@ -194,6 +199,8 @@ async function boot(){
     }
     camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,surface),
       new C.HeadingPitchRange(heading,-pitch,range));
+    if(Number.isFinite(h))water.tick(state,surface,t);
+    grass.tick(state,surface,t);
     const count=cast.tick(state,surface,t,moving,left);
     if(frames++%3===0){
       $('gems').value=String(count);
@@ -206,7 +213,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

@@ -1,10 +1,13 @@
+import {waterSource} from './anywater/surface.js';
+import {seaUniforms} from './anywater/ocean.js';
 // Terrain vertices are untouched. All shading uses Cesium's actual 3D surface.
 export function appearance(C,scene,atlas){
   const material=new C.Material({
     translucent:false,
     minificationFilter:C.TextureMinificationFilter.NEAREST,
     magnificationFilter:C.TextureMagnificationFilter.NEAREST,
-    fabric:{type:'HoppingSurface',uniforms:{atlas,clouds:1.0},source:`
+    fabric:{type:'HoppingSurface',uniforms:{atlas,clouds:1.0,...seaUniforms(C)},source:`
+${waterSource}
 float hdHash(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));
   q+=dot(q,q.yzx+19.19);
@@ -47,14 +50,12 @@ czm_material czm_getMaterial(czm_materialInput inputData){
     land=mix(land,stone,max(rock,.68*smoothstep(1500.,2900.,h)));
     land=mix(land,vec3(.87,.94,1.),snow);
     land*=1.+micro*(.23*(variation-.5)+.16*(grain-.4));
-  }else if(h<.2){
-    land=mix(vec3(.036,.22,.46),vec3(.09,.65,.72),.4+.24*variation+.14*grain*micro);
-    land+=vec3(.17,.25,.26)*micro*step(.95,hdHash(floor(cell*vec2(.25,1.))));
   }
   float shade=dot(normal,normalize(up*.73-east*.68+north*.46));
   float lit=.46+.59*max(0.,shade);
   land*=mix(vec3(.8,.93,1.13),vec3(1.06,1.02,.94),lit-.35)*lit;
   vec3 color=mix(base,land,closeUp);
+  if(h<.2)color=anyWater(czm_inverseViewRotation*eye,up,east,north);
   color=mix(color,vec3(.60,.78,.89),smoothstep(1200.,24000.,dist)*.88*(1.-smoothstep(35000.,145000.,dist)));
   vec3 eyeDir=normalize(czm_inverseViewRotation*eye);
   float facing=max(0.,dot(eyeDir,up));

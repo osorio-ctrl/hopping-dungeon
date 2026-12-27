@@ -13,7 +13,7 @@ async function bundle(file){
   return result.outputFiles[0].text;
 }
 const files={};
-for(const file of ['maps/surface.png','maps/terrain.png','terrain/polar-etopo.bin','terrain/local.bin','terrain/global.bin',
+for(const file of ['grass/grass-atlas.png','maps/surface.png','maps/terrain.png','terrain/polar-etopo.bin','terrain/local.bin','terrain/global.bin',
   ...['chamonix','regions/aconcagua'].flatMap(dir=>['metadata.json','elevation.bin'].map(name=>'terrain/'+dir+'/'+name))
 ])files[file]=await url('web/'+file);
 const workers={};
@@ -55,5 +55,9 @@ for(const [needle,replacement] of parts){
 }
 const license=await text('node_modules/cesium/LICENSE.md');
 html+='\n<!-- CesiumJS 1.127.0, portable build with inline worker initialization\n'+license.replaceAll('--','- -')+'\n-->';
+for(const path of ['web/grass/LICENSE.txt','web/anywater/LICENSE.txt','web/anywater/ultra-water.txt']){
+  const notice=await text(path);
+  html+='\n<!-- '+path+'\n'+notice.replaceAll('--','- -')+'\n-->';
+}
 await mkdir('outputs',{recursive:true});
 await writeFile('outputs/Hopping-Dungeon-3D.html',html);

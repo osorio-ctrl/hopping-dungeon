@@ -1,0 +1,62 @@
+// Beyond the Last Dawn · createGrassMaterial.js, TSL translated to GLSL ES 3.
+// Local frame has east, north and height axes. Beyond uses east, up and south.
+export const vertexShaderSource=`
+in vec2 corner;
+in vec3 grassRoot;
+in vec2 grassSize;
+in vec3 grassTint;
+in vec3 grassInfo;
+uniform sampler2D grassNoise;
+uniform vec3 player;
+uniform vec3 viewPos;
+uniform float seconds;
+uniform float visibility;
+out vec2 atlasUV;
+out vec3 bladeColor;
+
+float cloudShade(vec2 p){
+  float a=textureLod(grassNoise,p*.012+seconds*vec2(.008,.004),0.).g;
+  float b=textureLod(grassNoise,p*.0096+seconds*vec2(.005,.007),0.).g;
+  return mix(.78,1.,smoothstep(.16,.42,a*b));
+}
+
+void main(){
+  vec2 root=grassRoot.xy*vec2(1.,-1.);
+  float seed=grassInfo.x, tier=grassInfo.z;
+  float t=(floor(seconds*5.+seed)-seed)/5.;
+  float a=textureLod(grassNoise,root*.071+t*.025*vec2(.25,1.),0.).r;
+  float b=textureLod(grassNoise,root*.0568+t*.025*vec2(-.2,.89),0.).r;
+  float wind=(clamp(a*b+.365,0.,1.)-.5)*1.3;
+  float sway=sin(t*.7+seed*6.283185)*.12;
+
+  vec2 offset=(grassRoot.xy-player.xy)*vec2(1.,-1.);
+  float distanceXZ=length(offset);
+  float push=.85*(1.-smoothstep(0.,1.25,distanceXZ))*
+    (1.-smoothstep(.5,1.5,abs(grassRoot.z-player.z)));
+  vec2 bend=vec2(.35,.94)*wind+push*offset/max(distanceXZ,.001);
+  float compression=clamp(length(bend)*.65,0.,.65);
+  float fade=tier>1.5?1.-smoothstep(14.,24.,distanceXZ):
+    tier>.5?1.-smoothstep(32.,48.,distanceXZ):1.-smoothstep(90.,108.,distanceXZ);
+  float farScale=smoothstep(24.,95.,distanceXZ);
+  float r=fract(seed*17.371);
+  float variant=grassInfo.y>.5?2.:step(.25,r)+step(.75,r);
+  float y=corner.y, flex=pow(y,1.4);
+  vec2 size=grassSize*vec2(1.+farScale,1.+.2*farScale)*fade*visibility;
+  size.x*=(1.-y*(abs(wind)*.18+push*.22))*(variant==1.?.85:1.);
+  vec2 dir=viewPos.xy-grassRoot.xy;
+  vec2 right=vec2(-dir.y,dir.x)/max(length(dir),.001);
+  vec2 lateral=right*(corner.x*size.x+sway*size.y*flex);
+  vec2 xy=grassRoot.xy+lateral+bend*vec2(1.,-1.)*size.y*flex;
+  float z=grassRoot.z+y*size.y*(1.-compression*flex);
+  gl_Position=czm_modelViewProjection*vec4(xy,z,1.);
+  atlasUV=((corner+vec2(.5,0.))*239.+8.5+vec2(variant*256.,0.))/vec2(1024.,256.);
+  bladeColor=grassTint*(1.+y*.24)*cloudShade(root);
+}`;
+export const fragmentShaderSource=`
+in vec2 atlasUV;
+in vec3 bladeColor;
+uniform sampler2D grassAtlas;
+void main(){
+  if(texture(grassAtlas,atlasUV).a<.40)discard;
+  out_FragColor=vec4(bladeColor,1.);
+}`;

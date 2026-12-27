@@ -40,6 +40,8 @@ def fly(browser, mobile):
     page.locator("#near").click()
     wait("hopping.state.range < 25 && hopping.terrain.stream.snapshot().tileLevel >= 18")
     wait("Math.abs(parseInt(document.querySelector('#elevation').textContent.split(' ')[1])-2281)<5")
+    wait("hopping.grass.info.instances > 5000")
+    wait("hopping.grass.info.chunks >= 18")
     page.wait_for_timeout(1200)
     snap("mago")
     if mobile:
@@ -58,6 +60,22 @@ def fly(browser, mobile):
         wait("hopping.state.range < 860")
         page.wait_for_timeout(1900)
         snap("montenvers")
+    wait("hopping.grass.info.instances === 0")
+    # Jump only to select the sea test site. Descend with the same camera.
+    page.evaluate("hopping.go(-70,16)")
+    page.locator("#near").click()
+    wait("hopping.state.range < 25 && hopping.water.info.frames>=4")
+    wait("Math.abs(hopping.scene.globe.getHeight(Cesium.Cartographic.fromDegrees(-70,16)))<.01")
+    assert page.evaluate("hopping.grass.info.instances===0 && hopping.water.info.supported")
+    snap("caribe")
+    frame=page.evaluate("hopping.water.info.frames")
+    wait(f"hopping.water.info.frames>{frame}+3")
+    # Compare a strip of open sea between frames, away from the HUD and boat.
+    area=dict(x=75,y=160,width=200,height=86)
+    before=page.screenshot(clip=area)
+    page.wait_for_timeout(450)
+    after=page.screenshot(clip=area)
+    assert before!=after, "Water is static"
     stats = page.evaluate("stats")
     print(viewport, stats, flush=True)
     assert stats["frames"] > 10 and not stats["blank"] and not stats["changed"], stats
