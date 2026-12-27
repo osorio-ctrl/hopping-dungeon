@@ -12,7 +12,7 @@ def fly(browser, mobile):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("requestfailed", lambda request: errors.append(request.url[:100]))
-    page.goto((output / "Hopping-Dungeon-3D.html").as_uri() + "?debug&block=2")
+    page.goto((output / "Hopping-Dungeon-3D.html").as_uri() + "?debug&block=2&range=20500000&tilt=24&heading=7")
     page.wait_for_selector("[data-ready=true]", timeout=40000)
     # Cesium 1.127 exposes the visible quadtree tiles on the globe surface.
     page.evaluate("""() => {
@@ -44,6 +44,16 @@ def fly(browser, mobile):
     wait("hopping.grass.info.chunks >= 18")
     page.wait_for_timeout(1200)
     snap("mago")
+    wait("hopping.grass.info.rays > 0 && hopping.grass.info.margin > 0")
+    page.locator("#meadow").click()
+    wait("hopping.scene.globe.material.uniforms.meadows === 0")
+    page.locator("#meadow").click()
+    wait("hopping.scene.globe.material.uniforms.meadows === 1")
+    initial_heading = page.evaluate("hopping.state.heading")
+    page.locator("#spin").click()
+    wait(f"hopping.state.heading > {initial_heading} + 0.35")
+    page.locator("#spin").click()
+    assert page.locator("#spin").get_attribute("aria-pressed") == "false"
     if mobile:
         page.touchscreen.tap(180, 320)
     else:

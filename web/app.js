@@ -11,8 +11,8 @@ import {clamp,wrap,MIN,MAX,distanceAt,zoomAt,cameraPitch} from './world.js';
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
 const query=new URLSearchParams(location.search);
 const places=[
-  ['Montenvers',6.911,45.926,850,7],['Aconcagua',-70.011,-32.653,4400,320],
-  ['Río de Janeiro',-43.25,-22.93,2800,155],['Caribe',-70,16,410000,0],
+  ['Pradera',6.911,45.926,24,-40],['Montenvers',6.911,45.926,850,7],['Aconcagua',-70.011,-32.653,4400,320],
+  ['Río de Janeiro',-43.25,-22.93,2800,155],['Caribe',-70,16,24,0],
   ['Himalaya',86.93,27.99,23000,315],['Antártida',0,-88,180000,0]
 ];
 const number=(key,def,min,max)=>query.has(key)&&Number.isFinite(+query.get(key))?clamp(+query.get(key),min,max):def;
@@ -21,7 +21,8 @@ function picture(name){
 }
 function failure(e){console.error(String(e),e.stack);$('message').hidden=false;$('message').textContent='Error del visor 3D. '+e.message;}
 async function boot(){
-  if(!C)throw Error('Falta CesiumJS. Ejecuta npm ci y npm start.');
+  if(!C)throw Error('No se pudo abrir Cesium. Recarga la página para reintentar.');
+  if(!window.WebGL2RenderingContext)throw Error('Se necesita WebGL 2. Abre el visor con la aceleración gráfica activada.');
   if(query.has('offline'))globalThis.HD_OFFLINE=true;
   const [atlas,map]=await Promise.all([picture('surface'),picture('terrain'),prepareLocal()]);
   const decode=document.createElement('canvas');
@@ -32,11 +33,17 @@ async function boot(){
   const mobile=matchMedia('(pointer: coarse)').matches;
   if(globalThis.HD_LOGO)C.CreditDisplay.cesiumCredit=new C.Credit('<a href="https://cesium.com/"><img src="'+globalThis.HD_LOGO+'" title="Cesium ion"/></a>',true);
   const terrain=terrainProvider(C,data,mobile);
-  const widget=new C.CesiumWidget('globe',{
-    terrainProvider:terrain.provider,baseLayer:false,skyBox:false,scene3DOnly:true,
-    useDefaultRenderLoop:false,showRenderLoopErrors:false,msaaSamples:1,
-    contextOptions:{webgl:{antialias:false,powerPreference:'high-performance'}}
-  });
+  let widget;
+  try{
+    widget=new C.CesiumWidget('globe',{
+      terrainProvider:terrain.provider,baseLayer:false,skyBox:false,scene3DOnly:true,
+      useDefaultRenderLoop:false,showRenderLoopErrors:false,msaaSamples:1,
+      contextOptions:{webgl:{antialias:false,powerPreference:'high-performance'}}
+    });
+  }catch(error){
+    if(/webgl/i.test(error.message))throw Error('Se necesita WebGL 2. Abre el visor con la aceleración gráfica activada.');
+    throw error;
+  }
   const {scene}=widget,{camera,globe,canvas}=scene;
   scene.screenSpaceCameraController.enableInputs=false;
   scene.screenSpaceCameraController.enableCollisionDetection=false;
@@ -54,13 +61,13 @@ async function boot(){
   globe.tileCacheSize=mobile?240:420;
   globe.loadingDescendantLimit=mobile?8:14;
   globe.baseColor=C.Color.fromCssColorString('#3478a1');
-  const mat=appearance(C,scene,atlas);
+  const mat=appearance(C,scene,atlas,data);
   const water=ocean(C,scene,mat,mobile);
   const grass=grassLayer(C,scene,data,mobile);
   grass.ready.catch(failure);
   const cast=actors(C,scene,data);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
-    range:number('range',MAX,MIN,MAX),heading:number('heading',7,-360,360)*rad,tilt:number('tilt',24,12,85)};
+    range:number('range',24,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
   let last=0,lastPlan=-Infinity,first=true,frames=0;
   const keys=new Set(),pointers=new Map(),help=document.querySelector('dialog');
@@ -79,7 +86,19 @@ async function boot(){
     [state.lon,state.lat]=destination(state.lon,state.lat,angle,metres);
     state.lat=clamp(state.lat,-89.99999,89.99999);
   }
+  let rotating=false;
+  function setSpin(on){
+    rotating=on;
+    $('spin').setAttribute('aria-pressed',String(on));
+    $('spin').title=on?'Detener el giro':'Girar la cámara';
+  }
+  $('spin').onclick=()=>setSpin(!rotating);
+  $('meadow').onclick=()=>{
+    mat.uniforms.meadows=1-mat.uniforms.meadows;
+    $('meadow').setAttribute('aria-pressed',String(!!mat.uniforms.meadows));
+  };
   function rotate(dx,dy){
+    if(dx||dy)setSpin(false);
     state.heading-=dx*.006;
     state.tilt=clamp(state.tilt+dy*.23,12,85);
   }
@@ -100,7 +119,7 @@ async function boot(){
   $('help').onclick=()=>{keys.clear();walking=null;help.showModal();};
   for(const [name,lon,lat,range,heading] of places){
     const b=document.createElement('button');b.textContent=name;
-    b.onclick=()=>{go(lon,lat);state.heading=heading*rad;state.tilt=24;zoom(Math.log(range));help.close();};
+    b.onclick=()=>{setSpin(false);go(lon,lat);state.heading=heading*rad;state.tilt=name==='Pradera'?14:24;zoom(Math.log(range));help.close();};
     $('places').append(b);
   }
   canvas.oncontextmenu=e=>e.preventDefault();
@@ -176,6 +195,7 @@ async function boot(){
     const step=clamp(delta*(1-Math.exp(-7*dt)),-3.7*dt,3.7*dt);
     state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
     const moving=move(dt);
+    if(rotating&&!help.open)state.heading+=dt*.34;
     const {lon,lat,range}=state;
     scene.backgroundColor=C.Color.lerp(sky,space,clamp(Math.log(range/35000)/Math.log(8),0,1),background);
     const heading=state.heading;

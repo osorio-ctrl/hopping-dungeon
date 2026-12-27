@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#060c20">
-<title>Hopping Dungeon · Tierra 3D</title>
+<title>Hopping Dungeon · Visor 3D</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./cesium/Widgets/CesiumWidget/CesiumWidget.css">
 <link rel="stylesheet" href="style.css">
@@ -15,11 +15,13 @@
 <div id="globe" aria-label="Tierra 3D interactiva"></div>
 <header><div><strong>HOPPING DUNGEON</strong><small id="site">TIERRA 3D</small></div></header>
 <div class="tools">
+<button id="meadow" title="Mostrar u ocultar el pasto" aria-label="Pasto" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 20h18M6 20q0-6-4-11 6 1 8 8Q11 7 8 3q7 3 7 13 3-8 7-9-4 7-4 13"/></svg><span>Pasto</span></button>
+<button id="spin" title="Girar la cámara" aria-label="Giro automático" aria-pressed="false"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="4.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v5m0 10v5"/></svg><span>Giro</span></button>
 <button id="cloud" title="Nubes orbitales" aria-label="Nubes" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M6 19a4.5 4.5 0 0 1 0-9 6 6 0 0 1 12 1 4 4 0 0 1 0 8Z"/></svg></button>
 <button id="grid" title="Tamaño del píxel" aria-label="Píxel">2×</button>
 <button id="help" aria-label="Destinos y ayuda">?</button>
 </div>
-<div id="message" role="status">Preparando el mundo 3D…</div>
+<div id="message" role="status"><span class="loader"></span>Preparando la Tierra en 3D…</div>
 <div class="zoom">
 <button id="plus" aria-label="Acercar">+</button>
 <button id="minus" aria-label="Alejar">−</button>
@@ -35,6 +37,7 @@
 <dialog>
 <form method="dialog"><button aria-label="Cerrar">×</button></form>
 <h2>Explora la Tierra</h2>
+<p>Activa <b>Giro</b> para observar el horizonte. Alterna <b>Pasto</b> para comparar las plantas con el color del suelo. El giro se detiene al rotar la cámara manualmente.</p>
 <p>Usa la rueda, pellizca con dos dedos o desliza el control entre Mago y Órbita. Ambos botones mueven la misma cámara.</p>
 <p>Arrastra para desplazarte. Gira e inclina la vista con el botón derecho o arrastra con dos dedos. Cerca del suelo, camina con WASD o toca un destino. Corre con Mayús. Recoge los cristales dorados a pie o en bote.</p>
 <div id="places"></div>

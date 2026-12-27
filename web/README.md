@@ -42,6 +42,18 @@ python tests/terrain_parity.py /ruta/a/terragenesis-earth/web
 
 El [pasto](grass/system.js) se dibuja mediante instancias independientes en un marco tangente local. Cada grupo de 16 m consulta las alturas visibles, interpola las raíces y se vuelve a calcular al terminar de refinar el terreno. El [atlas de Beyond](grass/grass-atlas.png) y [grassGrid.js](grass/grassGrid.js) conservan los bytes originales. El port de Three.js a Cesium incluye [extracción de siluetas](grass/atlas.js), [ruido periódico](grass/noise.js), tres densidades de población, [viento y reacción al movimiento](grass/material.js). Se descartan zonas de agua, pendientes excesivas y terrenos por encima de 2.950 m.
 
+El [perfil del horizonte](grass/horizon.js) avanza por pasos sobre las alturas residentes de Cesium en 25 direcciones desde la cámara, o 15 en pantallas táctiles. El muestreo alcanza unos 12 km. Conserva la mayor inclinación encontrada a lo largo de cada rayo para distinguir una ladera visible de un valle oculto. Ante una altura desconocida mantiene la parcela. El procedimiento consulta las mallas disponibles sin modificarlas ni solicitar nuevos mosaicos.
+
+| Cobertura alrededor del personaje | Escritorio | Táctil |
+| --- | ---: | ---: |
+| Anillo preparado en todas las direcciones | 76 m | 60 m |
+| Distancia máxima de las plantas individuales | 142 m | 96 m |
+| Preparación de parcelas hasta 60° adicionales a cada lado de la vista | 164 m | 118 m |
+
+Cada raíz toma la muestra de [surface.png](maps/surface.png) en sus coordenadas y aplica el mismo [sombreado](grass/ground.js) de altura, pendiente y luz que el suelo. El viento y la luz modulan las puntas. A distancia, las siluetas filtradas del atlas se mezclan con manchas de vegetación sobre el terreno hasta perderse en la bruma. La cobertura se atenúa entre 12 y 50 km. Las plantas cercanas se preparan al descender y aparecen gradualmente. Los giros bruscos y los cambios de resolución del relieve pueden hacer visibles algunas actualizaciones.
+
+El visor abre en **Pradera**. Con **Giro** se recorre la vista alrededor del personaje. **Pasto** alterna tanto las plantas como la cobertura distante. Con `?debug`, `window.hopping.grass.info` informa de las muestras de altura, las parcelas previstas y las instancias residentes. Ejecuta `npm test` para comprobar la oclusión, el margen angular y la planificación de un giro de 45°.
+
 [OceanSim](anywater/ocean.js) ejecuta en la GPU los [shaders de AnyWater](anywater/fft.js) de espectro JONSWAP, evolución, transformada inversa y cálculo de pendientes. Las cuatro bandas abarcan 600, 85, 12 y 2,1 metros. Las texturas de desplazamiento alimentan el paralaje, el brillo de crestas y la espuma del [material de agua](anywater/surface.js). La simulación cercana se limita a 30 actualizaciones por segundo en escritorio y 20 en pantallas táctiles. La vista lejana y los equipos sin `EXT_color_buffer_float` usan el mismo material en reposo. Las olas son visuales y el bote sigue la cota del mar. El posprocesado de [render.js](render.js) se aplica al fotograma completo.
 
 ## Resolución y conexión

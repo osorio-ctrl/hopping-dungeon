@@ -48,3 +48,25 @@ header,#stats,#inventory,.travel{position:fixed;background:#0b1630de;padding:11p
 }
 @media(max-height:450px){.zoom{bottom:38px}#stats{bottom:35px}.travel{padding:3px;bottom:26px}#distance{width:18vw}}
 dialog a{color:var(--cyan)}
+#meadow,#spin{display:flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;font-size:14px}
+#meadow[aria-pressed=true]{color:#c8f699;border-color:#a7d885;background:#213d33}
+#message{font-size:16px;line-height:1.6;max-width:min(440px,82vw);width:max-content}
+.loader{display:inline-block;width:12px;height:12px;background:var(--cyan);margin-right:12px;animation:pulse 1.2s steps(4) infinite}
+@keyframes pulse{50%{opacity:.25;transform:rotate(90deg)}}
+@media(prefers-reduced-motion:reduce){.loader{animation:none}}
+header small,#stats small{font-size:12px}
+@media(max-width:760px){
+  #meadow,#spin{padding:5px;flex-direction:column;height:52px;gap:2px;min-width:54px;font-size:12px}
+  .tools{align-items:center}
+  header small{font-size:11px}
+}
+@media(max-width:490px){
+  .tools{display:grid;grid-template-columns:repeat(3,40px);gap:6px}
+  .tools button{width:40px}
+  #meadow,#spin{grid-row:2;min-width:60px;width:60px;height:54px}
+  #meadow{grid-column:1;justify-self:start}
+  #spin{grid-column:3;justify-self:end}
+  header{max-width:calc(100vw - 174px)}
+  header small{font-size:10px;letter-spacing:0}
+}
+@media(max-height:440px){.zoom{bottom:28px;gap:4px}.zoom button{height:36px}}

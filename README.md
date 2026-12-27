@@ -10,9 +10,9 @@ Elige un punto del planeta y acerca la cámara hasta ver al mago caminando por l
 
 ![Oleaje y espuma de AnyWater en el Caribe](docs/media/caribe.png)
 
-En Montenvers, camina por la ladera para ver cómo el viento y el personaje mueven las plantas. Para probar el oleaje pulsa **? → Caribe → Mago**. El control de tamaño de píxel afecta a toda la imagen.
+En Montenvers, camina por la ladera para ver cómo el viento y el personaje mueven las plantas. Para probar el oleaje pulsa **? → Caribe**. El control de tamaño de píxel afecta a toda la imagen.
 
-Capturas de Chromium durante la misma sesión. También puedes ver el [globo](docs/media/mobile-orbita.png) y la [ladera](docs/media/mobile-mago.png) en pantalla móvil emulada, junto con el [oleaje del Caribe](docs/media/mobile-caribe.png).
+Capturas de Chromium de la versión anterior a los controles de pasto y giro. También puedes ver el [globo](docs/media/mobile-orbita.png) y la [ladera](docs/media/mobile-mago.png) en pantalla móvil emulada, junto con el [oleaje del Caribe](docs/media/mobile-caribe.png).
 
 ## Abrir el juego
 
@@ -25,7 +25,7 @@ npm ci
 npm start
 ```
 
-Abre [el juego](http://127.0.0.1:4173/). El punto inicial está en los Alpes franceses. Pulsa **Mago** para descender y **Órbita** para alejarte. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
+Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m del mago en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Mago** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
 
 ## Cómo jugar
 
@@ -34,11 +34,12 @@ Abre [el juego](http://127.0.0.1:4173/). El punto inicial está en los Alpes fra
 | Acercar y alejar | Rueda, pellizco, barra inferior o + y − |
 | Desplazarte | Arrastra el terreno o usa WASD. Mayús acelera el movimiento |
 | Elegir un punto | De lejos, toca el planeta para centrarlo. A menos de 450 m, toca el suelo para caminar |
+| Probar la vegetación | **Pasto** muestra u oculta las plantas y la cobertura lejana. **Giro** rota la cámara hasta que vuelvas a pulsarlo o gires a mano |
 | Girar e inclinar | Arrastra con dos dedos o con el botón derecho. También sirven Q/E y las flechas |
 | Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
 | Navegar | El mago usa el bote automáticamente al llegar al agua |
 | Ajustar la imagen | Cambia el tamaño del píxel entre 1× y 4× o pulsa la nube para alternar las nubes orbitales |
-| Destinos y ayuda | Pulsa ? para ir a Montenvers, Aconcagua, Río, el Caribe, el Himalaya o la Antártida. H oculta los controles |
+| Destinos y ayuda | Pulsa ? para volver a Pradera o ir a Montenvers, Aconcagua, Río, el Caribe, el Himalaya o la Antártida. H oculta los controles |
 
 ## Versión portátil y sitio estático
 

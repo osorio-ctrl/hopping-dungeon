@@ -1,10 +1,17 @@
+import {groundSource,coverSource} from './ground.js';
 // Beyond the Last Dawn · createGrassMaterial.js, TSL translated to GLSL ES 3.
 // Local frame has east, north and height axes. Beyond uses east, up and south.
 export const vertexShaderSource=`
 in vec2 corner;
 in vec3 grassRoot;
 in vec2 grassSize;
-in vec3 grassTint;
+in vec3 groundNormal;
+uniform sampler2D surfaceAtlas;
+uniform sampler2D grassAtlas;
+uniform float reach;
+uniform float growth;
+${groundSource}
+${coverSource}
 in vec3 grassInfo;
 uniform sampler2D grassNoise;
 uniform vec3 player;
@@ -36,12 +43,12 @@ void main(){
   vec2 bend=vec2(.35,.94)*wind+push*offset/max(distanceXZ,.001);
   float compression=clamp(length(bend)*.65,0.,.65);
   float fade=tier>1.5?1.-smoothstep(14.,24.,distanceXZ):
-    tier>.5?1.-smoothstep(32.,48.,distanceXZ):1.-smoothstep(90.,108.,distanceXZ);
-  float farScale=smoothstep(24.,95.,distanceXZ);
+    tier>.5?1.-smoothstep(32.,48.,distanceXZ):1.-smoothstep(.62*reach,reach,distanceXZ);
+  float farScale=smoothstep(24.,reach*.78,distanceXZ);
   float r=fract(seed*17.371);
   float variant=grassInfo.y>.5?2.:step(.25,r)+step(.75,r);
   float y=corner.y, flex=pow(y,1.4);
-  vec2 size=grassSize*vec2(1.+farScale,1.+.2*farScale)*fade*visibility;
+  vec2 size=grassSize*vec2(1.+1.5*farScale,1.+.24*farScale)*fade*visibility*growth;
   size.x*=(1.-y*(abs(wind)*.18+push*.22))*(variant==1.?.85:1.);
   vec2 dir=viewPos.xy-grassRoot.xy;
   vec2 right=vec2(-dir.y,dir.x)/max(length(dir),.001);
@@ -50,7 +57,16 @@ void main(){
   float z=grassRoot.z+y*size.y*(1.-compression*flex);
   gl_Position=czm_modelViewProjection*vec4(xy,z,1.);
   atlasUV=((corner+vec2(.5,0.))*239.+8.5+vec2(variant*256.,0.))/vec2(1024.,256.);
-  bladeColor=grassTint*(1.+y*.24)*cloudShade(root);
+  // Evaluate the same atlas texel and lighting as the terrain, at the root
+  // before sway, camera-facing rotation or player interaction.
+  vec3 world=(czm_model*vec4(grassRoot.xy,grassRoot.z+.025,1.)).xyz;
+  vec3 normal=normalize(mat3(czm_model)*groundNormal);
+  vec3 up=hdUp(world);
+  float dist=length(viewPos-grassRoot),h=grassRoot.z+.025;
+  vec3 base=textureLod(surfaceAtlas,hdUV(up),0.).rgb;
+  vec3 tint=hdGround(world,up,normal,base,h,dist);
+  tint*=hdCover(world,up,normal,h,dist,seconds,grassAtlas);
+  bladeColor=tint*mix(1.,(1.28+.12*seed)*cloudShade(root),y);
 }`;
 export const fragmentShaderSource=`
 in vec2 atlasUV;
