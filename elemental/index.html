@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hopping Dungeon · Combate elemental</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#100e17;color:#f4ecd8;font:15px system-ui,sans-serif;min-height:100dvh;display:grid;align-content:center}
+main{width:min(1050px,100%);margin:auto;padding:18px}
+header,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin:0 0 15px}
+h1,h2{margin:0;color:#ffda98;font:700 clamp(20px,3vw,32px) Georgia,serif}
+h2{font-size:22px}
+.layout{display:grid;grid-template-columns:1.65fr 1fr;gap:24px;align-items:start}
+canvas{image-rendering:pixelated;display:block;touch-action:none}
+#game{width:100%;aspect-ratio:240/208;background:#16121e;outline:2px solid #51435a;cursor:crosshair}
+button,select{color:#f5ecdf;font:600 14px system-ui;background:#292332;border:1px solid #54455e;border-radius:5px;padding:10px;cursor:pointer;touch-action:manipulation;min-width:0}
+button:active,button[aria-pressed=true],button.active{background:#47334d;border-color:#ffd28a;color:#ffdb99}
+button:focus-visible,select:focus-visible{outline:2px solid #ffda98}
+#fire{color:#281813;background:#f6be71;border-color:#ffdfa5;flex:1;touch-action:none}
+#fire,#pad,#dodge,#game{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#pad{color:#9bd8d1;width:30%;min-height:60px}
+#spells{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:13px 0}
+#spells button{display:grid;justify-items:center;align-content:center;gap:4px;font-size:11px;min-height:61px;padding:4px;line-height:1.1}
+#spells canvas{width:24px;height:24px;pointer-events:none}
+#recipe{width:100%;margin:8px 0}
+label,small,footer,p{font-size:13px;color:#c0b5ca}
+p{line-height:1.45;margin:8px 0}
+#info{min-height:38px}
+#stats{margin:10px 0;color:#c5e8de;font-variant-numeric:tabular-nums}
+#actions{margin-top:10px}
+footer{border-top:1px solid #362e41;margin-top:16px;padding-top:12px;flex-wrap:wrap}
+#bar{flex-wrap:wrap}
+[hidden]{display:none}
+@media(max-width:750px){
+body{align-content:start}
+main{padding:9px 12px}
+header{margin-bottom:10px}
+.layout{display:block}
+#game{width:min(100%,49dvh);margin:auto}
+aside{margin-top:12px}
+#spells{margin:8px 0}
+#spells button{font-size:10px;min-height:46px;gap:3px}
+#spells canvas{width:18px;height:18px}
+button,select{font-size:13px;padding:7px}
+#pad{min-height:42px}
+#stats{margin:7px 0;font-size:12px}
+h2{font-size:18px}
+#info{min-height:0}
+}
+</style>
+<main>
+<header><h1>Hopping Dungeon</h1><div class="line"><button id="mode">Iniciar duelo</button><button id="reset">Reiniciar</button></div></header>
+<div class="layout">
+<section>
+<canvas id="game" width="480" height="416" aria-label="Sala de combate"></canvas>
+<div id="stats" class="line"><span id="health">Cargando sala…</span><span id="count"></span></div>
+<div class="line" id="actions"><button id="pad">Mover ↔</button><button id="dodge">Esquivar</button><button id="fire">Lanzar</button><button id="draw" aria-pressed="false">Dibujar</button></div>
+</section>
+<aside>
+<div class="line"><h2 id="title">Combate elemental</h2><button id="clear">Soltar</button></div>
+<p id="info">Prepara uno o dos símbolos.</p>
+<div class="line" id="bar"><label>Forma <select id="form"><option>1</option><option>2</option><option selected>3</option></select></label><label>Magia <select id="level"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><button id="repeat">Recargar</button></div>
+<div id="spells"></div>
+<label for="recipe">Grimorio · 120 combinaciones</label>
+<select id="recipe"></select>
+<p>Elige una receta o toca dos símbolos en menos de dos segundos. Apunta en la sala o usa Lanzar para fijar al rival. Mantén pulsado para canalizar.</p>
+</aside>
+</div>
+<footer><span>Arrastra Mover o usa WASD · Espacio para lanzar · Mayús para esquivar</span><span id="floor"></span></footer>
+</main>
+<script>/*ENGINE*/</script>
+<script>/*CLIENT*/</script>
+</html>
