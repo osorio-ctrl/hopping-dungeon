@@ -1,0 +1,29 @@
+{
+  "width": 3600,
+  "height": 1800,
+  "bbox": [
+    -180,
+    -90,
+    180,
+    90
+  ],
+  "min": -10395,
+  "max": 6383,
+  "count": 6480000,
+  "totals": [
+    4330138,
+    233035,
+    101721,
+    232472,
+    81238,
+    1182426,
+    318970
+  ],
+  "sources": {
+    "etopo": "9d27d4b8ea8e76977e2988bca667d7c8fa68b927355feffcddd6b4875a7fd08e",
+    "blueMarble": "e88865c69f1fb2408e6eaa72b93f94d3485890e48b11ecf1290c84bd32dfdf4c",
+    "naturalEarth": "e08cfae638a0c974e5853686aa98ba2350c32301edafef80ff6718a4ac88350e"
+  },
+  "surface": "8c0c53ed380c31f3e3eb0d19ba53d71c46c8ad5586487ee3caf30a980761a4fe",
+  "terrain": "3ceba83b220d824f0635badeaf32c26e9de1aa6ce40b39cd9db3c5860df2c4ad"
+}

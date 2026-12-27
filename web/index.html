@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#060c20">
+<title>Hopping Dungeon · Mundo explorable</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas aria-label="Tierra interactiva. Arrastra para girar, usa la rueda o pellizca para acercarte." tabindex="0"></canvas>
+<canvas id="field" hidden tabindex="0" aria-label="Exploración. Toca el terreno o usa WASD para moverte."></canvas>
+<div id="pin" aria-hidden="true"></div>
+<button id="enter" disabled>Explorar aquí</button>
+<div id="inventory"><span>◆</span> <output id="gems">0</output></div>
+<header>
+<svg width="36" height="36" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+<path fill="#4ec5ff" d="M5 1h6v1h2v2h1v2h1v5h-1v2h-2v1h-2v1H6v-1H4v-1H2v-2H1V6h1V4h1V3h2Z"/>
+<path fill="#2162bf" d="M14 6h1v5h-1v2h-2v1h-2v1H6v-1H4v-1h6v-2h2V9h2Z"/>
+<path fill="#9ce56d" d="M3 4h4V3h3v2H8v2H6v1h2v2h1v1H7v2H5v-3H4V8H2V6h1Zm8 2h2v2h-2z"/>
+<path fill="#e8ffff" d="M5 2h6v1H5zM3 5h2v1H3z"/></svg>
+<div><strong>HOPPING DUNGEON</strong><small>MUNDO ABIERTO</small></div>
+</header>
+<div class="tools">
+<button id="flat" title="Mapa mundial (M)" aria-label="Mapa mundial" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg></button>
+<button id="cloud" aria-label="Nubes artísticas" aria-pressed="true" title="Nubes artísticas (N)"><svg viewBox="0 0 24 24"><path d="M6 19a4.5 4.5 0 0 1 0-9 6 6 0 0 1 12 1 4 4 0 0 1 0 8Z"/></svg></button>
+<button id="grid" title="Cambiar tamaño de píxel (P)" aria-label="Tamaño de píxel">3×</button>
+<button id="help" aria-label="Ayuda" title="Ayuda">?</button>
+</div>
+<div id="message" role="status">Cargando el atlas…</div>
+<div class="zoom">
+<button id="plus" aria-label="Acercar" title="Acercar">+</button>
+<button id="minus" aria-label="Alejar" title="Alejar">−</button>
+<button id="home" aria-label="Vista inicial" title="Vista inicial (R)"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg></button>
+</div>
+<footer><button id="spin" aria-label="Rotar automáticamente" aria-pressed="false" title="Rotación automática (Espacio)"><svg viewBox="0 0 24 24"><path d="M6 3v18l14-9z" fill="currentColor"/></svg></button>
+<div><output id="location"></output><small id="elevation"></small></div>
+</footer>
+<dialog>
+<form method="dialog"><button aria-label="Cerrar">×</button></form>
+<h2>Hopping Dungeon</h2>
+<p>Toca el globo para aterrizar allí o pulsa <b>Explorar aquí</b> para bajar al punto central. Arrastra el planeta o usa las flechas. Acércate con la rueda, dos dedos o los botones + y −. Las coordenadas y la cota corresponden al centro de la vista.</p>
+<p>Camina con WASD, las flechas o tocando el terreno. Recoge cristales dorados y cruza el agua en bote. Mayús permite correr. Pulsa <b>Volver al globo</b> o Esc para salir. Los cristales duran hasta que cierres o recargues la página.</p>
+<div id="places"></div>
+<p><b>Enter</b> explorar · <b>M</b> mapa · <b>N</b> nubes · <b>P</b> píxeles · <b>R</b> inicio · <b>Espacio</b> rotación · <b>H</b> ocultar controles</p>
+<p>NOAA ETOPO 2022 · NASA Blue Marble (2004) · Natural Earth. Celdas de 0,1°. Los colores y las nubes son artísticos. El relieve se muestra mediante sombreado.</p>
+</dialog>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
