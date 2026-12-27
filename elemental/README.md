@@ -1,6 +1,10 @@
 # Hopping Dungeon · Combate elemental
 
-Integración para JavaScript y Canvas 2D. La rama parte del README inicial del repositorio. La sala jugable usa una instancia compartida de combate para ambos magos, las superficies y los objetos. Se puede sustituir su mapa o usar la simulación sin interfaz.
+Integración para JavaScript y Canvas 2D. La sala jugable usa una instancia compartida de combate para ambos magos, las superficies y los objetos. Se puede sustituir su mapa o usar la simulación sin interfaz.
+
+[Descripción general y controles](../README.md)
+
+![Impacto de hielo y reacción en la sala](../docs/media/hielo.png)
 
 ## Compilar
 
