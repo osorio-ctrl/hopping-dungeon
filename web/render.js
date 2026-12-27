@@ -1,176 +1,96 @@
-// Full-screen triangle. The first pass projects geographic textures onto a sphere.
-// The second pass fetches integer texels from the scene and limits colour levels.
-const vertex = `#version 300 es
-void main(){
-  vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2);
-  gl_Position=vec4(p*2.-1.,0.,1.);
-}`;
-
-const world = `#version 300 es
-precision highp float;
-uniform sampler2D surface, terrain;
-uniform vec2 size, center;
-uniform float zoom;
-uniform bool mapView, clouds;
-out vec4 pixel;
-const float pi=3.14159265;
-float hash(vec2 p){
-  vec3 p3=fract(p.xyx*vec3(.1031,.11369,.13787));
-  p3+=dot(p3,p3.yzx+19.19);
-  return fract((p3.x+p3.y)*p3.z);
+// Terrain vertices are untouched. All shading uses Cesium's actual 3D surface.
+export function appearance(C,scene,atlas){
+  const material=new C.Material({
+    translucent:false,
+    minificationFilter:C.TextureMinificationFilter.NEAREST,
+    magnificationFilter:C.TextureMagnificationFilter.NEAREST,
+    fabric:{type:'HoppingSurface',uniforms:{atlas,clouds:1.0},source:`
+float hdHash(vec2 p){
+  vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));
+  q+=dot(q,q.yzx+19.19);
+  return fract((q.x+q.y)*q.z);
 }
-float noise(vec2 p){
+float hdNoise(vec2 p){
   vec2 i=floor(p),f=fract(p);
   f=f*f*(3.-2.*f);
-  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
-    mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+  return mix(mix(hdHash(i),hdHash(i+vec2(1,0)),f.x),
+    mix(hdHash(i+vec2(0,1)),hdHash(i+1.),f.x),f.y);
 }
-vec3 space(vec2 p, float d){
-  vec3 color=vec3(.022,.037,.103)+vec3(.02,.036,.08)*max(0.,1.-length(p/size));
-  vec2 star=floor(gl_FragCoord.xy/9.);
-  float rnd=hash(star);
-  vec2 dist=abs(mod(floor(gl_FragCoord.xy),9.)-floor(2.+5.*vec2(hash(star+126.),hash(star+56.))));
-  if(rnd>.88 && (dist.x+dist.y<.5 || (rnd>.994 && dist.x+dist.y<1.5)))
-    color+=mix(vec3(.23,.37,.55),vec3(.95,.86,.64),pow(rnd,30.));
-  if(!mapView){
-    float glow=exp(-13.*max(0.,d-1.));
-    color+=vec3(.05,.32,.63)*glow;
-    if(d<1.022) color+=vec3(.10,.33,.31);
-    if(d<1.009) color+=vec3(.33,.32,.28);
+czm_material czm_getMaterial(czm_materialInput inputData){
+  czm_material m=czm_getDefaultMaterial(inputData);
+  vec3 eye=inputData.positionToEyeEC;
+  float dist=length(eye);
+  vec3 world=(czm_inverseView * vec4(-eye,1.)).xyz;
+  vec3 up=normalize(world*vec3(1.,1.,1.0067395));
+  vec2 uv=vec2(.5+atan(up.y,up.x)/6.2831853,.5+asin(clamp(up.z,-1.,1.))/3.14159265);
+  vec3 base=texture(atlas,uv).rgb;
+  vec3 face=normalize(cross(dFdx(eye),dFdy(eye)));
+  vec3 normal=normalize(czm_inverseViewRotation*face);
+  normal*=sign(dot(normal,up)+.000001);
+  vec3 east=normalize(vec3(-up.y,up.x,.00001));
+  vec3 north=cross(up,east);
+  float grade=1.-abs(dot(up,normal));
+  float h=inputData.height;
+  vec2 cell=floor(vec2(world.x+world.z*.35,world.y+world.z*.76)*1.5);
+  float variation=hdNoise(cell*.055);
+  float grain=floor(hdHash(cell)*4.)/4.;
+  float closeUp=1.-smoothstep(160000.,1250000.,dist);
+  float micro=1.-smoothstep(100.,1900.,dist);
+  vec3 land=base;
+  if(h>600. && h<3300. && abs(up.z)<.88 && min(base.b,base.g)>.56)
+    land=mix(vec3(.24,.46,.29),vec3(.54,.62,.31),variation);
+  if(h>1.){
+    if(base.b>base.r*1.18 && base.b>base.g*1.04)land=vec3(.31,.54,.30);
+    float rock=smoothstep(.09,.34,grade+.06*(variation-.5));
+    vec3 stone=mix(vec3(.38,.34,.39),vec3(.63,.56,.50),variation);
+    float snow=smoothstep(3000.,3850.,h+310.*variation+500.*abs(up.z)-grade*1750.);
+    land=mix(land,stone,max(rock,.68*smoothstep(1500.,2900.,h)));
+    land=mix(land,vec3(.87,.94,1.),snow);
+    land*=1.+micro*(.23*(variation-.5)+.16*(grain-.4));
+  }else if(h<.2){
+    land=mix(vec3(.036,.22,.46),vec3(.09,.65,.72),.4+.24*variation+.14*grain*micro);
+    land+=vec3(.17,.25,.26)*micro*step(.95,hdHash(floor(cell*vec2(.25,1.))));
   }
-  return color;
-}
-float cloud(vec3 n){
-  // Three-dimensional directions keep the patterns continuous at ±180°.
-  vec2 uv=vec2(n.x+.42*n.z,n.y+.13*n.z)*vec2(5.,11.);
-  uv.x+=.45*sin(uv.y*.75);
-  float f=.55*noise(uv)+.27*noise(uv*2.5)+.13*noise(uv*6.)+.05*noise(uv*15.);
-  return smoothstep(.62,.77,f);
-}
-void main(){
-  vec2 p=gl_FragCoord.xy-size*.5;
-  float radius=.418*min(size.x,size.y)*zoom;
-  vec2 xy=p/radius;
-  float d=length(xy);
-  vec2 ll;
-  float light=1.;
-  if(mapView){
-    ll=center+p*(2.*pi/(min(size.x,2.*size.y)*zoom));
-    if(abs(ll.y)>pi*.5 || abs(ll.x-center.x)>pi){pixel=vec4(space(p,2.),1.);return;}
-  }else{
-    if(d>=1.){pixel=vec4(space(p,d),1.);return;}
-    vec3 n=vec3(xy,sqrt(max(0.,1.-dot(xy,xy))));
-    float c=cos(center.y),s=sin(center.y);
-    ll=vec2(center.x+atan(n.x,n.z*c-n.y*s),asin(clamp(n.y*c+n.z*s,-1.,1.)));
-    light=smoothstep(-.46,.86,dot(n,normalize(vec3(-.65,.52,.75))));
+  float shade=dot(normal,normalize(up*.73-east*.68+north*.46));
+  float lit=.46+.59*max(0.,shade);
+  land*=mix(vec3(.8,.93,1.13),vec3(1.06,1.02,.94),lit-.35)*lit;
+  vec3 color=mix(base,land,closeUp);
+  color=mix(color,vec3(.60,.78,.89),smoothstep(1200.,24000.,dist)*.88*(1.-smoothstep(35000.,145000.,dist)));
+  vec3 eyeDir=normalize(czm_inverseViewRotation*eye);
+  float facing=max(0.,dot(eyeDir,up));
+  float orbit=smoothstep(800000.,8000000.,dist);
+  if(clouds>.5&&orbit>0.){
+    vec2 p=vec2(up.x-.53*up.y,up.z+.16*up.y)*vec2(6.,14.);
+    p.x+=.45*sin(p.y*.75);
+    float f=.57*hdNoise(p)+.28*hdNoise(p*2.5)+.15*hdNoise(p*6.);
+    color=mix(color,vec3(.94,.97,1.),orbit*smoothstep(.65,.8,f)*.8);
   }
-  vec2 uv=vec2(ll.x/(2.*pi)+.5,.5-ll.y/pi);
-  vec3 color=texture(surface,uv).rgb;
-  vec3 geo=floor(texture(terrain,uv).rgb*255.+.5);
-  float height=geo.r*256.+geo.g-32768.;
-  vec2 tile=uv*vec2(3600.,1800.);
-  // Small material details are locked to the atlas, never to the camera.
-  float variation=hash(floor(tile));
-  vec2 local=fract(tile);
-  float closeUp=smoothstep(4.,25.,zoom);
-  if(geo.b==0.){
-    float wave=step(.83,variation)*step(.4,local.y)*step(local.y,.54)*step(local.x,.75);
-    color+=vec3(.08,.18,.18)*wave*closeUp;
-    if(height<0.)color*=1.+.06*clamp((height+3500.)/3500.,-1.,1.);
-  }else{
-    float grain=hash(floor(tile*4.));
-    color+=vec3(.11,.095,.045)*(step(.72,grain)-.25)*closeUp;
-  }
-  if(clouds){
-    vec3 n=vec3(cos(ll.x)*cos(ll.y),sin(ll.y),sin(ll.x)*cos(ll.y));
-    float amount=cloud(n);
-    color*=1.-.21*cloud(n+vec3(.018,.01,.012));
-    color=mix(color,vec3(.98,1.,.97),floor(amount*4.+.5)*.22);
-  }
-  if(!mapView){
-    color=mix(color*vec3(.34,.39,.58)+vec3(.022,.025,.109),color*vec3(1.13,1.08,1.),light);
-    color=mix(color,vec3(.29,.76,.98),.56*pow(d,10.));
-    if(d>.984)color=mix(color,vec3(.65,.98,1.),.58);
-  }
-  pixel=vec4(color,1.);
-}`;
-
-const post = `#version 300 es
-precision highp float;
-uniform sampler2D scene;
-uniform vec2 screen;
-out vec4 pixel;
-const float bayer[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
-void main(){
-  ivec2 cell=ivec2(gl_FragCoord.xy*vec2(textureSize(scene,0))/screen);
-  vec3 color=texelFetch(scene,cell,0).rgb;
-  float threshold=(bayer[(cell.y%4)*4+cell.x%4]-7.5)/16.;
-  vec3 steps=vec3(31.,31.,31.);
-  pixel=vec4(floor(color*steps+.5+.64*threshold)/steps,1.);
-}`;
-
-export function renderer(canvas, images){
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false});
-  if(!gl) throw Error('Activa WebGL 2 para abrir la Tierra.');
-  function program(source){
-    const result=gl.createProgram();
-    for(const [type,code] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,source]]){
-      const shader=gl.createShader(type);
-      gl.shaderSource(shader,code);
-      gl.compileShader(shader);
-      if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
-      gl.attachShader(result,shader);
-      gl.deleteShader(shader);
-    }
-    gl.linkProgram(result);
-    if(!gl.getProgramParameter(result,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(result));
-    return result;
-  }
-  const globe=program(world), output=program(post);
-  function texture(unit,source){
-    gl.activeTexture(gl.TEXTURE0+unit);
-    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    if(source)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
-    return gl.getParameter(gl.TEXTURE_BINDING_2D);
-  }
-  texture(0,images[0]); texture(1,images[1]);
-  const target=texture(2);
-  const buffer=gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,target,0);
-  const loc=(p,n)=>gl.getUniformLocation(p,n);
-  gl.useProgram(globe);
-  gl.uniform1i(loc(globe,'surface'),0);
-  gl.uniform1i(loc(globe,'terrain'),1);
-  gl.useProgram(output);
-  gl.uniform1i(loc(output,'scene'),2);
-  let oldW,oldH;
-  return ({lon,lat,zoom,flat,cloud,block})=>{
-    const width=canvas.clientWidth,height=canvas.clientHeight;
-    if(!width || !height)return;
-    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
-    const w=Math.ceil(width/block),h=Math.ceil(height/block);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
-    if(oldW!==w||oldH!==h){
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
-      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Memoria gráfica insuficiente');
-      oldW=w;oldH=h;
-    }
-    gl.viewport(0,0,w,h);
-    gl.useProgram(globe);
-    gl.uniform2f(loc(globe,'size'),w,h);
-    gl.uniform2f(loc(globe,'center'),lon*Math.PI/180,lat*Math.PI/180);
-    gl.uniform1f(loc(globe,'zoom'),zoom);
-    gl.uniform1i(loc(globe,'mapView'),flat);
-    gl.uniform1i(loc(globe,'clouds'),cloud);
-    gl.drawArrays(gl.TRIANGLES,0,3);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-    gl.viewport(0,0,width,height);
-    gl.useProgram(output);
-    gl.uniform2f(loc(output,'screen'),width,height);
-    gl.drawArrays(gl.TRIANGLES,0,3);
-  };
+  color*=1.-orbit*.41*(1.-facing);
+  color*=1.-orbit*.55*smoothstep(.15,.95,dot(up,normalize(czm_inverseViewRotation*vec3(1.,-.45,0.))));
+  color=mix(color,vec3(.26,.75,1.),orbit*pow(1.-facing,3.)*.8);
+  m.diffuse=clamp(color,0.,1.);
+  m.alpha=1.;
+  return m;
+}`}
+  });
+  scene.globe.material=material;
+  scene.postProcessStages.fxaa.enabled=false;
+  scene.postProcessStages.add(new C.PostProcessStage({
+    name:'HoppingPixel',
+    fragmentShader:`uniform sampler2D colorTexture;
+    in vec2 v_textureCoordinates;
+    void main(){
+      vec4 color=texture(colorTexture,v_textureCoordinates);
+      ivec2 p=ivec2(gl_FragCoord.xy);
+      if(length(color.rgb-vec3(.024,.051,.137))<.015){
+        vec2 tile=floor(gl_FragCoord.xy/11.);
+        float n=fract(sin(dot(tile,vec2(7.137,31.13)))*8192.);
+        vec2 r=mod(floor(gl_FragCoord.xy),11.)-floor(11.*vec2(fract(n*31.),fract(n*53.)));
+        if(n>.85&&dot(r,r)<.5)color.rgb+=vec3(.55,.72,.89)*n;
+      }
+      float d=float((p.x%2)*2+(p.y%2)*3-2)*.085;
+      out_FragColor=vec4(floor(color.rgb*31.+.5+d)/31.,color.a);
+    }`
+  }));
+  return material;
 }

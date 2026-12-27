@@ -1,166 +1,212 @@
-import {renderer} from './render.js';
+import {asset} from './assets.js';
+import {terrainProvider} from './terrain/provider.js';
+import {prepareLocal} from './terrain/local.js';
+import {destination} from './terrain/terrain-stream.js';
+import {actors} from './field.js';
+import {appearance} from './render.js';
+import {clamp,wrap,MIN,MAX,distanceAt,zoomAt,cameraPitch} from './world.js';
 
-import {createField} from './field.js';
-import {pick,sample,fromDegrees} from './world.js';
-const $=id=>document.getElementById(id);
-const canvas=document.querySelector('canvas'), help=document.querySelector('dialog');
-const home={lon:-43.25,lat:-22.93,zoom:1,flat:false,spin:false};
-const state={...home,cloud:true,block:innerWidth<650?2:3};
-const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-const wrap=x=>((x+180)%360+360)%360-180;
-const params=new URLSearchParams(location.search);
-for(const key of ['lon','lat','zoom','block']){
-  if(params.has(key)&&Number.isFinite(+params.get(key)))state[key]=+params.get(key);
+const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
+const query=new URLSearchParams(location.search);
+const places=[
+  ['Montenvers',6.911,45.926,850,7],['Aconcagua',-70.011,-32.653,4400,320],
+  ['Río de Janeiro',-43.25,-22.93,2800,155],['Caribe',-70,16,410000,0],
+  ['Himalaya',86.93,27.99,23000,315],['Antártida',0,-88,180000,0]
+];
+const number=(key,def,min,max)=>query.has(key)&&Number.isFinite(+query.get(key))?clamp(+query.get(key),min,max):def;
+function picture(name){
+  const img=new Image();img.src=asset('maps/'+name+'.png');return img.decode().then(()=>img);
 }
-state.block=clamp(Math.round(state.block),1,6);
-state.flat=params.has('map');
-state.cloud=params.get('cloud')!=='0';
-document.body.classList.toggle('clean',params.has('hide'));
-
-async function start(){
-  const images=await Promise.all(['surface','terrain'].map(async name=>{
-    const r=await fetch('./maps/'+name+'.png');
-    if(!r.ok)throw Error('Falta la textura '+name);
-    return createImageBitmap(await r.blob(),{colorSpaceConversion:'none'});
-  }));
-  const terrain=document.createElement('canvas');
-  terrain.width=images[1].width;terrain.height=images[1].height;
-  const ctx=terrain.getContext('2d',{willReadFrequently:true});
-  ctx.drawImage(images[1],0,0);
-  const pixels=ctx.getImageData(0,0,terrain.width,terrain.height).data;
-  terrain.width=terrain.height=1;
-  const field=createField($('field'),pixels);
-  const draw=renderer(canvas,images);
-  let walking=false;
-  function explore(place=state){
-    walking=!walking;
-    state.spin=false;
-    if(walking){
-      Object.assign(state,{lon:place.lon,lat:place.lat});
-      field.enter(state.lon,state.lat);
-    }else field.leave();
-    document.body.classList.toggle('walking',walking);
-    $('field').hidden=!walking;
-    $('enter').textContent=walking?'Volver al globo':'Explorar aquí';
-    (walking?$('field'):canvas).focus();
-    request();
+function failure(e){console.error(String(e),e.stack);$('message').hidden=false;$('message').textContent='Error del visor 3D. '+e.message;}
+async function boot(){
+  if(!C)throw Error('Falta CesiumJS. Ejecuta npm ci y npm start.');
+  if(query.has('offline'))globalThis.HD_OFFLINE=true;
+  const [atlas,map]=await Promise.all([picture('surface'),picture('terrain'),prepareLocal()]);
+  const decode=document.createElement('canvas');
+  decode.width=3600;decode.height=1800;
+  const ctx=decode.getContext('2d');ctx.drawImage(map,0,0);
+  const data=ctx.getImageData(0,0,3600,1800).data;
+  decode.width=decode.height=1;
+  const mobile=matchMedia('(pointer: coarse)').matches;
+  if(globalThis.HD_LOGO)C.CreditDisplay.cesiumCredit=new C.Credit('<a href="https://cesium.com/"><img src="'+globalThis.HD_LOGO+'" title="Cesium ion"/></a>',true);
+  const terrain=terrainProvider(C,data,mobile);
+  const widget=new C.CesiumWidget('globe',{
+    terrainProvider:terrain.provider,baseLayer:false,skyBox:false,scene3DOnly:true,
+    useDefaultRenderLoop:false,showRenderLoopErrors:false,msaaSamples:1,
+    contextOptions:{webgl:{antialias:false,powerPreference:'high-performance'}}
+  });
+  const {scene}=widget,{camera,globe,canvas}=scene;
+  scene.screenSpaceCameraController.enableInputs=false;
+  scene.screenSpaceCameraController.enableCollisionDetection=false;
+  const sky=C.Color.fromCssColorString('#9ac8e2'),space=C.Color.fromCssColorString('#060d23');
+  const background=new C.Color();
+  scene.fog.density=.00016;
+  scene.fog.renderable=false;
+  globe.depthTestAgainstTerrain=true;
+  globe.enableLighting=false;
+  globe.showGroundAtmosphere=false;
+  globe.preloadAncestors=true;
+  globe.preloadSiblings=true;
+  globe.showSkirts=true;
+  globe.maximumScreenSpaceError=3;
+  globe.tileCacheSize=mobile?240:420;
+  globe.loadingDescendantLimit=mobile?8:14;
+  globe.baseColor=C.Color.fromCssColorString('#3478a1');
+  const mat=appearance(C,scene,atlas);
+  const cast=actors(C,scene,data);
+  const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
+    range:number('range',MAX,MIN,MAX),heading:number('heading',7,-360,360)*rad,tilt:number('tilt',24,12,85)};
+  let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
+  let last=0,lastPlan=-Infinity,first=true,frames=0;
+  const keys=new Set(),pointers=new Map(),help=document.querySelector('dialog');
+  const work=new C.Cartographic();
+  function ground(lon,lat){
+    work.longitude=lon*rad;work.latitude=lat*rad;
+    return globe.getHeight(work);
   }
-  $('enter').disabled=false;
-  $('enter').onclick=()=>explore();
-  images.forEach(i=>i.close());
-  const labels=['Agua','Bosque','Pradera','Arena','Montaña','Hielo','Sabana'];
-  const format=(x,pos,neg)=>Math.abs(x).toFixed(1)+'° '+(x<0?neg:pos);
-  let queued=false,last=0;
-  function request(){
-    if(!queued){queued=true;requestAnimationFrame(frame);}
-  }
-  function frame(t){
-    queued=false;
-    if(state.spin){state.lon+=Math.min(50,t-last)*.004/state.zoom;request();}
-    if(walking){
-      const {lon,lat,count}=field.tick(t,Math.min(.05,(t-last)/1000));
-      state.lon=lon;state.lat=lat;
-      if($('gems').value!==String(count))$('gems').value=String(count);
-      request();
-    }
-    last=t;
-    state.lon=wrap(state.lon);
-    state.lat=clamp(state.lat,-90,90);
-    state.zoom=clamp(state.zoom,1,96);
-    const {lon,lat,block}=state;
-    if(!walking)draw(state);
-    const {x,y}=fromDegrees(lon,lat);
-    const {height:h,id}=sample(pixels,x,y);
-    const label=labels[id].toUpperCase()+' · '+h.toLocaleString('es')+' m';
-    const coordinates=format(lat,'N','S')+'  '+format(lon,'E','O');
-    if($('location').value!==coordinates)$('location').value=coordinates;
-    if($('elevation').textContent!==label)$('elevation').textContent=label;
-    if(walking)return;
-    for(const key of ['cloud','flat','spin'])$(key).setAttribute('aria-pressed',String(state[key]));
-    $('spin').querySelector('path').setAttribute('d',state.spin?'M5 4h4v16H5zM15 4h4v16h-4z':'M6 3v18l14-9z');
+  function pixelSize(){
+    widget.resolutionScale=1/block;
     $('grid').textContent=block+'×';
-    $('message').hidden=true;
-    canvas.dataset.ready='true';
   }
-  const actions={
-    plus:()=>state.zoom*=1.5,minus:()=>state.zoom/=1.5,
-    spin:()=>state.spin=!state.spin,cloud:()=>state.cloud=!state.cloud,
-    flat:()=>{state.flat=!state.flat;if(state.flat&&state.zoom===1)state.lat=0;},
-    grid:()=>state.block=state.block%6+1,
-    home:()=>Object.assign(state,home),
-    help:()=>{field.stop();help.showModal();}
+  pixelSize();
+  function zoom(log){goal=clamp(log,Math.log(MIN),Math.log(MAX));}
+  function shift(angle,metres){
+    [state.lon,state.lat]=destination(state.lon,state.lat,angle,metres);
+    state.lat=clamp(state.lat,-89.99999,89.99999);
+  }
+  function rotate(dx,dy){
+    state.heading-=dx*.006;
+    state.tilt=clamp(state.tilt+dy*.23,12,85);
+  }
+  function go(lon,lat){
+    state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
+  }
+  $('plus').onclick=()=>zoom(goal-.95);
+  $('minus').onclick=()=>zoom(goal+.95);
+  $('near').onclick=()=>zoom(Math.log(24));
+  $('far').onclick=()=>zoom(Math.log(MAX));
+  $('distance').oninput=()=>zoom(Math.log(distanceAt(+$('distance').value/1000)));
+  $('grid').onclick=()=>{block=block%4+1;pixelSize();};
+  $('tilt').onclick=()=>{state.tilt=state.tilt<28?43:state.tilt<60?72:21;};
+  $('cloud').onclick=()=>{
+    mat.uniforms.clouds=1-mat.uniforms.clouds;
+    $('cloud').setAttribute('aria-pressed',String(!!mat.uniforms.clouds));
   };
-  for(const [id,fn] of Object.entries(actions))$(id).onclick=()=>{fn();request();};
-  for(const [name,lon,lat,zoom] of [
-    ['Sudamérica',-62,-14,1.82],['Caribe',-70,16,6],['Himalaya',86,30,8],
-    ['Sáhara',11,22,4],['Japón',137,36,9],['Antártida',0,-90,2.1]
-  ]){
-    const btn=document.createElement('button');
-    btn.textContent=name;
-    btn.onclick=()=>{if(walking)explore();Object.assign(state,{lon,lat,zoom,spin:false,flat:false});help.close();request();};
-    $('places').append(btn);
+  $('help').onclick=()=>{keys.clear();walking=null;help.showModal();};
+  for(const [name,lon,lat,range,heading] of places){
+    const b=document.createElement('button');b.textContent=name;
+    b.onclick=()=>{go(lon,lat);state.heading=heading*rad;state.tilt=24;zoom(Math.log(range));help.close();};
+    $('places').append(b);
   }
-  const pointers=new Map();
-  function gesture(){
-    const [[x,y],[u,v]=[x,y]]=pointers.values();
-    return [(x+u)/2,(y+v)/2,Math.hypot(x-u,y-v)];
-  }
-  function move(dx,dy){
-    const factor=(state.flat?360/Math.min(innerWidth,2*innerHeight):137/Math.min(innerWidth,innerHeight))/state.zoom;
-    state.lon-=dx*factor/(state.flat?1:Math.max(.25,Math.cos(state.lat*Math.PI/180)));
-    state.lat+=dy*factor;
-    state.spin=false; request();
-  }
-  let tap;
+  canvas.oncontextmenu=e=>e.preventDefault();
+  canvas.addEventListener('wheel',e=>{
+    e.preventDefault();
+    zoom(goal+clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1));
+  },{passive:false});
+  const gesture=()=>{
+    const [a,b=a]=pointers.values();
+    return [(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y)];
+  };
+  let tap=null;
   canvas.onpointerdown=e=>{
-    tap=pointers.size===0?[e.clientX,e.clientY]:null;
     canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId,[e.clientX,e.clientY]);
+    tap=!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});walking=null;
   };
   canvas.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;
-    if(tap&&Math.hypot(tap[0]-e.clientX,tap[1]-e.clientY)>6)tap=null;
     const [x,y,d]=gesture();
-    pointers.set(e.pointerId,[e.clientX,e.clientY]);
-    const [u,v,l]=gesture();
-    if(d>0&&l>0)state.zoom=clamp(state.zoom*l/d,1,96);
-    move(u-x,v-y);
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    const [u,v,l]=gesture(),dx=u-x,dy=v-y;
+    if(tap&&Math.hypot(tap[0]-u,tap[1]-v)>5)tap=null;
+    if(d>1&&l>1){zoom(goal+Math.log(d/l)*1.45);if(Math.abs(l-d)<3)rotate(dx,dy);}
+    else if(e.buttons===2||e.shiftKey)rotate(dx,dy);
+    else if(!tap)shift(state.heading+Math.atan2(-dx,dy),Math.hypot(dx,dy)*state.range/Math.max(innerWidth,innerHeight)*1.15);
   };
   canvas.onpointerup=e=>{
-    if(tap&&pointers.size===1&&Math.hypot(tap[0]-e.clientX,tap[1]-e.clientY)<=6){
-      const place=pick(state,e.clientX,e.clientY,canvas.clientWidth,canvas.clientHeight);
-      if(place)explore(place);
+    if(tap){
+      const ray=camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY));
+      const point=ray&&globe.pick(ray,scene);
+      if(point){
+        const p=C.Cartographic.fromCartesian(point),lon=p.longitude/rad,lat=p.latitude/rad;
+        if(state.range>450)go(lon,lat);else walking={lon,lat};
+      }
     }
     pointers.delete(e.pointerId);tap=null;
   };
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);tap=null;};
-  canvas.addEventListener('wheel',e=>{
-    e.preventDefault();
-    state.zoom=clamp(state.zoom*Math.exp(-clamp(e.deltaY,-200,200)*.002),1,96);
-    request();
-  },{passive:false});
   window.addEventListener('keydown',e=>{
-    if(help.open||e.ctrlKey||e.metaKey||e.altKey)return;
-    const key=e.key.toLowerCase();
-    if((key===' '||key==='enter')&&e.target.tagName==='BUTTON')return;
-    if(key==='enter'||(key==='escape'&&walking)){
-      if(!e.repeat)explore();
-      return;
+    if(help.open||e.ctrlKey||e.altKey||e.metaKey)return;
+    const k=e.key.toLowerCase();
+    if(k==='h')document.body.classList.toggle('clean');
+    if(k==='?'&&!e.repeat)$('help').click();
+    if(k==='+'||k==='=')zoom(goal-.42);
+    if(k==='-')zoom(goal+.42);
+    if(['w','a','s','d','shift','q','e','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
+      e.preventDefault();keys.add(k);walking=null;
     }
-    if(walking&&key!=='?'&&key!=='h')return;
-    const action={'+':'plus','=':'plus','-':'minus',m:'flat',n:'cloud',p:'grid',r:'home',' ':'spin','?':'help'}[key];
-    if(action)actions[action]();
-    else if(key==='h')document.body.classList.toggle('clean');
-    else if(key.startsWith('arrow'))move(key==='arrowleft'?30:key==='arrowright'?-30:0,key==='arrowup'?30:key==='arrowdown'?-30:0);
-    else return;
-    e.preventDefault();request();
   });
-  window.addEventListener('resize',request);
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();state.spin=false;});
-  canvas.addEventListener('webglcontextrestored',()=>location.reload());
-  request();
+  window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+  window.addEventListener('blur',()=>{keys.clear();pointers.clear();tap=walking=null;});
+  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
+  function move(dt){
+    rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowup','arrowdown')*dt*140);
+    const x=axis('d','a'),y=axis('w','s');
+    const speed=Math.max(5,state.range*.23)*(keys.has('shift')?3:1)*dt;
+    if(x||y){shift(state.heading+Math.atan2(x,y),speed);if(x)left=x<0;return true;}
+    if(walking){
+      const east=wrap(walking.lon-state.lon)*Math.cos(state.lat*rad),north=walking.lat-state.lat;
+      const dist=Math.hypot(east,north)*111195;
+      const dir=Math.atan2(east,north);
+      left=Math.sin(dir-state.heading)<0;
+      if(dist<=Math.max(speed,.12))go(walking.lon,walking.lat);else shift(dir,speed);
+      return true;
+    }
+    return false;
+  }
+  function update(t){
+    const dt=Math.min(.08,(t-last)/1000);last=t;
+    const delta=goal-Math.log(state.range);
+    // Limit travel in log-space. Never gate a frame on network or tile readiness.
+    const step=clamp(delta*(1-Math.exp(-7*dt)),-3.7*dt,3.7*dt);
+    state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
+    const moving=move(dt);
+    const {lon,lat,range}=state;
+    scene.backgroundColor=C.Color.lerp(sky,space,clamp(Math.log(range/35000)/Math.log(8),0,1),background);
+    const heading=state.heading;
+    const changing=Math.abs(delta)>.06;
+    globe.maximumScreenSpaceError=changing?(mobile?5:4):mobile?4:3;
+    if(t-lastPlan>250){
+      terrain.plan(lon,lat,range,heading,delta<-.03);
+      lastPlan=t;
+    }
+    terrain.stream.tick();
+    const h=ground(lon,lat);
+    if(Number.isFinite(h))surface=h;
+    let pitch=cameraPitch(range,state.tilt)*rad;
+    // Keep the camera on the visible side of local ridges on steep ground.
+    if(range<50000){
+      for(const f of [1,.6,.25]){
+        const [x,y]=destination(lon,lat,heading+Math.PI,range*f*Math.cos(pitch));
+        const floor=ground(x,y);
+        if(Number.isFinite(floor))pitch=Math.max(pitch,Math.min(1.53,Math.atan2(floor-surface+1,range*f*Math.cos(pitch))));
+      }
+    }
+    camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,surface),
+      new C.HeadingPitchRange(heading,-pitch,range));
+    const count=cast.tick(state,surface,t,moving,left);
+    if(frames++%3===0){
+      $('gems').value=String(count);
+      $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
+      $('elevation').textContent='COTA '+Math.round(surface)+' m';
+      $('site').textContent=lat.toFixed(4)+'°  '+lon.toFixed(4)+'°';
+      if(!$('distance').matches(':active'))$('distance').value=Math.round(1000*zoomAt(range));
+      if(first&&Number.isFinite(h)){$('message').hidden=true;canvas.dataset.ready='true';first=false;}
+    }
+  }
+  scene.preUpdate.addEventListener(()=>update(performance.now()));
+  scene.renderError.addEventListener((_,e)=>failure(e));
+  if(query.has('debug'))window.hopping={scene,state,terrain,widget,zoom,go};
+  widget.useDefaultRenderLoop=true;
 }
-start().catch(error=>{
-  console.error(error);
-  $('message').textContent='No se pudo iniciar el atlas. '+error.message;
-});
+boot().catch(failure);

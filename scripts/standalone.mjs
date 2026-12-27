@@ -1,22 +1,59 @@
-// Produce a portable build for browsers that cannot serve local ES modules.
-import {mkdir,readFile,writeFile} from 'node:fs/promises';
-const read=name=>readFile('web/'+name,'utf8');
-let html=await read('index.html');
-const images=await Promise.all(['surface','terrain'].map(async name=>{
-  const file=await readFile('web/maps/'+name+'.png');
-  return 'data:image/png;base64,'+file.toString('base64');
-}));
-const shader=(await read('render.js')).replace('export function renderer','function renderer');
-const strip=code=>code.replace(/^import .*;$/gm,'').replace(/^export /gm,'');
-const world=strip(await read('world.js'));
-const field=strip(await read('field.js'));
-const app=strip(await read('app.js'))
- .replace("fetch('./maps/'+name+'.png')","fetch(bundled[name])");
-if(app.includes('import {renderer}')||!app.includes('fetch(bundled[name])'))throw Error('El visor cambió. Revisa las rutas del empaquetador.');
-const embedded='const bundled='+JSON.stringify({surface:images[0],terrain:images[1]})+';';
-const css=await read('style.css');
-html=html.replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+css+'</style>')
- .replace('<script type="module" src="./app.js"></script>',()=>'<script type="module">'+embedded+'\n'+shader+'\n'+world+'\n'+field+'\n'+app+'</script>');
-if(!html.includes(embedded))throw Error('No se pudo incrustar el visor');
+import {build} from 'esbuild';
+import {mkdir,readFile,writeFile,readdir} from 'node:fs/promises';
+
+const cesium='node_modules/cesium/Build/Cesium/';
+const text=path=>readFile(path,'utf8');
+async function url(path){
+  const data=await readFile(path);
+  const type=path.endsWith('.png')?'image/png':path.endsWith('.json')?'application/json':'application/octet-stream';
+  return 'data:'+type+';base64,'+data.toString('base64');
+}
+async function bundle(file){
+  const result=await build({entryPoints:['web/'+file],bundle:true,write:false,format:'iife',target:'es2022'});
+  return result.outputFiles[0].text;
+}
+const files={};
+for(const file of ['maps/surface.png','maps/terrain.png','terrain/polar-etopo.bin','terrain/local.bin','terrain/global.bin',
+  ...['chamonix','regions/aconcagua'].flatMap(dir=>['metadata.json','elevation.bin'].map(name=>'terrain/'+dir+'/'+name))
+])files[file]=await url('web/'+file);
+const workers={};
+for(const name of ['procedural-worker.js','dem-decode-worker.js'])workers[name]=await bundle('terrain/'+name);
+const assets={};
+for(const file of ['approximateTerrainHeights.json',...(await readdir(cesium+'Assets/IAU2006_XYS')).map(name=>'IAU2006_XYS/'+name)])
+  assets[file]=JSON.parse(await text(cesium+'Assets/'+file));
+// Inline Cesium 1.127's worker bundle in each worker instead of a nested blob
+// importScripts, which browsers reject on a local file with an opaque origin.
+const engine=await text(cesium+'Cesium.js');
+const portable=engine.replace(/importScripts\("\$\{\w+\(CESIUM_WORKERS\)\}"\);/,()=>'${CESIUM_WORKERS};');
+if(engine===portable)throw Error('Revisar empaquetado de workers de Cesium');
+const setup=`
+const staticJson=${JSON.stringify(assets)};
+const fetchJson=Cesium.Resource.prototype.fetchJson;
+Cesium.Resource.prototype.fetchJson=function(...args){
+  const key=this.url.split('/Assets/')[1];
+  if(Object.hasOwn(staticJson,key))return Promise.resolve(staticJson[key]);
+  return fetchJson.apply(this,args);
+};
+window.HD_FILES=${JSON.stringify(files)};
+window.HD_LOGO=${JSON.stringify(await url(cesium+'Assets/Images/ion-credit.png'))};
+window.HD_WORKERS={};
+for(const [name,code] of Object.entries(${JSON.stringify(workers)})){
+  HD_WORKERS[name]=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+}`;
+const script=s=>'<script>'+s.replace(/<\\?\/script/gi,'<\\/script')+'</script>';
+const style=css=>'<style>'+css+'</style>';
+const parts=[
+  ['<link rel="stylesheet" href="./cesium/Widgets/CesiumWidget/CesiumWidget.css">',style(await text(cesium+'Widgets/CesiumWidget/CesiumWidget.css'))],
+  ['<link rel="stylesheet" href="style.css">',style(await text('web/style.css'))],
+  ['<script src="./cesium/Cesium.js"></script>',script(portable)],
+  ['<script type="module" src="./app.js"></script>',script(setup)+script(await bundle('app.js'))]
+];
+let html=await text('web/index.html');
+for(const [needle,replacement] of parts){
+  if(!html.includes(needle))throw Error(needle);
+  html=html.replace(needle,()=>replacement);
+}
+const license=await text('node_modules/cesium/LICENSE.md');
+html+='\n<!-- CesiumJS 1.127.0, portable build with inline worker initialization\n'+license.replaceAll('--','- -')+'\n-->';
 await mkdir('outputs',{recursive:true});
-await writeFile('outputs/Hopping-Dungeon.html',html);
+await writeFile('outputs/Hopping-Dungeon-3D.html',html);

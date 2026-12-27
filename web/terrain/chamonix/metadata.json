@@ -1,0 +1,23 @@
+{
+  "width": 801,
+  "height": 801,
+  "bbox": [
+    1001800,
+    6542200,
+    1003800,
+    6544200
+  ],
+  "crs": "EPSG:2154",
+  "datum": "IGN69",
+  "scale": 0.1,
+  "offset": 1000,
+  "min": 1401.834716796875,
+  "max": 2840.10693359375,
+  "nodata": 0,
+  "demLayer": "IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93",
+  "orthoLayer": "ORTHOIMAGERY.ORTHOPHOTOS",
+  "wms": "https://data.geopf.fr/wms-r",
+  "downloadDate": "2026-12-10",
+  "sha256": "8c52d1f97aabac882bb8adefcd6b0691c45f7bef388488d8d0f038009ff84689",
+  "license": "Licence Ouverte Etalab 2.0"
+}

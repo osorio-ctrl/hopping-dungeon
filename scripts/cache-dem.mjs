@@ -1,0 +1,42 @@
+// Keep the original RGB Terrarium bytes. A directory allows individual tiles
+// to be refreshed without replacing the remaining data.
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {mercator} from '../web/terrain/dem.js';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+const curl=promisify(execFile);
+const locations=[[6.909,45.922],[-70.011,-32.653],[-43.25,-22.93]];
+const keys=new Set();
+for(const [lon,lat] of locations)for(let z=4;z<=12;z++){
+  const [cx,cy]=mercator(lon,lat,z).map(k=>(k+.5)/256);
+  const halo=(z===12?.9:.38);
+  for(let y=Math.floor(cy-halo);y<=cy+halo;y++)for(let x=Math.floor(cx-halo);x<=cx+halo;x++)keys.add([z,x,y].join('/'));
+}
+const root='web/terrain/tiles';
+await mkdir(root,{recursive:true});
+const globalPack=process.argv.includes('--global');
+if(globalPack){
+  keys.clear();
+  for(let z=0;z<=3;z++)for(let x=0;x<2**z;x++)for(let y=0;y<2**z;y++)
+    keys.add([z,x,y].join('/'));
+}
+const queue=[...keys];
+const cached=[];
+await Promise.all(Array.from({length:6},async()=>{
+  while(queue.length){
+    const k=queue.shift(),name=k.replaceAll('/','-')+'.png',file=root+'/'+name;
+    try{
+      let body=await readFile(file).catch(()=>null);
+      if(!body){
+        const url='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+k+'.png';
+        body=(await curl('curl',['-fsSL','--retry','2','--max-time','25',url],{encoding:'buffer'})).stdout;
+        if(body.readUInt32BE(0)!==0x89504e47||body.readUInt32BE(16)!==256||body.readUInt32BE(20)!==256)throw Error('invalid DEM');
+        await writeFile(file,body);
+      }
+      cached.push(k);
+    }catch(e){console.warn(k,e.message);}
+  }
+}));
+if(cached.length!==keys.size)throw Error('Faltan teselas, repite la descarga para completarla.');
+await writeFile(root+(globalPack?'/global.json':'/manifest.json'),JSON.stringify(cached.sort(),null,2)+'\n');
+console.log('Tiles',cached.length,'/',keys.size);

@@ -27,29 +27,23 @@ dialog::backdrop{background:#0009}form{float:right}h2{margin-top:5px}b{color:var
 @media(max-width:620px){strong{font-size:13px;letter-spacing:1px}header small{font-size:9px;letter-spacing:1px}header{gap:7px}header svg{width:26px}.tools{gap:4px}.tools button{min-width:34px;height:39px;padding:4px}output{font-size:12px}footer small{font-size:10px;letter-spacing:.5px}}
 @media(max-width:360px){header svg{display:none}}
 [hidden]{display:none!important}
-#field{position:fixed;inset:0;cursor:crosshair}
-#enter{position:fixed;bottom:var(--pad);left:50%;transform:translateX(-50%);background:#ffe291;border:2px solid #fff0bd;border-bottom:3px solid #ce9040;color:#291f36;font-size:15px;min-height:46px;padding:0 22px;white-space:nowrap;box-shadow:0 3px #261734,0 5px 22px #0a0c2466}
-#enter:disabled{display:none}
-#pin{position:fixed;top:50%;left:50%;width:14px;height:14px;border:3px solid #ffdf81;transform:translate(-50%,-50%) rotate(45deg);box-shadow:0 0 0 2px #392849,inset 0 0 0 1px #392849;pointer-events:none}
-#inventory{display:none;position:fixed;right:calc(var(--pad) + 53px);top:var(--pad);padding:10px 15px;color:white;background:#101831d9;border-radius:4px}
-#inventory span{color:#ffdf75;font-size:18px}
-.walking :is(.tools button:not(#help),.zoom,#spin,#pin){display:none}
-.walking #inventory{display:block}
-.walking :is(header,footer){padding:10px 14px;background:#0b1630d9;border-radius:4px}
-.walking header{top:var(--pad)}
-.walking footer small{margin-top:4px}
-.walking header svg{height:28px}
-.clean :is(#enter,#pin,#inventory){display:none}
-@media(max-width:800px){
-  #enter{bottom:calc(var(--pad) + 67px);font-size:14px}
-  .walking #enter{bottom:var(--pad);left:auto;right:var(--pad);transform:none;padding:0 11px}
-  .walking :is(header,footer){padding:7px}
-  .walking header strong{font-size:12px}
-  .walking footer output{font-size:11px}
-  .walking footer small{font-size:9px}
-  .walking header svg{display:none}
+#globe{position:fixed;inset:0}
+header,#stats,#inventory,.travel{position:fixed;background:#0b1630de;padding:11px 15px;border:1px solid #435572;border-radius:6px}
+#stats{bottom:var(--pad);left:var(--pad);pointer-events:none}
+#inventory{top:calc(var(--pad) + 74px);left:var(--pad);color:#ffd575;pointer-events:none}
+.travel{display:flex;align-items:center;gap:10px;bottom:var(--pad);left:50%;transform:translateX(-50%);padding:6px}
+.travel button{padding:0 13px;font-size:14px;color:#ffe699}
+#distance{width:min(25vw,300px);accent-color:#ffdc86;cursor:pointer}
+#message{background:#0b1630ed;padding:14px;border-radius:6px}
+.clean :is(#stats,#inventory,.travel){display:none}
+.cesium-widget-credits{font-size:9px;max-width:100%}
+@media(max-width:850px){
+  #stats{bottom:calc(var(--pad) + 75px);padding:7px}
+  .zoom{bottom:calc(var(--pad) + 75px)}
+  .travel{bottom:22px;gap:6px}
+  #distance{width:36vw}
+  header{padding:8px}
+  #inventory{top:calc(var(--pad) + 58px);padding:6px 10px}
+  strong{font-size:12px;letter-spacing:.5px}
 }
-@media(max-width:390px){header svg{display:none}strong{font-size:11px}}
-@media(max-height:520px){#enter{bottom:var(--pad)}}
-
-@media(max-width:430px){.walking header{max-width:46vw}.walking #inventory{right:calc(var(--pad) + 43px);padding:8px}.walking #enter{font-size:12px;padding-inline:9px}}
+@media(max-height:450px){.zoom{bottom:38px}#stats{bottom:35px}.travel{padding:3px;bottom:26px}#distance{width:18vw}}

@@ -1,0 +1,20 @@
+{
+  "bbox": [
+    -70.095,
+    -32.755,
+    -69.925,
+    -32.594
+  ],
+  "width": 580,
+  "height": 580,
+  "scale": 0.1,
+  "offset": 1000,
+  "min": 3370.6483611805997,
+  "max": 6912.518180012546,
+  "from": [
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S33_00_W071_00_DEM/Copernicus_DSM_COG_10_S33_00_W071_00_DEM.tif",
+    "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S33_00_W070_00_DEM/Copernicus_DSM_COG_10_S33_00_W070_00_DEM.tif"
+  ],
+  "date": "2026-12-10",
+  "datum": "EGM2008 (approximate placement)"
+}
