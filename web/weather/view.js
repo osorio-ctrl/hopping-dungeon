@@ -81,7 +81,7 @@ export function weather(C,scene,mat,data,buffers,ground,query){
         if(pending.next().done){pending=null;dirty=true;break;}
       }while(performance.now()<budget);
     }
-    if(dirty&&(open||range>400000)){
+    if(dirty&&(open||range>30000)){
       globalMap.update(model.layers[layer],field,layer,model.layers[0].cloud);
       dirty=false;
     }
@@ -188,16 +188,13 @@ vec3 airTint(float f){
   return mix(a,vec3(.89,.21,.35),smoothstep(.75,1.,f));
 }
 vec3 atmosphereColor(vec3 color,vec3 up,vec3 east,vec3 north,vec3 eye,float orbit){
-  if(airOverlay<.5&&(orbit<=0.||clouds<.5))return color;
+  if(airOverlay<.5)return color;
   vec2 st=hdUV(up);
   vec4 cell=textureLod(airMap,vec2(st.x+.5/360.,((1.-st.y)*180.+.5)/181.),0.);
-  if(airOverlay>.5){
-    if(microWeight>0.){
-      vec2 p=airEye-vec2(dot(eye,east),dot(eye,north));
-      float k=microWeight*(1.-smoothstep(150.,208.,length(p)));
-      cell.b=mix(cell.b,textureLod(localMap,.5+p/${(side*spacing).toFixed(1)},0.).b,k);
-    }
-    return mix(color,airTint(cell.b),.78);
+  if(microWeight>0.){
+    vec2 p=airEye-vec2(dot(eye,east),dot(eye,north));
+    float k=microWeight*(1.-smoothstep(150.,208.,length(p)));
+    cell.b=mix(cell.b,textureLod(localMap,.5+p/${(side*spacing).toFixed(1)},0.).b,k);
   }
-  return mix(color,vec3(.94,.97,1.),orbit*smoothstep(.12,1.,cell.a)*.74);
+  return mix(color,airTint(cell.b),.78);
 }`;

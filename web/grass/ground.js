@@ -104,7 +104,7 @@ vec3 hdGround(vec3 world,vec3 up,vec3 normal,vec3 base,float h,float dist,vec3 l
   shore*=mix(vec3(1.),vec3(.60,.71,.78),wet);
   land=mix(land,shore,beach*(1.-snow));
   land*=1.+.13*(broad-.5)+micro*(.21*(fine-.5)+.21*(grain-.5));
-  vec3 sun=normalize(up*.73-east*.68+north*.46);
+  vec3 sun=sunWorld;
   float shade=dot(normal,sun);
   float relief=smoothstep(2400.,42000.,dist)*(1.-smoothstep(480000.,1600000.,dist));
   float lit=.46+.59*max(0.,shade)+relief*.46*(shade-dot(up,sun));

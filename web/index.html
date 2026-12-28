@@ -23,7 +23,7 @@
 <div class="tools">
 <button id="meadow" title="Mostrar u ocultar el pasto" aria-label="Pasto" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 20h18M6 20q0-6-4-11 6 1 8 8Q11 7 8 3q7 3 7 13 3-8 7-9-4 7-4 13"/></svg><span>Pasto</span></button>
 <button id="spin" title="Girar la cámara" aria-label="Giro automático" aria-pressed="false"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="4.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v5m0 10v5"/></svg><span>Giro</span></button>
-<button id="cloud" title="Nubes orbitales" aria-label="Nubes" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M6 19a4.5 4.5 0 0 1 0-9 6 6 0 0 1 12 1 4 4 0 0 1 0 8Z"/></svg></button>
+<button id="cloud" title="Cielo, nubes y hora" aria-label="Cielo" aria-expanded="false" aria-controls="skyPanel"><svg viewBox="0 0 24 24"><path d="M6 19a4.5 4.5 0 0 1 0-9 6 6 0 0 1 12 1 4 4 0 0 1 0 8Z"/></svg></button>
 <button id="grid" title="Tamaño del píxel" aria-label="Píxel">2×</button>
 <button id="help" aria-label="Destinos y ayuda">?</button>
 </div>
@@ -48,6 +48,32 @@
   <div><b id="metric"></b><span id="stamp"></span></div>
   <div><span><b id="bearing">↑</b> <span id="velocity"></span></span><span id="airStats"></span></div>
 </section>
+<section id="skyPanel" aria-label="Cielo y luz" hidden>
+  <div class="skyTitle"><b>CIELO Y LUZ</b><output id="skyTime"></output><button id="closeSky" aria-label="Cerrar cielo">×</button></div>
+  <div class="skyRow"><button id="frameSky">Mirar arriba</button><button id="cleanSky">Ocultar interfaz</button></div>
+  <label>Hora solar media<input id="hour" type="range" min="0" max="1439" step="1"></label>
+  <div class="skyRow" id="skyTimes"><button data-moment="rise">Alba</button><button data-moment="noon">Día</button><button data-moment="set">Ocaso</button><button data-moment="night">Noche</button></div>
+  <div class="skyRow"><input id="skyDate" aria-label="Fecha solar" type="date" min="2000-01-02" max="2050-12-30"><select id="skySpeed" aria-label="Velocidad del reloj"><option value="0">Pausa</option><option value="1">1×</option><option value="60">60×</option><option value="600">600×</option><option value="1800">1800×</option></select><button id="realTime">Ahora</button></div>
+  <label>Nubes<select id="cloudKind"></select></label>
+  <label>Cobertura<input id="cloudAmount" type="range" min="0" max="100"></label>
+  <label>Encuadre<input id="skyAngle" type="range" min="-15" max="85"></label>
+  <div id="skyRead"></div>
+  <details><summary>Atmósfera y color</summary>
+    <label>Temperatura <output id="tempLabel"></output><input id="tempBias" type="range" min="-18" max="18" value="0"></label>
+    <label>Viento visual<select id="skyDrift"><option value="1">1×</option><option value="6" selected>6×</option><option value="24">24×</option><option value="0">Detener</option></select></label>
+    <label>Detalle<select id="skyQuality"><option value="12">Ligero</option><option value="22">Normal</option><option value="36">Alto</option></select></label>
+    <div id="skyColors"><label>Cénit<input type="color" id="zenith"></label><label>Horizonte<input type="color" id="horizon"></label><label>Hacia el Sol<input type="color" id="toward"></label><label>Lado opuesto<input type="color" id="away"></label><label>Luz de nube<input type="color" id="light"></label><label>Sombra<input type="color" id="shade"></label><label>Bordes<input type="color" id="rim"></label></div>
+    <div class="skyRow"><button id="savePalette">Fijar a esta hora</button><button id="resetPalette">Restablecer</button></div>
+    <small id="keyStatus"></small>
+  </details>
+  <details><summary>Sistema solar · SpaceTime</summary>
+    <select id="target" aria-label="Cuerpo celeste"></select>
+    <div id="astroRead"></div>
+    <div class="skyRow"><button id="track">Centrar</button><button id="lens">Ampliar</button></div>
+    <small id="astroNote"></small>
+  </details>
+</section>
+<button id="restoreSky" hidden aria-label="Mostrar interfaz">✧</button>
 <dialog>
 <form method="dialog"><button aria-label="Cerrar">×</button></form>
 <h2>Explora la Tierra</h2>
@@ -55,7 +81,7 @@
 <p>Activa <b>Giro</b> para observar el horizonte. Alterna <b>Pasto</b> para comparar las plantas con el color del suelo. El giro se detiene al rotar la cámara manualmente.</p>
 <p>Usa la rueda, pellizca con dos dedos o desliza el control entre Maga y Órbita. Ambos botones mueven la misma cámara.</p>
 <p>Arrastra para desplazarte. Gira e inclina la vista con el botón derecho o arrastra con dos dedos. Cerca del suelo, camina con WASD o toca un destino. Corre con Mayús. Recoge los cristales dorados a pie o nadando.</p>
-<p>Abre <b>Clima</b> para leer la celda central. Las líneas indican hacia dónde sopla el viento. Prueba <b>Borrasca</b> o mira el oleaje en <b>Playa</b>.</p>
+<p>El icono de nube abre <b>Cielo y luz</b>. Elige Ocaso o Alba para orientar la cámara, o amplía un astro en Sistema solar. Abre <b>Clima</b> para leer la celda central. Las líneas indican hacia dónde sopla el viento. Prueba <b>Borrasca</b> o mira el oleaje en <b>Playa</b>.</p>
 <div id="places"></div>
 <p>Desde lejos, toca el planeta para centrar el recorrido. Usa Q/E para girar, las flechas verticales para inclinar y H para ocultar los controles.</p>
 <p>Datos de Mapzen / AWS, NOAA ETOPO, NASA Blue Marble, Natural Earth, IGN LiDAR HD y Copernicus DEM. Clima simulado a partir de NOAA GFS del 26 dic 2026, 03 UTC. Cada segundo avanza 15 minutos de circulación global.</p>

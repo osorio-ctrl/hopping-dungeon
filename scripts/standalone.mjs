@@ -14,7 +14,8 @@ async function bundle(file){
   return result.outputFiles[0].text;
 }
 const files={};
-for(const file of ['mage/maga.glb','anywater/lakes.bin','weather/gfs0.bin','weather/gfs1.bin','weather/gfs2.bin','grass/grass-atlas.png','maps/surface.png','maps/terrain.png','terrain/polar-etopo.bin','terrain/local.bin','terrain/global.bin',
+for(const file of ['sky/moon.bin',...Array.from({length:13},(_,i)=>'sky/'+(2000+i*4)+'.bin'),
+  'mage/maga.glb','anywater/lakes.bin','weather/gfs0.bin','weather/gfs1.bin','weather/gfs2.bin','grass/grass-atlas.png','maps/surface.png','maps/terrain.png','terrain/polar-etopo.bin','terrain/local.bin','terrain/global.bin',
   ...['chamonix','regions/aconcagua'].flatMap(dir=>['metadata.json','elevation.bin'].map(name=>'terrain/'+dir+'/'+name))
 ])files[file]=await url('web/'+file);
 const workers={'sim-worker.js':await bundle('weather/sim-worker.js'),'grass-worker.js':await bundle('grass/grass-worker.js')};

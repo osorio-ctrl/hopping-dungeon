@@ -1,3 +1,4 @@
+import {installSky} from './sky/system.js';
 import {mage} from './mage/world.js';
 import {surfaceHeight} from './grass/horizon.js';
 import {installJoins} from './joins.js';
@@ -122,7 +123,8 @@ async function boot(){
     $('spin').setAttribute('aria-pressed',String(on));
     $('spin').title=on?'Detener el giro':'Girar la cámara';
   }
-  $('spin').onclick=()=>setSpin(!rotating);
+  const dome=await installSky(C,scene,mat,state,climate,query,mobile,setSpin);
+  $('spin').onclick=()=>{dome.ui.cancel();setSpin(!rotating);};
   $('meadow').onclick=()=>{
     mat.uniforms.meadows=1-mat.uniforms.meadows;
     $('meadow').setAttribute('aria-pressed',String(!!mat.uniforms.meadows));
@@ -130,24 +132,22 @@ async function boot(){
   function rotate(dx,dy){
     if(dx||dy)setSpin(false);
     state.heading-=dx*.006;
+    if((dx||dy)&&dome.ui.rotate(dy))return;
     state.tilt=clamp(state.tilt+dy*.23,12,85);
   }
   function go(lon,lat){
+    dome.ui.reset();
     state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   $('plus').onclick=()=>zoom(goal-.95);
   $('minus').onclick=()=>zoom(goal+.95);
-  $('near').onclick=()=>zoom(Math.log(24));
-  $('far').onclick=()=>zoom(Math.log(MAX));
+  $('near').onclick=()=>{dome.ui.reset();zoom(Math.log(24));};
+  $('far').onclick=()=>{dome.ui.reset();zoom(Math.log(MAX));};
   $('distance').oninput=()=>zoom(Math.log(distanceAt(+$('distance').value/1000)));
   $('grid').onclick=()=>{block=block%4+1;pixelSize();};
-  $('tilt').onclick=()=>{state.tilt=state.tilt<28?43:state.tilt<60?72:21;};
-  $('cloud').onclick=()=>{
-    mat.uniforms.clouds=1-mat.uniforms.clouds;
-    $('cloud').setAttribute('aria-pressed',String(!!mat.uniforms.clouds));
-  };
-  $('action').onchange=()=>{if($('action').value)zoom(Math.log(16));$('action').blur();};
-  $('inspect').addEventListener('click',()=>{keys.clear();walking=null;});
+  $('tilt').onclick=()=>{dome.ui.reset();state.tilt=state.tilt<28?43:state.tilt<60?72:21;};
+  $('action').onchange=()=>{dome.ui.reset();if($('action').value)zoom(Math.log(16));$('action').blur();};
+  $('inspect').addEventListener('click',()=>{dome.ui.reset();keys.clear();walking=null;});
   $('help').onclick=()=>{keys.clear();walking=null;help.showModal();};
   for(const [name,lon,lat,range,heading] of places){
     const b=document.createElement('button');b.textContent=name;
@@ -206,9 +206,9 @@ async function boot(){
       if(e.key==='Escape')$('closeMage').click();
       return;
     }
-    if(help.open||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
+    if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
     const k=e.key.toLowerCase();
-    if(k==='h')document.body.classList.toggle('clean');
+    if(k==='h'){document.body.classList.toggle('clean');$('restoreSky').hidden=true;}
     if(k==='?'&&!e.repeat)$('help').click();
     if(k==='+'||k==='=')zoom(goal-.42);
     if(k==='-')zoom(goal+.42);
@@ -248,6 +248,7 @@ async function boot(){
     state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
     const moving=move(dt);
     if(rotating&&!help.open)state.heading+=dt*.34;
+    const view=dome.start(t);
     const {lon,lat,range}=state;
     scene.backgroundColor=C.Color.lerp(sky,space,clamp(Math.log(range/35000)/Math.log(8),0,1),background);
     const heading=state.heading;
@@ -275,9 +276,12 @@ async function boot(){
     }
     camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,surface),
       new C.HeadingPitchRange(heading,-pitch,range));
+    if(!first&&view.elevation!==undefined&&range<26000)
+      camera.lookUp((pitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     lakes.update(state);
     state.lake=lakes.contains(lon,lat);
     climate.tick(state,surface,t);
+    dome.tick(t,view);
     shore.tick(state,h,t);
     if(Number.isFinite(h))water.tick(state,surface,t);
     const eye=camera.positionWC;
@@ -296,7 +300,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

@@ -1,0 +1,175 @@
+// Rays, density and lighting are evaluated in Earth-fixed kilometres.
+// The scaled ellipsoid keeps the shell above the poles at the same altitude.
+export const common=`
+uniform sampler2D depthTexture;
+uniform sampler2D turbulence;
+uniform vec4 solarDisk;
+uniform vec4 lunarDisk;
+uniform vec3 upperTint;
+uniform vec3 horizonTint;
+uniform vec3 towardTint;
+uniform vec3 awayTint;
+uniform vec3 rimTint;
+uniform vec3 litTint;
+uniform vec3 shadeTint;
+uniform vec3 skyEye;
+in vec2 v_textureCoordinates;
+const float radius=6378.137;
+const vec3 scaleEarth=vec3(1.,1.,1.00336409);
+vec3 viewingRay(){
+  vec4 q=czm_inverseProjection*vec4(v_textureCoordinates*2.-1.,0.,1.);
+  return normalize(czm_inverseViewRotation*q.xyz);
+}
+float pathLimit(){
+  float z=texture(depthTexture,v_textureCoordinates).r;
+  if(z>=.9999999||z<=0.)return 1.e6;
+  vec4 q=czm_windowToEyeCoordinates(gl_FragCoord.xy,z);
+  return length(q.xyz/q.w)*.001;
+}
+float field3(vec3 p){
+  vec3 i=mod(floor(p),256.),f=fract(p);f=f*f*(3.-2.*f);
+  vec2 v=textureLod(turbulence,(i.xy+vec2(37.,17.)*i.z+f.xy+.5)/256.,0.).rg;
+  return mix(v.r,v.g,f.z);
+}
+float sat(float x){return clamp(x,0.,1.);}
+vec3 atmosphere(vec3 rd,vec3 up,float sun){
+  float h=sat(dot(rd,up));
+  float glow=sat(dot(rd,solarDisk.xyz)*.5+.5);
+  float twilight=smoothstep(-.2,-.04,sun)*(1.-smoothstep(.03,.32,sun));
+  float daylight=smoothstep(-.14,.23,sun);
+  vec3 zenith=mix(vec3(.014,.021,.073),vec3(.12,.39,.78),daylight);
+  vec3 horizon=mix(vec3(.075,.104,.18),vec3(.76,.87,.97),daylight);
+  float side=pow(glow,3.);
+  float band=exp(-abs(h-.14)*6.);
+  vec3 fire=mix(vec3(.54,.43,.68),vec3(.93,.41,.285),side);
+  fire=mix(fire,vec3(1.35,.9,.34),exp(-h*14.)*side);
+  zenith=mix(zenith,vec3(.17,.255,.49),twilight*.72);
+  horizon=mix(horizon,fire,twilight*(.5+.5*side));
+  vec3 col=mix(horizon*horizonTint,zenith*upperTint,pow(h,.37));
+  col+=twilight*band*(vec3(.21,.074,.13)+side*vec3(.23,.072,.022));
+  col+=smoothstep(-.16,.02,sun)*pow(glow,15.)*vec3(.20,.17,.105);
+  col+=max(0.,dot(up,lunarDisk.xyz))*pow(.5+.5*dot(rd,lunarDisk.xyz),18.)*.1;
+  return col*mix(awayTint,towardTint,smoothstep(.17,.91,glow));
+}`;
+export const volumeSource=common+`
+uniform vec4 band;
+uniform vec4 weather;
+uniform vec3 driftLow;
+uniform vec3 driftMiddle;
+uniform vec3 driftHigh;
+uniform sampler2D cloudField;
+uniform float detail;
+float density(vec3 p,float h,float k,float cover){
+  float z=sat(h);
+  vec3 adv=k<3.5?driftLow:k<6.5?driftMiddle:driftHigh;
+  if(k>9.5)adv=mix(driftLow,driftHigh,z*z);
+  p-=adv;
+  // Rotate the noise lattice so there is no privileged geographic axis.
+  vec3 a=mat3(.0,.8,.6,-.8,.36,-.48,-.6,-.48,.64)*p*.51;
+  float shape=4.*z*(1.-z);
+  float optical=1.;
+  float envelope=.32;
+  if(k<1.5){a*=.53;envelope=.14;}
+  else if(k<2.5){a*=1.67;envelope=.25;}
+  else if(k<3.5){a*=1.68;shape=smoothstep(.03,.21,z)*(1.-smoothstep(.33,.94,z));envelope=.39;}
+  else if(k<4.5){a*=.26;optical=1.8;envelope=.18;}
+  else if(k<5.5){a*=.41;optical=.46;envelope=.19;}
+  else if(k<6.5){a*=1.9;a.y+=.25*a.x;optical=.7;}
+  else if(k<7.5){a*=.27;optical=.11;envelope=.15;}
+  else if(k<8.5){
+    a*=1.31;a+=.29*field3(a*.72);
+    a-=.9*vec3(.80,.48,.36)*dot(a,vec3(.80,.48,.36));
+    optical=.22;
+  }else if(k<9.5){a*=4.1;optical=.43;envelope=.26;}
+  else{
+    a*=.245;
+    a*=1.-(z*3.8+3.*smoothstep(.66,.86,z))/radius;
+    shape=.83+.36*smoothstep(.61,.86,z)-.56*smoothstep(.91,1.,z);
+    optical=1.35;
+  }
+  float macro=field3(a*.47);
+  a+=.36*field3(a*1.87);
+  float q=.16*macro+.43*field3(a)+.21*field3(a*2.21+17.)+.13*field3(a*5.17)+.07*field3(a*11.6);
+  float f=q-.518+(cover-.5)*.6-envelope*(1.-shape);
+  return smoothstep(-.045,.142,f)*smoothstep(.0,.10,z)*(1.-smoothstep(.91,1.,z))*optical;
+}
+vec2 hits(float height,float proj,float eye2){
+  float r=radius+height;
+  float disc=proj*proj+r*r-eye2;
+  if(disc<=0.)return vec2(1.e6,-1.e6);
+  float root=sqrt(disc);
+  return vec2(-proj-root,-proj+root);
+}
+void main(){
+  out_FragColor=vec4(0.);
+  if(weather.x<=0.)return;
+  vec3 rd=viewingRay(),v=normalize(rd*scaleEarth),o=skyEye*scaleEarth;
+  float limit=pathLimit()*length(rd*scaleEarth);
+  float proj=dot(o,v),eye2=dot(o,o),alt=length(o)-radius;
+  if(limit<.04||alt+limit<band.x)return;
+  float farView=smoothstep(40.,260.,alt);
+  float base=mix(band.x,2.,farView),width=mix(band.y,6.,farView);
+  vec2 outer=hits(base+width,proj,eye2),inner=hits(base,proj,eye2);
+  // Each reduced pixel covers several terrain depths. At orbital scale
+  // use the analytic limb rather than a neighbouring depth sample.
+  if(alt>40.)limit=mix(limit,outer.y,farView);
+  float start=max(0.,outer.x),end=min(outer.y,limit);
+  if(inner.x<0.&&inner.y>0.)start=max(start,inner.y);
+  if(inner.x>=0.)end=min(end,inner.x);
+  end=min(end,start+mix(95.,580.,farView));
+  if(start>=end)return;
+  vec3 center=normalize(o+v*(start+.45*(end-start)));
+  float cover=band.z;
+  if(weather.y>0.){
+    vec2 uv=vec2(.5+atan(center.y,center.x)/6.2831853,.5-asin(clamp(center.z,-1.,1.))/3.14159265);
+    float global=textureLod(cloudField,uv,0.).a;
+    cover=mix(cover,sat(global*.92+weather.z-.40),weather.y);
+  }
+  float count=mix(detail,6.,farView);
+  float stepKm=(end-start)/count;
+  float adapt=(1.-farView)*smoothstep(.22,1.9,stepKm)*.81;
+  float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float T=1.;
+  vec3 light=vec3(0.);
+  float mu=max(dot(rd,solarDisk.xyz),0.);
+  float kind=band.w;
+  for(int i=0;i<38;i++){
+    if(float(i)>=count||T<.018)break;
+    float u=(float(i)+.13+.74*jitter)/count;
+    float t=start+(end-start)*mix(u,u*u,adapt);
+    float ds=stepKm*mix(1.,2.*u,adapt);
+    vec3 p=o+v*t;
+    float height=length(p)-radius,z=(height-base)/width;
+    vec3 up=normalize(p);
+    float sun=dot(up,solarDisk.xyz);
+    float rho=0.;
+    if(farView<1.)rho=density(p,z,kind,cover);
+    if(farView>0.){
+      float broad=field3(p*.005)+.35*field3(p*.014);
+      float layer=smoothstep(.24,.86,cover+.40*(broad-.68));
+      rho=mix(rho,layer*.126*4.*z*(1.-z),farView);
+    }
+    if(rho<.002)continue;
+    float optical=rho*min(ds,1.4)*2.1;
+    float opacity=1.-exp(-optical);
+    float shadow=farView<1.?density(p+solarDisk.xyz*.31,z+sun*.31/width,kind,cover):.08;
+    float direct=exp(-2.48*shadow-.98*rho);
+    float solarHeight=sun+sqrt(max(0.,2.*height/radius));
+    float day=smoothstep(-.115,.19,solarHeight);
+    float dusk=smoothstep(-.135,-.025,solarHeight)*(1.-smoothstep(.018,.27,solarHeight))*(1.-.82*farView);
+    vec3 cool=mix(vec3(.026,.036,.078),vec3(.35,.425,.565),day);
+    cool=mix(cool,vec3(.208,.168,.345),dusk*.86);
+    vec3 warm=mix(vec3(1.34,.50,.23),vec3(1.06,1.04,1.),smoothstep(.01,.235,solarHeight));
+    warm=mix(vec3(.12,.145,.23),warm,smoothstep(-.11,.006,solarHeight));
+    float rim=(1.-farView)*pow(mu,20.)*(.06+direct*.67);
+    float illumination=sat(.05+.48*z+.96*direct-.23*rho+rim);
+    vec3 c=mix(cool*shadeTint,warm*litTint,illumination);
+    c+=dusk*vec3(.48,.24,.075)*(.075+direct)*(.52+mu)*litTint;
+    c+=day*rim*vec3(.73,.60,.38);
+    c*=mix(vec3(1.),rimTint,sat(direct+.48*rim));
+    c=mix(c,atmosphere(rd,up,sun),(.87-.87*farView)*(1.-exp(-t*.052)));
+    light+=T*opacity*c;
+    T*=1.-opacity;
+  }
+  out_FragColor=vec4(light,1.-T);
+}`;

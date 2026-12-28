@@ -25,7 +25,7 @@ export function appearance(C,scene,atlas,data){
       lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
       airWind:new C.Cartesian2(),airEye:new C.Cartesian2(),airOverlay:0,microWeight:0,
       airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
-      coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,clouds:1.0,meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
+      coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,sunWorld:new C.Cartesian3(1,0,0),meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
       coastOffset:new C.Cartesian2(),coastEast:new C.Cartesian3(),coastNorth:new C.Cartesian3(),...seaUniforms(C)},source:`
 ${waterSource}
 ${groundSource}
@@ -129,7 +129,6 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   float facing=max(0.,dot(eyeDir,up));
   float orbit=smoothstep(800000.,8000000.,dist);
   color*=1.-orbit*.41*(1.-facing);
-  color*=1.-orbit*.55*smoothstep(.15,.95,dot(up,normalize(czm_inverseViewRotation*vec3(1.,-.45,0.))));
   color=mix(color,vec3(.26,.75,1.),orbit*pow(1.-facing,3.)*.8);
   color=atmosphereColor(color,up,east,north,czm_inverseViewRotation*eye,orbit);
   m.diffuse=clamp(color,0.,1.);
@@ -140,22 +139,5 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   material.uniforms.atlas=palette;
   scene.globe.material=material;
   scene.postProcessStages.fxaa.enabled=false;
-  scene.postProcessStages.add(new C.PostProcessStage({
-    name:'HoppingPixel',
-    fragmentShader:`uniform sampler2D colorTexture;
-    in vec2 v_textureCoordinates;
-    void main(){
-      vec4 color=texture(colorTexture,v_textureCoordinates);
-      ivec2 p=ivec2(gl_FragCoord.xy);
-      if(length(color.rgb-vec3(.024,.051,.137))<.015){
-        vec2 tile=floor(gl_FragCoord.xy/11.);
-        float n=fract(sin(dot(tile,vec2(7.137,31.13)))*8192.);
-        vec2 r=mod(floor(gl_FragCoord.xy),11.)-floor(11.*vec2(fract(n*31.),fract(n*53.)));
-        if(n>.85&&dot(r,r)<.5)color.rgb+=vec3(.55,.72,.89)*n;
-      }
-      float d=float((p.x%2)*2+(p.y%2)*3-2)*.085;
-      out_FragColor=vec4(floor(color.rgb*31.+.5+d)/31.,color.a);
-    }`
-  }));
   return material;
 }

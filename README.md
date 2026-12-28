@@ -2,6 +2,10 @@
 
 Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
 
+Pulsa el icono de nube y elige **Ocaso** para mirar hacia el Sol. Puedes editar siete zonas de luz por hora, probar diez tipos de nube y observar la Luna o los planetas. [Guía de Cielo y luz con capturas](docs/cielo.md).
+
+![Cielo del Caribe al atardecer](docs/media/cielo-ocaso.png)
+
 Prueba **? → Borrasca** para seguir el viento a tres alturas y **? → Playa** para observar las olas. En **? → Córcega** puedes ver cómo vuelve el agua al mar y en **? → Lago Lemán** puedes comparar las ondulaciones del lago. [Ver la secuencia de la resaca](docs/resaca.md). [Cómo funcionan las celdas de aire y agua, con capturas](docs/clima.md). [Comparación de la costa, el zoom y el rendimiento](docs/mareas.md).
 
 ![Relieve de Montenvers con el mago en la cresta](docs/media/montenvers.png)
@@ -55,7 +59,8 @@ Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m de
 | Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
 | Nadar | La maga nada automáticamente al entrar en un lago o en el mar |
 | Consultar el clima | **Clima** muestra viento, temperatura, humedad, presión, nubes, ascenso y turbulencia. Elige superficie, 700 o 300 hPa |
-| Ajustar la imagen | Cambia el tamaño del píxel entre 1× y 4× o pulsa la nube para alternar las nubes orbitales |
+| Ajustar la imagen | Cambia el tamaño del píxel entre 1× y 4× |
+| Cielo y luz | Pulsa la nube para controlar el reloj, las nubes, la cámara y el sistema solar |
 | Destinos y ayuda | Pulsa ? para volver a Pradera o ir a Montenvers, Aconcagua, Río, el Caribe, el Himalaya o la Antártida. H oculta los controles |
 
 ## Versión portátil y sitio estático

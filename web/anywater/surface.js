@@ -4,7 +4,7 @@
 export const waterSource=`
 const vec4 uLength=vec4(600.,85.,12.,2.1);
 const float uSea=0.,uSkyMaxLod=7.,uRough=.02,uSpecCap=60.;
-const vec3 uSunDir=vec3(-.329,.658,-.677);
+
 const vec3 uSunColor=vec3(1.09,1.04,.93),uScatter=vec3(.006,.071,.139),uFoamTint=vec3(.62,.78,.82);
 const vec4 uSSS=vec4(1.6,.06,.05,0.),uFoam=vec4(.22,1.6,.72,0.);
 const vec3 uFog=vec3(.0015,.6,1./9000.);
@@ -30,6 +30,7 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
   vec2 vXZ=awCamera-vec2(dot(eye,awEast),dot(eye,awSouth));
   float vUnresolved=.003+.00512*11.;
   vec3 vWorld=vec3(0.);
+  vec3 uSunDir=vec3(dot(sunWorld,east),dot(sunWorld,up),-dot(sunWorld,north));
   vec3 Nrm=vec3(0.,1.,0.);
   float alpha2=uRough*uRough+vUnresolved;
   float foam=0.;
@@ -75,7 +76,7 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
   float alpha=sqrt(alpha2);
   float NoV=max(dot(Nrm,V),1e-4),NoL=dot(Nrm,uSunDir);
   vec3 ambient = 0.5 * ( skyLod( vec3( 0.6, 0.8, 0.0 ), uSkyMaxLod - 2.0 ) + skyLod( vec3( - 0.6, 0.8, 0.0 ), uSkyMaxLod - 2.0 ) );
-  vec3 sun = uSunColor;
+  vec3 sun = uSunColor*mix(vec3(1.5,.56,.23),vec3(1.),smoothstep(.0,.29,uSunDir.y));
   vec3 inscatter = uScatter * ( ambient + sun * max( uSunDir.y, 0.0 ) );
   float h = max( vWorld.y - uSea, 0.0 );
   float k1 = uSSS.x * h * pow( clamp( dot( uSunDir, - V ), 0.0, 1.0 ), 4.0 ) * pow( 0.5 - 0.5 * NoL, 3.0 );

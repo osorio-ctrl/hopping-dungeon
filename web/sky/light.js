@@ -1,0 +1,138 @@
+import {common} from './volume.js';
+// Port of SpaceTime shaders/scene.frag photosphere and planet branches.
+// Surface models are evaluated only inside their projected sphere.
+export const lightSource=common+`
+uniform sampler2D colorTexture;
+uniform sampler2D vapor;
+uniform sampler2D moonMap;
+uniform vec3 moonAxis;
+uniform vec3 sunAxis;
+uniform vec4 selectedBody;
+uniform vec3 selectedLight;
+uniform vec4 clockInfo;
+uniform vec3 wanderer1,wanderer2,wanderer4,wanderer5,wanderer6,wanderer7,wanderer8;
+float fbm(vec3 p){return .55*field3(p)+.28*field3(p*2.1)+.17*field3(p*4.43);}
+vec3 photosphere(vec3 n,float facing,float spin,float dx){
+  float t=mod(clockInfo.x*.19,90.);
+  n.xz=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*n.xz;
+  vec3 cell=n*13.+vec3(0.,t,3.);
+  float plume=mix(fbm(cell+fbm(cell*.54+t)),.5,smoothstep(.005,.032,dx));
+  float hot=mix(fbm(n*35.+vec3(0.,plume*4.,-t)),.5,smoothstep(.001,.012,dx));
+  vec3 tint=mix(vec3(1.,.20,.052),vec3(1.,.80,.48),hot);
+  vec3 nm=vec3(620.,530.,460.);
+  vec3 emission=pow(530./nm,vec3(5.))/(exp(1.43878e7/(nm*5772.))-1.);
+  tint=mix(tint,emission/max(max(emission.r,emission.g),emission.b),.8);
+  float limb=.27+.73*sqrt(facing);
+  float cells=field3(n*128.+vec3(0.,t*.7,0.));
+  float granules=mix(.74+.52*cells,1.,smoothstep(.004,.04,dx));
+  return tint*vec3(1.35,.84,.52)*limb*(.25+6.*pow(.52*hot+.48*plume,2.))*granules;
+}
+vec3 moonColor(vec3 p,vec3 n,vec3 light){
+  vec2 uv=vec2(.5-atan(p.z,p.x)/6.2831853,.5-asin(clamp(p.y,-1.,1.))/3.14159265);
+  vec2 d=vec2(1./512.,0.);
+  vec4 rock=textureLod(moonMap,uv,0.);
+  float dx=textureLod(moonMap,uv+d,0.).a-textureLod(moonMap,uv-d,0.).a;
+  float dy=textureLod(moonMap,uv+2.*d.yx,0.).a-textureLod(moonMap,uv-2.*d.yx,0.).a;
+  vec3 e=normalize(cross(moonAxis,n));
+  vec3 normal=normalize(n-.65*(dx*e-dy*cross(n,e)));
+  float day=sat(dot(normal,light));
+  return rock.rgb*(.10+1.44*sqrt(day))+day*.14;
+}
+vec3 body(vec3 col,vec3 rd,vec4 disk,vec3 pole,vec3 light,int id,float px){
+  float dist=length(rd-disk.xyz),size=disk.w;
+  if(dist>size*2.5+px)return col;
+  vec3 ex=normalize(cross(disk.xyz,pole)),ey=cross(ex,disk.xyz);
+  vec2 q=vec2(dot(rd,ex),dot(rd,ey))/size;
+  float r=length(q);
+  if(id==6){
+    vec2 ring=mat2(.94,.342,-.342,.94)*q;
+    float ringR=length(ring*vec2(1.,3.6));
+    if(ringR>1.22&&ringR<2.24&&(r>1.||ring.y<0.))
+      return vec3(.81,.73,.61)*(.72+.11*sin(ringR*74.)-.45*exp(-abs(ringR-1.92)*94.));
+  }
+  if(r>1.+.5*px/size)return col;
+  float z=sqrt(max(0.,1.-r*r));
+  vec3 n=normalize(q.x*ex+q.y*ey-z*disk.xyz),p=normalize(vec3(z,q.y,q.x));
+  float aa=sat(.5+(1.-r)*size/px);
+  vec3 albedo;
+  if(id==0)albedo=photosphere(p,z,clockInfo.y,px/size)*(size>.02?.71:2.5);
+  else if(id==9)albedo=moonColor(p,n,light);
+  else{
+    float hills=fbm(p*6.),grain=fbm(p*44.);
+    albedo=vec3(.59,.55,.48)*(.39+.55*hills+.28*grain);
+    if(id==2)albedo=vec3(.8,.59,.34)*(.5+hills*.45+grain*.3);
+    if(id==4){
+      albedo=mix(vec3(.13,.046,.024),vec3(.56,.24,.105),hills)*(.52+grain);
+      albedo=mix(albedo,vec3(.61),smoothstep(.92,.99,abs(p.y)+grain*.05));
+    }
+    if(id>=5&&id<=8){
+      float lat=p.y+.031*(hills-.5)+.006*(grain-.5);
+      float stripes=.58+.28*sin(lat*37.)+.14*sin(lat*91.);
+      vec3 base=id==5?vec3(.57,.32,.17):id==6?vec3(.68,.52,.29):id==7?vec3(.22,.57,.61):vec3(.065,.16,.55);
+      albedo=mix(base*.56,base+.13,stripes);
+      float eye=length((p.xy-vec2(.27,-.35))*vec2(6.,12.));
+      if(id==5)albedo=mix(albedo,vec3(.63,.206,.102),1.-smoothstep(.57,1.23,eye));
+    }
+    albedo*=.095+1.55*sqrt(sat(dot(light,n)));
+  }
+  return mix(col,albedo,aa);
+}
+float dotStar(vec3 ray,vec3 star,float px){
+  return 1.-smoothstep(.1*px,1.6*px,length(star-ray));
+}
+vec3 nightSky(vec3 ray,float px){
+  float a=clockInfo.z;
+  vec3 p=ray;
+  p.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xy;
+  vec3 q=p*318.;
+  float s=textureLod(turbulence,(floor(q.xy)+vec2(37.,17.)*floor(q.z)+.5)/256.,0.).r;
+  float point=smoothstep(.988,1.,s)*(1.-smoothstep(.06,.49,length(fract(q)-.5)));
+  float planets=.71*dotStar(ray,wanderer1,px)+1.8*dotStar(ray,wanderer2,px)+
+    dotStar(ray,wanderer4,px)+1.37*dotStar(ray,wanderer5,px)+.74*dotStar(ray,wanderer6,px)+
+    .26*dotStar(ray,wanderer7,px)+.19*dotStar(ray,wanderer8,px);
+  float dust=exp(-abs(dot(p,vec3(-.87,-.2,.45)))*8.)*fbm(p*9.);
+  return vec3(.10,.115,.18)*dust+vec3(.87,.92,1.)*point+vec3(1.,.86,.65)*planets;
+}
+void main(){
+  vec3 ray=viewingRay(),o=skyEye*scaleEarth,up=normalize(o);
+  float alt=length(o)-radius,sun=dot(up,solarDisk.xyz),distanceKm=pathLimit();
+  float space=smoothstep(10.,100.,alt);
+  vec3 col=texture(colorTexture,v_textureCoordinates).rgb;
+  if(distanceKm>99999.){
+    float px=max(.00001,2./(czm_projection[1][1]*czm_viewport.w));
+    float visibility=mix(1.-smoothstep(-.16,-.035,sun),1.,space);
+    vec3 sky=atmosphere(ray,up,sun);
+    float limb=length(cross(o,ray))-radius;
+    float edge=step(dot(up,ray),0.)*exp(-max(0.,limb)/22.);
+    col=mix(sky,vec3(.007,.012,.03),space*(1.-edge));
+    col+=visibility*nightSky(ray,px);
+    float a=length(ray-solarDisk.xyz);
+    col+=vec3(1.,.67,.36)*(.45*exp(-a*21.)+.72*exp(-a*85.));
+    col=body(col,ray,solarDisk,sunAxis,solarDisk.xyz,0,px);
+    vec3 lunar=body(col,ray,lunarDisk,moonAxis,solarDisk.xyz,9,px);
+    col=mix(col,lunar,.42+.58*visibility);
+    if(selectedBody.w>.01){
+      vec3 pole=clockInfo.w==9.?moonAxis:clockInfo.w==0.?sunAxis:vec3(0.,0.,1.);
+      if(clockInfo.w==0.)col+=vec3(1.,.6,.15)*exp(-abs(a-selectedBody.w)*41.);
+      col=body(col,ray,selectedBody,pole,selectedLight,int(clockInfo.w),px);
+    }
+  }else{
+    vec3 here=normalize(o+ray*distanceKm*scaleEarth);
+    float elevation=dot(here,solarDisk.xyz);
+    float day=smoothstep(-.16,.14,elevation);
+    float gold=exp(-abs(elevation-.044)*8.)*day;
+    float moon=max(0.,dot(here,lunarDisk.xyz))*(.5-.5*dot(lunarDisk.xyz,solarDisk.xyz));
+    vec3 night=vec3(.105,.155,.29)+moon*vec3(.16,.21,.28);
+    col*=mix(night,vec3(1.),day)*mix(vec3(1.),vec3(1.18,.80,.61),gold);
+    float haze=(1.-exp(-distanceKm*.054))*(1.-space);
+    col=mix(col,atmosphere(ray,up,sun),haze*.72);
+  }
+  // Bilinear reconstruction of the low-resolution, premultiplied volume.
+  vec2 grid=vec2(textureSize(vapor,0)),texel=v_textureCoordinates*grid-.5;
+  vec2 uv=(floor(texel)+.5)/grid,delta=1./grid,f=fract(texel);
+  vec4 cloud=mix(mix(texture(vapor,uv),texture(vapor,uv+vec2(delta.x,0.)),f.x),
+                 mix(texture(vapor,uv+vec2(0.,delta.y)),texture(vapor,uv+delta),f.x),f.y);
+  col=col*(1.-cloud.a)+cloud.rgb;
+  float d=float((int(gl_FragCoord.x)%2)*2+(int(gl_FragCoord.y)%2)-1)*.10;
+  out_FragColor=vec4(floor(clamp(col,0.,1.)*31.+.5+d)/31.,1.);
+}`;

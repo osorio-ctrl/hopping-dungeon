@@ -100,3 +100,25 @@ header small,#stats small{font-size:12px}
 @media(max-width:850px){#mageTools{top:calc(var(--pad) + 104px)}}
 @media(max-width:490px){#mageTools{top:calc(var(--pad) + 116px)}#inspect,#action,#closeMage{font-size:12px;height:35px;padding:0 6px}}
 @media(max-height:450px){#mageTools{top:calc(var(--pad) + 58px);left:calc(var(--pad) + 165px)}#inspect,#action,#closeMage{font-size:12px;height:33px;padding:0 6px}}
+#skyPanel{position:fixed;z-index:12;bottom:calc(var(--pad) + 65px);right:calc(var(--pad) + 60px);width:min(335px,100vw - 24px);max-height:calc(100dvh - 154px);overflow:auto;overscroll-behavior:contain;background:linear-gradient(152deg,#172b47f5,#081327f7 72%);border:1px solid #547292;border-radius:9px;box-shadow:0 4px #060d1c;padding:12px 14px;color:#dfecff;font-size:12px;touch-action:pan-y}
+#skyPanel :is(button,select,input){font:700 12px ui-monospace,monospace;color:#fff;min-width:0;height:32px;accent-color:#ffda86;cursor:pointer}
+#skyPanel :is(select,button,input[type=date]){border-radius:5px;border:1px solid #485e7f;background:#162940;padding:3px 7px;box-shadow:none}
+#skyPanel button:hover,#skyPanel button[aria-pressed=true],#cloud[aria-expanded=true]{border-color:var(--cyan);color:var(--cyan);background:#153941}
+#skyPanel output{color:#ffda86;font-weight:bold;font-size:13px}
+#skyPanel :is(.skyTitle,.skyRow,label){display:flex;align-items:center;gap:7px;justify-content:space-between;margin:5px 0}
+#skyPanel .skyTitle{margin-top:0;letter-spacing:1.6px}
+#skyPanel .skyTitle output{margin-left:auto}
+#skyPanel #closeSky{font-size:20px;padding:0;width:30px;height:30px}
+#skyPanel .skyRow>*{flex:1 1 auto}
+#skyPanel label>input[type=range]{width:52%;margin:0}
+#skyPanel label>select{width:64%}
+#skyPanel summary{cursor:pointer;font-weight:bold;padding:10px 0;color:var(--cyan)}
+#skyPanel details{border-top:1px solid #36455f}
+#skyPanel small,#skyRead,#astroRead{color:#b0c6de;line-height:1.5;letter-spacing:0;font-size:11px;margin:6px 0}
+#skyColors{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+#skyColors input{border:0;background:transparent;width:40px;padding:0}
+#skyPanel #target{width:100%}
+.clean #skyPanel{display:none}
+#restoreSky{position:fixed;right:16px;bottom:24px;opacity:.48;border-radius:50%;z-index:12}
+@media(max-width:650px){#skyPanel{bottom:12px;right:12px;max-height:48dvh;width:calc(100vw - 24px)}body:has(#skyPanel:not([hidden])) :is(.travel,.zoom,#stats,#mageTools,#inventory,#weather,header,.tools){display:none}}
+@media(max-height:550px){#skyPanel{bottom:10px;right:10px;max-height:calc(100dvh - 20px)}}
