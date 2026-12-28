@@ -76,6 +76,7 @@ export function effects(C,scene,field,height,simulation){
    begin(focus,h);lamp=materials(focus,h,casts,dot);
    if(focus.range>650||!Number.isFinite(h))return;
    const xyz=q=>[...offset(focus,q),(q.h??height(q.lon,q.lat)??h)-h];
+   const light=([x,y,z],r,col,power)=>scene.localLights.emit(point(focus,x,y),h+z,r,col,power);
    const flow=focus.air||{u:0,v:0};
    for(const e of field.sources){
      if(e.trail)continue;
@@ -94,6 +95,7 @@ export function effects(C,scene,field,height,simulation){
      const {q,angle,spell,age,aim}=orbit;
      const center=xyz(q),col=rgb(spell.color),k=Math.min(1,age*3.2);
      const [x,y,z]=center;
+     light(center,9+orbit.level,col,k*2.8);
      const r=(.31+.07*orbit.level)*k;
      dot(x,y,z,2.4*r,col,.76);
      for(let j=0;j<3;j++)ring(center,r*(.84+.12*j),col,.25,time*(j+2),34,time*1.65+j*1.1);
@@ -127,6 +129,7 @@ export function effects(C,scene,field,height,simulation){
    }
    if(shield){
      const {level,op,color,spell,area}=shield;
+     light([0,0,1.8],9*area,color,1.8);
      for(let i=0;i<=level;i++)ring([0,0,1.8],2.3*area,color,.54,time+i*.22,84,i*.88);
      for(let i=0;i<level*3;i++){
        const a=time*(1.7+spell.a*.067)+i*tau/(level*3);
@@ -136,7 +139,15 @@ export function effects(C,scene,field,height,simulation){
      }
    }
    for(const e of casts){
-     if(e.ball)continue;
+     if(e.ball||e.jet){
+       const p=e.ball||e.lastPoint,anchor=simulation.anchor;
+       if(p&&anchor){
+         const color=p.op==='fire'?[1,.32,.055]:rgb(e.spell.color);
+         const power=e.struck?Math.max(0,1-(e.age-e.hit)*1.9)*5:2.8;
+         scene.localLights.emit(point(anchor,p.x,p.y),p.z,10+e.level,color,power);
+       }
+       if(e.ball||e.age>=e.release)continue;
+     }
      const {spell,level,age,release,hit,target,dir}=e,op=spell.op,f=spell.family,col=level===3&&['inferno','phoenix','sun','flame'].includes(op)?blue:op==='solar'&&level<3?gold:rgb(spell.color);
      const to=xyz(target),from=xyz(e.origin||e.orb||ruby||{...focus,h:h+2.5});
      const heavy=['void','lava','stone'].includes(f);
@@ -144,6 +155,8 @@ export function effects(C,scene,field,height,simulation){
      const delay=age-hit,charge=clamp(age/release,0,1);
      to[2]+=.36;
      if(age<release){
+       light(from,8,col,2*charge);
+       light([0,0,.65],6,col,1.4*charge);
        ring(from,.22+charge*.92,col,.56,time*3,52,.6);
        ring([0,0,.45],1+1.1*charge,col,.53,-time*1.6,84,0,true);
        dot(...from,1.2+charge*2.1,col,1.14);
@@ -155,11 +168,12 @@ export function effects(C,scene,field,height,simulation){
        lamp={q:focus,rgb:col,strength:.38*charge,size:6};
        continue;
      }
-     if(e.jet)continue;
+
      const u=clamp((age-release)/(hit-release),0,1);
      const meteor=['meteor','star','asteroid','doom','comet','shower','thunder'].includes(op);
      const start=meteor?[to[0]-sin(dir)*3,to[1]-cos(dir)*3,to[2]+13]:from;
      if(delay<.23&&(thunder||f==='light'||op==='healray')){
+       light(lerp(start,to,.5),14,col,3.2);
        const beams=op==='solar'&&level>1?3:1;
        for(let b=0;b<beams;b++){
          const end=to.slice(),spread=(b-(beams-1)/2)*3.7;
@@ -171,6 +185,7 @@ export function effects(C,scene,field,height,simulation){
        for(let j=0;j<34;j++){
          const k=Math.max(0,u-j*.009),p=lerp(start,to,k);
          p[2]+=sin(PI*k)*(meteor?0:heavy?3.2:1.3);
+         if(!j)light(p,11,col,2.9);
          dot(...p,(1-j/36)*(meteor?2.2:.98),j%3?col:white,(1-j/35)*.54);
          const a=j*2+time*19;
          dot(p[0]+.39*sin(a),p[1]+.39*cos(a),p[2]+.38*cos(a*2),.22,col,.8);
@@ -179,6 +194,7 @@ export function effects(C,scene,field,height,simulation){
      if(delay<0)continue;
      const [x,y,z]=to,k=clamp(1-delay/1.32,0,1);
      if(k>0){
+       light([x,y,z+.48],10+level*2,col,5*k*k);
        if(!target.wall)lamp={q:target,rgb:col,strength:1.58*k*k,size:12+level*10};
        dot(x,y,z,5.4*k,col,k*.91);
        ring(to,(1-k*k)*(3+level*2)*e.area,col,k,time,114,0,true);

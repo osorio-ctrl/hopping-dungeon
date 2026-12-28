@@ -179,6 +179,12 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      const [x,y,z]=pos(world(i));
      joints[i]=[(s*x+c*z)*scale,(-c*x+s*z)*scale,y*scale];
    }
-   return {contacts,ruby,origin,motion,staff,joints,wind:[local[0],local[2]]};
+   // Sample the animated magic geometry itself, including manual clip previews.
+   const emitters=[];
+   for(const i of [35,36,37,38,34,39,40]){
+     const power=hypot(m[i][0],m[i][1],m[i][2]);
+     if(power>.02)emitters.push({q:socket(pos(world(i))),power:Math.min(1,power),aura:i===35});
+   }
+   return {contacts,ruby,origin,motion,staff,joints,emitters,wind:[local[0],local[2]]};
  };
 }

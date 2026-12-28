@@ -245,5 +245,5 @@ export function vegetation(C,scene,mobile,shift,inLake){
     },
     destroy(){destroyed=true;off();light.destroy();woods.destroy();sheet.destroy();for(const key of batches.keys())release(key);shader.destroy();}
   });
-  return {ready,tick,info,lighting:light.uniforms};
+  return {ready,tick,info,lighting:light.uniforms,get lookup(){return lookup;}};
 }

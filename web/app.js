@@ -1,3 +1,7 @@
+import {orbitCamera} from './mage/camera.js';
+import {species} from './fauna/species.js';
+import {shift} from './fauna/ecology.js';
+import {wildlife} from './fauna/system.js';
 import {characterShadow} from './mage/shadows.js';
 import {passage} from './magic/walls.js';
 import {placeWindow} from './mage/visibility.js';
@@ -193,6 +197,17 @@ async function boot(){
   const pad=controls(()=>{
     walking=null;tap=null;setSpin(false);dome.ui.reset();$('action').value='';
   });
+  let rig={};
+  const frame=new C.Matrix4(),eyeOffset=new C.Cartesian3(),eyeWorld=new C.Cartesian3(),eyeGeo=new C.Cartographic();
+  function eyeProbe(span,z){
+    C.Cartesian3.fromElements(-Math.sin(state.heading)*span,-Math.cos(state.heading)*span,z,eyeOffset);
+    C.Matrix4.multiplyByPoint(frame,eyeOffset,eyeWorld);
+    C.Cartographic.fromCartesian(eyeWorld,C.Ellipsoid.WGS84,eyeGeo);
+    const lon=eyeGeo.longitude/rad,lat=eyeGeo.latitude/rad;
+    const top=ground(lon,lat),cut=!state.map&&passage(field.cuts,{lon,lat},top,state.walkZ);
+    const height=cut?.height??scree?.top(lon,lat,top)??top;
+    return {height:Number.isFinite(height)?height:z,ceiling:cut?.ceiling,solid:!cut&&height>state.walkZ+1};
+  }
   function stepHeight(x,y){
     const z=ground(x,y),cut=passage(field.cuts,{lon:x,lat:y},z,state.walkZ,.3);
     return cut?.height??scree?.top(x,y,z)??z;
@@ -241,7 +256,7 @@ async function boot(){
   function go(lon,lat){
     flight.toggle(false);
     dome.ui.reset();
-    stopControls();state.body=locomotion();state.travel=0;state.walkZ=undefined;
+    stopControls();state.body=locomotion();state.travel=0;state.walkZ=undefined;rig={};
     delete state.map;state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   $('plus').onclick=()=>zoom(goal-.95);
@@ -249,6 +264,35 @@ async function boot(){
   $('near').onclick=()=>{flight.toggle(false);delete state.map;dome.ui.reset();zoom(Math.log(11));};
   $('travelHere').onclick=()=>{if(state.map){go(state.map.lon,state.map.lat);zoom(Math.log(11))}};
   const menu=gameMenu(()=>{stopControls();flight.stopInput()});
+  let watching;
+  const fauna=wildlife(C,scene,mobile,data,flora,lakes,field,scree,a=>{
+    flight.toggle(true);
+    if(state.free){
+      delete state.free.initialAGL;
+      watching={id:a.id,azimuth:a.heading+1.18};
+      setSpin(false);dome.ui.reset();
+    }
+    menu.toggle();
+  });
+  // Observe a real member of the population. The first camera input releases
+  // tracking, and returning to the mage leaves her exactly where she was.
+  function observe(){
+    if(!watching)return;
+    const p=state.free,a=fauna.actors.find(v=>v.id===watching.id);
+    const last=watching.pose;
+    if(!p||!a||a.dead||last&&Object.keys(last).some(k=>p[k]!==last[k])){
+      watching=null;return;
+    }
+    const s=species[a.kind],r=Math.max(s.small?.64:2.4,s.size*(s.air?4.1:2.95));
+    const heading=watching.azimuth;
+    const offset=shift(a,-Math.sin(heading)*r,-Math.cos(heading)*r);
+    const surface=ground(a.lon,a.lat),base=ground(offset.lon,offset.lat);
+    if(!Number.isFinite(surface)||!Number.isFinite(base))return;
+    const target=surface+a.alt+(s.water?0:s.size*.43);
+    const altitude=Math.max(1.7+Math.max(0,base),target+r*(s.water?.76:.24));
+    watching.pose={...offset,altitude,heading,pitch:Math.atan2(target-altitude,r)};
+    Object.assign(p,watching.pose);
+  }
   $('far').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(MAX));};
   $('distance').oninput=()=>zoom(Math.log(distanceAt(+$('distance').value/1000)));
   $('grid').onclick=()=>{block=block%4+1;pixelSize();};
@@ -430,6 +474,7 @@ async function boot(){
       if(playing)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
     const moving=!menu.open&&!state.free&&!spells.ui.open&&!help.open&&move(dt);
+    observe();
     const observer=state.free??state.map??state;
     $('travelHere').hidden=!state.map||!!state.free;
     pad.display(playing&&!first,state.body);
@@ -454,17 +499,28 @@ async function boot(){
       lastPlan=t;
     }
     terrain.stream.tick();
+    if(state.free||rig.map!==state.map||range>3000||first)rig={map:state.map};
+    camera.frustum.near=range<3000?.10:1;
     if(!state.free){
       const supportHeight=state.map?floor:passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
       if(!state.map)state.walkZ=supportHeight;
       const target=supportHeight+clamp((32-range)/16,0,1)*(.98+.35*state.body.lift);
       // Third person orbits freely. Blend back to an above-ground view on the globe.
       const pitch=cameraPitch(range,state.tilt+Math.max(0,12-state.tilt)*clamp((range-playRange)/120,0,1))*rad;
-      state.aimView={heading,pitch};
-      camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,target),
+      let viewPitch=pitch;
+      if(range<=3000){
+        C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,0),C.Ellipsoid.WGS84,frame);
+        const inside=!state.map&&passage(field.cuts,state,surface,state.walkZ);
+        const shot=orbitCamera(rig,dt,target,range,pitch,eyeProbe,!!inside);
+        camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,shot.pivot),
+          new C.HeadingPitchRange(heading,-shot.angle,shot.range));
+        if(shot.look)camera.lookUp(shot.look);
+        viewPitch=shot.angle-shot.look;
+      }else camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,target),
         new C.HeadingPitchRange(heading,-pitch,range));
+      state.aimView={heading,pitch:viewPitch};
       if(!first&&view.elevation!==undefined&&range<26000)
-        camera.lookUp((pitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
+        camera.lookUp((viewPitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
     spells.step(dt,observer);
     spells.shake(camera);
@@ -482,12 +538,13 @@ async function boot(){
       grass.tick(observer,floor,t);
       flora.tick(observer,floor,t,dome.info.shared.beam);
     }
+    const animalsReady=ready&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state);
     // A detached view can evict the player's terrain tile. Retain her floor.
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
     shadows(state,standing,character.debug,dome.info,t,hasModel);
     placeWindow(C,scene,mat.uniforms,state,standing,hasModel);
-    spells.render(observer,floor,character.debug?.origin);
+    spells.render(observer,floor,character.debug?.origin,hasModel?character.debug.emitters:[]);
     const count=cast.tick(observer,floor,t,moving,left,hasModel,observer!==state||!playing,state.body.lift);
     if(frames++%3===0){
       $('gems').value=String(count);
@@ -495,7 +552,7 @@ async function boot(){
       $('elevation').textContent='COTA '+Math.round(observer!==state?floor:standing)+' m';
       $('site').textContent=lat.toFixed(4)+'°  '+lon.toFixed(4)+'°';
       if(!$('distance').matches(':active'))$('distance').value=Math.round(1000*zoomAt(range));
-      if(first&&ready){
+      if(first&&ready&&animalsReady){
         document.body.classList.remove('loading');
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
@@ -516,7 +573,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={fauna,spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

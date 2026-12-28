@@ -84,3 +84,13 @@ test('Physical jump removes the baked vertical displacement only in gameplay',()
   };
   assert.ok(height(null)-height({action:'Jump'})>.5);
 });
+
+test('A charge attaches a light to the animated aura and idle removes it',()=>{
+  const rig=decode(readFileSync('web/mage/maga.glb'));
+  const animate=pose({Matrix4:{fromArray:m=>m}},{getNode:()=>({})},rig);
+  const frame=name=>animate(name,.45,.016,origin,0,800,()=>800).emitters;
+  assert.equal(frame('Idle').length,0);
+  const aura=frame('Charge').find(x=>x.aura);
+  assert.ok(aura.power>.5&&Number.isFinite(aura.q.h)&&Number.isFinite(aura.q.lon));
+  assert.equal(frame('Idle').length,0);
+});

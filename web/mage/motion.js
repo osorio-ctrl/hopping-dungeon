@@ -2,6 +2,7 @@ import {clamp} from '../world.js';
 import {destination} from '../terrain/terrain-stream.js';
 
 export const playRange=120;
+const turns=[0,.55,-.55,1,-1,1.36,-1.36,Math.PI/2,-Math.PI/2];
 const gravity=15,launch=8,rollTime=.57;
 export function locomotion(){
   return {lift:0,vy:0,speed:0,direction:0,swimming:false,action:'Idle',
@@ -54,13 +55,31 @@ export function advance(body,place,input,dt,sample){
     const t=dt/count,d=length/count;
     const airborne=body.vy!==0||body.lift>0;
     if(d>0){
-      const [lon,lat]=destination(place.lon,place.lat,direction,d);
-      const next=sample(lon,lat),rise=next.height-floor.height;
-      if(Number.isFinite(rise)&&!(floor.height+body.lift+2.32>next.ceiling)&&rise<=body.lift+Math.max(.23,d*1.5)){
+      // Probe along the requested heading first. When blocked, slide on
+      // the nearest traversable tangent, never backwards or through a wall.
+      const side=body.side||1;
+      for(const angle of turns){
+        const dir=direction+angle*side;
+        if(Math.abs(angle)===Math.PI/2){
+          // Only sidestep a head-on obstacle when a route past its edge is
+          // visible. Holding forward against a flat wall must stay stationary.
+          const [x,y]=destination(place.lon,place.lat,dir,.56);
+          const edge=sample(...destination(x,y,direction,.19));
+          if(!Number.isFinite(edge.height)||edge.height>floor.height+.39||
+             Math.max(edge.height,floor.height+body.lift)+2.32>edge.ceiling)continue;
+        }
+        const stride=d*(1-.35*Math.abs(angle));
+        const [lon,lat]=destination(place.lon,place.lat,dir,stride);
+        const next=sample(lon,lat),rise=next.height-floor.height;
+        if(!Number.isFinite(rise)){if(!angle)break;continue}
+        const head=Math.max(next.height,floor.height+body.lift)+2.32;
+        if(head>next.ceiling||rise>body.lift+Math.max(.39,stride*1.5))continue;
         place.lon=lon;place.lat=clamp(lat,-89.99999,89.99999);
-        place.travel=direction-(body.roll?Math.PI:0);
-        if(airborne||rise< -Math.max(.27,d*1.65))body.lift=Math.max(0,body.lift-rise);
-        floor=next;travelled+=d;
+        place.travel=dir-(body.roll?Math.PI:0);
+        if(angle)body.side=Math.sign(angle)*side;
+        if(airborne||rise< -Math.max(.27,stride*1.65))body.lift=Math.max(0,body.lift-rise);
+        floor=next;travelled+=stride;
+        break;
       }
     }
     if(body.lift>0||body.vy){

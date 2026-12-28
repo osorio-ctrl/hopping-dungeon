@@ -15,6 +15,9 @@ async function bundle(file){
   return result.outputFiles[0].text;
 }
 const files={};
+for(const file of await readdir('web/fauna/models')){
+  const path='fauna/models/'+file;files[path]=await url('web/'+path);
+}
 for(let i=0;i<32;i++){const path='flora/woods/'+i+'.bin';files[path]=await url('web/'+path);}
 for(const file of [...(await readdir('web/flora')).filter(n=>n.endsWith('.bin')).map(n=>'flora/'+n),'sky/moon.bin',...Array.from({length:13},(_,i)=>'sky/'+(2000+i*4)+'.bin'),
   ...bedFiles,'rocks/scree.bin',

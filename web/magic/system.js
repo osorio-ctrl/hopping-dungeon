@@ -214,7 +214,9 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    observer.enchanted=field.sources.some(s=>Math.hypot(...offset(s,observer))<100);
    shock*=Math.exp(-dt*7);
  }
- function render(observer,h,ruby){
+ function render(observer,h,ruby,emitters=[]){
+   const lights=scene.localLights;
+   lights.clear();
    if(ruby&&(ink.active||charge>0)){
      const world=C.Cartesian3.fromDegrees(ruby.lon,ruby.lat,ruby.h);
      const pt=C.SceneTransforms.worldToWindowCoordinates(scene,world);
@@ -222,9 +224,32 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    }
    if(cast&&cast.age>=cast.release&&(!cast.origin||cast.channel))cast.origin=cast.orb||ruby;
    const lamp=draw(observer,h,time,ruby,casts,shield,(state.free||state.map)?null:orbit);
+   if(observer.range<300){
+     const color=rgb((cast||orbit||shield||ui).spell.color);
+     for(const {q,power,aura} of emitters){
+       lights.emit(q,q.h+(aura?.52:0),7,color,1.85*power);
+     }
+     if(ruby&&(ink.drawing||charge>0||ink.direction!=null)){
+       lights.emit(ruby,ruby.h,6,color,1.25);
+     }
+     // A terrain edit's h is displacement, while a wall mark stores absolute z.
+     // Rank active fires by proximity so an old remote burn cannot steal a slot.
+     const fires=[];
+     for(const e of field.edits)if(e.burn>0){
+       const d=Math.hypot(...offset(observer,e));
+       if(d<145)fires.push({e,score:e.burn/(4+d)});
+     }
+     for(const {e} of fires.sort((a,b)=>b.score-a.score)){
+       if(lights.full)break;
+       const q=e.wall?point(e,-.38*Math.sin(e.dir),-.38*Math.cos(e.dir)):e;
+       const z=e.wall?e.z:height(e.lon,e.lat)+.92;
+       const pulse=.95+.05*Math.sin(17*time+e.lon*15000);
+       lights.emit(q,z,Math.min(18,7+e.r),[1,.31,.048],3.7*e.burn*pulse);
+     }
+   }
    const wave=casts.findLast(e=>e.wave?e.wave.age<2.5:e.splash&&e.age-e.hit<2.5);
    sync(observer,lamp,wave?.wave||wave,casts,shield,simulation,time);
-   scene.spellEmission=observer.range<280&&(orbit||casts.some(e=>e.age<e.hit+2||e.spell.family==='twister')||field.fires.length||shield)?1:0;
+   scene.spellEmission=observer.range<280&&(lights.uniforms.localCount||orbit||casts.some(e=>e.age<e.hit+2||e.spell.family==='twister')||field.fires.length||shield)?1:0;
  }
  function shake(camera){
    if(state.free||state.map)return;

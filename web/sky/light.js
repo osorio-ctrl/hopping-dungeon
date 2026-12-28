@@ -1,3 +1,4 @@
+import {pointSource} from '../magic/radiance.js';
 import {scatterSource} from './scatter.js';
 import {woodlandSource} from '../flora/light.js';
 import {common} from './volume.js';
@@ -14,6 +15,7 @@ uniform vec4 selectedBody;
 uniform vec3 selectedLight;
 uniform vec4 clockInfo;
 uniform vec3 wanderer1,wanderer2,wanderer4,wanderer5,wanderer6,wanderer7,wanderer8;
+${pointSource}
 ${woodlandSource}
 ${scatterSource}
 float fbm(vec3 p){return .55*field3(p)+.28*field3(p*2.1)+.17*field3(p*4.43);}
@@ -134,11 +136,17 @@ void main(){
     float elevation=dot(here,solarDisk.xyz);
     if(weather.w<.5)col*=ambientVisibility(distanceKm,ray);
     col=forestHills(col,(skyEye+ray*distanceKm)*1000.,distanceKm*1000.,abs(dot(plane,here))/max(1.e-14,length(plane)));
+    vec3 baseColor=col;
     float day=smoothstep(-.16,.14,elevation);
     float gold=exp(-abs(elevation-.044)*8.)*day;
     float moon=max(0.,dot(here,lunarDisk.xyz))*(.5-.5*dot(lunarDisk.xyz,solarDisk.xyz));
     vec3 night=vec3(.105,.155,.29)+moon*vec3(.16,.21,.28);
     col*=mix(night,vec3(1.),day)*mix(vec3(1.),vec3(1.18,.80,.61),gold);
+    if(localCount>.5&&distanceKm<.30){
+      vec3 incident=nearbyLight(hit*1000.,plane);
+      vec3 reflected=(.12+baseColor*.87)*incident;
+      col+=(1.-clamp(col,0.,1.))*(1.-exp(-reflected));
+    }
     float haze=(1.-exp(-distanceKm*.054))*(1.-space);
     col=mix(col,atmosphere(ray,up,sun),haze*.72);
   }

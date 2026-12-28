@@ -343,3 +343,10 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 #journal #worldTools svg{height:17px;width:17px}
 #journal #cameraTools #freeCamera{flex-direction:row}
 #journal #help{font-size:12px}
+
+#wildlife{margin-top:18px;color:#caffed;font:600 14px system-ui}
+#wildlife summary{cursor:pointer;padding:8px 0}
+#wildlife p,#wildlifeLog{font:13px/1.4 system-ui;color:#bfcedc}
+#wildlifeLog{display:grid;gap:5px}
+#journal #wildlifeLog button{display:grid;justify-items:start;justify-content:start;text-align:left}
+#wildlifeLog small{color:#b6dad6;font-size:11px}

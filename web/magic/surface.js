@@ -95,7 +95,7 @@ export function terrainEffects(C,scene,mat,field,height){
      if(n===lights.length||power<=0)return;
      const [x,y]=offset(field.anchor,q);
      if(Math.hypot(x,y)>129)return;
-     C.Cartesian4.fromElements(x,y,z,power*(.95+.05*Math.sin(time*17+x)),lights[n++]);
+     C.Cartesian4.fromElements(x,y,z,power*.24*(.95+.05*Math.sin(time*17+x)),lights[n++]);
    }
    if(shield&&traits(shield.spell).fire)add(observer,1.5,1.9);
    for(const e of casts){
@@ -128,7 +128,7 @@ export function terrainEffects(C,scene,mat,field,height){
    u.spellEye.x=a.x;u.spellEye.y=a.y;u.spellLamp.w=0;
    if(lamp){
      const [x,y]=offset(field.anchor,lamp.q);
-     C.Cartesian4.fromElements(x,y,lamp.size,lamp.strength,u.spellLamp);
+     C.Cartesian4.fromElements(x,y,lamp.size,lamp.strength*.18,u.spellLamp);
      V.fromArray(lamp.rgb,0,u.spellTint);
    }
  };

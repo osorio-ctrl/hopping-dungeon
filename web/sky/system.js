@@ -1,3 +1,4 @@
+import {localLights} from '../magic/radiance.js';
 import {bytes} from '../assets.js';
 import {clamp} from '../world.js';
 import {controls} from './controls.js';
@@ -26,8 +27,9 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     textureScale:mobile?.56:.67,uniforms:{...link(shared),...link(cloud)}});
   const transmission=new C.PostProcessStage({name:'HDTransmission',fragmentShader:transmissionSource,
     textureScale:mobile?.24:.29,uniforms:{...link(shared),...link(cloud)}});
+  scene.localLights=localLights(C,scene);
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:lightSource,
-    uniforms:{...link(shared),...link(light),...link(forest),magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
+    uniforms:{...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
     stages:[volume,transmission,composite],inputPreviousStageTexture:false}));
   for(const element of [scene.sun,scene.moon,scene.skyAtmosphere])if(element)element.show=false;

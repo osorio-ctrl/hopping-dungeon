@@ -1,0 +1,210 @@
+import {bytes} from '../assets.js';
+import {bones,decode,pose} from './rig.js';
+import {species} from './species.js';
+import {distance,maturity} from './ecology.js';
+import {clamp} from '../world.js';
+
+const vs=`
+in vec3 animalVertex;
+in vec3 animalNormal;
+in vec2 animalUV;
+in vec3 weights;
+in vec4 placement;
+in vec4 rotation;
+in vec4 life;
+uniform sampler2D palette;
+uniform vec3 cameraLocal;
+out vec2 st;
+out vec3 normal;
+out vec4 tone;
+mat3x4 skin(int b){
+  ivec2 p=ivec2(3*b,int(rotation.w));
+  return mat3x4(texelFetch(palette,p,0),texelFetch(palette,p+ivec2(1,0),0),texelFetch(palette,p+ivec2(2,0),0));
+}
+void main(){
+  mat3x4 joints=skin(int(weights.x));
+  if(weights.z>0.)joints=joints*(1.-weights.z)+skin(int(weights.y))*weights.z;
+  vec3 p=vec4(animalVertex,1.)*joints;
+  vec3 n=vec4(animalNormal,0.)*joints;
+  float c=cos(rotation.x),s=sin(rotation.x);
+  mat3 yaw=mat3(c,-s,0.,s,c,0.,0.,0.,1.);
+  vec3 right=normalize(vec3(1.,0.,rotation.y));
+  vec3 up=normalize(vec3(-rotation.y,-rotation.z,1.));
+  mat3 frame=yaw*mat3(right,cross(up,right),up);
+  vec3 v=placement.xyz+frame*p*placement.w;
+  float depth=0.,clarity=1.;
+  // The water is an opaque globe material. Intersect the ray to a submerged
+  // vertex with the water surface, preserving its projected size and position.
+  if(life.z>0.){
+    float level=placement.z+life.z;
+    depth=max(0.,level-v.z);
+    if(depth>0.&&cameraLocal.z>level+.08){
+      float incidence=(cameraLocal.z-level)/max(.01,length(cameraLocal-v));
+      clarity=exp(-depth*.26/max(.04,incidence));
+      v=mix(v,cameraLocal,(depth+.035)/(cameraLocal.z-v.z));
+    }
+  }
+  tone=vec4(life.x*clarity,life.y,depth,life.w);
+  normal=mat3(czm_model)*frame*n;
+  st=animalUV;
+  gl_Position=czm_modelViewProjection*vec4(v,1.);
+}`;
+const fs=`
+uniform sampler2D coat;
+uniform vec4 lightDir;
+in vec2 st;
+in vec3 normal;
+in vec4 tone;
+void main(){
+  float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
+  if(mask>tone.x)discard;
+  vec3 col=texture(coat,st).rgb;
+  vec3 n=normalize(normal);
+  float sun=max(0.,dot(n,lightDir.xyz));
+  float lit=clamp(lightDir.w,.13,1.);
+  col*=vec3(.4,.48,.62)*(.59+.64*lit)+vec3(.65,.57,.45)*sun*lit;
+  col*=tone.y;
+  col=mix(col,vec3(.23,.14,.092),tone.w*.61);
+  float submerged=1.-exp(-tone.z*.83);
+  col=mix(col,col*vec3(.28,.8,.92)+vec3(.015,.18,.21),submerged);
+  out_FragColor=vec4(col,1.);
+}`;
+const stride=12,states=11;
+const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+export function renderer(C,scene,mobile,info){
+  const {context}=scene,V=C.Cartesian3,M=C.Matrix4,limit=mobile?82:154;
+  const data=new Float32Array(limit*bones*12);
+  const palette=new C.Texture({context,width:bones*3,height:limit,flipY:false,
+    pixelFormat:C.PixelFormat.RGBA,pixelDatatype:C.PixelDatatype.FLOAT,
+    sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.NEAREST,magnificationFilter:C.TextureMagnificationFilter.NEAREST})});
+  const shader=C.ShaderProgram.fromCache({context,vertexShaderSource:vs,fragmentShaderSource:fs,
+    attributeLocations:{animalVertex:0,animalNormal:1,animalUV:2,weights:3,placement:4,rotation:5,life:6}});
+  const state=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
+  let frame,inverse,anchor,sun,destroyed=false,running=0,now=0,last=-1;
+  const cameraLocal=new V(),temp=new V(),cache=new Map(),loads=new Set(),prepared=[];
+  const queue=new Map(),live=new Set(),list=[];
+  const attributes=(vertexBuffer,index,n,size,off,instanceDivisor=0)=>({index,vertexBuffer,componentsPerAttribute:n,
+    componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:size*4,offsetInBytes:off*4,instanceDivisor});
+  function batch(level,coat){
+    const vertex=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,typedArray:level.vertices});
+    const indexBuffer=C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
+      typedArray:level.indices,indexDatatype:C.IndexDatatype.UNSIGNED_SHORT});
+    const packed=new Float32Array(limit*stride);
+    const instances=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.DYNAMIC_DRAW,sizeInBytes:packed.byteLength});
+    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[
+      attributes(vertex,0,3,states,0),attributes(vertex,1,3,states,3),attributes(vertex,2,2,states,6),attributes(vertex,3,3,states,8),
+      ...[0,1,2].map(j=>attributes(instances,4+j,4,stride,4*j,1))]});
+    const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,pass:C.Pass.OPAQUE,renderState:state,
+      count:level.indices.length,primitiveType:C.PrimitiveType.TRIANGLES,
+      uniformMap:{coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
+    return {packed,instances,draw,count:0};
+  }
+  function dispose(b){for(const l of b.levels)l.draw.vertexArray.destroy();b.coat.destroy();}
+  async function load(id){
+    loads.add(id);running++;
+    try{
+      const stream=new Blob([await bytes('fauna/models/'+id+'.bin')]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const model=decode(await new Response(stream).arrayBuffer(),species[id]);
+      const image=await createImageBitmap(new Blob([model.texture],{type:'image/webp'}));
+      if(destroyed)image.close();else prepared.push({id,model,image});
+    }catch(error){console.warn('Fauna',id,error);info.errors++;loads.delete(id);}
+    finally{running--;}
+  }
+  function upload(){
+    if(!prepared.length)return;
+    const {id,model,image}=prepared.shift();
+    const coat=new C.Texture({context,source:image,flipY:false,
+      sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
+    coat.generateMipmap();image.close();
+    cache.set(id,{levels:model.levels.map(level=>batch(level,coat)),rig:model.rig,height:model.height,coat,used:now});
+    loads.delete(id);
+  }
+  function tick(observer,floor,actors,t,utc,beam,ground){
+    now=t;sun=beam;list.length=0;queue.clear();
+    const dt=last<0?0:clamp((t-last)*.001,0,.15);last=t;
+    if(!anchor||distance(anchor,observer)>350){
+      anchor={lon:observer.lon,lat:observer.lat};
+      frame=C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(anchor.lon,anchor.lat,floor));
+      inverse=M.inverseTransformation(frame,new M());
+    }
+    M.multiplyByPoint(inverse,scene.camera.positionWC,cameraLocal);
+    upload();
+    const eye=scene.camera.positionWC,dir=scene.camera.directionWC;
+    const cutoff=Math.cos(Math.min(1.55,scene.camera.frustum.fov*.59+.16));
+    let pending=0;
+    for(const a of actors){
+      const s=species[a.kind],d=distance(a,observer);
+      const max=s.small?(s.body==='fungus'?35:Math.max(5,s.size*135)):s.air?282:s.water?219:184;
+      if(d>max+48)continue;
+      const model=cache.get(s.id);
+      if(!model&&!loads.has(s.id))queue.set(s.id,Math.min(d,queue.get(s.id)??Infinity));
+      if(!model&&d<85)pending++;
+      if(!model||d>max)continue;
+      model.used=t;
+      const g=ground(a);
+      if(!g||!s.air&&s.water!==g.water)continue;
+      const size=s.size*(.92+.16*a.variation)*(.37+.63*Math.sqrt(maturity(a,utc)))*
+        (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
+      const alt=a.dead?0:a.alt;
+      const height=g.h+(s.water?alt-model.height*size*.47:alt);
+      const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
+      const ex=pos.x-eye.x,ey=pos.y-eye.y,ez=pos.z-eye.z;
+      const length=Math.sqrt(ex*ex+ey*ey+ez*ez);
+      const facing=ex*dir.x+ey*dir.y+ez*dir.z;
+      if(facing+size*1.55<length*cutoff)continue;
+      const fade=smooth((max-d)/(max*.23));
+      if(fade<=0)continue;
+      M.multiplyByPoint(inverse,pos,pos);
+      list.push({a,s,model,x:pos.x,y:pos.y,z:pos.z,depth:g.h-height,length,fade,size,priority:length/(size+.75)});
+    }
+    const work=[...queue].sort((a,b)=>a[1]-b[1]);
+    for(const [id] of work){
+      if(running>=3||prepared.length>4)break;
+      load(id);
+    }
+    info.loading=loads.size+queue.size;
+    info.ready=!pending&&actors.length>0;
+    for(const [id,b] of cache)if(cache.size>(mobile?24:38)&&t-b.used>22000){dispose(b);cache.delete(id);}
+    list.sort((a,b)=>a.priority-b.priority);
+    live.clear();
+    const count=Math.min(limit,list.length);
+    for(let i=0;i<count;i++){
+      const {a,s,model,x,y,z,length,size,fade,depth}=list[i];
+      const level=model.levels[+(length>size*(mobile?15:23)+4)];
+      if(!live.has(level)){level.count=0;live.add(level);}
+      const freq=s.body==='fly'?10:s.air?1.6:s.water?.65:Math.min(3.5,a.speed/(size*1.3));
+      if(!a.dead)a.phase=(a.phase+dt*6.283*(freq+.07))%6.2831853;
+      pose(s,model.rig,a,t/1000,data,i*bones*12);
+      const h=a.heading,cs=Math.cos(h),sn=Math.sin(h);
+      const tilt=clamp((a.slopeX||0)*cs-(a.slopeY||0)*sn,-.78,.78);
+      const pitch=clamp((a.slopeX||0)*sn+(a.slopeY||0)*cs,-.85,.85);
+      const hop=s.body==='hop'&&a.speed>.14&&!a.dead?Math.max(0,Math.sin(a.phase))*size*.28:0;
+      const l=level.count++*stride,p=level.packed;
+      p[l]=x;p[l+1]=y;p[l+2]=z+hop;p[l+3]=size;p[l+4]=h;
+      p[l+5]=s.air?-a.turn*.29:tilt;p[l+6]=s.air?0:pitch;p[l+7]=i;
+      p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water?depth:0;p[l+11]=a.dead?1:0;
+    }
+    info.submitted=count;info.models=cache.size;
+    return info.ready;
+  }
+  scene.primitives.add({
+    isDestroyed:()=>destroyed,
+    update(state){
+      if(!state.passes.render||!live.size)return;
+      const height=info.submitted;
+      palette.copyFrom({source:{width:bones*3,height,arrayBufferView:data.subarray(0,height*bones*12)}});
+      for(const b of live){
+        b.instances.copyFromArrayView(b.packed.subarray(0,b.count*stride));
+        b.draw.instanceCount=b.count;b.draw.modelMatrix=frame;
+        state.commandList.push(b.draw);
+      }
+    },
+    destroy(){
+      destroyed=true;
+      for(const b of cache.values())dispose(b);
+      for(const b of prepared)b.image.close();
+      palette.destroy();shader.destroy();
+    }
+  });
+  return {tick,hide(){live.clear();info.submitted=0;}};
+}
