@@ -93,8 +93,11 @@ export function landFragment(globe){
      if(leaf.a<.36)discard;
      col*=leaf.rgb*(kind==2?1.32:.87);
      col+=vec3(.52,.31,.04)*max(0.,leaf.r-leaf.b);
-   }else if(kind==3){
-     vec3 N=normalize(detail.xyz);
+   }else if(kind==3||kind==8||kind==9){
+     vec3 face=cross(dFdx(chart),dFdy(chart));
+     vec3 N=face*inversesqrt(max(dot(face,face),1e-18));
+     if(dot(V,N)<0.)N=-N;
+     if(kind==3){
      vec3 weight=pow(abs(N),vec3(4.));
      weight/=dot(weight,vec3(1.));
      float grain=dot(weight,vec3(texture(waterTile,chart.zy/22.).r,
@@ -103,6 +106,19 @@ export function landFragment(globe){
      float light=.5+.69*max(0.,dot(N,sun))+.12*N.y;
      col*=light*(.68+.47*grain);
      col+=vec3(.04,.065,.091)*(1.-N.y);
+     }else{
+       if(kind==8){
+         if(abs(N.y)>.58)col=mix(col,vec3(.31,.36,.41),.73);
+         else{
+           vec2 bay=vec2(abs(N.x)>.707?chart.z:chart.x,chart.y-1110.)/vec2(6.19,9.67);
+           vec2 cell=abs(fract(bay)-.5);
+           float pane=(1.-smoothstep(.235,.30,cell.x))*(1.-smoothstep(.20,.29,cell.y));
+           pane=mix(pane,.29,smoothstep(.20,.70,length(fwidth(bay))));
+           col=mix(col,vec3(.19,.32,.41),pane);
+         }
+       }
+       col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
+     }
    }else if(kind==4){
      vec2 a=chart.xz/49.+vec2(.067,.023)*clock;
      vec2 b=chart.zx/17.-vec2(.022,.058)*clock;

@@ -2,6 +2,7 @@ import {gardenGlobe} from './landRenderer.js';
 import {gazeAt,moveIris,toWhaleFrame} from './gaze.js';
 import {migratingSpine,count} from './motion.js';
 import {organs,fins,lighting} from './appearance.js';
+import {loadDorsal} from './dorsal.js';
 import {build} from './geometry.js';
 import {migration} from './migration.js';
 import {destination} from '../terrain/terrain-stream.js';
@@ -124,7 +125,7 @@ export function worldBoss(C,scene){
  const target=new C.Cartesian3(),inverse=new C.Matrix4();
  const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
  const centres=vectors(),tangents=vectors();
- let station,distance,cmd,visible=false,beat=0,clock=0,disposed=false,utc=0;
+ let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
    locate(ms){utc=ms;boss.pose=migration(ms);},
    draw(player,dt){
@@ -134,7 +135,14 @@ export function worldBoss(C,scene){
      const wasVisible=visible;
      visible=range<370000;
      if(!visible)return;
-     if(!cmd)cmd=buffers(C,scene,build(),{course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents});
+     if(!cmd&&!populate){
+       if(!loading)loading=loadDorsal().then(make=>{populate=make}).catch(error=>{
+         console.error('Leviatham · No se pudo cargar Londres',error);
+         setTimeout(()=>{loading=null},10000);
+       });
+       return;
+     }
+     if(!cmd)cmd=buffers(C,scene,build(populate),{course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents});
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      // 100 beats per time window keeps both secondary wave phases continuous.
      beat=(utc%1000000)*Math.PI/5000;

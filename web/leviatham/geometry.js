@@ -7,7 +7,7 @@ export const dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0);
 export const mul=(a,k)=>a.map(x=>x*k);
 export const unit=a=>mul(a,1/(Math.hypot(...a)||1));
 export const cross=([x,y,z],[i,j,k])=>[y*k-z*j,z*i-x*k,x*j-y*i];
-export function build(){
+export function build(populate=london){
  const groups=[],batches=new Map();
  let group,base=0,roof=0;
  const g={land:landscape(),layer:0,fin:0,pin:-1,detail:0,
@@ -32,6 +32,6 @@ export function build(){
    if(p[1]>roof)roof=p[1];
  }
  whale(g);
- const city=london(g);
+ const city=populate(g);
  return {landscape:g.land.finish(),groups,batches:[...batches.values()].map(b=>({...b,values:new Float32Array(b.values)})),count:base,roof,...city};
 }

@@ -9,6 +9,9 @@ groups=json.loads((root/'leviatham.json').read_text())
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
 scene.unit_settings.system='METRIC'
+scene['Londres']='AccuCities TQ3280 · malla adaptada y simplificada · CC BY-SA 4.0'
+scene['Fuente']='https://accucities.com/product/tq3280-free-3d-london-samples/'
+scene['Licencia urbana']='https://creativecommons.org/licenses/by-sa/4.0/'
 scene.render.fps=24
 scene.frame_end=480
 scene.world=bpy.data.worlds.new('Noche polar')
@@ -95,7 +98,7 @@ for item in groups:
     obj.parent=rig;obj.location=origin
     keys=np.rint(a[:,12:16]*[255,255,255,20]).astype(int)
     palette,idx=np.unique(keys,axis=0,return_inverse=True)
-    alpha=.44 if name.startswith(('01 · Manto','01 · Epibiontes')) else 0
+    alpha=.44 if name.startswith(('01 · Manto','01 · Epibiontes','01 · Aletas')) else 0
     for k in palette:mesh.materials.append(material((*k,alpha)))
     if name.startswith(('04 ·','05 ·')):
         for axis in range(3):
@@ -161,7 +164,7 @@ for name,x,model,instances in landscape['patches']:
         tris=np.arange(len(points),dtype='i').reshape(-1,3)
         pins=np.repeat(roots[:,5],len(data))
     verts=to_blender(points)
-    if name in ('lake','pool','river','sluice'):
+    if data[0,6]==4:
         water_indices.append(tris+sum(map(len,water_vertices)))
         water_vertices.append(verts)
         water_pins.append(pins)
@@ -177,7 +180,7 @@ for name,x,model,instances in landscape['patches']:
     if name in ('garden','shore','mountain'):
         mesh.polygons.foreach_set('use_smooth',np.ones(len(tris),dtype='?'))
     obj=bpy.data.objects.new(name+' '+str(x),mesh)
-    land.objects.link(obj)
+    (city if data[0,6] in (8,9) else land).objects.link(obj)
     obj.parent=rig
     attach(obj,pins)
     obj.modifiers.new('Columna','ARMATURE').object=rig
@@ -305,6 +308,6 @@ scene.frame_set(1)
 # In Solid mode Blender ignores material opacity. Use a transparent display
 # for the hull so that the chambers stay visible while editing.
 for o in animal.objects:
-    if o.name.startswith(('01 · Manto','01 · Epibiontes')):o.show_transparent=True
+    if o.name.startswith(('01 · Manto','01 · Epibiontes','01 · Aletas')):o.show_transparent=True
 print('Rig:',len(arm.bones),'Mesh objects:',len(city.objects),len(land.objects),len(animal.objects))
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(root/'Leviatham.blend'),compress=True)

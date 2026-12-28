@@ -81,7 +81,7 @@ export function whale(g){
         [0x496277,0x101927,0x105064,0x48efed,0x051828,0xeaffff][j],[0,0,.4,1.65,0,2.4][j]);
      }
    }
-   g.layer=10;g.group('01 · Aletas '+s);
+   g.layer=1;g.group('01 · Aletas '+s);
    // Long swept pectorals with rays and a scalloped external edge.
    for(let j=0;j<68;j++){
      const t=j/67,x=3720+2660*t**1.55,y=-220-1170*sin(2.12*t)+110*sin(t*6),z=s*(1190+t*3520);

@@ -11,7 +11,7 @@ import {specimens} from './specimens.js';
 
 const {abs,round,max,min,cos,sin,hypot,sqrt}=Math;
 const grass=createGrassNoise(),cells={};
-function place(g,key,x,y,z,size,heading){
+export function place(g,key,x,y,z,size,heading){
  const [n,base]=specimens[key],scale=size/n;
  const data=cells[key]??=Uint8Array.from(atob(base),c=>c.charCodeAt(0));
  const a=cos(heading),b=sin(heading);

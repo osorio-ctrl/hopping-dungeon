@@ -1,7 +1,9 @@
+import {loadDorsal} from '../../web/leviatham/dorsal.js';
+import {readFile} from 'node:fs/promises';
 // Restore object order after GPU level-of-detail batching.
 import {build} from '../../web/leviatham/geometry.js';
 import {mkdir,writeFile} from 'node:fs/promises';
-const {groups,batches,count,landscape}=build();
+const {groups,batches,count,landscape}=build(await loadDorsal(async path=>new Blob([await readFile('web/'+path)]).stream()));
 const layers=new Uint8Array(count);
 for(const b of batches)for(const id of b.indices)layers[id]=b.layer;
 const values=new Float32Array(count*18);
