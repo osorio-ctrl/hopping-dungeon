@@ -77,7 +77,16 @@ Los proyectiles avanzan en pasos de 1/60 s. Comprueban contacto con el relieve y
 
 El emisor y la curva de opacidad adaptan [three-particle-fire de Yomotsu](https://github.com/yomotsu/three-particle-fire/tree/2e3b72ad8731877a8a7456140ddf067edb604db3) a Cesium. La [licencia MIT](web/magic/combustion.js) acompaña al código. El combustible, el enfriamiento, la flotación, el humo y las brasas se calculan en el juego.
 
-La simulación local usa una cuadrícula de 20 × 20 × 14 celdas a 20 Hz con transporte de velocidad y nueve iteraciones de presión. Los remolinos, chorros y pulsos añaden impulso. El líquido usa 96 partículas con presión de corto alcance, cohesión y viscosidad. Una fuerza de confinamiento mantiene unida la bola hasta el contacto. La superficie visible se ajusta a la dispersión de las gotas. Son aproximaciones para juego en tiempo real. El hechizo toma el origen del agua y deja humedad, sin descontar volumen de lagos ni océanos.
+La simulación local usa una cuadrícula de 20 × 20 × 14 celdas a 20 Hz con transporte de velocidad y nueve iteraciones de presión. Los remolinos, chorros y pulsos añaden impulso. La bola de agua usa 96 partículas con presión de corto alcance, cohesión y viscosidad. Una fuerza de confinamiento mantiene unida la bola hasta el contacto. La superficie visible se ajusta a la dispersión de las gotas. Son aproximaciones para juego en tiempo real. El hechizo toma el origen del agua y deja humedad, sin descontar volumen de lagos ni océanos.
+
+### Interacciones con el entorno
+
+- Abre **Clima → Viento** y lanza **Remolino**. Compara los dos lados del vórtice y cambia a temperatura. La malla local de 49 × 49 muestras a 5 m alimenta la vegetación, las partículas, el oleaje y la resaca.
+- Levanta **Cordillera** y apunta **Chorro** detrás de la cresta. Mantén **Lanzar** para ver el rebote y el suelo mojado. Chorro y Corriente viva emiten de 185 a 295 gotas por segundo. Cada paso de 1/60 s comprueba el recorrido en tramos de hasta 16 cm contra el mapa de alturas y las piedras cargadas. El impulso normal se amortigua y parte del tangencial se conserva. El viento desvía las gotas.
+- Prueba **Volcán** y mira desde arriba. La boca, el borde y los surcos usan los atlas de roca del terreno. El perfil se suma o resta en una capa de altura de 1 m compartida por el renderizado, el apoyo y los impactos. La geometría visible depende del detalle de la malla cargada. Los cambios de altura se conservan en el dispositivo. Las películas de agua del trayecto se evaporan y son locales a la sesión.
+- Lanza fuego al anochecer cerca del agua. Hasta tres focos cálidos iluminan el suelo, las rocas, las plantas y el agua. Los reflejos, la transmisión y la concentración de luz se aproximan en los materiales. La simulación de gotas no conserva un volumen de líquido que pueda llenar una excavación.
+
+Las pruebas de interacciones se ejecutan con `node --test tests/environment.test.mjs`.
 
 ### Magia en el mapa
 

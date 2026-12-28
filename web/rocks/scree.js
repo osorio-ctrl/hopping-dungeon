@@ -1,3 +1,4 @@
+import {fireSource,lightUniforms} from '../magic/surface.js';
 import {bytes} from '../assets.js';
 import {surfaceHeight} from '../grass/horizon.js';
 import {seed,wrap,clamp} from '../world.js';
@@ -25,6 +26,10 @@ const fragmentShaderSource=`
 in vec3 local;
 in vec3 rock;
 in vec3 traits;
+uniform vec3 spellEye,spellEast,spellNorth;
+uniform sampler2D spellMap;
+uniform vec4 fireOne,fireTwo,fireThree;
+${fireSource}
 uniform vec3 sunWorld;
 uniform vec3 detailPhase;
 ${groundSource}
@@ -37,6 +42,15 @@ void main(){
   float px=max(length(dFdx(rock)),length(dFdy(rock)));
   vec3 c=hdStone(detailPhase+rock,n,up,traits.x,px,normalize(-rock),traits.y,0.);
   c*=.58+.42*smoothstep(-.27,.46,local.z);
+  if(spellEye.z>.5){
+    vec2 sp=spellEye.xy+vec2(dot(rock,spellEast),dot(rock,spellNorth));
+    if(max(abs(sp.x),abs(sp.y))<126.){
+      float wet=textureLod(spellMap,(sp+128.5)/256.,0.).b;
+      float glint=pow(max(dot(reflect(normalize(rock),n),sunWorld),0.),36.);
+      c=mix(c,c*vec3(.47,.61,.72)+glint*.57,wet);
+      c+=fireLight(sp)*(.28+c*.43+wet*.16);
+    }
+  }
   out_FragColor=vec4(c,1.);
 }`;
 
@@ -118,10 +132,25 @@ export function rubble(C,scene,inLake,field,ground){
           strideInBytes:32,offsetInBytes:(index-1)*16,instanceDivisor:1}))]});
       const command=new C.DrawCommand({vertexArray,shaderProgram:shader,renderState:state,pass:C.Pass.OPAQUE,
         primitiveType:C.PrimitiveType.TRIANGLES,count:mesh.length/3,instanceCount:0,
-        uniformMap:{sunWorld:()=>u.sunWorld,detailPhase:()=>u.detailPhase}});
+        uniformMap:{...lightUniforms(u),spellMap:()=>u.spellMap,spellEye:()=>u.spellEye,spellEast:()=>u.spellEast,spellNorth:()=>u.spellNorth,
+          sunWorld:()=>u.sunWorld,detailPhase:()=>u.detailPhase}});
       return {mesh,command,instances};
     });
   });
+  // The jet checks hundreds of positions per step. Index the same rendered
+  // triangles used by the feet in 4 m cells, including overlapping stones.
+  const nearby=new Map(),deposited=new Map();
+  const key=(x,y)=>x+65536*y;
+  function indexRock(map,mesh,data,i){
+    const d=data[i+3]*Math.sqrt(12),x=data[i],y=data[i+1];
+    const entry={mesh,data,i};
+    for(let a=Math.floor((x-d)/4);a<=Math.floor((x+d)/4);a++)
+    for(let b=Math.floor((y-d)/4);b<=Math.floor((y+d)/4);b++){
+      const k=key(a,b);
+      if(!map.has(k))map.set(k,[]);
+      map.get(k).push(entry);
+    }
+  }
   function* prepare(focus){
     const {lon,lat,range,floor}=focus;
     const center=V.fromDegrees(lon,lat,floor);
@@ -147,10 +176,12 @@ export function rubble(C,scene,inLake,field,ground){
       count++;largest=Math.max(largest,c.radius);smallest=Math.min(smallest,c.radius);
     }
     const bounds=new C.BoundingSphere(center,640);
+    nearby.clear();
     groups.forEach(({command,instances},i)=>{
       const a=new Float32Array(positions[i]);
       if(a.length)instances.copyFromArrayView(a);
       groups[i].data=a;
+      for(let j=0;j<a.length;j+=8)indexRock(nearby,groups[i].mesh,a,j);
       command.modelMatrix=frame;command.boundingVolume=bounds;command.instanceCount=a.length/8;
     });
     Object.assign(info,{count,largest,smallest:count?smallest:0});
@@ -159,8 +190,8 @@ export function rubble(C,scene,inLake,field,ground){
   // Append moving and deposited spell rocks to the existing material pass.
   // Only settled instances participate in collision queries.
   function magicalStones(observer){
+    deposited.clear();
     for(const group of groups){
-      group.solids=[];
       group.command.instanceCount=group.data.length/8;
     }
     function add(q,rock,h,solid){
@@ -171,7 +202,7 @@ export function rubble(C,scene,inLake,field,ground){
       const row=[pt.x,pt.y,pt.z,rock.radius,Math.cos(rock.angle),Math.sin(rock.angle),h,.09+.14*rock.mesh/10];
       group.instances.copyFromArrayView(new Float32Array(row),group.command.instanceCount*32);
       group.command.instanceCount++;
-      if(solid)group.solids.push(...row);
+      if(solid)indexRock(deposited,group.mesh,row,0);
     }
     for(const edit of field.edits){
       if(!edit.rock||distance(observer,edit)>110)continue;
@@ -214,8 +245,8 @@ export function rubble(C,scene,inLake,field,ground){
     V.fromDegrees(lon,lat,h,C.Ellipsoid.WGS84,pt);
     M.multiplyByPoint(origin.inverse,pt,pt);
     let z=pt.z;
-    for(const group of groups)for(const data of [group.data,group.solids||[]])for(let i=0;i<data.length;i+=8){
-      const {mesh}=group;
+    const cell=key(Math.floor(pt.x/4),Math.floor(pt.y/4));
+    for(const map of [nearby,deposited])for(const {mesh,data,i} of map.get(cell)||[]){
       const r=data[i+3],dx=pt.x-data[i],dy=pt.y-data[i+1];
       if(dx*dx+dy*dy>r*r*12)continue;
       const c=data[i+4],s=data[i+5];

@@ -1,6 +1,6 @@
 import {clamp,wrap,sample} from '../world.js';
 
-export const width=360,height=181,side=17,spacing=26;
+export const width=360,height=181,side=49,spacing=5;
 const size=width*height,rad=Math.PI/180;
 const keys=['u','v','w','temp','rh','pressure','cloud','z','turb'];
 function grid(n){

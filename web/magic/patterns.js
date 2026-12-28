@@ -22,7 +22,8 @@ export function formation(p,l,dir,q){
  case 'shower':case 'embers':case 'blast':case 'forge':case 'star':
    at(0,0);if(l>1||op==='shower')arc(l*2+2,7,fire);break;
  case 'lava':at(0,0,l<3?{...p,family:'fire'}:p);break;
- case 'volcano':case 'asteroid':row(l===3?3:1,12);break;
+ case 'volcano':at(0,0);break;
+ case 'asteroid':row(l===3?3:1,12);break;
  case 'geyser':case 'comet':case 'hotfist':case 'slide':case 'fist':
    for(let j=0;j<l;j++)at(0,j*6,l===3&&['hotfist','fist'].includes(op)?lava:p,j?1:l);break;
  case 'doom':case 'quake':case 'grind':case 'flurry':

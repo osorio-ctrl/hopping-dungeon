@@ -1,3 +1,4 @@
+import {side,spacing} from '../weather/air.js';
 // AnyWater web/vendor/sea.js fragment shader adapted to Cesium's material inputs.
 // The globe already has a sea-level surface. Use the FFT displacement for
 // parallax and crest height, keeping all heightmap vertices unchanged.
@@ -23,6 +24,14 @@ vec3 awDisplacement(vec2 p,float level){
          textureLod(uDisp1,p/uLength.y,level).xyz+
          textureLod(uDisp2,p/uLength.z,level).xyz;
 }
+float reflectedFire(vec4 lamp,vec2 sp,vec3 V,vec3 N){
+  if(lamp.w<=0.)return 0.;
+  vec3 ray=vec3(lamp.x-sp.x,lamp.z,sp.y-lamp.y);
+  vec3 L=normalize(ray);
+  float reflected=pow(max(dot(reflect(-L,N),V),0.),21.);
+  float transmitted=pow(max(dot(refract(-L,N,.75),-V),0.),5.);
+  return fireFalloff(sp,lamp)*(.23+reflected*3.+transmitted*.67);
+}
 vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
   vec3 toCam=vec3(dot(eye,east),dot(eye,up),-dot(eye,north));
   float dist=length(toCam);
@@ -39,7 +48,12 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
     // The lake keeps only short wind ripples. The incoming breaker replaces
     // offshore displacement close to each bank, even across a narrow channel.
     float ocean=(1.-lake)*(1.-breaker.z);
-    float ripple=mix(1.,.045+.11*smoothstep(2.,17.,length(airWind)),lake);
+    vec2 airPos=airEye-vec2(dot(eye,east),dot(eye,north));
+    vec2 localWind=airWind;
+    if(length(airPos)<120.){
+      localWind=(textureLod(localMap,.5+airPos/${(side*spacing).toFixed(1)},0.).rg*255.-128.)/3.;
+    }
+    float ripple=mix(1.,.045+.14*smoothstep(2.,17.,length(localWind)),lake);
     vec2 start=vXZ;
     vec3 wave=awDisplacement(start,level)*ocean;
     vec2 ray=V.xz/max(.32,V.y);
@@ -58,6 +72,9 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
   float sl2 = mix( 0.75, 1.0, slick ), sl3 = mix( 0.4, 1.0, slick );
   s2.xy *= sl2; s2.zw *= sl2 * sl2; s3.xy *= sl3; s3.zw *= sl3 * sl3;
   vec2 gradient=(s0.xy+s1.xy)*ocean+(s2.xy+s3.xy)*ripple*(1.-.58*breaker.z)+breaker.xy;
+  vec2 dir=localWind*vec2(1.,-1.)/max(.2,length(localWind));
+  float phase=dot(vXZ,dir)*5.2-uTime*(3.+.45*length(localWind));
+  gradient+=dir*min(.22,.007*length(localWind))*(sin(phase)+.43*sin(1.61*phase+vXZ.y));
   vec2 variance = max( s0.zw - s0.xy * s0.xy, 0.0 ) + max( s1.zw - s1.xy * s1.xy, 0.0 ) + max( s2.zw - s2.xy * s2.xy, 0.0 ) + max( s3.zw - s3.xy * s3.xy, 0.0 );
   Nrm = normalize( vec3( - gradient.x, 1.0, - gradient.y ) );
   // a normal that turns a lot across one pixel is more roughness too
@@ -103,6 +120,11 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
 
   vec3 col = mix( body, refl, F ) + spec;
 
+  if(spellEye.z>.5&&dist<550.){
+    vec2 sp=spellEye.xy-vec2(dot(eye,spellEast),dot(eye,spellNorth));
+    float fire=reflectedFire(fireOne,sp,V,Nrm)+reflectedFire(fireTwo,sp,V,Nrm)+reflectedFire(fireThree,sp,V,Nrm);
+    col+=vec3(1.,.31,.053)*fire;
+  }
   if ( foam > 0.0 ) {
     float pat = vnoise( vXZ * 1.7 + uTime * 0.05 ) * 0.55 + vnoise( vXZ * 0.45 - uTime * 0.03 ) * 0.45;
     float cover = smoothstep( 1.05 - foam, 1.3 - foam, pat + 0.35 ) * sqrt( foam );

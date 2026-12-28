@@ -88,6 +88,7 @@ void main(){
   leafColor=pigment.rgb*traits.y;
   if(part==1.)leafColor*=mix(vec3(.69,.93,.95),vec3(1.24,1.15,.79),smoothstep(.47,1.41,crownLight));
   if(grove)crownLight=.8+.35*normal.z+.24*dot(normal,sun)+.84*facing;
+  if(spellFocus.z>.5)leafColor+=fireLight(pos.xy-focus.xy+spellFocus.xy)*(.29/(1.+abs(pos.z-root.z)*.36));
   if(dry)leafColor=mix(leafColor,vec3(.31,.26,.215),.35);
   gl_Position=czm_projection*ec;
 }`;

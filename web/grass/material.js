@@ -88,6 +88,8 @@ void main(){
   vec3 tips=mix(vec3(.93,1.12,.83),vec3(1.73,1.44,.78),patchLight);
   bladeColor=tint*mix(.83,1.28+.12*seed,y);
   bladeColor*=mix(vec3(1.),tips,meadow*(.34+.66*y));
+  bladeColor*=mix(vec3(1.),vec3(.49,.71,.81),traceGround.z);
+  if(spellFocus.z>.5)bladeColor+=fireLight(grassRoot.xy-player.xy+spellFocus.xy)*(.15+.33*y);
   bladeColor+=vec3(.105,.057,.003)*meadow*patchLight*y;
 }`;
 export const fragmentShaderSource=`

@@ -104,7 +104,7 @@ export function weather(C,scene,mat,data,buffers,ground,query,affect){
     u.airWind.x=air.u;u.airWind.y=air.v;
     info.shift.x=east;info.shift.y=north;
     u.microWeight=close&&!layer?clamp((6500-range)/5400,0,1):0;
-    if(close&&open){
+    if(close){
       const frame=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,h));
       const eye=C.Matrix4.multiplyByPoint(C.Matrix4.inverseTransformation(frame,frame),scene.camera.positionWC,new C.Cartesian3());
       u.airEye.x=east+eye.x;u.airEye.y=north+eye.y;
@@ -119,7 +119,7 @@ export function weather(C,scene,mat,data,buffers,ground,query,affect){
     $('velocity').textContent=a.speed.toFixed(1)+' m/s · hacia '+['N','NE','E','SE','S','SO','O','NO'][Math.round(bearing/45)%8];
     $('airStats').textContent=a.temp.toFixed(1)+' °C   '+Math.round(a.rh)+' % HR   '+Math.round(a.pressure)+' hPa';
     $('metric').textContent=fields[field][0]+'  '+a[fields[field][1]].toFixed(field==='ascenso'?2:1)+' '+fields[field][4];
-    $('stamp').textContent=(layer&&h>a.z?'Bajo el relieve':layer?'Cota '+Math.round(a.z)+' m':close?'Local · 26 m':'Global · 1°')+'  /  Sim. +'+Math.floor(model.time/3600)+'h '+Math.floor(model.time/60%60)+'m';
+    $('stamp').textContent=(layer&&h>a.z?'Bajo el relieve':layer?'Cota '+Math.round(a.z)+' m':close?'Local · '+spacing+' m':'Global · 1°')+'  /  Sim. +'+Math.floor(model.time/3600)+'h '+Math.floor(model.time/60%60)+'m';
   }
   return {tick,info};
 }
@@ -193,7 +193,7 @@ vec3 atmosphereColor(vec3 color,vec3 up,vec3 east,vec3 north,vec3 eye,float orbi
   vec4 cell=textureLod(airMap,vec2(st.x+.5/360.,((1.-st.y)*180.+.5)/181.),0.);
   if(microWeight>0.){
     vec2 p=airEye-vec2(dot(eye,east),dot(eye,north));
-    float k=microWeight*(1.-smoothstep(150.,208.,length(p)));
+    float k=microWeight*(1.-smoothstep(94.,120.,length(p)));
     cell.b=mix(cell.b,textureLod(localMap,.5+p/${(side*spacing).toFixed(1)},0.).b,k);
   }
   return mix(color,airTint(cell.b),.78);

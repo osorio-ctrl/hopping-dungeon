@@ -1,3 +1,4 @@
+import {lightUniforms,fireSource} from './surface.js';
 import {offset,point} from './field.js';
 import {flameAlpha} from './combustion.js';
 import {clamp} from '../world.js';
@@ -6,6 +7,8 @@ import {clamp} from '../world.js';
 // The water normals are reconstructed on the surface of each drop.
 const fragmentShaderSource=`
 in vec4 props;
+in vec3 wetLight;
+in vec3 sunlight;
 float noise(vec2 p){
   vec2 i=floor(p),f=fract(p);
   f=f*f*(3.-2.*f);
@@ -28,14 +31,19 @@ void main(){
     out_FragColor=vec4(c*a*1.34,a*.88);
     return;
   }else if(k<1.5){
-    vec3 N=vec3(p,sqrt(max(.001,1.-rr)));
-    float crest=smoothstep(.35,.96,rr);
-    c=mix(vec3(.045,.31,.62),vec3(.16,.82,.98),.48+.42*p.y);
-    c+=vec3(.44,.76,1.)*crest;
-    c+=vec3(.98)*pow(max(dot(N,normalize(vec3(-.45,-.64,.7))),0.),24.);
-    float wave=sin(p.y*12.+phase+5.*noise(p*3.+phase));
-    c+=vec3(.3,.56,.73)*smoothstep(.83,1.,wave)*rr;
-    a*=(1.-smoothstep(.89,1.,rr))*(.65+.35*crest);
+    vec3 N=vec3(p.x,-p.y,sqrt(max(.001,1.-rr)));
+    vec3 V=vec3(0.,0.,1.);
+    float fresnel=.02+.98*pow(1.-N.z,5.);
+    vec3 ray=refract(-V,N,.75);
+    vec3 R=reflect(-V,N);
+    vec3 sky=mix(vec3(.11,.31,.53),vec3(.82,.94,1.),.5+.5*R.y);
+    float glint=pow(max(dot(R,sunlight),0.),36.);
+    float through=pow(max(dot(ray,sunlight),0.),12.);
+    float focus=pow(max(0.,1.-abs(rr-.51-.11*sin(phase+p.x*7.))),7.);
+    c=mix(vec3(.037,.39,.6),sky,.24+.7*fresnel);
+    c+=wetLight*(.42+1.5*focus+fresnel)+vec3(1.,.94,.79)*(glint*1.8+through*.86);
+    c+=vec3(.4,.76,.9)*focus*.41;
+    a*=(1.-smoothstep(.87,1.,rr))*(.24+.64*fresnel+.21*focus);
   }else if(k<2.5){
     c=vec3(.69,1.,.95);
     a*=edge;
@@ -61,13 +69,21 @@ export function sprites(C,scene,simulation){
       in vec4 center;
       in vec4 material;
       out vec4 props;
+      out vec3 wetLight;
+      out vec3 sunlight;
+      uniform vec3 sunWorld,spellFocus;
+      uniform vec4 fireOne,fireTwo,fireThree;
+      ${fireSource}
       void main(){
         vec4 eye=czm_modelView*vec4(center.xyz,1.);
         gl_Position=czm_projection*eye;
         gl_PointSize=clamp(center.w*czm_projection[1][1]*czm_viewport.w/max(.2,-eye.z),1.4,240.);
         props=material;
+        sunlight=czm_viewRotation*sunWorld;
+        wetLight=fireLight(center.xy+spellFocus.xy);
       }`});
-  const cmd=new C.DrawCommand({vertexArray:va,shaderProgram:program,primitiveType:C.PrimitiveType.POINTS,
+  const u=scene.globe.material.uniforms;
+  const cmd=new C.DrawCommand({uniformMap:{...lightUniforms(u),sunWorld:()=>u.sunWorld,spellFocus:()=>u.spellFocus},vertexArray:va,shaderProgram:program,primitiveType:C.PrimitiveType.POINTS,
     pass:C.Pass.OPAQUE,cull:false,modelMatrix:new C.Matrix4(),renderState:C.RenderState.fromCache({
       depthTest:{enabled:true},depthMask:false,blending:C.BlendingState.PRE_MULTIPLIED_ALPHA_BLEND})});
   let count=0;
@@ -94,7 +110,14 @@ export function sprites(C,scene,simulation){
       if(kind==='flame')add(x,y,z,r*(1.4-.45*f),0,p.heat*.91,flameAlpha(f)*1.29,phase*12);
       else if(kind==='spark')glow(x+ox,y+oy,z-h,r*3,[1,.21+.45*m,.025],1.8*m);
       else if(kind==='chip')add(x,y,z,r,3,f,m,phase);
-      else if(kind==='drop')add(x,y,z,r,1,f,p.owner ? .74 : m,phase+f*6);
+      else if(kind==='drop'){
+        const stream=p.jet&&!p.bounces;
+        add(x,y,z,r,1,f,stream?.87:p.owner?.74:m,phase+f*6);
+        if(stream)for(let j=1;j<=2;j++){
+          const dt=Math.min(p.age,j/180);
+          add(x-p.u*dt,y-p.v*dt,z-p.w*dt,r*.94,1,f,.49,phase+f*6);
+        }
+      }
       else if(kind==='wind'){
         const path=p.path||[];
         for(let i=0;i<path.length;i++){

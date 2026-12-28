@@ -1,4 +1,4 @@
-import {uniforms,groundColor} from './magic/surface.js';
+import {uniforms,groundColor,fireSource} from './magic/surface.js';
 import {wallSource} from './rocks/walls.js';
 import {mineralSource} from './rocks/stone.js';
 import {skySource} from './weather/view.js';
@@ -30,6 +30,7 @@ export function appearance(C,scene,atlas,data,rocks=false,walls=false){
       airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
       coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,sunWorld:new C.Cartesian3(1,0,0),meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
       coastOffset:new C.Cartesian2(),coastEast:new C.Cartesian3(),coastNorth:new C.Cartesian3(),...seaUniforms(C)},source:`
+${fireSource}
 ${waterSource}
 ${groundSource}
 ${rocks?mineralSource:''}

@@ -20,20 +20,23 @@ export function velocity(x,y,z,air,sources){
 
 // Pairwise short-range pressure, capillary cohesion and viscosity. Equal
 // and opposite changes conserve momentum before external forces are applied.
+function pair(a,b,h,h2,dt){
+  const x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;
+  const rr=x*x+y*y+z*z;
+  if(rr>=h2||rr<1e-10)return;
+  const d=Math.sqrt(rr),q=1-d/h;
+  const pressure=dt*q*(355*q-43)/d,viscosity=Math.min(.12,dt*4*q);
+  const u=x*pressure+(b.u-a.u)*viscosity;
+  const v=y*pressure+(b.v-a.v)*viscosity;
+  const w=z*pressure+(b.w-a.w)*viscosity;
+  a.u+=u;a.v+=v;a.w+=w;b.u-=u;b.v-=v;b.w-=w;
+}
 export function liquid(particles,h,dt){
   const h2=h*h;
   for(let i=0;i<particles.length;i++){
     const a=particles[i];
     for(let j=i+1;j<particles.length;j++){
-      const b=particles[j],x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;
-      const rr=x*x+y*y+z*z;
-      if(rr>=h2||rr<1e-10)continue;
-      const d=Math.sqrt(rr),q=1-d/h;
-      const pressure=dt*q*(355*q-43)/d,viscosity=Math.min(.12,dt*4*q);
-      const u=x*pressure+(b.u-a.u)*viscosity;
-      const v=y*pressure+(b.v-a.v)*viscosity;
-      const w=z*pressure+(b.w-a.w)*viscosity;
-      a.u+=u;a.v+=v;a.w+=w;b.u-=u;b.v-=v;b.w-=w;
+      pair(a,particles[j],h,h2,dt);
     }
   }
 }
@@ -100,4 +103,53 @@ export function airVolume(){
     return f;
   }
   return {sample,update};
+}
+
+// Use the same pressure and viscosity kernel as the confined ball. Hash the
+// stream in 3D so detached splashes do not pay for all pairs in a long jet.
+export function streamForces(drops,h,dt){
+  const cells=new Map();
+  for(const a of drops){
+    if(!a.jet||a.bounces)continue;
+    const key=Math.floor(a.x/h)+4096*(Math.floor(a.y/h)+4096*Math.floor(a.z/h));
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
+      const neighbors=cells.get(key+i+4096*(j+k*4096));
+      if(neighbors)for(const b of neighbors)pair(a,b,h,h*h,dt);
+    }
+    if(!cells.has(key))cells.set(key,[]);
+    cells.get(key).push(a);
+  }
+}
+
+// Sweep instead of testing only the end of a step. Resolve velocity along
+// the surface normal so a cliff sends water back and a slope sheds it.
+export function sweep(p,t,sample){
+  const {x,y,z,u,v,w}=p;
+  const segments=Math.max(1,Math.ceil(Math.hypot(u,v,w)*t/.16));
+  for(let i=1;i<=segments;i++){
+    const a=i*t/segments;
+    p.x=x+u*a;p.y=y+v*a;p.z=z+w*a;
+    const h=sample(p.x,p.y);
+    if(!Number.isFinite(h)||p.z>h+p.r*.55)continue;
+    let lo=a-t/segments,hi=a;
+    for(let j=0;j<4;j++){
+      const m=(lo+hi)*.5;
+      if(z+w*m>sample(x+u*m,y+v*m)+p.r*.55)lo=m;else hi=m;
+    }
+    p.x=x+u*lo;p.y=y+v*lo;p.z=z+w*lo;
+    const at=(dx,dy)=>sample(p.x+dx,p.y+dy);
+    const dx=(at(-.24,0)-at(.24,0))/.48,dy=(at(0,-.24)-at(0,.24))/.48;
+    const nz=1/Math.hypot(dx,dy,1),nx=dx*nz,ny=dy*nz;
+    if(!Number.isFinite(nx+ny+nz))return false;
+    const normal=Math.min(0,u*nx+v*ny+w*nz);
+    const bounce=.19+.19*(1-nz),slide=.74;
+    p.u=slide*u-(slide+bounce)*normal*nx;
+    p.v=slide*v-(slide+bounce)*normal*ny;
+    p.w=slide*w-(slide+bounce)*normal*nz;
+    p.x+=nx*.055;p.y+=ny*.055;
+    p.z=Math.max(p.z+nz*.055,at(0,0)+p.r*.56);
+    p.bounces=(p.bounces||0)+1;
+    return true;
+  }
+  return false;
 }

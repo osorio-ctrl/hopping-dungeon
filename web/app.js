@@ -183,7 +183,11 @@ async function boot(){
   },(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
     return surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
-  },stepHeight);
+  },stepHeight,(lon,lat)=>{
+    work.longitude=lon*rad;work.latitude=lat*rad;
+    const z=surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
+    return scree?.top(lon,lat,z)??z;
+  });
   const flight=freeCamera(C,camera,state,axis,()=>{
     stopControls();state.body=locomotion();
   },dome.ui);

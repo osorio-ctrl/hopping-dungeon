@@ -1,3 +1,4 @@
+import {traits} from './materials.js';
 import {elements} from './elements.js';
 import {formation} from './patterns.js';
 import {menu} from './menu.js';
@@ -6,8 +7,8 @@ import {terrainEffects} from './surface.js';
 import {point,offset} from './field.js';
 import {clamp} from '../world.js';
 
-export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,support=height){
- const simulation=elements(field,support,fastHeight,inLake);
+export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,support=height,solid=fastHeight){
+ const simulation=elements(field,support,fastHeight,inLake,Math.random,solid);
  const sync=terrainEffects(C,scene,mat,field),draw=effects(C,scene,field,fastHeight,simulation);
  let lift=0,time=0,cast,shield,shock=0,frame=0,casts=[],slip=1;
  const ui=menu(start,reset,activate);
@@ -30,6 +31,9 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    const action=self?'Shield':spell.b===15||['fire','wind','mud'].includes(spell.family)?'Attack':'Spell';
    const release=(heavy?.65:.37)+level*.072,hit=release+(self?.05:heavy?.55:.31);
    cast={age:0,channel:ui.holding&&['solar','water','current','healray'].includes(spell.op),held:0,action,dir,target,spell,level,release,hit,progress:0,duration:release*2.03};
+   if(!spell.ball&&['water','current'].includes(spell.op)){
+     cast.jet=true;cast.aim=target;
+   }
    if(spell.ball&&!simulation.begin(cast,state)){
      ui.notify(spell.op==='rock'?'Busca suelo firme para extraer roca':'Espera a que cargue el terreno');
      cast=null;return;
@@ -43,10 +47,10 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    }
    const hit=(q,p,l)=>{
      const h=height(q.lon,q.lat);
-     field.impact(q,p,l,dir,inLake(q.lon,q.lat)||h<.2);
+     field.impact(q,p,l,dir,inLake(q.lon,q.lat)||h<.2,e.jet);
    };
-   const shots=e.ball?(e.ball.rock?[]:[{q,spell:p,level:l}]):formation(p,l,dir,q);
-   if(!e.ball&&(['wind','twister'].includes(p.family)||p.op==='blast'))
+   const shots=e.jet?[{q,spell:p,level:l}]:e.ball?(e.ball.rock?[]:[{q,spell:p,level:l}]):formation(p,l,dir,q);
+   if(!e.ball&&traits(p).wind)
      simulation.wind(q,p.family==='twister'?'vortex':p.op,dir,l);
    for(const s of shots)hit(s.q,s.spell,s.level);
    e.shots=shots;
@@ -62,6 +66,15 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    slip=a.wet>.45&&a.heat>-.1?.58:a.heat<-.3?1.36:1;
    if(shield){shield.time-=dt;if(shield.time<=0)shield=null;else slip=shield.op==='glide'?1.65:1}
    for(const e of casts){
+     if(e.wave)e.wave.age+=dt;
+     if(e.jet){
+       const hold=e.channel&&ui.holding&&e.held<4;
+       if(hold&&e.age>=e.release+.25)e.held+=dt;
+       else e.age+=dt;
+       e.emitting=e.age>=e.release&&e.age<e.release+.34;
+       e.progress=clamp(e.age/e.duration,0,1);
+       continue;
+     }
      if(e.channel&&ui.holding&&e.age>e.hit&&e.held<4){
        e.held+=dt;
        if(e.held>=1+(e.pulses||0)){
@@ -71,6 +84,14 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      }else e.age+=dt;
      e.progress=clamp(e.age/e.duration,0,1);
      if(!e.struck&&e.age>=e.hit){e.struck=true;impact(e)}
+   }
+   if(shield){
+     const m=traits(shield.spell);
+     if(m.water)field.soak(state,2.35,.76);
+     if(m.wind){
+       shield.wake=field.wake(state,state,shield.spell,state.heading,shield.level,shield.wake);
+       Object.assign(shield.wake,{lon:state.lon,lat:state.lat,dir:state.heading});
+     }
    }
    simulation.tick(dt,state,casts,impact);
    if(cast?.progress>=1)cast=null;
@@ -84,7 +105,8 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
  function render(observer,h,ruby){
    if(cast&&cast.age>=cast.release&&(!cast.origin||cast.channel))cast.origin=ruby;
    const lamp=draw(observer,h,time,ruby,casts,shield);
-   sync(observer,lamp,casts.findLast(e=>e.splash&&e.age-e.hit<2.5));
+   const wave=casts.findLast(e=>e.wave?e.wave.age<2.5:e.splash&&e.age-e.hit<2.5);
+   sync(observer,lamp,wave?.wave||wave,casts,shield,simulation,time);
    scene.spellEmission=observer.range<280&&(casts.some(e=>e.age<e.hit+2||e.spell.family==='twister')||field.fires.length||shield)?1:0;
  }
  function shake(camera){

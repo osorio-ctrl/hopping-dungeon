@@ -1,4 +1,5 @@
-import {bedSample} from '../rocks/relief.js';
+import {profile} from './relief.js';
+import {traits} from './materials.js';
 import {wrap,clamp} from '../world.js';
 export const N=256,half=N/2;
 const rad=Math.PI/180, M=111195;
@@ -13,6 +14,28 @@ export function landscape(storage,fields){
  try{edits=JSON.parse(storage?.getItem(key)||'[]').filter(e=>Number.isFinite(e.lon+e.lat+e.r+e.h)).slice(-256)}catch{}
  const pixels=new Uint8Array(N*N*4);
  const fires=[],flying=[];
+ const shapes=new WeakMap();
+ function samples(e,cx,cy){
+   const old=shapes.get(e);
+   if(old&&old.cx===cx&&old.cy===cy)return old.values;
+   const values=[];
+   const a=Math.sin(e.dir),b=Math.cos(e.dir),r=e.r;
+   for(let y=Math.max(-half,Math.floor(cy-r));y<=Math.min(half-1,cy+r);y++)
+   for(let x=Math.max(-half,Math.floor(cx-r));x<=Math.min(half-1,cx+r);x++){
+     const dx=(x-cx)/r,dy=(y-cy)/r,d=Math.hypot(dx,dy);
+     if(d>=1)continue;
+     const s=dx*b-dy*a,l=dx*a+dy*b;
+     const shape=e.h?profile(e,s,l,fields):0;
+     let lava=1;
+     if(e.shape==='cone'){
+       const vent=clamp((.35-d)*7,0,1);
+       const channels=.08+.52*Math.pow(Math.max(0,Math.cos(Math.atan2(l,s)*9+3*d+e.kind)),12);
+       lava=Math.max(vent,channels);
+     }
+     values.push(((y+half)*N+x+half)*4,Math.min(1,smooth(1-d)*3),shape,lava);
+   }
+   shapes.set(e,{cx,cy,values});return values;
+ }
  // The same rock index, scale and strike angle survive travel and reload.
  function quarry(q,rock){
    write({...q,dir:rock.angle,r:rock.radius*2.1,h:-rock.radius*.81,
@@ -24,14 +47,40 @@ export function landscape(storage,fields){
      shape:'bed',kind:rock.mesh%5,rise:1,age:0,rock:{...rock}});
    if(anchor)rebuild();
  }
- function geology(e,s,l){
-   const base=fields?.[e.kind]?.[4];
-   const band=base?bedSample(base,32,(1+s)*16,(1+l)*16)/40000:0;
-   const edge=Math.max(Math.abs(s+.14*l),Math.abs(.86*l-.16*s),.72*Math.abs(s-l));
-   const shelf=smooth(clamp((.81-edge)*4,0,1));
-   if(e.shape==='cut')return (.8*shelf+.44*band);
-   if(e.shape==='bench')return Math.min(1,.94*shelf+.59*band);
-   return band*.85+.27*shelf;
+ // Short-lived droplets never evict persistent terrain edits. Accumulate at
+ // most one film per metre, and keep the deposits fixed when recentering.
+ let films=new Map();
+ function soak(q,r=1.55,amount=1){
+   if(!anchor)return;
+   const [cx,cy]=offset(anchor,q);
+   for(let y=Math.floor(cy-r);y<=cy+r;y++)for(let x=Math.floor(cx-r);x<=cx+r;x++){
+     if(Math.abs(x)>=half||Math.abs(y)>=half)continue;
+     const strength=amount*clamp((r-Math.hypot(x-cx,y-cy))*1.35,0,1);
+     const i=(y+half)*N+x+half;
+     if(strength>(films.get(i)||0)){films.set(i,strength);dirty=true}
+   }
+ }
+ function recenter(focus){
+   const next={lon:focus.lon,lat:focus.lat};
+   if(films.size){
+     const old=films;films=new Map();
+     for(const [i,v] of old){
+       const [x,y]=offset(next,point(anchor,i%N-half,Math.floor(i/N)-half));
+       if(Math.abs(x)<half-1&&Math.abs(y)<half-1)films.set((Math.round(y)+half)*N+Math.round(x)+half,v);
+     }
+   }
+   anchor=next;dirty=true;
+ }
+ function wake(from,to,p,dir,level,previous){
+   const {heat,swirl}=traits(p);
+   let s=previous;
+   if(!s||!sources.includes(s)){
+     s={...from,dir,op:p.op,duration:2.2,power:.64+.17*level,heat,humidity:0,
+       gust:swirl?20:17,swirl,trail:true};
+     sources.push(s);if(sources.length>32)sources.shift();
+   }
+   s.age=0;
+   [s.dx,s.dy]=offset(s,to);return s;
  }
  function save(){
    saveIn=0;
@@ -45,7 +94,7 @@ export function landscape(storage,fields){
    return ((pixels[i]*(1-f)+pixels[i+4]*f)*(1-g)+(pixels[i+4*N]*(1-f)+pixels[i+4*N+4]*f)*g-96)*.125;
  }
  function cell(q){
-   if(!anchor||!edits.length)return {};
+   if(!anchor||(!edits.length&&!films.size))return {};
    const [x,y]=offset(anchor,q);
    if(Math.max(Math.abs(x),Math.abs(y))>half-1)return {};
    const i=((Math.round(y)+half)*N+Math.round(x)+half)*4;
@@ -57,28 +106,15 @@ export function landscape(storage,fields){
    for(const e of edits){
      const [cx,cy]=offset(anchor,e),r=e.r;
      if(Math.abs(cx)>half+r||Math.abs(cy)>half+r)continue;
-     const a=Math.sin(e.dir),b=Math.cos(e.dir);
-     for(let y=Math.max(-half,Math.floor(cy-r));y<=Math.min(half-1,cy+r);y++)
-     for(let x=Math.max(-half,Math.floor(cx-r));x<=Math.min(half-1,cx+r);x++){
-       const dx=(x-cx)/r,dy=(y-cy)/r;
-       const s=dx*b-dy*a,l=dx*a+dy*b;
-       let d=Math.hypot(dx,dy);
-       if(d>=1)continue;
-       const k=((y+half)*N+x+half)*4;
-       const rough=Math.sin(s*12+e.lon)*Math.sin(l*9+e.lat);
-       d=clamp(d+.065*rough*d,0,1);
-       const m=smooth(1-d),w=Math.min(1,m*3);
-       let shape=m;
-       if(e.shape==='ridge')shape=(1-s*s)*Math.max(0,1-Math.abs(l+.08*Math.sin(7*s))*1.85)*(.85+.15*Math.cos(12*s))*w;
-       if(e.shape==='cone')shape=(m-.78*Math.exp(-d*d*38))*(1+.1*rough);
-       if(e.shape==='pit')shape=m-.38*Math.exp(-((d-.72)**2)*78);
-       if(e.shape==='ring')shape=Math.exp(-((d-.64)**2)*40)*w;
-       if(['cut','bed','bench'].includes(e.shape))shape=geology(e,s,l)*smooth(clamp((1-d)*6,0,1));
+     const cells=samples(e,cx,cy);
+     for(let i=0;i<cells.length;i+=4){
+       const k=cells[i],w=cells[i+1],shape=cells[i+2],lava=cells[i+3];
        if(e.restore){
          pixels[k]=Math.round(96+(pixels[k]-96)*(1-w));
          pixels[k+1]*=1-w;pixels[k+2]*=1-w;pixels[k+3]=128;continue;
        }
-       pixels[k]=clamp(Math.round(pixels[k]+e.h*8*shape*(e.rise??1)),1,255);
+       const change=e.h*8*shape*(e.rise??1);
+       pixels[k]=clamp(pixels[k]+Math.sign(change)*Math.round(Math.abs(change)),1,255);
        if(e.wet){
          pixels[k+2]=Math.max(pixels[k+2],Math.round(255*w*e.wet));
          if(w>.12)pixels[k+3]=128;
@@ -87,10 +123,16 @@ export function landscape(storage,fields){
          const fuel=1-pixels[k+2]/255;
          pixels[k+1]=Math.max(pixels[k+1],Math.round(w*fuel*255));
          pixels[k+2]*=1-w*.7;
-         pixels[k+3]=128+Math.round(127*e.burn*w*fuel);
+         // Lava concentrates in the vent and in narrow downhill channels.
+         pixels[k+3]=128+Math.round(127*e.burn*w*fuel*lava);
        }else if(e.cold)pixels[k+3]=128-Math.round(127*e.cold*w);
        if(Math.abs(e.h)>.5)pixels[k+1]=Math.max(pixels[k+1],Math.round(w*172));
      }
+   }
+   for(const [i,amount] of films){
+     const k=i*4;
+     pixels[k+2]=Math.max(pixels[k+2],Math.round(amount*255));
+     if(pixels[k+3]>128)pixels[k+3]=128+(pixels[k+3]-128)*Math.max(0,1-2*amount);
    }
    for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]>137)fires.push([i/4%N-half,Math.floor(i/4/N)-half,(pixels[i+3]-128)/127]);
    revision++;dirty=false;
@@ -99,16 +141,21 @@ export function landscape(storage,fields){
    edits.push(edit);if(edits.length>256)edits.shift();
    dirty=true;if(!saveIn)saveIn=1;
  }
- function impact(q,p,level,dir,water=false){
+ function impact(q,p,level,dir,water=false,jet=false){
    const {family:f,op}=p, scale=.6+.2*level;
    const hot=['fire','light','lava'].includes(f)||['meteor','asteroid','doom','star','comet','shower','inferno','ash','thunder'].includes(op);
    const wet=['water','mud','mist','ice'].includes(f)||['waterspout','cyclone'].includes(op);
    const rocky=f==='stone',pit=f==='void',cold=f==='ice';
    const huge=['ridge','doom','asteroid','volcano','fort','icefield','quake','eruption'].includes(op);
    let h=(rocky?(huge?12:5):pit?(huge?-7:-3.6):f==='lava'?9:f==='mud'?-1.65:op==='blast'?-2.2:0)*scale;
-   const r=(huge?12:pit||rocky||f==='lava'?8:6)*scale;
+   const r=(jet?1.45:f==='lava'?15:huge?12:pit||rocky?8:6)*scale;
    const shape=op==='ridge'?'ridge':f==='lava'?'cone':op==='fort'||op==='moat'?'ring':pit?'pit':rocky?'bench':'dome';
+   const {wind,swirl,heat}=traits(p);
    const frozen=water&&cell(q).heat<-.1;
+   if(f==='life'&&anchor){
+     const [x,y]=offset(anchor,q);
+     for(const i of films.keys())if(Math.hypot(i%N-half-x,Math.floor(i/N)-half-y)<r)films.delete(i);
+   }
    if(f==='life')for(const edit of edits)if(edit.rock&&Math.hypot(...offset(q,edit))<r)delete edit.rock;
    if((hot||wet||h||f==='life')&&(!water||h>0||cold||frozen)){
      const melt=frozen&&hot;
@@ -122,12 +169,12 @@ export function landscape(storage,fields){
        s.heat*=.16;s.humidity=Math.max(0,s.humidity);
      }
    }
-   const windy=f==='wind'||f==='twister'||f==='storm';
+   const windy=wind;
    const steam=water&&hot||wet&&cell(q).heat>.1;
    const rain=['rain','storm','cyclone','snow','boil'].includes(op);
    sources.push({...q,dir,op,age:0,duration:rain?30:windy?16:24,power:scale,
-     heat:steam?3:hot?13:cold?-16:wet?-4:0,humidity:steam?58:wet?45:hot?-32:0,
-     gust:windy?17:hot?2:0,swirl:f==='twister',rain,steam});
+     heat:steam?3:cold?-16:hot?13:heat,humidity:steam?58:wet?45:hot?-32:0,
+     gust:windy?(swirl?26:op==='breeze'?10:21):hot?2:0,swirl,rain,steam});
    if(sources.length>32)sources.shift();
    if(anchor&&dirty)rebuild();
    return r;
@@ -135,16 +182,23 @@ export function landscape(storage,fields){
  function tick(dt,focus,air,canBurn){
    time+=dt;elapsed+=dt;
    if(saveIn&&(saveIn-=dt)<=0)save();
-   if(!anchor||Math.hypot(...offset(anchor,focus))>32){anchor={lon:focus.lon,lat:focus.lat};if(edits.length)dirty=true}
+   if(!anchor||Math.hypot(...offset(anchor,focus))>32)recenter(focus);
+   if(sources.length)sources=sources.filter(s=>(s.age+=dt)<s.duration);
    for(const e of edits)if(e.rise<1){e.rise=Math.min(1,e.rise+dt*1.75);dirty=true}
    if(elapsed>=.33){
      const t=elapsed;elapsed=0;
-     sources=sources.filter(s=>(s.age+=t)<s.duration);
+     for(const [i,v] of films){
+       const left=v-t*(.025+.0006*Math.max(0,air?.temp||0));
+       if(left>0)films.set(i,left);else films.delete(i);
+       dirty=true;
+     }
+
      for(const e of edits.slice()){
        if(!e.burn&&!e.wet&&!e.cold)continue;
        e.age+=t;
        const wind=air||{u:0,v:0,rh:50},d=Math.hypot(wind.u,wind.v);
        if(e.burn){
+         if(cell(e).wet>.58){e.burn=0;dirty=true;continue}
          const rain=sources.some(s=>s.rain&&Math.hypot(...offset(s,e))<18);
          if(!e.spread&&e.age>2.4&&e.r>2.3&&wind.rh<92&&!rain&&Math.hypot(...offset(anchor,e))<80){
            e.spread=true;
@@ -165,9 +219,14 @@ export function landscape(storage,fields){
  }
  function affect(a,lon,lat){
    for(const s of sources){
-     const [x,y]=offset(s,{lon,lat}),d=Math.hypot(x,y);
+     let [x,y]=offset(s,{lon,lat});
+     if(s.trail){
+       const along=clamp((x*s.dx+y*s.dy)/Math.max(.001,s.dx*s.dx+s.dy*s.dy),0,1);
+       x-=along*s.dx;y-=along*s.dy;
+     }
+     const d=Math.hypot(x,y);
      if(d>100)continue;
-     const t=s.power*(1-s.age/s.duration)**2*Math.exp(-d*d/1450);
+     const t=s.power*(1-s.age/s.duration)**2*Math.exp(-d*d/(s.trail?37:s.gust?285:520));
      a.u+=s.gust*t*(s.swirl?-y/(d+1):Math.sin(s.dir));
      a.v+=s.gust*t*(s.swirl?x/(d+1):Math.cos(s.dir));
      a.w+=t*(s.heat*.07+(s.swirl?3:0));a.pressure-=t*(s.gust*.3+s.heat*.1);
@@ -179,7 +238,7 @@ export function landscape(storage,fields){
    a.u*=k;a.v*=k;a.w=clamp(a.w,-9,12);a.pressure=clamp(a.pressure,250,1100);
    a.speed=Math.hypot(a.u,a.v);return a;
  }
- return {impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
+ return {soak,wake,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
   get edits(){return edits},get sources(){return sources},get saved(){return saved},
-  clear(){flying.length=0;edits=[];sources=[];dirty=true;save()}};
+  clear(){films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
 }

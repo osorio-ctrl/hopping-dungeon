@@ -78,6 +78,7 @@ export function effects(C,scene,field,height,simulation){
    const xyz=q=>[...offset(focus,q),(q.h??height(q.lon,q.lat)??h)-h];
    const flow=focus.air||{u:0,v:0};
    for(const e of field.sources){
+     if(e.trail)continue;
      const [x,y,z]=xyz(e),t=e.age,k=1-t/e.duration;
      if(Math.hypot(x,y)>100)continue;
      if(e.rain)for(let i=0;i<185;i++){
@@ -119,10 +120,11 @@ export function effects(C,scene,field,height,simulation){
        lamp={q:focus,rgb:col,strength:.38*charge,size:6};
        continue;
      }
+     if(e.jet)continue;
      const u=clamp((age-release)/(hit-release),0,1);
      const meteor=['meteor','star','asteroid','doom','comet','shower','thunder'].includes(op);
      const start=meteor?[to[0]-sin(dir)*3,to[1]-cos(dir)*3,to[2]+13]:from;
-     if(delay<.23&&(thunder||f==='light'||op==='water'||op==='healray')){
+     if(delay<.23&&(thunder||f==='light'||op==='healray')){
        const beams=op==='solar'&&level>1?3:1;
        for(let b=0;b<beams;b++){
          const end=to.slice(),spread=(b-(beams-1)/2)*3.7;
