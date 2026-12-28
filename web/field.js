@@ -1,8 +1,8 @@
 import {sprite} from './sprites.js';
-import {seed,wrap,clamp,sample} from './world.js';
+import {seed,wrap,clamp} from './world.js';
 
 // Sprite canvases only supply textures to the 3D scene. All positions are ECEF.
-export function actors(C,scene,base,getHeight,inLake){
+export function actors(C,scene,getHeight,inLake){
   const collection=scene.primitives.add(new C.BillboardCollection({scene}));
   const art=new Map(),active=new Map(),found=new Set();
   function image(billboard,id){
@@ -34,8 +34,7 @@ export function actors(C,scene,base,getHeight,inLake){
       work.longitude=lng*rad;work.latitude=phi*rad;
       const h=getHeight(work);
       if(!Number.isFinite(h))continue;
-      const id=sample(base,lng,phi).id;
-      const kind=k<.045?'gem':h<3||inLake(lng,phi)?null:h>2700||(Math.abs(phi)>67&&h>850)?'ice':Math.abs(phi)>67||h>1850||k<.105?'rock':id===3?'cactus':id===6?'dry':h>1000?'pine':'tree';
+      const kind=k<.045?'gem':h<3||inLake(lng,phi)?null:h>2700||(Math.abs(phi)>67&&h>850)?'ice':Math.abs(phi)>67||h>1850||k<.105?'rock':null;
       if(!kind)continue;
       if(!detached&&kind==='gem'&&d<3.5){found.add(key);continue;}
       wanted.add(key);
@@ -43,7 +42,7 @@ export function actors(C,scene,base,getHeight,inLake){
       if(!entry){entry={sprite:make(),lng,phi};active.set(key,entry);}
       const b=entry.sprite;
       b.show=d>3;
-      const size=kind==='gem'?4.5:kind==='rock'||kind==='ice'?6:11;
+      const size=kind==='gem'?4.5:6;
       if(entry.kind!==kind){
         image(b,kind);
         b.sizeInMeters=true;
@@ -62,7 +61,7 @@ export function actors(C,scene,base,getHeight,inLake){
   }
   let playerImage;
   let last=-Infinity;
-  function tick({lon,lat,range,heading,windAt},height,t,moving,left,hasModel=false,detached=false){
+  function tick({lon,lat,range},height,t,moving,left,hasModel=false,detached=false){
     collection.show=range<2500;
     if(!collection.show)return found.size;
     const water=height<.2||inLake(lon,lat);
@@ -74,12 +73,6 @@ export function actors(C,scene,base,getHeight,inLake){
     player.pixelOffset=new C.Cartesian2(0,pixels*(.13-(moving?.07*Math.abs(Math.sin(t/110)):0)));
     player.position=C.Cartesian3.fromDegrees(lon,lat,height+.1);
     if(t-last>120){refresh(lon,lat,range,t,detached);last=t;}
-    for(const {sprite,kind,lng,phi} of active.values()){
-      if(!['tree','dry','pine','cactus'].includes(kind))continue;
-      const wind=windAt(wrap(lng-lon)*111195*Math.cos(lat*rad),(phi-lat)*111195);
-      const across=wind.u*Math.cos(heading)-wind.v*Math.sin(heading);
-      sprite.rotation=-clamp(across*.009,-.14,.14)*(kind==='cactus'?.25:1);
-    }
     return found.size;
   }
   return {tick};

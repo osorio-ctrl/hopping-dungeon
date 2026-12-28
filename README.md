@@ -2,6 +2,12 @@
 
 Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
 
+Abre **? → Amazonia** para recorrer la selva y **? → Herbario** para consultar la ecorregión, la cobertura vegetal y la fauna característica. En el [herbario ilustrado](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/herbario.html) puedes girar los 70 árboles y las 70 plantas. [Catálogo, capturas y datos de origen](docs/flora.md).
+
+| Amazonia | Alpes | Sabana |
+| --- | --- | --- |
+| ![Selva](docs/media/flora-amazon.png) | ![Pradera de altura](docs/media/flora-alps.png) | ![Sabana](docs/media/flora-savanna.png) |
+
 Pulsa el icono de nube y elige **Ocaso** para mirar hacia el Sol. Puedes editar siete zonas de luz por hora, probar diez tipos de nube y observar la Luna o los planetas. [Guía de Cielo y luz con capturas](docs/cielo.md).
 
 ![Cielo del Caribe al atardecer](docs/media/cielo-ocaso.png)
@@ -90,7 +96,7 @@ El relieve usa elevaciones geográficas a escala vertical 1:1. El motor conserva
 
 Toda la Tierra está disponible sin conexión. Montenvers, Aconcagua y Río de Janeiro tienen mosaicos adicionales incluidos. En otras zonas, el juego solicita los datos de mayor resolución a medida que avanzas. Si faltan datos utiliza el atlas ETOPO. La [guía de geografía y materiales](web/README.md) detalla la resolución y las fuentes.
 
-La maga es una malla 3D animada. Los objetos son sprites pixel art orientados hacia la cámara y colocados en coordenadas 3D. Las rocas y plantas son decorativas. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
+La maga es una malla 3D animada. Los árboles y las plantas del herbario son mallas 3D. Las rocas, el hielo y los cristales usan sprites pixel art orientados hacia la cámara. Las rocas y plantas son decorativas. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
 
 ## Vegetación y agua
 

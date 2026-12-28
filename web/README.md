@@ -4,6 +4,12 @@
 
 ![Vista a media altura sobre el relieve de los Alpes](../docs/media/montenvers.png)
 
+## Vegetación por ecorregión
+
+[Herbario](herbario.html) · [Generador de mallas en Python](../scripts/flora.py) · [Fuentes, inventario y pruebas](../docs/flora.md)
+
+La capa [flora/system.js](flora/system.js) crea lotes de instancias sobre la superficie residente de Cesium. El [mapa de hábitats](flora/habitat.js) combina las regiones de RESOLVE, MODIS, el relieve local y el mapa de lagos. El material de las plantas lee la misma celda de aire que el pasto.
+
 ## Una superficie para todo el recorrido
 
 [app.js](app.js) crea un único `CesiumWidget` en modo 3D. La cámara sigue un punto geográfico con longitud, latitud y cota interpolada en la malla visible. El zoom varía la distancia al punto entre 16 m y 20.500 km en escala logarítmica. La inclinación se aproxima gradualmente a la vertical al alejarse. Al acercarse, se muestrea el terreno entre el personaje y la cámara para evitar que una ladera tape la vista.

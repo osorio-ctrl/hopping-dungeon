@@ -1,3 +1,5 @@
+import {installGuide} from './flora/guide.js';
+import {vegetation} from './flora/system.js';
 import {freeCamera} from './free-camera.js';
 import {installSky} from './sky/system.js';
 import {mage} from './mage/world.js';
@@ -20,6 +22,7 @@ import {clamp,wrap,MIN,MAX,distanceAt,zoomAt,cameraPitch} from './world.js';
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
 const query=new URLSearchParams(location.search);
 const places=[
+  ['Amazonia',-60.21,-2.6,24,18],['Cascadas',-121.75,47.6,30,30],['Sabana',35,-2.4,24,0],
   ['Pradera',6.911,45.926,24,-40],['Montenvers',6.911,45.926,850,7],['Aconcagua',-70.011,-32.653,4400,320],
   ['Río de Janeiro',-43.25,-22.93,2800,155],['Caribe',-70,16,24,0],
   ['Himalaya',86.93,27.99,23000,315],['Antártida',0,-88,180000,0],
@@ -89,7 +92,7 @@ async function boot(){
   const water=ocean(C,scene,mat,mobile);
   const heights=heightSampler(C,globe);
   const character=mage(C,scene,query,widget,lakes.contains);
-  const cast=actors(C,scene,data,heights.get,lakes.contains);
+  const cast=actors(C,scene,heights.get,lakes.contains);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',24,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
@@ -108,6 +111,9 @@ async function boot(){
   },query);
   const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains);
   grass.ready.catch(failure);
+  const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains);
+  flora.ready.catch(e=>console.warn('Atlas botánico',e));
+  installGuide(help,flora.info);
   function pixelSize(){
     widget.resolutionScale=1/block;
     $('grid').textContent=block+'×';
@@ -317,6 +323,7 @@ async function boot(){
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     grass.tick(observer,floor,t);
+    flora.tick(observer,floor,t);
     // The camera can visit a different tile while the mage stays at home.
     // Keep the last known height if her mesh is no longer resident.
     if(state.free){
@@ -340,7 +347,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

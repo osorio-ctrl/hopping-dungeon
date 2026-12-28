@@ -153,3 +153,24 @@ header small,#stats small{font-size:12px}
   #flightStick{width:94px}
   .flying #weather{top:calc(var(--pad) + 61px)}
 }
+
+/* Illustrated field guide */
+#botany{font-size:15px;color:#cff4a2;padding:0 14px;margin-bottom:16px}
+dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
+#biomeBook{overflow:auto;background:#0e1b35}
+#biomeBook main{max-width:1100px;margin:auto;padding:clamp(16px,4vw,42px)}
+.folio h2{font:600 36px Georgia,serif;margin:10px 0;color:#f8eac5}
+.folio select{width:min(420px,100%);height:45px;font:600 14px monospace;color:#def4c3;background:#1a3935;border:1px solid #72ae91;border-radius:5px;padding:0 10px}
+.folio p,.folio .source{font:14px/1.55 system-ui,sans-serif;color:#c6d4e3}
+.folio h3{font:500 22px Georgia,serif;margin:24px 0 12px}
+.folio .sheets>div{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.folio article{display:flex;flex-direction:column;min-width:0;background:#172945;border-radius:8px;padding-bottom:7px;overflow:hidden}
+.folio article button{border:0;box-shadow:none;background:linear-gradient(#eff5df,#c6d8b5);width:100%;height:auto;padding:0;margin-bottom:9px}
+.folio canvas{width:100%;height:auto;cursor:pointer;touch-action:pan-y;image-rendering:auto}
+.folio article :is(b,i,a,span){margin:2px 10px;font-size:13px;line-height:1.32}
+.folio article b{font:600 15px/1.3 system-ui;color:#f4eacb}
+.folio article i{font:italic 15px/1.2 Georgia,serif;color:#dde2ec;flex:1}
+.folio article span{color:#b4c8d5;margin-top:8px}
+.folio a{color:var(--cyan);padding:6px 0}
+.folio .source{margin-top:22px;border-top:1px solid #405976;padding-top:16px}
+@media(max-width:750px){.folio .sheets>div{grid-template-columns:repeat(2,1fr)}}

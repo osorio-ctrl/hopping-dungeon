@@ -1,0 +1,155 @@
+# Spanish name | botanical reference | habit | metres | spread/height | leaf | flower/fruit/cone | realm
+@Selva tropical húmeda|tucanes y primates, aves frugívoras, ranas arborícolas y polinizadores
+Ceiba|Ceiba pentandra|giant|28|.77|3b9749|e2c797|SF
+Castaño de Brasil|Bertholletia excelsa|giant|25|.61|398452|ac7440|S
+Cacao|Theobroma cacao|fruit|7|.88|5dad42|ff893a|S
+Iroko|Milicia excelsa|broad|23|.68|639a45|ecc453|F
+Meranti rojo|Shorea leprosula|giant|29|.59|26845a|e1b270|IAO
+Heliconia|Heliconia rostrata|banana|2.1|.82|66b738|f43c29|S
+Costus|Costus woodsonii|banana|1.45|.72|34ab50|f6432e|S
+Helecho nido|Asplenium nidus|rosette|1.05|1.6|8ec739|-|IAO
+Bromelia escarlata|Guzmania lingulata|rosette|.76|1.38|459b46|fc4839|S
+Café silvestre|Coffea canephora|bush|2.3|.94|288343|ec3642|F
+@Bosque tropical seco|iguanas, loros, pequeños mamíferos y abejas
+Guayacán amarillo|Handroanthus chrysanthus|bloom|12|.92|91ae35|ffca27|S
+Palo borracho|Ceiba speciosa|bottle|14|.67|63a549|ff86a7|S
+Bursera|Bursera simaruba|broad|11|.83|91af49|e17c48|S
+Teca|Tectona grandis|broad|19|.63|77ae47|fff4c4|I
+Flamboyán|Delonix regia|flat|10|1.45|459f48|ff4d2c|F
+Lantana|Lantana camara|bush|1.45|1.22|789c32|ff9632|S
+Bromelia de monte|Bromelia pinguin|rosette|1.18|1.66|87a834|e86978|S
+Pitahaya de mayo|Stenocereus pruinosus|cactus|2.6|.69|438567|f84050|S
+Jazmín de la India|Ixora coccinea|bush|1.75|.83|478a41|fa4528|I
+Aloe de Madagascar|Aloe capitata|rosette|.81|1.41|7caa8e|ff8b31|F
+@Coníferas tropicales|aves semilleras, ardillas, reptiles y mariposas
+Pino caribeño|Pinus caribaea|pine|19|.43|528c46|b9783a|S
+Pino de ocote|Pinus oocarpa|pine|16|.56|689340|996138|S
+Pino de Sumatra|Pinus merkusii|pine|20|.42|2f825d|cb8342|I
+Pino chir|Pinus roxburghii|pine|21|.46|88aa50|b47044|IP
+Pino de Montezuma|Pinus montezumae|pine|20|.54|42835b|a77747|NS
+Zacatón|Muhlenbergia macroura|tuft|1.16|.81|a5b059|ebd690|NS
+Agave de montaña|Agave montana|rosette|1.4|1.53|76aa93|-|S
+Salvia mexicana|Salvia mexicana|spike|1.32|.75|6ba456|8257f1|S
+Hedychium|Hedychium spicatum|banana|1.42|.78|74b546|fff2c1|IP
+Rododendro púrpura|Rhododendron arboreum|bush|2.7|1.05|518343|ed4960|IP
+@Bosque templado mixto|pájaros carpinteros, ciervos, zorros y ardillas
+Roble común|Quercus robur|broad|17|.98|639335|bb7131|P
+Haya europea|Fagus sylvatica|broad|20|.71|76ac38|ba8651|P
+Arce rojo|Acer rubrum|broad|15|.74|75ac3b|f26235|N
+Abedul blanco|Betula pendula|birch|14|.53|8dbf45|dbb34f|P
+Cerezo silvestre|Prunus avium|bloom|10|.9|68aa4b|ffd2df|P
+Avellano|Corylus avellana|bush|2.9|1.15|7aa539|d9924d|P
+Helecho macho|Dryopteris filix-mas|fern|.95|1.53|60af43|-|NP
+Dedalera|Digitalis purpurea|spike|1.33|.47|74a049|f36dc0|P
+Arándano alto|Vaccinium corymbosum|bush|1.62|1.08|599247|5c60d4|N
+Fresa silvestre|Fragaria vesca|herb|.32|1.55|6cb346|ef3540|PN
+@Coníferas templadas|córvidos, ciervos, ardillas y rapaces forestales
+Abeto rojo|Picea abies|fir|21|.44|267459|b76c37|P
+Alerce europeo|Larix decidua|larch|17|.47|88b847|a87248|P
+Pino cembro|Pinus cembra|pine|12|.66|438955|aa6346|P
+Abeto de Douglas|Pseudotsuga menziesii|fir|25|.38|328162|ab6230|N
+Araucaria austral|Araucaria araucana|whorl|17|.59|418547|9b7840|S
+Rododendro alpino|Rhododendron ferrugineum|bush|1.18|1.49|46893f|ec5395|P
+Arándano europeo|Vaccinium myrtillus|bush|.69|1.46|79aa38|5744bc|P
+Epilobio|Chamaenerion angustifolium|spike|1.43|.44|67aa4b|ff69ae|NP
+Helecho espada|Polystichum munitum|fern|1.31|1.38|509d48|-|N
+Calafate|Berberis microphylla|bush|1.55|1.39|68953d|6547bc|S
+@Taiga|alces, liebres, búhos y aves granívoras
+Pícea negra|Picea mariana|fir|13|.28|296751|774a34|N
+Pícea blanca|Picea glauca|fir|16|.37|548e75|bb7d3d|N
+Alerce siberiano|Larix sibirica|larch|19|.41|71993d|9d6141|P
+Pino silvestre|Pinus sylvestris|pine|15|.48|56855a|b66f35|P
+Álamo temblón|Populus tremula|birch|13|.49|89b54e|eee6b0|P
+Arándano rojo|Vaccinium vitis-idaea|bush|.42|1.51|51833b|ef3944|NP
+Té del Labrador|Rhododendron groenlandicum|bush|1.02|1.02|6b8a4c|fff4d5|N
+Gayuba|Arctostaphylos uva-ursi|mat|.32|2.77|507c35|eb3437|NP
+Mora ártica|Rubus chamaemorus|herb|.38|1.36|9ab83a|ff9e1b|NP
+Equiseto|Equisetum sylvaticum|reed|.72|1.15|7ca847|c08945|PN
+@Sabana tropical|herbívoros de pastizal, rapaces, termitas y aves terrestres
+Acacia paraguas|Vachellia tortilis|flat|8|1.63|819943|f6d77b|F
+Baobab africano|Adansonia digitata|bottle|15|.96|81a13a|bf7637|F
+Ipé del cerrado|Handroanthus ochraceus|bloom|8|1.08|8eae3f|ffce31|S
+Palma moriche|Mauritia flexuosa|palm|17|.58|4c9852|d66d2e|S
+Eucalipto de Darwin|Eucalyptus tetrodonta|broad|18|.66|62906c|fcf3c4|A
+Pasto rojo|Themeda triandra|tuft|1.26|1.04|b5b650|d4743b|FAI
+Pasto elefante|Cenchrus purpureus|reed|2.43|.78|96b943|ebd084|F
+Flor de seda|Calotropis procera|bush|2.15|1.02|89ac74|e3a7ed|FI
+Canela de ema|Vellozia squamata|rosette|1.28|1.23|8caa48|c690ff|S
+Capim dourado|Syngonanthus nitens|tuft|.62|1.21|b6b453|ffcb48|S
+@Pradera y estepa templada|roedores excavadores, zorros y aves de pastizal
+Ombú|Phytolacca dioica|bottle|11|1.24|75a33d|eed69a|S
+Espinillo|Vachellia caven|flat|5.5|1.45|8d9c33|ffcb21|S
+Álamo de las llanuras|Populus deltoides|broad|19|.83|89af38|e0d389|N
+Olmo siberiano|Ulmus pumila|broad|12|.88|708f40|d4aa66|P
+Sauce criollo|Salix humboldtiana|willow|11|1.05|72a839|efe6ad|S
+Cortadera|Cortaderia selloana|tuft|2.34|1.17|86a44b|fff1cb|S
+Verbena alta|Verbena bonariensis|spike|1.26|.55|608f4a|b983ff|S
+Equinácea|Echinacea angustifolia|herb|.82|.86|72a344|ff73a4|N
+Esparto plumoso|Stipa pennata|tuft|1.07|.9|b4b850|ede1aa|P
+Flechilla|Nassella neesiana|tuft|.88|.93|96ad44|edc987|S
+@Pastizal inundable|garzas, anfibios, aves acuáticas y peces de humedal
+Ciprés de pantano|Taxodium distichum|larch|18|.53|659b4b|a6793f|N
+Sauce blanco|Salix alba|willow|13|1.16|8ab457|ded48d|P
+Palma caranday|Copernicia alba|palm|12|.57|7f9d59|de8431|S
+Cambará|Vochysia divergens|bloom|15|.81|4d9a42|ffe231|S
+Palma del Senegal|Phoenix reclinata|palm|9|.85|75a24a|ff8628|F
+Papiro|Cyperus papyrus|reed|2.6|.86|85b735|e5cc66|F
+Totora|Typha domingensis|reed|1.8|.64|759c3d|8f4524|SFNI
+Junco común|Juncus effusus|tuft|1.12|.85|7ca64a|c5843e|PN
+Iris de pantano|Iris pseudacorus|spike|1.02|.77|62a755|ffdb30|P
+Pontederia|Pontederia cordata|herb|.98|.83|57a44a|8a71f0|NS
+@Pastizal de montaña|rapaces de montaña, roedores y herbívoros de altura
+Queñua|Polylepis incana|broad|5.2|1.12|658948|b06838|S
+Quishuar|Buddleja incana|broad|6|.98|83a075|ffa525|S
+Enebro del Himalaya|Juniperus indica|pine|5|1.19|58896a|5147a4|P
+Hagenia|Hagenia abyssinica|broad|11|.93|608642|ca553f|F
+Abedul del Himalaya|Betula utilis|birch|9|.74|8eaa42|cd8d52|P
+Frailejón|Espeletia grandiflora|rosette|1.91|.92|adc38b|ffdc39|S
+Ichu|Jarava ichu|tuft|1.03|.94|b1ae5a|efd9a1|S
+Lobelia gigante|Lobelia deckenii|rosette|2.03|.72|79a659|aea1e3|F
+Genciana alpina|Gentiana acaulis|herb|.28|1.26|609340|4a76ff|P
+Yareta|Azorella compacta|mat|.71|2.57|95b934|f4e564|S
+@Tundra y ecotono forestal|aves migratorias, zorros árticos y pequeños mamíferos
+Abedul de montaña|Betula pubescens|birch|5|.83|85a644|cea467|P
+Alerce de Dahuria|Larix gmelinii|larch|8|.54|97a845|ad693e|P
+Alerce americano|Larix laricina|larch|7|.59|7c9c48|a26b4b|N
+Pícea siberiana|Picea obovata|fir|7|.44|387861|be8f49|P
+Abeto balsámico|Abies balsamea|fir|6.5|.48|447854|8f6948|N
+Sauce ártico|Salix arctica|mat|.22|2.87|809c44|e58664|NP
+Abedul enano|Betula nana|bush|.69|1.57|8a9d37|c5913d|PN
+Amapola ártica|Papaver radicatum|herb|.34|1.11|7c9643|ffdf65|NP
+Algodón ártico|Eriophorum vaginatum|tuft|.64|.89|92a454|fff8ee|NP
+Saxífraga púrpura|Saxifraga oppositifolia|mat|.18|2.26|6e8e3b|ee65ac|PN
+@Bosque mediterráneo|jabalíes, conejos, lagartos y aves de matorral
+Encina|Quercus ilex|broad|10|1.16|537936|bf8c47|P
+Alcornoque|Quercus suber|broad|12|1.04|648943|bd7932|P
+Pino piñonero|Pinus pinea|flat|15|.99|408145|b87538|P
+Olivo|Olea europaea|broad|7|1.34|749557|543754|P
+Peumo|Cryptocarya alba|broad|11|.94|4f9341|da474c|S
+Lavanda|Lavandula angustifolia|spike|.91|1.08|7a9c77|af86ff|P
+Romero|Salvia rosmarinus|bush|1.22|1.13|62926e|a6b5ff|P
+Jara pringosa|Cistus ladanifer|bush|1.54|1.29|7c943d|fff1db|P
+Protea rey|Protea cynaroides|bush|1.21|1.15|70a563|ff7196|F
+Dedal de oro|Eschscholzia californica|herb|.52|1.14|67a95f|ff9024|N
+@Desierto y matorral xerófilo|lagartos, serpientes, roedores nocturnos y escorpiones
+Árbol de Josué|Yucca brevifolia|yucca|6|.87|9eac56|fff1b7|N
+Palo verde|Parkinsonia florida|flat|7|1.21|95b745|ffd634|N
+Palmera datilera|Phoenix dactylifera|palm|13|.78|75995d|e68c26|PFI
+Tamarugo|Prosopis tamarugo|flat|9|1.15|829a3d|f3c76c|S
+Mulga|Acacia aneura|broad|7|.78|7e9464|ffdc42|A
+Nopal|Opuntia engelmannii|pads|1.73|1.16|70a967|fb5050|N
+Saguaro|Carnegiea gigantea|cactus|5.8|.59|519563|fff2da|N
+Gobernadora|Larrea tridentata|bush|1.44|1.23|98a13a|ffce28|N
+Coirón|Pappostipa speciosa|tuft|.84|1.13|c6af62|f1d79e|S
+Aloe amargo|Aloe ferox|rosette|1.64|1.11|86aa79|ff6932|F
+@Manglar|cangrejos, garzas, peces juveniles y moluscos
+Mangle rojo|Rhizophora mangle|mangrove|10|1.04|308b45|b5c553|SNF
+Mangle negro|Avicennia germinans|mangrove|8.8|1.07|639748|f5ede0|SNF
+Mangle blanco|Laguncularia racemosa|mangrove|7.1|1.13|80a54d|e3d998|SN
+Mangle asiático|Rhizophora mucronata|mangrove|13|.77|348252|c8b442|FIA
+Mangle gris|Avicennia marina|mangrove|7.6|1.04|78a06b|f3cd41|FIAO
+Helecho de manglar|Acrostichum aureum|fern|1.88|1.45|7cad3b|-|SFAI
+Hibisco de mar|Hibiscus tiliaceus|bush|2.65|1.31|68963f|ffdd42|IAO
+Verdolaga de playa|Sesuvium portulacastrum|mat|.32|2.82|95bc48|ef6fc6|SNFIAO
+Acanthus de manglar|Acanthus ilicifolius|spike|1.43|1.18|459651|acaaf4|IA
+Malvavisco costero|Kosteletzkya pentacarpos|herb|1.57|.95|7ca84c|ff90cf|N

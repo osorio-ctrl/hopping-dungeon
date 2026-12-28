@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e1b35">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<title>Herbario · Hopping Dungeon</title>
+</head>
+<body id="biomeBook">
+<main><div id="book"></div><div class="folio"><a href="./index.html?lon=-60.21&lat=-2.6&hour=12&range=24">Explorar la Amazonia en 3D →</a></div></main>
+<script type="module">
+import {guide} from './flora/guide.js';
+guide(document.getElementById('book'));
+</script>
+</body>
+</html>
