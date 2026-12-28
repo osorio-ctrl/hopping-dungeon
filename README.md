@@ -52,6 +52,8 @@ Abre **Maga 3D** para girarla, comprobar sus huesos y recorrer las 13 acciones f
 
 ### Gestos y motion matching
 
+En [Caer](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/maga.html?action=Fall), mueve **Viento lateral** para probar ambas direcciones. El centro equivale a calma. El visor simula una bajada de 8 m/s. En el mapa, los cuatro huesos de cada coleta responden al viento local, la velocidad de la maga y el movimiento de la cabeza. El GLB descargable deja libres esos huesos durante la caída. La física se ejecuta en el visor y el juego.
+
 Abre [Rayo en el visor de magia](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/maga.html?magic=170). Cambia a **Esfera** para ver el báculo suspendido y a **Haz** para observar el agarre a dos manos. Pausa a mitad del lanzamiento y mueve **Dirección** y **Altura**. Puedes girar la cámara, acercarla y activar **Huesos**. En el mapa, equipa una magia, pulsa **Caminar** y abre **Maga 3D** para inspeccionar esa magia y su forma.
 
 El controlador comparte 14 familias de gestos entre las 136 recetas. En cada búsqueda compara la postura y la velocidad de palmas, codos, pies y rubí con 258 muestras de siete clips del GLB a 24 Hz. También contrasta la trayectoria solicitada a dos y cinco fotogramas. El pie del visor indica el gesto, el clip de base y su fotograma. Los brazos se ajustan por cinemática inversa, con un punto de apoyo en la mano derecha, un segundo agarre opcional y un modo de suspensión para liberar ambas manos. Las muñecas giran y cada palma se mueve como una pieza. El modelo carece de huesos individuales en los dedos.

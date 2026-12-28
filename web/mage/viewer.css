@@ -81,3 +81,7 @@ aside{max-height:100%;min-height:0;overflow:auto}
  aside{max-height:54dvh}
 }
 nav button[data-clip="Draw"]{grid-column:1/-1;justify-content:center}
+
+#breeze{display:flex;align-items:center;gap:10px;margin-top:12px;color:#ddd4f3;font-size:12px}
+#crosswind{min-width:56px;flex:1;width:auto;margin:0;accent-color:var(--gold)}
+#windSpeed{font-size:11px;letter-spacing:0;text-align:right;min-width:66px}

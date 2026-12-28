@@ -1,3 +1,4 @@
+import {fallingHair,hairTransition} from './hair.js';
 import {drawStaff,sampleAction,staffPhase} from './handling.js';
 import {casting,shaft} from './gestures.js';
 import {blend} from './matching.js';
@@ -63,7 +64,8 @@ export function locks(){
 export function pose(C,actor,rig){
  const nodes=actor&&rig.bones.map(b=>actor.getNode(b.name)),hair=locks(),contacts=[];
  const m=rig.bones.map(b=>b.local),restHip=rig.data.nodes[rig.data.skins[0].joints[1]].translation[1];
- let time=0,sink=0;
+ let time=0,sink=0,fall;
+ const transitionHair=hairTransition();
  const world=i=>rig.bones[i].parent?mul(world(rig.bones.indexOf(rig.bones[i].parent)),m[i]):m[i];
  const gesture=casting(rig,world,twist);
  let prior,transition,changeTime=1;
@@ -143,8 +145,17 @@ export function pose(C,actor,rig){
      for(let i=33;i<=40;i++)for(let j=0;j<12;j++)m[i][j]*=.00001;
    }
    for(let i=0;i<33;i++)last[i].set(m[i]);
-   const local=localVector(world(4),[s*u-c*v,0,c*u+s*v]);
-   hair(dt,local[0]+(motion?.kick||0)*3,local[2]-(motion?.kick||0)*8,time,(i,x,z)=>{twist(m[i],2,x);twist(m[i],0,-z)});
+   const head=world(4),local=localVector(head,[s*u-c*v,0,c*u+s*v]);
+   if(action==='Fall'){
+     fall??=fallingHair();
+     const speed=body?.speed||0,dir=body?.direction||0;
+     const east=u-speed*sin(dir),north=v-speed*cos(dir);
+     fall(m,head,dt,s*east-c*north,c*east+s*north,body?.vy??0);
+   }else{
+     fall=null;
+     hair(dt,local[0]+(motion?.kick||0)*3,local[2]-(motion?.kick||0)*8,time,(i,x,z)=>{twist(m[i],2,x);twist(m[i],0,-z)});
+   }
+   transitionHair(m,action==='Fall',dt);
    contacts.length=0;
    const grounded=['Idle','Run','Shield','Attack','Spell','Draw'].includes(action)&&focus.range<190;
    if(grounded)for(const i of [7,19]){

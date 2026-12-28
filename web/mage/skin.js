@@ -1,3 +1,4 @@
+import {tails} from './hair.js';
 // Runtime for the voxel skin produced by tools/rubi/build.py.
 // The exporter emits parent-first joints, uniformly spaced LINEAR keys,
 // up to two joint influences per vertex, and tightly packed float transformation tracks.
@@ -18,13 +19,20 @@ export function decode(binary){
   bones.forEach((b,i)=>nodes[i].children?.forEach(j=>bones[j].parent=b));
   const matrices=new Float32Array(16*bones.length);
   const clips=Object.fromEntries(animations.map(anim=>{
-    const tracks=anim.channels.map(({sampler,target})=>{
+    const tracks=anim.channels.filter(({target})=>
+      anim.name!=='Fall'||!tails.includes(target.node)
+    ).map(({sampler,target})=>{
       const {input,output}=anim.samplers[sampler];
       return {arr:bones[target.node][target.path],values:floats(output),count:accessors[input].count};
     });
     return [anim.name,{duration:floats(anim.samplers[0].input).at(-1),tracks}];
   }));
   function sample(clip,t){
+    // Discard any previous clip's hair rotation before the physical solve.
+    if(clip==='Fall')for(const i of tails){
+      const q=bones[i].rotation;
+      q[0]=q[1]=q[2]=0;q[3]=1;
+    }
     for(const {arr,values,count} of clips[clip].tracks){
       const f=t*(count-1),i=Math.min(Math.floor(f),count-2),u=f-i,k=arr.length;
       for(let j=0;j<k;j++)arr[j]=(1-u)*values[i*k+j]+u*values[(i+1)*k+j];

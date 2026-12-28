@@ -35,6 +35,9 @@
 <option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
 </select>
 </div>
+<label id="breeze" hidden>Viento lateral
+<input id="crosswind" type="range" min="-18" max="18" value="0" step="1" aria-label="Viento lateral en metros por segundo">
+<output id="windSpeed" for="crosswind">0 m/s</output></label>
 <nav id="clips" aria-label="Acciones de la maga"></nav>
 <section id="gestures" hidden>
 <div class="chooser"><select id="spell" aria-label="Hechizo"></select><select id="intensity" aria-label="Forma"><option value="1">I</option><option value="2">II</option><option selected value="3">III</option></select></div>

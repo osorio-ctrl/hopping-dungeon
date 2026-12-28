@@ -1,3 +1,4 @@
+import {fallingHair} from './hair.js';
 import {actionGlb} from "./export.js";
 import {pose as controller,twist} from './procedural.js';
 import {gestureName,styleOf} from './gestures.js';
@@ -123,6 +124,28 @@ function previewPose(){
  return palette();
 }
 let action='Idle',phase=0,playing=true,last=0,dirty=true;
+let fall,fallTime=0;
+function previewFall(dt){
+ // Replay from rest on a seek. During playback the hair keeps its velocity
+ // when the body cycle wraps. Camera movements do not advance the physics.
+ const duration=secondsFor(),target=phase*duration;
+ if(!fall){fall=fallingHair();fallTime=0}
+ if(dt>0&&target<fallTime)fallTime-=duration;
+ const wind=Number($('crosswind').value);
+ do{
+   const h=Math.min(1/60,Math.max(0,target-fallTime));
+   fallTime+=h;
+   const t=fallTime/duration;
+   staff=sampleAction(rig,joints,'Fall',t<0?t+1:t,twist);
+   fall(joints,bones[4].global,h,wind,0,-8);
+ }while(target-fallTime>1e-7);
+}
+$('crosswind').oninput=()=>{
+ const wind=Number($('crosswind').value);
+ $('windSpeed').value=(wind<0?'← ':wind>0?'→ ':'')+Math.abs(wind)+' m/s';
+ if(!playing)fall=null;
+ dirty=true;
+};
 const centers={Jump:46,Sit:28,Swim:17,Fly:37,Fall:42,Dodge:28,Charge:39};
 const radius={Draw:106,Jump:120,Attack:114,Spell:144,Fly:102,Swim:111,Fall:104,Dodge:107,Charge:110,Shield:102};
 const lines=bones.filter(b=>b.parent&&!['Hips','Eyes','Skirt','Staff'].includes(b.name)&&bones.indexOf(b)<=bones.findIndex(k=>k.name==='Ruby')).map(b=>{
@@ -133,12 +156,13 @@ const lines=bones.filter(b=>b.parent&&!['Hips','Eyes','Skirt','Staff'].includes(
   $('skeleton').append(el,dot);
   return {b,el,dot};
 });
-function draw(){
+function draw(dt=0){
  const w=canvas.width,h=canvas.height;
  const unit=portrait?Math.min(w/65,h/43)*zoom:magic?Math.min(w/109,h/101)*zoom:Math.min(w/(radius[action]||88),h/(radius[action]||83))*zoom;
  const cx=Math.cos(yaw),sx=Math.sin(yaw),cy=Math.cos(pitch),sy=Math.sin(pitch);
  const center=magic?[0,37,4]:[0,centers[action]||33,action==='Spell'?18:0];
- if(!magic)staff=sampleAction(rig,joints,action,phase,twist);
+ if(!magic&&action==='Fall')previewFall(dt);
+ else if(!magic)staff=sampleAction(rig,joints,action,phase,twist);
  const pose=magic?previewPose():palette();
  if(portrait){const head=bones.find(b=>b.name==='Head').global;for(let i=0;i<3;i++)center[i]=40*head[12+i]+11.5*head[4+i];}
  render(pose,center,cx,sx,cy,sy,unit,visible);
@@ -172,12 +196,13 @@ function tick(t){
  last=t;
  if(playing)phase=(phase+dt*Number($('speed').value)/secondsFor())%1;
  if(spin)yaw+=dt*.62;
- if(playing||spin||dirty)draw();
+ if(playing||spin||dirty)draw(playing?dt:0);
  requestAnimationFrame(tick);
 }
 function play(b){playing=b;$('play').textContent=b?'Pausar':'Reproducir';}
 function mode(enabled){
  magic=enabled;
+ $('breeze').hidden=true;
  $('classic').setAttribute('aria-pressed',!enabled);
  $('sorcery').setAttribute('aria-pressed',enabled);
  $('gestures').hidden=!enabled;$('clips').hidden=enabled;
@@ -213,6 +238,7 @@ function change(name,notify=true){
  if(notify&&window.parent!==window)window.parent.postMessage({mageClip:name},'*');
  if(!manual&&!spin)yaw=angle[name]??.52;
  action=name;phase=0;dirty=true;
+ fall=null;$('breeze').hidden=name!=='Fall';
  $('title').textContent=labels[name];
  $('world').href='./index.html?action='+name+'&block=1&range=16';
  for(const b of $('clips').children)b.setAttribute('aria-pressed',String(b.dataset.clip===name));
@@ -229,9 +255,9 @@ for(const [i,[name,label]] of Object.entries(labels).entries()){
 }
 $('download').hidden=window.parent!==window||!!window.HD_FILES;
 $('world').hidden=window.RUBI_SITE || window.parent!==window || location.protocol==='file:' || !!window.HD_FILES;
-$('seek').oninput=()=>{play(false);phase=+$('seek').value/1000;dirty=true;};
+$('seek').oninput=()=>{play(false);fall=null;phase=+$('seek').value/1000;dirty=true;};
 $('play').onclick=()=>play(!playing);
-function step(d){play(false);phase=Math.max(0,Math.min(1,phase+d/(24*secondsFor())));dirty=true;}
+function step(d){play(false);fall=null;phase=Math.max(0,Math.min(1,phase+d/(24*secondsFor())));dirty=true;}
 $('prev').onclick=()=>step(-1);
 $('next').onclick=()=>step(1);
 function rotate(b){spin=b;$('spin').setAttribute('aria-pressed',String(b));}
