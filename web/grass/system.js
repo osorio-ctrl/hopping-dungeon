@@ -7,12 +7,12 @@ import {plantBuffer} from './plants.js';
 import {createGrassNoise} from './noise.js';
 import {createGrassTextures} from './atlas.js';
 import {vertexShaderSource,fragmentShaderSource} from './material.js';
-import {clamp,sample} from '../world.js';
+import {clamp} from '../world.js';
 
 const smooth=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const attributes={corner:0,grassRoot:1,grassSize:2,groundNormal:3,grassInfo:4};
 const rad=Math.PI/180;
-export function grassLayer(C,scene,data,mobile){
+export function grassLayer(C,scene,mobile){
   const {context,globe}=scene;
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
@@ -54,6 +54,7 @@ export function grassLayer(C,scene,data,mobile){
     material.uniforms.tuftAtlas=atlas;
     shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:attributes});
     uniformMap={grassAtlas:()=>atlas,grassNoise:()=>wind,player:()=>player,viewPos:()=>view,
+      detailPhase:()=>material.uniforms.detailPhase,
       surfaceAtlas:()=>material._textures.atlas??context.defaultTexture,
       seconds:()=>seconds,visibility:()=>visibility,reach:()=>reach};
   });
@@ -99,7 +100,7 @@ export function grassLayer(C,scene,data,mobile){
     const vertexArray=new C.VertexArray({context,attributes:attrs});
     return new C.DrawCommand({vertexArray,instanceCount:count,count:4,
       modelMatrix:frame,primitiveType:C.PrimitiveType.TRIANGLE_STRIP,
-      shaderProgram:shader,uniformMap:{...uniformMap,cellColor:()=>c.color,growth:()=>smooth(seconds-born,0,.38)},
+      shaderProgram:shader,uniformMap:{...uniformMap,growth:()=>smooth(seconds-born,0,.38)},
       renderState,pass:C.Pass.OPAQUE,boundingVolume:c.bounds});
   }
   // Cache one-metre surface samples, interpolating the base of each plant.
@@ -111,31 +112,6 @@ export function grassLayer(C,scene,data,mobile){
     // Transform elevation back to tangent height, including Earth's curvature.
     return Number.isFinite(h)?h-work.height:NaN;
   }
-  // Each geographic texel covers kilometres. Cache its original RGB once
-  // per cell. Keep the per-root shader path close to every cell boundary.
-  const pixel=document.createElement('canvas');
-  pixel.width=pixel.height=1;
-  const ctx=pixel.getContext('2d',{willReadFrequently:true});
-  let lastCell,lastColor;
-  const perRoot=new C.Cartesian3(-1,-1,-1);
-  function colorAt(lon,lat){
-    const u=(lon+180)*10,v=(90-lat)*10;
-    if(Math.abs(u-Math.round(u))<.04||Math.abs(v-Math.round(v))<.04)return perRoot;
-    const x=Math.floor(u),y=Math.floor(v),key=y*3600+x;
-    if(key!==lastCell){
-      ctx.drawImage(material.uniforms.atlas,x,y,1,1,0,0,1,1);
-      const rgb=ctx.getImageData(0,0,1,1).data;
-      lastColor=new C.Cartesian3(rgb[0]/255,rgb[1]/255,rgb[2]/255);
-      lastCell=key;
-    }
-    return lastColor;
-  }
-  function blocked(x,y){
-    C.Cartesian3.fromElements(x,y,0,point);
-    C.Matrix4.multiplyByPoint(frame,point,point);
-    C.Cartographic.fromCartesian(point,C.Ellipsoid.WGS84,work);
-    return sample(data,work.longitude/rad,work.latitude/rad).id===3;
-  }
   function prepare(c){
     const {i:cx,j:cy,tier}=c;
     const spacing=tier===0?4:tier===1?2:1;
@@ -146,18 +122,12 @@ export function grassLayer(C,scene,data,mobile){
       heights[j*side+i]=h;
       if(Number.isFinite(h)){low=Math.min(low,h);high=Math.max(high,h);}
     }
-    if(high<.65||low>2950)return null;
-    if(Math.abs(work.latitude)>rad*73)return null;
-    // Only chunks straddling a geographic cell need per-root biome lookups.
-    const lon=work.longitude/rad,lat=work.latitude/rad;
-    const edge=Math.abs(lon*10-Math.round(lon*10))<.007||Math.abs(lat*10-Math.round(lat*10))<.002;
-    if(!edge&&sample(data,lon,lat).id===3)return null;
+    if(high<1.4||low>2950||Math.abs(work.latitude)>rad*71.1)return null;
     c.mid=(low+high)/2;
     const center=C.Matrix4.multiplyByPoint(frame,new C.Cartesian3(x0+S/2,y0+S/2,c.mid),new C.Cartesian3());
     c.bounds=new C.BoundingSphere(center,Math.hypot(S*.71,(high-low)/2)+2);
-    c.color=colorAt(lon,lat);
     const patch={cx,cy,tier,heights};
-    if(!worker||edge)return plantBuffer(patch,noise,edge?blocked:null);
+    if(!worker)return plantBuffer(patch,noise);
     c.patch=patch;
     const id=++sequence;
     waiting.set(c.key,c);tasks.set(id,c);
@@ -205,7 +175,7 @@ export function grassLayer(C,scene,data,mobile){
     material.uniforms.grassTime=seconds;
     visibility=(1-smooth(range,100,240))*material.uniforms.meadows;
     // Warm actual cards while descending, before they are large enough to see.
-    const warm=range<370&&!!shader&&height<3100&&height>.2;
+    const warm=Math.abs(lat)<71&&range<370&&!!shader&&height<3100&&height>.2;
     enabled=warm&&visibility>0;
     if(!warm){
       if(chunks.size||tasks.size)clear();

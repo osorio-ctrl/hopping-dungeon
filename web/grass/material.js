@@ -8,9 +8,9 @@ in vec2 grassSize;
 in vec3 groundNormal;
 uniform sampler2D surfaceAtlas;
 uniform sampler2D grassAtlas;
-uniform vec3 cellColor;
 uniform float reach;
 uniform float growth;
+uniform vec2 detailPhase;
 ${groundSource}
 ${coverSource}
 in vec3 grassInfo;
@@ -43,6 +43,13 @@ void main(){
     bladeColor=vec3(0.);
     return;
   }
+  vec3 world=(czm_model*vec4(grassRoot.xy,grassRoot.z+.025,1.)).xyz;
+  vec3 normal=normalize(mat3(czm_model)*groundNormal);
+  vec3 up=hdUp(world);
+  float dist=length(viewPos-grassRoot),h=grassRoot.z+.025;
+  vec4 surface=hdLand(surfaceAtlas,up,dist);
+  fade*=smoothstep(.0,.65,surface.a)*smoothstep(1.4,6.,h)
+    *(1.-smoothstep(.85,.945,abs(up.z)));
   float t=(floor(seconds*5.+seed)-seed)/5.;
   float a=textureLod(grassNoise,root*.071+t*.025*vec2(.25,1.),0.).r;
   float b=textureLod(grassNoise,root*.0568+t*.025*vec2(-.2,.89),0.).r;
@@ -66,15 +73,8 @@ void main(){
   float z=grassRoot.z+y*size.y*(1.-compression*flex);
   gl_Position=czm_modelViewProjection*vec4(xy,z,1.);
   atlasUV=((corner+vec2(.5,0.))*239.+8.5+vec2(variant*256.,0.))/vec2(1024.,256.);
-  // Evaluate the same atlas texel and lighting as the terrain, at the root
-  // before sway, camera-facing rotation or player interaction.
-  vec3 world=(czm_model*vec4(grassRoot.xy,grassRoot.z+.025,1.)).xyz;
-  vec3 normal=normalize(mat3(czm_model)*groundNormal);
-  vec3 up=hdUp(world);
-  float dist=length(viewPos-grassRoot),h=grassRoot.z+.025;
-  vec3 base=cellColor.r<0.?textureLod(surfaceAtlas,hdUV(up),0.).rgb:cellColor;
-  vec3 tint=hdGround(world,up,normal,base,h,dist);
-  tint*=hdCover(world,up,normal,h,dist,seconds,grassAtlas);
+  vec3 tint=hdGround(world,up,normal,surface.rgb,h,dist,mat3(czm_model)*(grassRoot-viewPos));
+  tint*=mix(1.,hdCover(world,up,normal,h,dist,seconds,grassAtlas),surface.a);
   bladeColor=tint*mix(1.,(1.28+.12*seed)*cloudShade(root),y);
 }`;
 export const fragmentShaderSource=`

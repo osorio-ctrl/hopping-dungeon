@@ -1,0 +1,32 @@
+{
+  "hielo": {
+    "tiles": 10,
+    "triangles": 87040,
+    "height": 1569.2451630391186,
+    "meshSHA256": "e4d10bd68bd73f2e81c81645f2fdc957c1fb36dd55902a0f1444e931ef423d3e"
+  },
+  "cordillera": {
+    "tiles": 21,
+    "triangles": 182784,
+    "height": 1987.595622807613,
+    "meshSHA256": "d55f0978bd14ce9821956b45414a8b53acf2b045e6e0daf04cf91943d59d07e6"
+  },
+  "valle": {
+    "tiles": 29,
+    "triangles": 252416,
+    "height": 1897.0557055599438,
+    "meshSHA256": "c7a5b408e88633e59cf5de65053ff920867f8e9fe0a0faf1430b1f1f5f40bb2b"
+  },
+  "italia": {
+    "tiles": 11,
+    "triangles": 95744,
+    "height": 0.30227535423787655,
+    "meshSHA256": "4bcac4602f503e4d027478c76ba40b06243307088eb756efd21438874e36ee85"
+  },
+  "fiordo": {
+    "tiles": 18,
+    "triangles": 156672,
+    "height": -0.005294534830867975,
+    "meshSHA256": "7be18095f91bc9c7ab100e617cd010d9b0cce8d8ce465100049b16d49996c9c5"
+  }
+}

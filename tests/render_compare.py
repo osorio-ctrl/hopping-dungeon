@@ -19,6 +19,15 @@ cases = {
     'orbita': 'range=20500000&heading=7&tilt=24',
 }
 
+if '--coasts' in sys.argv:
+    cases = {
+        'fiordo': 'lon=-52.8873&lat=70.8345&range=125&tilt=54&heading=143',
+        'italia': 'lon=12.5892&lat=41.4867&range=138&tilt=62&heading=40&block=1',
+        'hielo': 'lon=-49.6998&lat=71.0494&range=64&tilt=55&heading=-70',
+        'valle': 'lon=6.5813&lat=44.8875&range=8700&tilt=44&heading=-40',
+        'cordillera': 'lon=6.5976&lat=44.9034&range=124800&tilt=43&heading=-40',
+    }
+
 # Fix only the simulation clock while terrain loads. The final frames use
 # identical timestamps for vegetation, sprite bobbing, water and camera.
 init = """
@@ -103,15 +112,32 @@ with sync_playwright() as p:
         page.on('pageerror',lambda e:errors.append(str(e)[:250]))
         page.on('console',lambda m: print(m.type,m.text[:200],flush=True) if m.type in ('error','warning') else None)
         page.add_init_script(init+(repair if '--repair-mask' in sys.argv else ''))
-        page.goto(build.as_uri()+'?offline&debug&block=2&'+query)
+        page.goto(build.as_uri()+'?offline&debug&'+query)
         page.wait_for_selector('[data-ready=true]',timeout=55000)
-        page.wait_for_function('''()=>{
+        page.wait_for_function('''coasts=>{
           const {grass,scene,terrain}=hopping;
-          return scene.globe.tilesLoaded && terrain.stream.snapshot().pending===0 &&
+          const ready=scene.globe.tilesLoaded;
+          if(!coasts)return ready && terrain.stream.snapshot().pending===0 &&
             (!grass.info.planned || (grass.info.chunks>=grass.info.planned && !grass.info.pending));
-        }''',polling=250,timeout=130000)
+          // Cesium can keep speculative neighbours queued at high latitudes.
+          // Require an unchanged visible set and no outstanding terrain jobs.
+          const tiles=scene.globe._surface._tilesToRender;
+          const key=tiles.map(t=>[t.level,t.x,t.y].join('/')).sort().join(',');
+          if(!key || key!==window.visible || terrain.stream.snapshot().pending){
+            window.visible=key;
+            window.lastVisibleChange=performance.now();
+            return false;
+          }
+          return (ready || performance.now()-window.lastVisibleChange>4000) &&
+            !grass.info.pending && !hopping.shore?.info.pending;
+        }''',arg='--coasts' in sys.argv,polling=250,timeout=130000)
         page.wait_for_timeout(1600)
         record=page.evaluate(measure)
+        if '--coasts' in sys.argv:
+            record['shore']=page.evaluate('hopping.shore?.info')
+            assert page.evaluate('!!hopping.scene.globe._surface._tileProvider.materialUniformMap')
+            if name in ('fiordo','italia') and record['shore']:
+                assert record['shore']['active']
         for i,b64 in enumerate(record.pop('images')):
             (out/f'{label}-{name}-{i}.png').write_bytes(base64.b64decode(b64))
         print(name,record,errors,flush=True)

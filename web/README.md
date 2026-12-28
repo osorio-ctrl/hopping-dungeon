@@ -19,6 +19,12 @@ La integración parte de la revisión `3f653c2` de `atmosphere-seamless-preview`
 3. [render.js](render.js) aplica las texturas y el sombreado de hierba, roca, nieve y agua según la posición y la pendiente. El posprocesado usa 32 niveles por canal y tramado. El botón de píxel ajusta la resolución de salida y mantiene intactos los vértices.
 4. [field.js](field.js) coloca los sprites en posiciones cartesianas 3D sobre el globo. Se reutilizan los objetos cercanos y la semilla depende de sus coordenadas. Los cristales recogidos permanecen ausentes hasta recargar la página.
 
+## Color del suelo y línea de costa
+
+El [atlas de color](land.js) se interpola entre celdas. El [material compartido por la tierra y las briznas](grass/ground.js) varía la mezcla con la posición en el planeta, la altura y la orientación de la ladera. El tamaño del píxel sigue siendo un control independiente.
+
+La [costa](shore.js) usa una cuadrícula auxiliar de 129 × 129 muestras a intervalos de tres metros. Solo se calcula cerca del nivel del mar, con una exploración inicial para descartar el océano abierto y el interior. La distancia al agua y a los desniveles controla la roca y la espuma. La cuadrícula se actualiza por partes y se desvanece al alejarse. Las alturas, las colisiones y los triángulos siguen siendo los originales. Consulta la [comparación visual y las pruebas de malla](../docs/costas.md).
+
 ## Verificación del relieve
 
 Se comparó la rama `web` de TerraGenesis en `e9b8938ae190fba12859f6a5b313607069ea4eeb` con Hopping Dungeon, antes y después de integrar la vegetación y el agua. El árbol Git de `web/terrain` se conserva en `173a4f7b2510364c76394e5d73efc40e7b3ac622`. La referencia del visor utiliza las mismas opciones predeterminadas de relieve calibrado, intensidad 0,65 y batimetría desactivada.

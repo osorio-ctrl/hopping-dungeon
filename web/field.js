@@ -35,7 +35,7 @@ export function actors(C,scene,base,getHeight){
       const h=getHeight(work);
       if(!Number.isFinite(h))continue;
       const id=sample(base,lng,phi).id;
-      const kind=k<.045?'gem':h<.2?null:h>2700||id===5?'ice':h>1850||k<.105?'rock':id===3?'cactus':id===6?'dry':h>1000?'pine':'tree';
+      const kind=k<.045?'gem':h<3?null:h>2700||(Math.abs(phi)>67&&h>850)?'ice':Math.abs(phi)>67||h>1850||k<.105?'rock':id===3?'cactus':id===6?'dry':h>1000?'pine':'tree';
       if(!kind)continue;
       if(kind==='gem'&&d<3.5){found.add(key);continue;}
       wanted.add(key);

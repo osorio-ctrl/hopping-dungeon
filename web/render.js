@@ -1,32 +1,36 @@
+import {shoreSource} from './shore.js';
+import {landPixels} from './land.js';
 import {groundSource,coverSource} from './grass/ground.js';
 import {waterSource} from './anywater/surface.js';
 import {seaUniforms} from './anywater/ocean.js';
 // Terrain vertices are untouched. All shading uses Cesium's actual 3D surface.
 export function appearance(C,scene,atlas,data){
-  // Same biome mask as the plant sampler, one byte per atlas texel.
-  const mask=new Uint8Array(3600*1800);
-  for(let j=0;j<1800;j++)for(let i=0;i<3600;i++)
-    mask[(1799-j)*3600+i]=data[4*(j*3600+i)+2]===3?0:255;
-  // Cesium 1.127 passes unsized RED for unsigned bytes, invalid in WebGL 2.
-  // Pack four adjacent samples into RGBA8, retaining the original byte count.
-  const biomes=new C.Texture({context:scene.context,flipY:false,pixelFormat:C.PixelFormat.RGBA,
-    sampler:C.Sampler.NEAREST,source:{arrayBufferView:mask,width:900,height:1800}});
-
+  const canvas=document.createElement('canvas');
+  canvas.width=3600;canvas.height=1800;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(atlas,0,0);
+  const pixels=landPixels(ctx.getImageData(0,0,3600,1800).data,data);
+  canvas.width=canvas.height=1;
+  const palette=new C.Texture({context:scene.context,flipY:true,
+    sampler:new C.Sampler({wrapS:C.TextureWrap.REPEAT,
+      magnificationFilter:C.TextureMagnificationFilter.LINEAR,
+      minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR}),
+    source:{arrayBufferView:new Uint8Array(pixels.buffer),width:3600,height:1800}});
+  palette.generateMipmap();
   const material=new C.Material({
     translucent:false,
-    minificationFilter:C.TextureMinificationFilter.NEAREST,
-    magnificationFilter:C.TextureMagnificationFilter.NEAREST,
-    fabric:{type:'HoppingSurface',uniforms:{atlas,biomes:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,clouds:1.0,meadows:1.0,grassTime:0.0,...seaUniforms(C)},source:`
+    fabric:{type:'HoppingSurface',uniforms:{atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,clouds:1.0,meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian2(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
+      coastOffset:new C.Cartesian2(),coastEast:new C.Cartesian3(),coastNorth:new C.Cartesian3(),...seaUniforms(C)},source:`
 ${waterSource}
 ${groundSource}
 ${coverSource}
+${shoreSource}
 czm_material czm_getMaterial(czm_materialInput inputData){
   czm_material m=czm_getDefaultMaterial(inputData);
   vec3 eye=inputData.positionToEyeEC;
   float dist=length(eye);
   vec3 world=(czm_inverseView * vec4(-eye,1.)).xyz;
   vec3 up=hdUp(world);
-  vec2 uv=hdUV(up);
   vec3 face=normalize(cross(dFdx(eye),dFdy(eye)));
   vec3 normal=normalize(czm_inverseViewRotation*face);
   normal*=sign(dot(normal,up)+.000001);
@@ -36,15 +40,14 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   if(h<.2){
     color=anyWater(czm_inverseViewRotation*eye,up,east,north);
   }else{
-    vec3 base=textureLod(atlas,uv,0.).rgb;
-    color=hdGround(world,up,normal,base,h,dist);
-    if(meadows>.5&&dist<50000.&&h>.65&&h<2950.){
-      ivec2 cell=clamp(ivec2(uv*vec2(3600.,1800.)),ivec2(0),ivec2(3599,1799));
-      float biome=texelFetch(biomes,ivec2(cell.x/4,cell.y),0)[cell.x%4];
-      if(biome>.5)color*=hdCover(world,up,normal,h,dist,grassTime,tuftAtlas);
+    vec4 surface=hdLand(atlas,up,dist);
+    color=hdGround(world,up,normal,surface.rgb,h,dist,-czm_inverseViewRotation*eye);
+    if(meadows>.5&&dist<50000.&&h>1.4&&h<2950.){
+      color*=mix(1.,hdCover(world,up,normal,h,dist,grassTime,tuftAtlas),surface.a);
     }
   }
-  color=mix(color,vec3(.60,.78,.89),smoothstep(1200.,24000.,dist)*.88*(1.-smoothstep(35000.,145000.,dist)));
+  color=coastalDetail(color,czm_inverseViewRotation*eye,h,dist);
+  color=mix(color,vec3(.60,.78,.89),smoothstep(2400.,30000.,dist)*.43*(1.-smoothstep(42000.,159000.,dist)));
   vec3 eyeDir=normalize(czm_inverseViewRotation*eye);
   float facing=max(0.,dot(eyeDir,up));
   float orbit=smoothstep(800000.,8000000.,dist);
@@ -62,7 +65,7 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   return m;
 }`}
   });
-  material.uniforms.biomes=biomes;
+  material.uniforms.atlas=palette;
   scene.globe.material=material;
   scene.postProcessStages.fxaa.enabled=false;
   scene.postProcessStages.add(new C.PostProcessStage({

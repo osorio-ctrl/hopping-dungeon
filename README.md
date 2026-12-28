@@ -14,6 +14,8 @@ En Montenvers, camina por la ladera para ver cómo el viento y el personaje muev
 
 Capturas de Chromium de la versión anterior a los controles de pasto y giro. También puedes ver el [globo](docs/media/mobile-orbita.png) y la [ladera](docs/media/mobile-mago.png) en pantalla móvil emulada, junto con el [oleaje del Caribe](docs/media/mobile-caribe.png).
 
+[Relieve y costas en cinco lugares, antes y después](docs/costas.md)
+
 [Comparación de rendimiento y capturas antes y después](docs/renderizado.md) · [Mediciones por fotograma](docs/mediciones.json)
 
 ## Abrir el juego

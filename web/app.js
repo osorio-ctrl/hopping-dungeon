@@ -1,3 +1,4 @@
+import {shoreline} from './shore.js';
 import {heightSampler} from './heights.js';
 import {grassLayer} from './grass/system.js';
 import {ocean} from './anywater/ocean.js';
@@ -63,8 +64,9 @@ async function boot(){
   globe.loadingDescendantLimit=mobile?8:14;
   globe.baseColor=C.Color.fromCssColorString('#3478a1');
   const mat=appearance(C,scene,atlas,data);
+  const shore=shoreline(C,scene,mat);
   const water=ocean(C,scene,mat,mobile);
-  const grass=grassLayer(C,scene,data,mobile);
+  const grass=grassLayer(C,scene,mobile);
   grass.ready.catch(failure);
   const heights=heightSampler(C,globe);
   const cast=actors(C,scene,data,heights.get);
@@ -227,6 +229,10 @@ async function boot(){
     camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,surface),
       new C.HeadingPitchRange(heading,-pitch,range));
     if(Number.isFinite(h))water.tick(state,surface,t);
+    const eye=camera.positionWC;
+    mat.uniforms.detailPhase.x=(eye.x+.35*eye.z)%4096;
+    mat.uniforms.detailPhase.y=(eye.y+.76*eye.z)%4096;
+    shore.tick(state,h,t);
     grass.tick(state,surface,t);
     const count=cast.tick(state,surface,t,moving,left);
     if(frames++%3===0){
@@ -240,7 +246,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);
