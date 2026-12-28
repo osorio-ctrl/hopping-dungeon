@@ -1,3 +1,4 @@
+import {silhouette} from './visibility.js';
 import {decode} from './skin.js';
 import {pose} from './procedural.js';
 import {bytes} from '../assets.js';
@@ -61,6 +62,7 @@ export function mage(C,scene,query,widget,inLake){
     })})
     .then(model=>{
       actor=scene.primitives.add(model);
+      silhouette(C,scene,actor);
       actor.errorEvent.addEventListener(unavailable);
     }).catch(unavailable);
   function tick(state,surface,moving,dt,sample,air,cast,frozen){

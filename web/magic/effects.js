@@ -110,6 +110,11 @@ export function effects(C,scene,field,height,simulation){
        const n=Math.min(128,Math.ceil(40+aim.radius*3));
        for(let i=0;i<n;i++){
          const a=tau*i/n;
+         if(aim.target.wall){
+           const dx=end[0],dy=end[1],side=aim.radius*sin(a)/Math.max(.001,Math.hypot(dx,dy));
+           dot(dx+dy*side,dy-dx*side,end[2]+aim.radius*cos(a),.4,i%4?col:white,.97);
+           continue;
+         }
          const q=point(aim.target,aim.radius*sin(a),aim.radius*cos(a));
          const [x,y,z]=xyz(q);
          dot(x,y,Number.isFinite(z)?z+.22:end[2],.36+aim.radius*.033,i%4?col:white,.97);
@@ -174,7 +179,7 @@ export function effects(C,scene,field,height,simulation){
      if(delay<0)continue;
      const [x,y,z]=to,k=clamp(1-delay/1.32,0,1);
      if(k>0){
-       lamp={q:target,rgb:col,strength:1.58*k*k,size:12+level*10};
+       if(!target.wall)lamp={q:target,rgb:col,strength:1.58*k*k,size:12+level*10};
        dot(x,y,z,5.4*k,col,k*.91);
        ring(to,(1-k*k)*(3+level*2)*e.area,col,k,time,114,0,true);
        for(let i=0;i<138;i++){

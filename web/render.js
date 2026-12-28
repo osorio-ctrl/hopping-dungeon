@@ -1,3 +1,5 @@
+import {volumeSource} from './magic/interior.js';
+import {aperture} from './mage/visibility.js';
 import {uniforms,groundColor,fireSource} from './magic/surface.js';
 import {wallSource} from './rocks/walls.js';
 import {mineralSource} from './rocks/stone.js';
@@ -25,11 +27,13 @@ export function appearance(C,scene,atlas,data,rocks=false,walls=false){
   const material=new C.Material({
     translucent:false,
     fabric:{type:'HoppingSurface',uniforms:{
-      ...uniforms(C),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
+      ...uniforms(C),mageWindow:new C.Cartesian4(),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
       airWind:new C.Cartesian2(),airEye:new C.Cartesian2(),airOverlay:0,microWeight:0,
       airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
       coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,sunWorld:new C.Cartesian3(1,0,0),meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
       coastOffset:new C.Cartesian2(),coastEast:new C.Cartesian3(),coastNorth:new C.Cartesian3(),...seaUniforms(C)},source:`
+${aperture}
+${volumeSource}
 ${fireSource}
 ${waterSource}
 ${groundSource}
@@ -42,6 +46,7 @@ ${joinSource}
 czm_material czm_getMaterial(czm_materialInput inputData){
   czm_material m=czm_getDefaultMaterial(inputData);
   vec3 eye=inputData.positionToEyeEC;
+  if(betweenMageAndEye(-eye,mageWindow))discard;
   float dist=length(eye);
   vec3 world=(czm_inverseView * vec4(-eye,1.)).xyz;
   vec3 up=hdUp(world);
@@ -158,6 +163,10 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   color=mix(color,vec3(.26,.75,1.),orbit*pow(1.-facing,3.)*.8);
   color=atmosphereColor(color,up,east,north,czm_inverseViewRotation*eye,orbit);
   ${groundColor}
+  if(wallCount>.5){
+    vec2 xy=spellEye.xy-vec2(dot(eyeWorld,spellEast),dot(eyeWorld,spellNorth));
+    wallMaterial(color,vec3(xy,h),-1.,dot(up,normal),wallMap,wallCount,surfTime);
+  }
   m.diffuse=clamp(color,0.,1.);
   m.alpha=1.;
   return m;

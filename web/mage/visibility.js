@@ -1,0 +1,76 @@
+// Screen-space cutaway in drawing-buffer pixels. Dithering preserves opaque
+// depth writes at the feathered edge and works at every pixel-art resolution.
+export const aperture=`
+bool betweenMageAndEye(vec3 eyeSpace,vec4 aperture){
+  if(aperture.z<=0.||-eyeSpace.z>=aperture.w)return false;
+  float d=length(gl_FragCoord.xy-aperture.xy)/aperture.z;
+  if(d>=1.)return false;
+  float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
+  return threshold>=smoothstep(.64,1.,d);
+}`;
+
+export function placeWindow(C,scene,u,state,surface,visible){
+  const cut=u.mageWindow;
+  cut.z=0;
+  if(!visible||state.free||state.range>120||!Number.isFinite(surface))return;
+  const center=C.Cartesian3.fromDegrees(state.lon,state.lat,surface+(state.body.lift||0)+(state.body.swimming?.55:1.16));
+  const screen=C.SceneTransforms.worldToWindowCoordinates(scene,center);
+  if(!screen)return;
+  const depth=-C.Matrix4.multiplyByPoint(scene.camera.viewMatrix,center,new C.Cartesian3()).z;
+  if(depth<.4)return;
+  const {drawingBufferWidth:w,drawingBufferHeight:h,canvas}=scene;
+  cut.x=screen.x*w/canvas.clientWidth;
+  cut.y=h-screen.y*h/canvas.clientHeight;
+  cut.z=Math.max(23,2.32*h*scene.camera.frustum.projectionMatrix[5]/(2*depth));
+  cut.w=depth-.34;
+}
+
+// The foliage shaders already discard holes in their leaf and grass atlases.
+// Mark only surviving fragments that pass the scene depth test.
+const foliageBit=0x10;
+export function foliageStencil(C){
+  const op={fail:C.StencilOperation.KEEP,zFail:C.StencilOperation.KEEP,zPass:C.StencilOperation.REPLACE};
+  return {stencilMask:foliageBit,stencilTest:{enabled:true,reference:foliageBit,mask:foliageBit,
+    frontFunction:C.StencilFunction.ALWAYS,backFunction:C.StencilFunction.ALWAYS,
+    frontOperation:op,backOperation:op}};
+}
+
+// Replay the model's actual skinned vertices in flat gold only behind leaves.
+// The regular opaque draw follows, so every exposed part retains its shading.
+export function silhouette(C,scene,actor){
+  const shaders=new Map(),copies=new WeakMap();
+  const state=C.RenderState.fromCache({depthTest:{enabled:true,func:C.DepthFunction.GREATER},depthMask:false,
+    stencilMask:0,stencilTest:{enabled:true,reference:foliageBit,mask:foliageBit,
+      frontFunction:C.StencilFunction.EQUAL,backFunction:C.StencilFunction.EQUAL}});
+  scene.primitives.add({
+    update(frame){
+      if(!actor.ready||!actor.show||!frame.passes.render||scene.globe.material.uniforms.mageWindow.z<=0)return;
+      const commands=frame.commandList;
+      const models=commands.filter(c=>c.owner===actor&&c.pass===C.Pass.OPAQUE);
+      if(!models.length)return;
+      const plain=[];
+      for(const cmd of models){
+        const program=cmd.shaderProgram;
+        let shader=shaders.get(program);
+        if(!shader){
+          shader=C.ShaderProgram.fromCache({context:scene.context,vertexShaderSource:program.vertexShaderSource,
+            attributeLocations:program._attributeLocations,
+            fragmentShaderSource:'void main(){out_FragColor=vec4(1.,.78,.32,1.);}'});
+          shaders.set(program,shader);
+        }
+        let copy=copies.get(cmd);
+        if(!copy){
+          copy=C.DrawCommand.shallowClone(cmd);
+          copy.shaderProgram=shader;copy.renderState=state;
+          copy.castShadows=copy.receiveShadows=false;
+          copies.set(cmd,copy);
+        }
+        copy.modelMatrix=cmd.modelMatrix;copy.boundingVolume=cmd.boundingVolume;
+        copy.uniformMap=cmd.uniformMap;
+        plain.push(copy);
+      }
+      commands.splice(commands.indexOf(models[0]),0,...plain);
+    },
+    isDestroyed:()=>false,destroy(){for(const shader of shaders.values())shader.destroy()}
+  });
+}

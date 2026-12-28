@@ -107,7 +107,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      const x=(target.lon-focus.lon)*111195*cos(focus.lat*Math.PI/180),y=(target.lat-focus.lat)*111195;
      const d=hypot(x,y);
      reach=clamp(d/28,0,1);
-     const floor=sample(target.lon,target.lat);
+     const floor=target.h??sample(target.lon,target.lat);
      if(d>.5){
        elevation=clamp(atan2((Number.isFinite(floor)?floor:base)-base-2,d),-.77,.84);
        side=clamp(atan2(x*s-y*c,x*c+y*s),-.79,.79);

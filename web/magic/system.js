@@ -1,3 +1,4 @@
+import {traceWall,wallMark,passage} from './walls.js';
 import {playRange} from '../mage/motion.js';
 import {writing} from './writing.js';
 import {recipe,balls} from './book.js';
@@ -15,7 +16,7 @@ const launchRadius=distance=>Math.min(1.25,distance*.4);
 
 export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,support=height,solid=fastHeight){
  const simulation=elements(field,support,fastHeight,inLake,Math.random,solid);
- const sync=terrainEffects(C,scene,mat,field),draw=effects(C,scene,field,fastHeight,simulation);
+ const sync=terrainEffects(C,scene,mat,field,fastHeight),draw=effects(C,scene,field,fastHeight,simulation);
  let time=0,cast,shield,shock=0,frame=0,casts=[],slip=1;
  let orbit,charge=0,socket;
  const face=()=>state.travel??0;
@@ -55,10 +56,17 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    const h=support(state.lon,state.lat);
    if(!Number.isFinite(h))return;
    const a=orbit.angle,r=(orbit.radius??2.12)*Math.min(1,orbit.age*2.5);
-   const q=point(state,r*Math.sin(a),r*Math.cos(a));
-   const surface=fastHeight(q.lon,q.lat);
-   q.h=Math.max(h+2.65+(state.body?.lift||0)+.37*Math.sin(a*2),
-     Number.isFinite(surface)?surface+.66:h);
+   const inside=passage(field.cuts,state,fastHeight(state.lon,state.lat),h);
+   const d=inside?Math.min(.85,r):r;
+   let q=point(state,d*Math.sin(a),d*Math.cos(a));
+   let surface=fastHeight(q.lon,q.lat);
+   const room=passage(field.cuts,q,surface,h);
+   if(inside&&!room&&surface>h+1){
+     q={lon:state.lon,lat:state.lat};surface=h;
+   }
+   q.h=Math.min(((room||inside)?.ceiling??Infinity)-.38,
+     Math.max(h+2.65+(state.body?.lift||0)+.37*Math.sin(a*2),
+       Number.isFinite(surface)?(room?.height??surface)+.66:h));
    return q;
  }
 
@@ -73,7 +81,17 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    const spell=rune<4&&!jet?balls.find(b=>b.a===rune):(orbit||ui).spell;
    const self=spell.family==='ward'||['renew','rebirth','sanctuary','life'].includes(spell.op);
    distance=self?0:distance??10+level*3;
-   const target=point(state,Math.sin(dir)*distance,Math.cos(dir)*distance);
+   const wall=!self&&traceWall(state,support(state.lon,state.lat),dir,distance,fastHeight,field.cuts);
+   const target=wall||point(state,Math.sin(dir)*distance,Math.cos(dir)*distance);
+   if(wall){
+     distance=wall.distance;
+     const pin=wall.pin;
+     pin.h=fastHeight(pin.lon,pin.lat)-field.delta(pin);
+   }
+   else if(field.cuts.length){
+     const cut=passage(field.cuts,target,fastHeight(target.lon,target.lat),state.walkZ);
+     if(cut)Object.assign(target,{h:cut.height,base:cut.height,wall:true,interior:true});
+   }
    const stream=!spell.ball&&['water','current'].includes(spell.op);
    let radius;
    if(spell.family==='ward')radius=2.3*area;
@@ -81,6 +99,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    else if(spell.ball||stream)radius=impactRadius(spell,level,stream,area);
    else radius=Math.max(...formation(spell,level,dir,target,area).map(s=>
      Math.hypot(...offset(target,s.q))+impactRadius(s.spell,s.level,false,area)));
+   if(target.wall)radius=wallMark(target,spell,level,dir,area).r;
    return {target,spell,level,self,distance,radius,area,stream};
  }
  function start(dir=face(),held=false,distance,area=1){
@@ -88,12 +107,12 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    if(state.range>playRange){activate();ui.notify('Acercando la cámara. Vuelve a lanzar.');return}
    const planAtRelease=plan(dir,held,distance,area);
    const {target,spell,level,self,stream}=planAtRelease;
-   const floor=height(target.lon,target.lat);
+   const floor=target.h??height(target.lon,target.lat);
    if(!Number.isFinite(floor)){ui.notify('Apunta a una zona de terreno visible');return}
    const heavy=['void','lava','stone'].includes(spell.family);
    const action=self?'Shield':spell.b===15||['fire','wind','mud'].includes(spell.family)?'Attack':'Spell';
    const release=(heavy?.65:.37)+level*.072,hit=release+(self?.05:heavy?.55:.31);
-   cast={age:0,pending:orbit,area,orb:orbitPoint(),channel:ui.holding&&['solar','water','current','healray'].includes(spell.op),held:0,action,dir,target,spell,level,release,hit,progress:0,duration:release*2.03};
+   cast={age:0,wall:target.wall?target:null,pending:orbit,area,orb:orbitPoint(),channel:ui.holding&&['solar','water','current','healray'].includes(spell.op),held:0,action,dir,target,spell,level,release,hit,progress:0,duration:release*2.03};
    if(cast.orb&&!self){
      // Bring even a short swipe onto the line from the mage to the target.
      const r=launchRadius(planAtRelease.distance);
@@ -120,7 +139,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      const h=height(q.lon,q.lat);
      field.impact(q,p,l,dir,inLake(q.lon,q.lat)||h<.2,e.jet,e.area);
    };
-   const shots=e.jet?[{q,spell:p,level:l}]:e.ball?(e.ball.rock?[]:[{q,spell:p,level:l}]):formation(p,l,dir,q,e.area);
+   const shots=q.wall||e.jet?[{q,spell:p,level:l}]:e.ball?(e.ball.rock?[]:[{q,spell:p,level:l}]):formation(p,l,dir,q,e.area);
    if(!e.ball&&traits(p).wind)
      simulation.wind(q,p.family==='twister'?'vortex':p.op,dir,l,e.area);
    for(const s of shots)hit(s.q,s.spell,s.level);

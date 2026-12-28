@@ -1,3 +1,4 @@
+import {foliageStencil} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
 import {visibleRoots,reusable} from './visibility.js';
 import {traceHorizon,grassPlan,surfaceHeight} from './horizon.js';
@@ -61,7 +62,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
       surfaceAtlas:()=>material._textures.atlas??context.defaultTexture,
       seconds:()=>seconds,visibility:()=>visibility,reach:()=>reach};
   });
-  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
+  const renderState=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
   function remove(key){
     const chunk=chunks.get(key);
     if(chunk.draw){

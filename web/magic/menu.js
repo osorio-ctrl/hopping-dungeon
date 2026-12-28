@@ -37,7 +37,9 @@ export function menu(start,reset,activate,prepare,cancel,adjustArea,cancelLaunch
    const bar=$('targeting');
    if(bar.hidden===!!aim)bar.hidden=!aim;
    if(!aim)return;
-   const label=(aim.self?'Sobre ti':aim.distance.toFixed(1)+' m')+' · Radio '+aim.radius.toFixed(1)+' m';
+   const label=aim.target.wall&&!aim.target.interior?
+     'Pared '+aim.distance.toFixed(1)+' m · R '+aim.radius.toFixed(1)+' m':
+     (aim.self?'Sobre ti':aim.distance.toFixed(1)+' m')+' · Radio '+aim.radius.toFixed(1)+' m';
    if($('measurement').textContent!==label)$('measurement').textContent=label;
  }
  let holding=false,spell=balls[0],level=2,first=null,armed=false,targeting=false,timer;

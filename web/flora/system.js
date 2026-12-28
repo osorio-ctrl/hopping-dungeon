@@ -1,3 +1,4 @@
+import {foliageStencil} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
 import {foliage,groveMesh} from './particles.js';
 import {biomes} from './catalog.js';
@@ -32,7 +33,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
   const pos=new C.Cartographic(),uniforms=globe.material.uniforms;
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
     attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4}});
-  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
+  const renderState=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
   const uniformMap={...plantUniforms(uniforms),leafSheet:()=>sheet,seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
     visibility:()=>visibility,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();

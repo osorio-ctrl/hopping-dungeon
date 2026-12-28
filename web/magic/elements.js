@@ -1,3 +1,4 @@
+import {passage} from './walls.js';
 import {wizardVolume} from './wizard/volume.js';
 import {ballRelease,ballDuration} from './book.js';
 import {offset,point} from './field.js';
@@ -41,6 +42,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
   const geo=p=>point(anchor,p.x,p.y);
   const xyz=(q,h)=>{const [x,y]=offset(anchor,q);return {x,y,z:h}};
   const rand=()=>random()*2-1;
+  const tunnelFloor=(q,h,z)=>passage(field.cuts||[],q,h,z)?.height??h;
   const terrain=new Map();
   function bed(p){
     const x=Math.round(p.x*2),y=Math.round(p.y*2),key=x*16384+y;
@@ -48,16 +50,16 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
       const q=point(anchor,x*.5,y*.5);
       terrain.set(key,fast(q.lon,q.lat));
     }
-    return terrain.get(key);
+    return field.cuts?.length?tunnelFloor(geo(p),terrain.get(key),p.z):terrain.get(key);
   }
   const solids=new Map();
-  function surface(x,y){
+  function surface(x,y,z){
     const i=Math.round(x*6),j=Math.round(y*6),key=i*65536+j;
     if(!solids.has(key)){
       const q=point(anchor,i/6,j/6);
       solids.set(key,solid(q.lon,q.lat));
     }
-    return solids.get(key);
+    return field.cuts?.length?tunnelFloor(point(anchor,x,y),solids.get(key),z):solids.get(key);
   }
   function trail(e,p){
     const material=traits(e.spell);
@@ -67,7 +69,11 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     for(let i=1;i<=steps;i++){
       const b={x:mix(a.x,p.x,i/steps),y:mix(a.y,p.y,i/steps),z:mix(a.z,p.z,i/steps)};
       if(!e.ball)wizard.emit(b,e.spell,e.dir,false,.52,e.area);
-      if(material.water)field.soak(geo(b),(1.35+.26*e.level)*(e.area??1),.94);
+      if(material.water){
+        const q=geo(b),top=fast(q.lon,q.lat);
+        if(top<=b.z+.15&&!passage(field.cuts||[],q,top,b.z))
+          field.soak(q,(1.35+.26*e.level)*(e.area??1),.94);
+      }
       if(material.earth)spray(b,'dust',2+e.level,1.1,(.29+.06*e.level)*(e.area??1));
       if(material.fire&&!e.ball)particles.push(ignite(random,b,.43));
     }
@@ -80,9 +86,9 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
   function flight(e,focus){
     if(e.age<e.release||e.finishedTrail||e.ball||e.jet)return;
     const p=e.spell,op=p.op;
-    const target=xyz(e.target,fast(e.target.lon,e.target.lat)+.36);
+    const target=xyz(e.target,e.target.h??fast(e.target.lon,e.target.lat)+.36);
     if(!Number.isFinite(target.z))return;
-    const meteor=['meteor','star','asteroid','doom','comet','shower','thunder'].includes(op);
+    const meteor=!e.wall&&['meteor','star','asteroid','doom','comet','shower','thunder'].includes(op);
     const from=e.origin||e.orb||focus;
     const start=e.departure??=meteor?
       {x:target.x-sin(e.dir)*3,y:target.y-cos(e.dir)*3,z:target.z+13}:
@@ -125,7 +131,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
   function nozzle(e,focus,t){
     const from=e.origin||e.orb||focus,aim=e.aim;
     const p=xyz(from,from.h??fast(from.lon,from.lat)+2.5);
-    const target=xyz(aim,fast(aim.lon,aim.lat));
+    const target=xyz(aim,aim.h??fast(aim.lon,aim.lat));
     if(!Number.isFinite(p.z+target.z))return;
     const dx=target.x-p.x,dy=target.y-p.y;
     if(frame%2===0)wizard.emit(p,e.spell,e.dir,false,1,e.area);
@@ -143,10 +149,10 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
   }
   function jetHit(p,impact){
     const e=p.jet,q=geo(p);
-    field.soak(q,1.55*(e.area??1),.94);
+    if(!e.wall)field.soak(q,1.55*(e.area??1),.94);
     if(!e.struck){
       wizard.emit(p,e.spell,e.dir,true,1,e.area);
-      e.target=q;e.struck=true;e.hit=e.age;
+      e.target=e.wall||q;e.struck=true;e.hit=e.age;
       if(lake(q.lon,q.lat)||bed(p)<=.2)e.splash=.68+.22*e.level;
       impact(e);
     }
@@ -177,7 +183,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     const root=xyz(focus,home),scale=(.66+e.level*.19)*(e.area??1);
     const start=e.orb&&xyz(e.orb,e.orb.h);
     const core=e.launchPoint?xyz(e.launchPoint,e.launchPoint.h):start||{x:root.x+s*1.25+c*1.39,y:root.y+c*1.25-s*1.39,z:home+3.38};
-    const target=xyz(e.target,floor(e.target.lon,e.target.lat));
+    const target=xyz(e.target,e.target.h??floor(e.target.lon,e.target.lat));
     if(!Number.isFinite(target.z))return false;
     const radius=scale*(op==='rock'?1.03:op==='wind'?1.21:.88);
     const release=ballRelease(op);
@@ -186,6 +192,11 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
       u:0,v:0,w:0,age:0,release,dir:e.dir,liquid:[],emitted:0};
     e.release=release;e.duration=ballDuration(op);e.hit=Infinity;e.channel=false;
     if(op==='rock'){
+      if(e.wall){
+        b.rock={mesh:Math.floor(random()*10),angle:random()*tau,radius};
+        b.mine={...root,z:home+.4};
+        return true;
+      }
       const q=point(focus,2.65*s+1.5*c,2.65*c-1.5*s);
       const h=floor(q.lon,q.lat);
       if(!Number.isFinite(h)||h<.2||lake(q.lon,q.lat))return false;
@@ -231,13 +242,13 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
   }
   function impactBall(e,b,impact){
     wizard.emit(b,e.spell,e.dir,true,1,e.area);
-    e.target=geo(b);e.hit=e.age;e.struck=true;
-    const q=e.target,h=floor(q.lon,q.lat);
+    e.target=e.wall||geo(b);e.hit=e.age;e.struck=true;
+    const q=e.target,h=q.h??floor(q.lon,q.lat);
     const wet=lake(q.lon,q.lat)||h<=.2;
     if(wet)e.splash=clamp(.4+Math.abs(b.w)*b.scale*.07,.4,1.45);
     const p={x:b.x,y:b.y,z:(Number.isFinite(h)?h:b.z)+.15};
     if(b.rock){
-      if(!wet)field.settle(q,{...b.rock,angle:b.rock.angle+b.age*3});
+      if(!wet&&!e.wall)field.settle(q,{...b.rock,angle:b.rock.angle+b.age*3});
       spray(p,wet?'drop':'dust',145,6*b.scale,.51);
       if(!wet)spray(p,'chip',67,7,.16);
       pulse(p,3,0,1,7,.55);
@@ -251,7 +262,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     }else if(b.op==='water'){
       for(const d of b.liquid){
         const a=random()*tau,k=random()*6+1;
-        d.owner=null;d.u=k*cos(a)+b.u*.13;d.v=k*sin(a)+b.v*.13;
+        d.owner=null;d.wall=!!e.wall;d.u=k*cos(a)+b.u*.13;d.v=k*sin(a)+b.v*.13;
         d.w=2+random()*6;d.age=0;d.life=1.75;
       }
       spray(p,'drop',82,6*b.scale,.09);
@@ -288,8 +299,19 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
       b.x+=b.u*dt;b.y+=b.v*dt;b.z+=b.w*dt;
 
       trail(e,b);
-      const q=geo(b),z=floor(q.lon,q.lat);
+      const q=geo(b),top=field.cuts?.length?solid(q.lon,q.lat):floor(q.lon,q.lat);
+      const z=tunnelFloor(q,top,b.z);
+      if(e.wall&&((b.target.x-b.x)*sin(e.dir)+(b.target.y-b.y)*cos(e.dir))<=.03){
+        impactBall(e,b,impact);return;
+      }
       if(Number.isFinite(z)&&b.z-b.radius*.7<=z){
+        if(!e.wall){
+          // A gust can push the ball into an unplanned side face.
+          const at=(dx,dy)=>{const p=point(q,dx,dy);return fast(p.lon,p.lat)};
+          const slope=hypot(at(.4,0)-at(-.4,0),at(0,.4)-at(0,-.4))/.8;
+          if(slope>1.15)e.wall={...q,h:b.z,wall:true,base:b.root.z};
+          else if(z<top)e.wall={...q,h:z,wall:true,base:z,interior:true};
+        }
         impactBall(e,b,impact);return;
       }
       if(b.age>b.release+5){
@@ -349,10 +371,14 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     }else if(!gaseous)p.w-=9.81*t;
     else if(kind==='smoke'||kind==='steam')p.w+=4*t;
     if(kind==='drop'&&!b){
-      const touch=sweep(p,t,surface);
-      if(p.jet&&!p.bounces)field.soak(geo(p),(1.15+.21*p.jet.level)*(p.jet.area??1),.83);
+      const touch=sweep(p,t,(x,y)=>surface(x,y,p.z));
+      if(p.jet&&!p.jet.wall&&!p.bounces&&bed(p)<=p.z+.15)field.soak(geo(p),(1.15+.21*p.jet.level)*(p.jet.area??1),.83);
       if(touch){
-        if(p.jet)jetHit(p,impact);else field.soak(geo(p),1.2,.53);
+        if(p.jet)jetHit(p,impact);
+        else if(!p.wall){
+          const q=geo(p);
+          if(Math.abs(fast(q.lon,q.lat)-p.z)<.35)field.soak(q,1.2,.53);
+        }
         if(p.bounces>=3||hypot(p.u,p.v,p.w)<.65)return false;
         p.r*=.77;
       }
@@ -382,7 +408,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     const jets=casts.filter(e=>e.jet&&e.emitting);
     for(const e of casts)if(e.struck&&!e.ball&&!e.jet&&!e.burst){
       e.burst=true;
-      wizard.emit(xyz(e.target,fast(e.target.lon,e.target.lat)+.35),e.spell,e.dir,true,1,e.area);
+      wizard.emit(xyz(e.target,e.target.h??fast(e.target.lon,e.target.lat)+.35),e.spell,e.dir,true,1,e.area);
     }
     if(!orbit?.q&&!wizard.active&&!fountains.length&&!jets.length&&!particles.length&&!field.fires.length&&!sources.length&&!casts.some(e=>e.ball&&!e.struck)){
       if(frame){frame=0;volume=airVolume()}
@@ -416,7 +442,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
           p.u=Math.cos(orbit.angle)*4;p.v=-Math.sin(orbit.angle)*4;
           wizard.emit(p,orbit.spell,orbit.angle,false,Math.min(.24,orbit.age*.7),.68);
         }
-        wizard.step((x,y,z)=>volume.sample(x,y,z,focus.air,sources),(x,y)=>bed({x,y}));
+        wizard.step((x,y,z)=>volume.sample(x,y,z,focus.air,sources),(x,y,z)=>bed({x,y,z}));
       }
       if((frame++%3)===0){
         const center=casts.findLast(e=>e.ball&&!e.struck)?.ball||sources.at(-1)||particles[0];
@@ -452,7 +478,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     }
   }
   function wind(q,op,dir,level,area=1){
-    const h=fast(q.lon,q.lat)??floor(q.lon,q.lat);
+    const h=q.h??fast(q.lon,q.lat)??floor(q.lon,q.lat);
     if(!anchor||!Number.isFinite(h))return;
     const p=xyz(q,h+.38);
     if(op==='vortex'||op==='gale'){

@@ -166,7 +166,7 @@ export function sprites(C,scene,simulation){
       if(op==='fire'){
         const intensity=e.struck?Math.max(0,1-(e.age-e.hit)*1.9):clamp(b.age*3,.16,1);
         if(intensity>0){
-          lamp={q:point(anchor,x,y),rgb:[1,.29,.045],strength:intensity*(e.struck?1.8:.72),size:e.struck?62:18};
+          if(!e.wall)lamp={q:point(anchor,x,y),rgb:[1,.29,.045],strength:intensity*(e.struck?1.8:.72),size:e.struck?62:18};
           glow(x+ox,y+oy,z-h,e.struck?5:2.7*r,[1,.42,.06],intensity*.75);
           if(!e.struck)add(x,y,z,r*.82,0,1.17,.95,b.age*5);
         }

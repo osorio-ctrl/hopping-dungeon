@@ -1,7 +1,8 @@
+import {interiors} from './interior.js';
 import {traits} from './materials.js';
 import {N,offset,point} from './field.js';
 export function uniforms(C){
- return {fireOne:new C.Cartesian4(),fireTwo:new C.Cartesian4(),fireThree:new C.Cartesian4(),
+ return {wallMap:C.Material.DefaultImageId,wallCount:0,fireOne:new C.Cartesian4(),fireTwo:new C.Cartesian4(),fireThree:new C.Cartesian4(),
    spellMap:C.Material.DefaultImageId,spellEast:new C.Cartesian3(),spellNorth:new C.Cartesian3(),
    spellEye:new C.Cartesian3(),spellWave:new C.Cartesian4(),spellLamp:new C.Cartesian4(),spellTint:new C.Cartesian3()};
 }
@@ -61,7 +62,7 @@ export const plants=`
    return vec4((s.r*255.-96.)*.125,s.gba);
  }`;
 export const plantUniforms=u=>({...lightUniforms(u),spellMap:()=>u.spellMap,spellFocus:()=>u.spellFocus});
-export function terrainEffects(C,scene,mat,field){
+export function terrainEffects(C,scene,mat,field,height){
  const u=mat.uniforms,V=C.Cartesian3;
  const sources=scene.globe._surfaceShaderSet.baseVertexShaderSource.sources;
  const marker='gl_Position = getPosition(position, height, textureCoordinates);';
@@ -85,6 +86,7 @@ export function terrainEffects(C,scene,mat,field){
  u.spellMap=new C.Texture({context:scene.context,source,flipY:false});
  u.spellFocus=new V();
  let version=-1,frame;
+ const walls=interiors(C,scene,u,field,height);
  const lights=[u.fireOne,u.fireTwo,u.fireThree];
  return function sync(observer,lamp,splash,casts,shield,simulation,time){
    for(const light of lights)light.w=0;
@@ -97,14 +99,14 @@ export function terrainEffects(C,scene,mat,field){
    }
    if(shield&&traits(shield.spell).fire)add(observer,1.5,1.9);
    for(const e of casts){
-     if(!traits(e.spell).fire||e.struck)continue;
+     if(e.wall||!traits(e.spell).fire||e.struck)continue;
      const b=e.ball,p=b||e.lastPoint;
      if(p&&simulation.anchor)add(point(simulation.anchor,p.x,p.y),1.8,1.4+.68*e.level);
      else add(e.origin||observer,1.4,e.progress*3);
    }
    for(let i=field.edits.length-1;i>=0&&n<lights.length;i--){
      const e=field.edits[i];
-     if(e.burn>0)add(e,1.1,e.burn*Math.min(3,e.r*.39)*(1-(field.cell(e).wet||0)));
+     if(e.burn>0&&!e.wall)add(e,1.1,e.burn*Math.min(3,e.r*.39)*(1-(field.cell(e).wet||0)));
    }
    u.spellWave.w=0;
    if(splash){
@@ -113,13 +115,14 @@ export function terrainEffects(C,scene,mat,field){
    }
    const active=observer.range<4000&&(field.edits.length||field.damp||n||lamp||splash);
    u.spellFocus.z=u.spellEye.z=active?1:0;
-   if(!active)return;
+   if(!active){u.wallCount=0;return}
    if(version!==field.revision){
      version=field.revision;u.spellMap.copyFrom({source});
      frame=C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(field.anchor.lon,field.anchor.lat));
      V.fromElements(frame[0],frame[1],frame[2],u.spellEast);
      V.fromElements(frame[4],frame[5],frame[6],u.spellNorth);
    }
+   walls(frame,time);
    const a=C.Matrix4.multiplyByPoint(C.Matrix4.inverseTransformation(frame,new C.Matrix4()),scene.camera.positionWC,new V());
    [u.spellFocus.x,u.spellFocus.y]=offset(field.anchor,observer);
    u.spellEye.x=a.x;u.spellEye.y=a.y;u.spellLamp.w=0;

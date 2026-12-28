@@ -10,7 +10,7 @@ export function readRune(points,final){
 // Ground forward projects to sin(pitch) screen units per metre, while
 // ground right projects at full scale. Invert that ratio for diagonal swipes.
 export function bearing({heading,pitch},dx,dy){
-  return heading+Math.atan2(dx*Math.sin(pitch),-dy);
+  return heading+Math.atan2(dx*Math.max(.18,Math.abs(Math.sin(pitch))),-dy);
 }
 
 export function writing({ready,face,view,create,launch,hand,notify,now=()=>performance.now()}){
@@ -34,7 +34,7 @@ export function writing({ready,face,view,create,launch,hand,notify,now=()=>perfo
   function arrow(s){
     if(s.vector)return Math.atan2(s.vector[0],-s.vector[1]);
     const {heading,pitch}=view(),a=s.base-heading;
-    return Math.atan2(Math.sin(a),Math.cos(a)*Math.sin(pitch));
+    return Math.atan2(Math.sin(a),Math.cos(a)*Math.max(.18,Math.abs(Math.sin(pitch))));
   }
   function aim(s,p){
     const [x,y]=s.pts[0],dx=p[0]-x,dy=p[1]-y;

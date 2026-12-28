@@ -56,7 +56,7 @@ export function advance(body,place,input,dt,sample){
     if(d>0){
       const [lon,lat]=destination(place.lon,place.lat,direction,d);
       const next=sample(lon,lat),rise=next.height-floor.height;
-      if(Number.isFinite(rise)&&rise<=body.lift+Math.max(.23,d*1.5)){
+      if(Number.isFinite(rise)&&!(floor.height+body.lift+2.32>next.ceiling)&&rise<=body.lift+Math.max(.23,d*1.5)){
         place.lon=lon;place.lat=clamp(lat,-89.99999,89.99999);
         place.travel=direction-(body.roll?Math.PI:0);
         if(airborne||rise< -Math.max(.27,d*1.65))body.lift=Math.max(0,body.lift-rise);
@@ -66,6 +66,9 @@ export function advance(body,place,input,dt,sample){
     if(body.lift>0||body.vy){
       body.lift+=body.vy*t-.5*gravity*t*t;
       body.vy-=gravity*t;
+      if(floor.ceiling!=null&&floor.height+body.lift+2.32>floor.ceiling){
+        body.lift=Math.max(0,floor.ceiling-floor.height-2.32);body.vy=Math.min(body.vy,0);
+      }
       if(body.lift<=0)body.lift=body.vy=0;
     }
   }

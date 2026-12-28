@@ -1,3 +1,5 @@
+import {passage} from './magic/walls.js';
+import {placeWindow} from './mage/visibility.js';
 import {landscape} from './magic/field.js';
 import {magic} from './magic/system.js';
 import {rubble} from "./rocks/scree.js";
@@ -111,7 +113,7 @@ async function boot(){
   const scree=rocks?rubble(C,scene,lakes.contains,field,ground):null;
   scree?.ready.catch(failure);
   const state={travel:0,lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
-    range:number('range',11,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
+    range:number('range',11,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,-89.95,89.95)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
   let last=0,lastPlan=-Infinity,first=true,frames=0;
   let planKey;
@@ -168,19 +170,23 @@ async function boot(){
   const pad=controls(()=>{
     walking=null;tap=null;setSpin(false);dome.ui.reset();$('action').value='';
   });
-  const stepHeight=(x,y)=>{const z=ground(x,y);return scree?.top(x,y,z)??z};
+  function stepHeight(x,y){
+    const z=ground(x,y),cut=passage(field.cuts,{lon:x,lat:y},z,state.walkZ,.3);
+    return cut?.height??scree?.top(x,y,z)??z;
+  }
   function support(lon,lat){
     const height=stepHeight(lon,lat);
     const water=(height<.2||lakes.contains(lon,lat))&&!(field.cell({lon,lat}).heat<-.1);
-    return {height,water};
+    const cut=field.cuts.length?passage(field.cuts,{lon,lat},ground(lon,lat),state.walkZ,.3):null;
+    return {height,water,ceiling:cut?.ceiling};
   }
   function stopControls(){
     spells.ink.cancel();keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
   }
-  const spells=magic(C,scene,mat,state,field,ground,lakes.contains,(writing)=>{
+  const spells=magic(C,scene,mat,state,field,ground,lakes.contains,()=>{
     dome.ui.reset();
-    if(writing&&state.range<=playRange){$('action').value='';return}
-    if(state.range>playRange)stopControls();
+    if(state.range<=playRange){$('action').value='';return}
+    stopControls();
     state.tilt=spells.ui.spell.ball?24:39;zoom(Math.log(spells.ui.spell.ball?15:26));$('action').value='';
   },(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
@@ -207,12 +213,12 @@ async function boot(){
     }
     state.heading-=dx*.006;
     if((dx||dy)&&dome.ui.rotate(dy))return;
-    state.tilt=clamp(state.tilt+dy*.23,12,85);
+    state.tilt=clamp(state.tilt+dy*.23,-89.95,89.95);
   }
   function go(lon,lat){
     flight.toggle(false);
     dome.ui.reset();
-    stopControls();state.body=locomotion();state.travel=0;
+    stopControls();state.body=locomotion();state.travel=0;state.walkZ=undefined;
     state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   $('plus').onclick=()=>zoom(goal-.95);
@@ -395,6 +401,7 @@ async function boot(){
       flight.step(dt,keys.has('shift'));
     }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
     const playing=!state.free&&state.range<=playRange;
+    if(playing&&field.walls.length)field.alignWalls(ground,state);
     if(spells.ui.open||help.open){
       pad.read();
       if(playing)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
@@ -421,18 +428,11 @@ async function boot(){
     }
     terrain.stream.tick();
     if(!state.free){
-      const supportHeight=scree?.top(lon,lat,surface)??surface;
+      const supportHeight=passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
+      state.walkZ=supportHeight;
       const target=supportHeight+clamp((32-range)/16,0,1)*(.98+.35*state.body.lift);
-      let pitch=cameraPitch(range,state.tilt)*rad;
-      // Keep the camera on the visible side of local ridges on steep ground.
-      if(range<50000){
-        for(const f of (rocks&&range<6000?[1,.87,.72,.58,.44,.3,.16,.07]:[1,.6,.25])){
-          const [x,y]=destination(lon,lat,heading+Math.PI,range*f*Math.cos(pitch));
-          const floor=ground(x,y);
-          if(Number.isFinite(floor))pitch=Math.max(pitch,Math.min(1.53,Math.atan2(floor-target+1,range*f*Math.cos(pitch))));
-        }
-      }
-      // Keep the actual camera angle, including automatic ridge clearance.
+      // Third person orbits freely. Blend back to an above-ground view on the globe.
+      const pitch=cameraPitch(range,state.tilt+Math.max(0,12-state.tilt)*clamp((range-playRange)/120,0,1))*rad;
       state.aimView={heading,pitch};
       camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,target),
         new C.HeadingPitchRange(heading,-pitch,range));
@@ -458,8 +458,9 @@ async function boot(){
       const home=ground(state.lon,state.lat);
       if(Number.isFinite(home))surface=home;
     }
-    const standing=scree?.top(state.lon,state.lat,surface)??surface;
+    const standing=passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(state.lon,state.lat,surface)??surface;
     const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
+    placeWindow(C,scene,mat.uniforms,state,standing,hasModel);
     spells.render(observer,floor,character.debug?.origin);
     const count=cast.tick(observer,floor,t,moving,left,hasModel,!!state.free,state.body.lift);
     if(frames++%3===0){

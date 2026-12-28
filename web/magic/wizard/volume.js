@@ -117,7 +117,7 @@ export function wizardVolume(){
         const index=j*N+i;
         if(!f.tem[index])continue;
         const x=ox+(i-N/2)*dx,y=oy+(j-N/2)*dx;
-        if(ground(x,y)>z+.2)continue;
+        if(ground(x,y,z)>z+.2)continue;
         for(let n=0;n<6;n++){
           const value=f.q[n][index];
           if(value>.04)visible.push({x,y,z,n,value});
