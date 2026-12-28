@@ -142,7 +142,7 @@ export function foliage(source,spec,index,far){
 // grazing angles, while the ground material carries the smaller gaps.
 export function groveMesh(band){
   const data=[];
-  const n=[5,8,11][band];
+  const n=[5,8,11,10,9,8][band];
   for(let i=0;i<n;i++){
     const a=i*2.4,dist=.62*Math.sqrt(i/n);
     const z=.74+.27*Math.sin(i*4.7);

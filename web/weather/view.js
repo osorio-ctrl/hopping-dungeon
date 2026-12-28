@@ -81,7 +81,7 @@ export function weather(C,scene,mat,data,buffers,ground,query){
         if(pending.next().done){pending=null;dirty=true;break;}
       }while(performance.now()<budget);
     }
-    if(dirty&&(open||range>30000)){
+    if(dirty){
       globalMap.update(model.layers[layer],field,layer,model.layers[0].cloud);
       dirty=false;
     }
@@ -90,7 +90,7 @@ export function weather(C,scene,mat,data,buffers,ground,query){
     const close=range<6500;
     if(close){
       if(t>=nextLocal||Math.hypot(...local.offset(lon,lat))>30){
-        local.update(lon,lat,h,t,base,seconds);nextLocal=t+100;
+        local.update(lon,lat,h,t,model,seconds);nextLocal=t+100;
         micro.update(local.cells,field,0,local.cells.cloud);
       }
       [east,north]=local.offset(lon,lat);
@@ -99,7 +99,7 @@ export function weather(C,scene,mat,data,buffers,ground,query){
     state.air=air;
     // Only the regional wind drives the common offshore spectrum. Local
     // gusts affect the individual water cells, never the whole viewport.
-    state.offshore=model.at(Math.round(lon*10)/10,Math.round(lat*10)/10);
+    state.offshore=model.offshore(lon,lat);
     state.windAt=close?(x,y)=>local.at(east+x,north+y):()=>air;
     u.airWind.x=air.u;u.airWind.y=air.v;
     info.shift.x=east;info.shift.y=north;

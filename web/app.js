@@ -1,3 +1,4 @@
+import {inspector} from './flora/inspector.js';
 import {installGuide} from './flora/guide.js';
 import {vegetation} from './flora/system.js';
 import {freeCamera} from './free-camera.js';
@@ -114,6 +115,18 @@ async function boot(){
   const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains);
   flora.ready.catch(e=>console.warn('Atlas botánico',e));
   installGuide(help,flora.info);
+  const studio=document.createElement('div');
+  studio.hidden=true;document.body.append(studio);
+  let viewer;
+  $('leaves').onclick=()=>{
+    keys.clear();walking=null;stopControls();
+    widget.useDefaultRenderLoop=false;
+    studio.hidden=false;
+    if(viewer)viewer.show();
+    else viewer=inspector(studio,()=>{
+      studio.hidden=true;widget.useDefaultRenderLoop=true;$('leaves').focus();
+    },flora.info.site?.biome||1);
+  };
   function pixelSize(){
     widget.resolutionScale=1/block;
     $('grid').textContent=block+'×';
@@ -227,6 +240,7 @@ async function boot(){
   };
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);tap=null;};
   window.addEventListener('keydown',e=>{
+    if(!studio.hidden){if(e.key==='Escape')viewer.close();return;}
     if(!$('mageView').hidden){
       if(e.key==='Escape')$('closeMage').click();
       return;
@@ -323,7 +337,7 @@ async function boot(){
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     grass.tick(observer,floor,t);
-    flora.tick(observer,floor,t);
+    flora.tick(observer,floor,t,dome.info.shared.beam);
     // The camera can visit a different tile while the mage stays at home.
     // Keep the last known height if her mesh is no longer resident.
     if(state.free){

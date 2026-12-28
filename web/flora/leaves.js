@@ -79,3 +79,11 @@ export function leafAtlas(){
   }
   return atlas;
 }
+
+export function leafPixels(){
+  // Preserve leaf colour at mip boundaries instead of averaging with black.
+  const rgba=leafAtlas().getContext('2d').getImageData(0,0,1024,1024);
+  const texels=new Uint8Array(rgba.data.buffer);
+  for(let i=0;i<texels.length;i+=4)if(!texels[i+3])texels[i]=texels[i+1]=texels[i+2]=161;
+  return texels;
+}

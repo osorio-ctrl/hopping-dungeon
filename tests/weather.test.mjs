@@ -75,3 +75,23 @@ test('el viento cambia el oleaje y la resaca deja arena húmeda y espuma',()=>{
   assert.equal(c.time,a.time);
   assert.deepEqual(c.foam,a.foam);
 });
+
+import {cloudTransport} from '../web/sky/transport.js';
+test('A remote sea and all cloud layers evolve identically with or without an observer',()=>{
+  const input=[0,1,2].map(i=>readFileSync(new URL('../web/weather/gfs'+i+'.bin',import.meta.url)));
+  const a=atmosphere(input),b=atmosphere(input),left=cloudTransport(a),right=cloudTransport(b);
+  const initial=a.offshore(-70,16);
+  for(let j=0;j<4;j++){
+    left.advance(15);right.advance(15);
+    left.sample(-70,16);a.offshore(-70,16);
+    right.sample(120+j,45);b.offshore(120+j,45);
+    a.advance(600);
+    b.accept({layers:a.layers.map(({u,v,rh,cloud})=>({u:u.slice(),v:v.slice(),rh:rh.slice(),cloud:cloud.slice()})),time:a.time});
+  }
+  left.advance(1);right.advance(1);
+  assert.deepEqual(left.sample(-70,16),right.sample(-70,16));
+  assert.ok(right.sample(-70,16).every(v=>Math.hypot(...v)>0));
+  assert.deepEqual(a.offshore(-70,16),b.offshore(-70,16));
+  const next=b.offshore(-70,16);
+  assert.notEqual(initial.u*next.v,initial.v*next.u);
+});

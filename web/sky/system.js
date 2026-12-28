@@ -1,8 +1,10 @@
 import {bytes} from '../assets.js';
 import {clamp} from '../world.js';
 import {controls} from './controls.js';
-import {profile,advection,noiseTable,types} from './weather.js';
-import {volumeSource} from './volume.js';
+import {cloudTransport} from './transport.js';
+import {profile,thermalBias,noiseTable,types} from './weather.js';
+import {sourceLight} from './scatter.js';
+import {volumeSource,transmissionSource} from './volume.js';
 import {lightSource} from './light.js';
 
 export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,forest){
@@ -10,10 +12,10 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const texture=(arrayBufferView,width,height)=>new C.Texture({context:scene.context,flipY:false,
     source:{arrayBufferView,width,height},sampler:new C.Sampler({wrapS:C.TextureWrap.REPEAT,wrapT:C.TextureWrap.REPEAT})});
   const V=C.Cartesian3,D=C.Cartesian4;
-  const shared={turbulence:texture(noiseTable(),256,256),skyEye:new V(),solarDisk:new D(),lunarDisk:new D(),
+  const shared={beam:new D(),band:new D(),weather:new D(),turbulence:texture(noiseTable(),256,256),skyEye:new V(),solarDisk:new D(),lunarDisk:new D(),
     upperTint:new V(),horizonTint:new V(),towardTint:new V(),awayTint:new V(),
     litTint:new V(),shadeTint:new V(),rimTint:new V()};
-  const cloud={band:new D(),weather:new D(),driftLow:new V(),driftMiddle:new V(),driftHigh:new V(),
+  const cloud={band:shared.band,weather:shared.weather,driftLow:new V(),driftMiddle:new V(),driftHigh:new V(),
     detail:22,cloudField:mat.uniforms.airMap};
   const light={moonMap:texture(new Uint8Array(moon),512,256),moonAxis:new V(),sunAxis:new V(),
     selectedBody:new D(),selectedLight:new V(),clockInfo:new D()};
@@ -22,34 +24,46 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const link=obj=>Object.fromEntries(Object.keys(obj).map(k=>[k,()=>obj[k]]));
   const volume=new C.PostProcessStage({name:'HDClouds',fragmentShader:volumeSource,
     textureScale:mobile?.56:.67,uniforms:{...link(shared),...link(cloud)}});
+  const transmission=new C.PostProcessStage({name:'HDTransmission',fragmentShader:transmissionSource,
+    textureScale:mobile?.24:.29,uniforms:{...link(shared),...link(cloud)}});
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:lightSource,
-    uniforms:{...link(shared),...link(light),...link(forest),vapor:'HDClouds'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
+    uniforms:{...link(shared),...link(light),...link(forest),vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
-    stages:[volume,composite],inputPreviousStageTexture:false}));
+    stages:[volume,transmission,composite],inputPreviousStageTexture:false}));
   for(const element of [scene.sun,scene.moon,scene.skyAtmosphere])if(element)element.show=false;
   scene.sunBloom=false;
 
-  const advance=advection(),model=climate.info.model;
-  const info={cloud,light,shared};
-  let last,dt,prevMode,nextRead=0;
+  const model=climate.info.model,transport=cloudTransport(model);
+  const info={cloud,light,shared,transport};
+  let last,dt,bias,nextRead=0;
   function start(t){
     dt=last===undefined?0:Math.min(1,(t-last)/1000);last=t;
     return ui.update(t,dt);
   }
   function tick(t,p,observer){
     const {lon,lat,range}=observer,{astro,lens}=p,{apparent}=astro;
-    const air=[observer.air,model.at(lon,lat,1),model.at(lon,lat,2)];
+    const air=[model.at(lon,lat),model.at(lon,lat,1),model.at(lon,lat,2)];
     // Approximate the diurnal heating anomaly at constant dew point.
     // Water and heavy cloud cover damp surface temperature swings.
     const elevation=V.dot(V.normalize(scene.camera.positionWC,new V()),V.fromArray(apparent[0].direction));
-    const heating=(clamp(elevation,-.4,1)-.15)*(observer.lake||air[0].z<=1?1.3:5)*(1-air[0].cloud*.006);
-    const band=profile(p.mode,air,p.amount,p.bias+heating);
-    const flow=advance(air,lon,lat,dt*p.rate,band,prevMode!==p.mode);
-    prevMode=p.mode;
+    const heating=(clamp(elevation,-.4,1)-.15)*(air[0].z<=1?1.3:5)*(1-air[0].cloud*.006);
+    // Only the user-controlled thermal bias has memory. Never carry a
+    // previous location's height, weather or accumulated wind to a new place.
+    bias=thermalBias(bias,p.bias,dt);
+    const band=profile(p.mode,air,p.amount,bias+heating);
+    transport.advance(dt*p.rate);
+    const flow={offset:transport.sample(lon,lat),bottom:band.bottom,thickness:band.depth};
+    info.profile=band;
     V.multiplyByScalar(scene.camera.positionWC,.001,shared.skyEye);
     V.fromArray(apparent[0].direction,0,mat.uniforms.sunWorld);
     D.fromElements(...apparent[0].direction,apparent[0].angle,shared.solarDisk);
     D.fromElements(...apparent[9].direction,apparent[9].angle,shared.lunarDisk);
+    const moonDirection=V.fromArray(apparent[9].direction);
+    const lunar=V.dot(V.normalize(scene.camera.positionWC,new V()),moonDirection);
+    const phase=.5-.5*V.dot(moonDirection,mat.uniforms.sunWorld);
+    const source=sourceLight(elevation,lunar,phase);
+    D.fromElements(...apparent[source.moon?9:0].direction,source.power,shared.beam);
+    info.source=source;
     const colors=[shared.upperTint,shared.horizonTint,shared.towardTint,shared.awayTint,shared.litTint,shared.shadeTint,shared.rimTint];
     for(let i=0;i<colors.length;i++)V.fromArray(p.tint[i],0,colors[i]);
     V.fromArray(astro.moonPole,0,light.moonAxis);
@@ -63,7 +77,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     cloud.detail=p.detail;
     D.fromElements(flow.bottom,flow.thickness,band.cover,band.kind,cloud.band);
     D.fromElements(p.amount>0&&!mat.uniforms.airOverlay?1:0,
-      p.mode?0:clamp((range-40000)/150000,0,1),p.amount,0,cloud.weather);
+      p.mode?0:clamp((range-40000)/150000,0,1),p.amount,query.has('noao')?1:0,cloud.weather);
     V.fromArray(flow.offset[0],0,cloud.driftLow);
     V.fromArray(flow.offset[1],0,cloud.driftMiddle);
     V.fromArray(flow.offset[2],0,cloud.driftHigh);

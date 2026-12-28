@@ -1,5 +1,4 @@
 import {clamp} from '../world.js';
-import {rad} from './solar.js';
 
 // Representative base and thickness in km, air level and coverage bias.
 // The ten genera in the Bureau of Meteorology reference, from low to high.
@@ -31,19 +30,8 @@ export function profile(id,air,amount,heat){
   const cover=clamp(amount+bias+(id?0:(.58*low.cloud+.42*mid.cloud-46)*.004),.01,.98);
   return {kind,layer,bottom,depth,cover,rise};
 }
-export function advection(){
-  const offset=types.slice(0,3).map(()=>[0,0,0]);
-  let bottom,thickness;
-  return function update(air,lon,lat,dt,band,reset=false){
-    const a=lon*rad,b=lat*rad;
-    const e=[-Math.sin(a),Math.cos(a),0],n=[-Math.sin(b)*Math.cos(a),-Math.sin(b)*Math.sin(a),Math.cos(b)];
-    for(let i=0;i<3;i++)for(let j=0;j<3;j++)
-      offset[i][j]+=(air[i].u*e[j]+air[i].v*n[j])*dt*.001;
-    const k=bottom===undefined||reset?1:1-Math.exp(-dt/15);
-    bottom=clamp((bottom??0)*(1-k)+k*band.bottom+band.rise*dt*.001,.045,14);
-    thickness=(thickness??0)*(1-k)+k*band.depth;
-    return {offset,bottom,thickness};
-  };
+export function thermalBias(previous,target,dt){
+  return previous===undefined?target:previous+(target-previous)*(1-Math.exp(-dt/1.8));
 }
 
 // One lookup obtains four interpolated neighbours of consecutive 3D slices.

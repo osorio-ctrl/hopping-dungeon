@@ -29,8 +29,9 @@ void main(){
   float t=clamp(dot(root.xy-focus.xy,axis.xy)/max(dot(axis.xy,axis.xy),.01),0.,1.);
   vec3 delta=focus+axis*t-root.xyz;
   float corridor=min(size*.19,4.)+1.;
-  if(detached<.5 && delta.z<size*1.17 && delta.z>-1.5){
-    size*=smoothstep(corridor*.45,corridor,length(delta.xy));
+  if(!grove && detached<.5){
+    float overlap=smoothstep(-2.5,-.3,delta.z)*(1.-smoothstep(size*.96,size*1.35,delta.z));
+    size*=mix(1.,smoothstep(corridor*.45,corridor,length(delta.xy)),overlap);
   }
   if(size<.01 || (dry && part>.5) || (part==2. && traits.y<.902)){
     gl_Position=vec4(2.,2.,2.,1.);

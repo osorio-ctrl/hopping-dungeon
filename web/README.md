@@ -6,7 +6,7 @@
 
 ## Vegetación por ecorregión
 
-[Herbario](herbario.html) · [Generador de mallas en Python](../scripts/flora.py) · [Fuentes, inventario y pruebas](../docs/flora.md)
+[Follaje 3D](follaje.html) · [Celdas, sombras y detalle](../docs/follaje.md) · [Herbario](herbario.html) · [Generador de mallas en Python](../scripts/flora.py) · [Fuentes, inventario y pruebas](../docs/flora.md)
 
 La capa [flora/system.js](flora/system.js) crea lotes de instancias sobre la superficie residente de Cesium. El [mapa de hábitats](flora/habitat.js) combina las regiones de RESOLVE, MODIS, el relieve local y el mapa de lagos. El material de las plantas lee la misma celda de aire que el pasto.
 

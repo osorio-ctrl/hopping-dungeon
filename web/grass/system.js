@@ -176,9 +176,9 @@ export function grassLayer(C,scene,mobile,shift,inLake){
   function tick({lon,lat,range,heading},height,t){
     seconds=t/1000;
     material.uniforms.grassTime=seconds;
-    visibility=(1-smooth(range,100,240))*material.uniforms.meadows;
+    visibility=(1-smooth(range,155,395))*material.uniforms.meadows;
     // Warm actual cards while descending, before they are large enough to see.
-    const warm=Math.abs(lat)<71&&range<370&&!!shader&&height<3100&&height>.2;
+    const warm=Math.abs(lat)<71&&range<540&&!!shader&&height<3100&&height>.2;
     enabled=warm&&visibility>0;
     if(!warm){
       if(chunks.size||tasks.size)clear();

@@ -23,7 +23,10 @@ export function woodland(C,context){
   function update(lon,lat){
     const x=X(lon),y=Y(lat);
     if(last&&Math.abs(x-last.x)<48&&Math.abs(y-last.y)<48)return;
-    window.w=0;available=false;
+    // Preserve the previous overlapping mask until the replacement is uploaded.
+    if(!last||Math.abs(x-last.x)>96||Math.abs(y-last.y)>96){
+      window.w=0;available=false;
+    }
     const token=request={x,y};last=token;
     const ids=new Set();
     for(const dx of [-128,127])for(const dy of [-128,127])
@@ -48,9 +51,12 @@ export function woodland(C,context){
 
 // Fixed geographic cells, in metres. The camera only selects the rings.
 export function* groveCells(lon,lat,range,near){
-  const bands=[[18,range>380?0:near-36,470],[47,415,1360],[102,1200,3080]];
+  const bands=[[18,range>950?0:near-52,560],[52,range>2400?0:470,1610],
+    [116,range>5700?0:1400,3540],[250,range>12500?0:3110,7610],
+    [540,6650,16100],[1100,14200,33500]];
   for(let band=0;band<bands.length;band++){
-    if(range<125&&band>0)break;
+    if(range<[0,165,480,1050,2600,6200][band])break;
+    if(range>[2400,5700,12500,Infinity,Infinity,Infinity][band])continue;
     const [step,inner,outer]=bands[band];
     const n=Math.ceil(outer/step)+1,mid=Math.floor(lat*111195/step);
     for(let j=mid-n;j<=mid+n;j++){

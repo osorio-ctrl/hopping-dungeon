@@ -13,6 +13,9 @@ uniform vec3 rimTint;
 uniform vec3 litTint;
 uniform vec3 shadeTint;
 uniform vec3 skyEye;
+uniform vec4 beam; // ECEF light direction and irradiance for sun or moon
+uniform vec4 band;
+uniform vec4 weather;
 in vec2 v_textureCoordinates;
 const float radius=6378.137;
 const vec3 scaleEarth=vec3(1.,1.,1.00336409);
@@ -51,9 +54,7 @@ vec3 atmosphere(vec3 rd,vec3 up,float sun){
   col+=max(0.,dot(up,lunarDisk.xyz))*pow(.5+.5*dot(rd,lunarDisk.xyz),18.)*.1;
   return col*mix(awayTint,towardTint,smoothstep(.17,.91,glow));
 }`;
-export const volumeSource=common+`
-uniform vec4 band;
-uniform vec4 weather;
+const cloudMedium=common+`
 uniform vec3 driftLow;
 uniform vec3 driftMiddle;
 uniform vec3 driftHigh;
@@ -90,9 +91,13 @@ float density(vec3 p,float h,float k,float cover){
   float macro=field3(a*.47);
   a+=.36*field3(a*1.87);
   float q=.16*macro+.43*field3(a)+.21*field3(a*2.21+17.)+.13*field3(a*5.17)+.07*field3(a*11.6);
+  // A moist core and thinner wisps sampled in the same advected frame.
+  float liquid=.35+1.21*smoothstep(.18,.84,.64*macro+.36*field3(a*1.33+8.));
   float f=q-.518+(cover-.5)*.6-envelope*(1.-shape);
-  return smoothstep(-.045,.142,f)*smoothstep(.0,.10,z)*(1.-smoothstep(.91,1.,z))*optical;
+  return smoothstep(-.045,.142,f)*smoothstep(.0,.10,z)*(1.-smoothstep(.91,1.,z))*optical*liquid;
 }
+`;
+export const volumeSource=cloudMedium+`
 vec2 hits(float height,float proj,float eye2){
   float r=radius+height;
   float disc=proj*proj+r*r-eye2;
@@ -131,7 +136,7 @@ void main(){
   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   float T=1.;
   vec3 light=vec3(0.);
-  float mu=max(dot(rd,solarDisk.xyz),0.);
+  float mu=max(dot(rd,beam.xyz),0.);
   float kind=band.w;
   for(int i=0;i<38;i++){
     if(float(i)>=count||T<.018)break;
@@ -152,7 +157,7 @@ void main(){
     if(rho<.002)continue;
     float optical=rho*min(ds,1.4)*2.1;
     float opacity=1.-exp(-optical);
-    float shadow=farView<1.?density(p+solarDisk.xyz*.31,z+sun*.31/width,kind,cover):.08;
+    float shadow=farView<1.?density(p+beam.xyz*.31,z+dot(up,beam.xyz)*.31/width,kind,cover):.08;
     float direct=exp(-2.48*shadow-.98*rho);
     float solarHeight=sun+sqrt(max(0.,2.*height/radius));
     float day=smoothstep(-.115,.19,solarHeight);
@@ -161,7 +166,8 @@ void main(){
     cool=mix(cool,vec3(.208,.168,.345),dusk*.86);
     vec3 warm=mix(vec3(1.34,.50,.23),vec3(1.06,1.04,1.),smoothstep(.01,.235,solarHeight));
     warm=mix(vec3(.12,.145,.23),warm,smoothstep(-.11,.006,solarHeight));
-    float rim=(1.-farView)*pow(mu,20.)*(.06+direct*.67);
+    float rim=(1.-farView)*pow(mu,20.)*(.06+direct*.67)*beam.w;
+    warm+=vec3(.31,.42,.62)*(1.-day)*beam.w;
     float illumination=sat(.05+.48*z+.96*direct-.23*rho+rim);
     vec3 c=mix(cool*shadeTint,warm*litTint,illumination);
     c+=dusk*vec3(.48,.24,.075)*(.075+direct)*(.52+mu)*litTint;
@@ -172,4 +178,25 @@ void main(){
     T*=1.-opacity;
   }
   out_FragColor=vec4(light,1.-T);
+}`;
+
+// Orthographic transmittance texture on the plane through mean sea level.
+// Sample the *same* 3D density at six depths along the actual light ray.
+export const transmissionSource=cloudMedium+`
+void main(){
+  out_FragColor=vec4(1.);
+  vec3 o=skyEye*scaleEarth,up=normalize(o),l=normalize(beam.xyz*scaleEarth);
+  float cosine=dot(up,l);
+  if(weather.x==0.||beam.w<.001||length(o)>radius+45.||cosine<.025)return;
+  vec3 east=normalize(vec3(-up.y,up.x,0.)),north=cross(up,east);
+  vec2 xy=(v_textureCoordinates-.5)*24.;
+  vec3 start=radius*up+east*xy.x+north*xy.y;
+  float ds=band.y/(6.*max(.07,cosine));
+  float optical=0.;
+  for(int j=0;j<6;j++){
+    float z=(float(j)+.5)/6.;
+    vec3 p=start+l*((band.x+band.y*z)/max(.07,cosine));
+    optical+=density(p,(length(p)-radius-band.x)/band.y,band.w,band.z)*min(ds,1.4)*2.1;
+  }
+  out_FragColor=vec4(vec3(exp(-optical)),1.);
 }`;

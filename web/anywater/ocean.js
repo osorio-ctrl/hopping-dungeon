@@ -39,21 +39,21 @@ function simulation(C,context,compact){
   const init=pass(INIT_FRAG,{uSpecA:()=>specA,uSpecB:()=>specB,uLength:()=>lengths,uCut:()=>cut,uCapFade:()=>.08});
   // Inverse FFT and positive time phase propagate towards -k.
   // Texture axes are east and south. Let the swell lag behind local gusts.
-  let heading,speed,next=-Infinity;
-  function steer(air,t){
-    if(t<next)return;
-    const east=air.u,north=air.v;
+  let heading,speed;
+  function steer(air){
+    // Quantize the spectrum inputs, avoiding a GPU rebuild for every footstep.
+    const east=Math.round(air.u*100)*.01,north=Math.round(air.v*100)*.01;
+    const magnitude=Math.hypot(east,north);
     const target=Math.atan2(-north,east)+Math.PI;
-    const first=heading===undefined||t-next>3;
-    const delta=first?0:target-heading;
-    heading=first?target:heading+.22*Math.atan2(Math.sin(delta),Math.cos(delta));
-    speed=first?air.speed:speed+.16*(air.speed-speed);
+    if(heading===target&&speed===magnitude)return;
+    heading=target;
+    speed=magnitude;
     specA[0].y=heading;
     specA[1].y=heading-.36;
     const s=jonswap(Math.min(23,5+speed*.87),150);
     specB[0].x=s.alpha;specB[0].y=s.peakOmega;
     specA[0].x=Math.min(1.6,.32+speed*.095);
-    draw(init,h0);next=t+.55;
+    draw(init,h0);
   }
   let time=0,src=ping,dst=pong,sub,dir,dt,layer,parity=0;
   const inputs={uIn0:()=>src.getColorTexture(0),uIn1:()=>src.getColorTexture(1)};
@@ -129,7 +129,7 @@ export function ocean(C,scene,material,mobile){
       const stamp=Math.max(t,last+interval)/1000;
       if(phase===0){
         info.wind=[air.u,air.v];
-        sim.steer(air,stamp);
+        sim.steer(air);
         info.direction=sim.direction;
       }
       while(phase<due)sim.step(phase++,stamp,Math.min(.1,Math.max(interval,elapsed)/1000));

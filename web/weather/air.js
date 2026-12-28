@@ -74,6 +74,19 @@ function swap(g){
 }
 export function atmosphere(buffers){
   const layers=buffers.map(level);
+  // Swell remembers the wind at each ocean coordinate, even off screen.
+  const swell={...layers[0],u:layers[0].u.slice(),v:layers[0].v.slice()};
+  function settle(dt){
+    const k=1-Math.exp(-dt/2600);
+    for(let i=0;i<size;i++){
+      swell.u[i]+=(layers[0].u[i]-swell.u[i])*k;
+      swell.v[i]+=(layers[0].v[i]-swell.v[i])*k;
+    }
+  }
+  function offshore(lon,lat){
+    const {u,v,speed}=read(swell,wrap(lon)+180,clamp(90-lat,0,180),width,height,true);
+    return {u,v,speed};
+  }
   let time=0;
   function at(lon,lat,index=0){
     return read(layers[index],wrap(lon)+180,clamp(90-lat,0,180),width,height,true);
@@ -86,14 +99,14 @@ export function atmosphere(buffers){
       if(y+15<height)yield;
     }
     for(const g of layers)swap(g);
-    time+=dt;
+    settle(dt);time+=dt;
   }
   function advance(dt){for(const _ of integrate(dt)){}}
   function accept(result){
     result.layers.forEach((fields,i)=>Object.assign(layers[i],fields));
-    time=result.time;
+    settle(result.time-time);time=result.time;
   }
-  return {layers,at,advance,integrate,accept,get time(){return time;}};
+  return {layers,at,offshore,advance,integrate,accept,get time(){return time;}};
 }
 
 // Sample ocean exposure in concentric rings on the existing biome map.
@@ -121,36 +134,47 @@ export function surfaceAir(a,lat,z,water,sx,sy,forest,gust){
     pressure:a.pressure*Math.exp(-dz/8434),turb:clamp(a.turb+Math.abs(lift)*6+Math.abs(gust)*10,0,100)};
 }
 
+// The texture is a moving cache of samples on a fixed geographic lattice.
+// A one-cell halo keeps slopes identical at both edges after a recenter.
 export function patch(data,ground){
-  const cells=grid(side*side),mid=(side-1)/2;
-  const forest=new Uint8Array(side*side);
-  let longitude,latitude,cosine,water,last=-Infinity;
+  const cells=grid(side*side),mid=(side-1)/2,span=side+2;
+  const points=[],heights=new Float32Array(span*span);
+  let longitude,latitude,cosine,last=-Infinity;
   function offset(lon,lat){
     return [wrap(lon-longitude)*cosine*111195,(lat-latitude)*111195];
   }
   function at(x,y){
     return read(cells,clamp(mid+x/spacing,0,side-1),clamp(mid+y/spacing,0,side-1),side,side,false);
   }
-  function update(lon,lat,h,t,base,seconds){
+  function update(lon,lat,h,t,model,seconds){
     const [east,north]=offset(lon,lat);
     if(t-last>1600||Math.hypot(east,north)>30||Math.abs(h-cells.z[mid*side+mid])>20&&t-last>300){
-      last=t;longitude=lon;latitude=lat;cosine=Math.max(.001,Math.cos(lat*rad));
-      water=marine(data,lon,lat);
-      for(let y=0;y<side;y++)for(let x=0;x<side;x++){
-        const i=y*side+x,lng=wrap(lon+(x-mid)*spacing/(111195*cosine)),phi=clamp(lat+(y-mid)*spacing/111195,-89.99999,89.99999);
-        const z=ground(lng,phi);
-        cells.z[i]=Number.isFinite(z)?z:h;
-        forest[i]=+(sample(data,lng,phi).id===1);
+      last=t;
+      const row=Math.round(lat*111195/spacing);
+      latitude=row*spacing/111195;
+      const columns=y=>Math.round(360*111195*Math.max(.001,Math.cos(y*rad))/spacing);
+      cosine=columns(latitude)*spacing/(360*111195);
+      longitude=Math.round(lon*columns(latitude)/360)*360/columns(latitude);
+      for(let y=-1;y<=side;y++){
+        const phi=clamp((row+y-mid)*spacing/111195,-89.99999,89.99999);
+        const n=columns(phi),col=Math.round(longitude*n/360);
+        for(let x=-1;x<=side;x++){
+          const lng=wrap((col+x-mid)*360/n),land=sample(data,lng,phi);
+          const value=ground(lng,phi);
+          const z=Math.max(0,Number.isFinite(value)?value:land.height);
+          heights[(y+1)*span+x+1]=z;
+          if(x>=0&&x<side&&y>=0&&y<side)
+            points[y*side+x]={lng,phi,z,forest:land.id===1,water:z<.2?1:marine(data,lng,phi)};
+        }
       }
     }
-    const z=cells.z,phase=seconds*1.3;
-    for(let y=0;y<side;y++)for(let x=0;x<side;x++){
-      const i=y*side+x;
-      const sx=clamp((z[x===side-1?i:i+1]-z[x===0?i:i-1])/(2*spacing),-1,1);
-      const sy=clamp((z[y===side-1?i:i+side]-z[y===0?i:i-side])/(2*spacing),-1,1);
-      const dx=x-mid,dy=y-mid;
-      const gust=.6*Math.sin(longitude*1800+dx*.54+dy*.38-phase)+.4*Math.cos(latitude*2000+dy*.41-dx*.26+phase*.55);
-      const a=surfaceAir(base,lat,z[i],z[i]<.2?1:water,sx,sy,forest[i],gust);
+    const phase=seconds*1.3;
+    for(let i=0;i<points.length;i++){
+      const {lng,phi,z,forest,water}=points[i],k=(Math.floor(i/side)+1)*span+i%side+1;
+      const sx=clamp((heights[k+1]-heights[k-1])/(2*spacing),-1,1);
+      const sy=clamp((heights[k+span]-heights[k-span])/(2*spacing),-1,1);
+      const gust=.6*Math.sin((lng*132200+phi*93115)*rad-phase)+.4*Math.cos((phi*100460-lng*63700)*rad+phase*.55);
+      const a=surfaceAir(model.at(lng,phi),phi,z,water,sx,sy,forest,gust);
       for(const key of keys)cells[key][i]=a[key];
     }
   }

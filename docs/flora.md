@@ -30,7 +30,7 @@ Los troncos, raíces y ramas ocupan posiciones 3D. Cada rama sostiene grupos de 
 
 El visor proyecta sombras aproximadas de copas, troncos y plantas según la dirección del Sol. En los primeros 44 metros de cada rayo de cámara toma hasta doce muestras de esa proyección para simular luz entre las hojas. En laderas muy inclinadas puede haber diferencias con el contorno real de una rama.
 
-Los árboles individuales se distribuyen hasta 158 m alrededor del punto de observación en móvil y 208 m en escritorio. Para el sotobosque los radios son 38 y 55 m. A media distancia se agrupan las copas hasta unos 3 km. La vista regional usa la máscara satelital sobre el relieve y se atenúa entre 78 y 165 km de distancia. En órbita se conserva la vista original del planeta.
+Los árboles individuales se distribuyen hasta 232 m alrededor del punto de observación en móvil y 296 m en escritorio. Para el sotobosque los radios son 58 y 80 m. Al alejarse se agrupan las copas en seis anillos hasta 33,5 km. [Ver el visor de follaje y las distancias de cada nivel](follaje.md). La vista regional usa la máscara satelital sobre el relieve y se atenúa entre 78 y 165 km de distancia. En órbita se conserva la vista original del planeta.
 
 ## Reproducción
 

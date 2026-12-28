@@ -27,12 +27,6 @@ uniform float visibility;
 out vec2 atlasUV;
 out vec3 bladeColor;
 
-float cloudShade(vec2 p){
-  float a=textureLod(grassNoise,(p-seconds*airWind*vec2(.14,-.14))*.012,0.).g;
-  float b=textureLod(grassNoise,(p-seconds*airWind*vec2(.11,-.11))*.0096,0.).g;
-  return mix(.78,1.,smoothstep(.16,.42,a*b));
-}
-
 void main(){
   vec2 root=grassRoot.xy*vec2(1.,-1.);
   float seed=grassInfo.x, tier=grassInfo.z;
@@ -89,7 +83,7 @@ void main(){
   float meadow=smoothstep(.015,.15,tint.g-tint.r)*smoothstep(.014,.11,tint.g-tint.b);
   float patchLight=smoothstep(.29,.63,brush+.12*(seed-.5));
   vec3 tips=mix(vec3(.93,1.12,.83),vec3(1.73,1.44,.78),patchLight);
-  bladeColor=tint*mix(.83,1.28+.12*seed,y)*cloudShade(root);
+  bladeColor=tint*mix(.83,1.28+.12*seed,y);
   bladeColor*=mix(vec3(1.),tips,meadow*(.34+.66*y));
   bladeColor+=vec3(.105,.057,.003)*meadow*patchLight*y;
 }`;

@@ -73,12 +73,12 @@ float canopy(vec2 p){
   float edge=max(abs(uv.x-.5),abs(uv.y-.5));
   return texture(canopyShadow,uv).a*(1.-smoothstep(.38,.5,edge));
 }
-vec3 shafts(vec3 col,vec3 ray,float depth,float sun){
-  if(forestLight.w<.5||sun<=.005)return col;
+vec3 shafts(vec3 col,vec3 ray,float depth,float sun,float direct){
+  if(forestLight.w<.5||beam.w<.001)return col;
   vec3 dir=forestBasis*ray;
   vec2 axis=dir.xy-dir.z*forestLight.xy;
   vec2 start=canopyEye.xy-canopyEye.z*forestLight.xy;
-  float light=smoothstep(.005,.26,sun);
+  float light=beam.w*mix(.14,1.,direct);
   vec2 sway=vec2(sin(clockInfo.x*1.3),cos(clockInfo.x*1.4))*.09;
   float haze=forestLight.z;
   float dist=min(depth,80.);
@@ -95,7 +95,7 @@ vec3 shafts(vec3 col,vec3 ray,float depth,float sun){
     col+=weight*vec3(.092,.074,.02)*(1.-shade);
   }
   if(haze<.01)return col;
-  float forwardLight=pow(max(0.,dot(ray,solarDisk.xyz)),4.);
+  float forwardLight=pow(max(0.,dot(ray,beam.xyz)),4.);
   float len=min(dist,44.);
   float sum=0.;
   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
@@ -107,8 +107,8 @@ vec3 shafts(vec3 col,vec3 ray,float depth,float sun){
     sum+=inside*illum;
   }
   float mist=haze*light*(1.-smoothstep(9.,45.,canopyEye.z));
-  col=mix(col,vec3(.37,.61,.59),mist*.62*(1.-exp(-dist*.024)));
-  col+=vec3(1.,.91,.54)*sum/12.*haze*light*(.27+.54*forwardLight)*(1.-exp(-len*.059));
+  col=mix(col,(sun>0.?vec3(.37,.61,.59):vec3(.07,.135,.235)),mist*.62*(1.-exp(-dist*.024)));
+  col+=(sun>0.?vec3(1.,.91,.54):vec3(.32,.56,1.))*sum/12.*haze*light*(.27+.54*forwardLight)*(1.-exp(-len*.059));
   return col;
 }
 // Crown-scale noise and landscape-scale stands on the original terrain.

@@ -1,6 +1,6 @@
 import {foliage,groveMesh} from './particles.js';
 import {biomes} from './catalog.js';
-import {leafAtlas} from './leaves.js';
+import {leafPixels} from './leaves.js';
 import {forestLight} from './light.js';
 import {woodland,groveCells} from './woodland.js';
 import {surfaceHeight} from '../grass/horizon.js';
@@ -14,10 +14,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
   const info={trees:0,understory:0,submitted:0,fallen:0,bare:0,site:null};
   let lookup,enabled=false,destroyed=false,seconds=0,detached=0,visibility=0;
   const woods=woodland(C,context),light=forestLight(C,context,woods,mobile);
-  // Preserve leaf colour at mip boundaries instead of averaging with black.
-  const rgba=leafAtlas().getContext('2d').getImageData(0,0,1024,1024);
-  const texels=new Uint8Array(rgba.data.buffer);
-  for(let i=0;i<texels.length;i+=4)if(!texels[i+3])texels[i]=texels[i+1]=texels[i+2]=161;
+  const texels=leafPixels();
   const sheet=new C.Texture({context,source:{arrayBufferView:texels,width:1024,height:1024},flipY:true,sampler:new C.Sampler({
     minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
   sheet.generateMipmap();
@@ -62,7 +59,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
     const src=b.roots,out=b.packed;
     next:for(let i=0;i<src.length;i+=8){
       const x=src[i],y=src[i+1],size=src[i+3],z=src[i+2]+.5*size;
-      const radius=size*(src[i+6]===2?1.45:1.13)+.5;
+      const radius=size*(src[i+6]===0?1.25:1.65)+2;
       for(const p of planes)if(x*p.x+y*p.y+z*p.z+p.w < -radius)continue next;
       for(let j=0;j<8;j++)out[n++]=src[i+j];
     }
@@ -78,15 +75,16 @@ export function vegetation(C,scene,mobile,shift,inLake){
   }
   function* populate(plan){
     const {lon,lat,groups,inverse,counts}=plan;
-    if(plan.range<=380)for(const tree of [false,true]){
-      const radius=tree?(mobile?158:208):(mobile?38:55);
-      if(!tree&&plan.range>165)continue;
+    if(plan.range<=950)for(const tree of [false,true]){
+      const radius=tree?(mobile?232:296):(mobile?58:80);
+      if(!tree&&plan.range>315)continue;
       let index=0;
       for(const c of candidates(lon,lat,tree,radius,lookup)){
         if(++index%32===0)yield;
         const {lng,phi,angle,env,id,condition,light}=c;
         if(inLake(lng,phi))continue;
         const h=height(lng,phi);
+        if(!Number.isFinite(h)){plan.missing=true;continue;}
         if(c.threshold>=density(env,tree,phi,h))continue;
         let size=c.size*clamp((radius-c.distance)/(tree?28:8),.01,1);
         let slope=0;
@@ -99,7 +97,10 @@ export function vegetation(C,scene,mobile,shift,inLake){
           if(condition===1)counts.bare++;
           counts.trees++;
         }else counts.understory++;
-        const far=plan.range>(tree?105:48)||c.distance>(tree?(mobile?36:52):(mobile?16:23));
+        // Stagger the switch by a stable trait, not a frame-wide threshold.
+        const factor=.84+.32*angle/(2*Math.PI);
+        const far=plan.range>(tree?260:118)*factor||c.distance>(tree?(mobile?65:89):(mobile?26:39))*factor;
+        if(!far)counts.detailed++;
         const variant=id+(far?10:0),key=env.biome*20+variant;
         if(!groups.has(key))groups.set(key,{variant,biome:env.biome,values:[]});
         C.Cartesian3.fromDegrees(lng,phi,h-.015,C.Ellipsoid.WGS84,point);
@@ -107,12 +108,13 @@ export function vegetation(C,scene,mobile,shift,inLake){
         groups.get(key).values.push(point.x,point.y,point.z,size,angle,light,condition,slope);
       }
     }
-    if(plan.range<60||Math.abs(lat)>81)return;
+    if(Math.abs(lat)>81||!woods.available)return;
     let scanned=0;
-    for(const {band,lng,phi,step,edge,i,j} of groveCells(lon,lat,plan.range,mobile?158:208)){
+    for(const {band,lng,phi,step,edge,i,j} of groveCells(lon,lat,plan.range,mobile?232:296)){
       if(++scanned%80===0)yield;
       if(!woods.sample(lng,phi)||inLake(lng,phi))continue;
       const env=lookup(lng,phi),h=height(lng,phi);
+      if(!Number.isFinite(h)){plan.missing=true;continue;}
       if(!env.cover||env.cover>5||density(env,true,phi,h)<=seed(i,j,220)*.8)continue;
       const key=-1-band;
       if(!groups.has(key))groups.set(key,{band,values:[]});
@@ -126,13 +128,18 @@ export function vegetation(C,scene,mobile,shift,inLake){
     }
   }
   async function commit(plan){
+    // Tiles temporarily without a mesh must not replace a populated patch.
+    if(!plan.groups.size&&plan.missing&&current&&distance(plan,current)<85){
+      pending=null;
+      return;
+    }
     const loaded=new Map();
     for(const {biome} of plan.groups.values())if(biome&&!loaded.has(biome))loaded.set(biome,models(biome));
-    await Promise.all(loaded.values());
+    await Promise.all([...loaded].map(async ([id,data])=>loaded.set(id,await data)));
     if(plan!==pending||destroyed)return;
     for(const key of batches.keys())if(!plan.groups.has(key))release(key);
     for(const [key,{variant,biome,values,band}] of plan.groups){
-      const source=biome?(await loaded.get(biome))[variant]:null;
+      const source=biome?loaded.get(biome)[variant]:null;
       if(batches.has(key)&&batches.get(key).instances.sizeInBytes<values.length*4)release(key);
       if(!batches.has(key)){
         const vertices=key<0?groveMesh(band):foliage(source,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
@@ -149,7 +156,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
   }
   // Reproject after new terrain tiles settle, even if the camera hasn't moved.
   const off=globe.tileLoadProgressEvent.addEventListener(()=>revision++);
-  function tick(observer,floor,ms){
+  function tick(observer,floor,ms,beam){
     const {lon,lat,range}=observer;
     seconds=ms*.001;detached=Number.isFinite(observer.clearance)?1:0;
     enabled=false;
@@ -158,25 +165,27 @@ export function vegetation(C,scene,mobile,shift,inLake){
     info.site=lookup(lon,lat);
     info.mapRevision=woods.revision;
     woods.window.w=woods.available&&!uniforms.airOverlay?1:0;
-    if(range>4700||uniforms.airOverlay){
+    if(range>24000||uniforms.airOverlay){
       selected=null;
       light.hide();
-      info.groves=info.trees=info.understory=info.fallen=info.bare=0;
+      info.detailed=info.groves=info.trees=info.understory=info.fallen=info.bare=0;
       pending=current=null;
       for(const key of batches.keys())release(key);
       return;
     }
-    visibility=clamp((4700-range)/1950,0,1);
-    if(pending&&distance(pending,observer)>55)pending=null;
-    const tier=range>380?6:range>165?5:range>125?4:range>105?3:range>60?2:range>48?1:0;
-    if(!pending&&(!current||distance(current,observer)>(range>380?35:4)||tier!==current.tier||current.mask!==woods.revision||
+    visibility=clamp((24000-range)/7200,0,1);
+    const slack=Math.max(110,range*.76);
+    if(pending&&distance(pending,observer)>slack)pending=null;
+    const tier=[98,110,122,138,165,216,238,260,284,304,315,480,950,1050,2400,2600,5700,6200,12500]
+      .filter(r=>range>r).length;
+    if(!pending&&(!current||distance(current,observer)>Math.max(5,range*.045)||tier!==current.tier||current.mask!==woods.revision||
        (ms-current.time>550&&(revision!==current.revision||Math.abs(current.floor-floor)>.25||
           (!current.counts.groves&&!current.counts.trees&&!current.counts.understory&&ms-current.time>2200))))){
       const center=C.Cartesian3.fromDegrees(lon,lat,floor);
       const frame=C.Transforms.eastNorthUpToFixedFrame(center);
       pending={mask:woods.revision,lon,lat,range,tier,floor,frame,time:ms,revision,groups:new Map(),
-        inverse:C.Matrix4.inverseTransformation(frame,new C.Matrix4()),bounds:new C.BoundingSphere(center,range>125?4400:820),
-        counts:{groves:0,trees:0,understory:0,fallen:0,bare:0}};
+        inverse:C.Matrix4.inverseTransformation(frame,new C.Matrix4()),bounds:new C.BoundingSphere(center,range>=6200?39000:range>=2600?19500:range>=1050?9800:range>=480?5400:range>=165?3100:1600),
+        counts:{detailed:0,groves:0,trees:0,understory:0,fallen:0,bare:0}};
       pending.job=populate(pending);
     }
     if(pending?.job){
@@ -184,12 +193,12 @@ export function vegetation(C,scene,mobile,shift,inLake){
       do{
         if(pending.job.next().done){
           pending.job=null;
-          commit(pending).catch(error=>{console.warn('Vegetación',error);pending=null;});
+          const job=pending;commit(job).catch(error=>{console.warn('Vegetación',error);if(pending===job)pending=null;});
           break;
         }
       }while(performance.now()<until);
     }
-    if(!current||distance(current,observer)>(range>380?170:65)||Math.abs(current.floor-floor)>(range>380?100:4)){light.hide();return;}
+    if(!current||distance(current,observer)>slack*2){light.hide();return;}
     info.floor=current.floor;
     enabled=true;
     C.Cartesian3.fromDegrees(lon,lat,floor,C.Ellipsoid.WGS84,point);
@@ -197,7 +206,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
     C.Matrix4.multiplyByPoint(current.inverse,scene.camera.positionWC,eye);
     if(range<115&&current.counts.trees+current.counts.understory){
       C.Cartesian3.clone(eye,light.uniforms.canopyEye);
-      light.project(current,uniforms.sunWorld,batches);
+      light.project(current,beam,batches);
     }else light.hide();
   }
   scene.primitives.add({

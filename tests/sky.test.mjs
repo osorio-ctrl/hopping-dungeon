@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {AU,bodies,periodYear,epoch,day,ephemeris,heavens,bearing,sub,mul} from '../web/sky/solar.js';
-import {advection,profile,types,noiseTable} from '../web/sky/weather.js';
+import {cloudTransport} from '../web/sky/transport.js';
+import {sourceLight} from '../web/sky/scatter.js';
+import {thermalBias,profile,types,noiseTable} from '../web/sky/weather.js';
 import {tintAt} from '../web/sky/controls.js';
 
 const load=y=>ephemeris(readFileSync('web/sky/'+y+'.bin').buffer);
@@ -48,12 +50,14 @@ test('Ten distinct profiles, condensation, uplift and horizontal shear',()=>{
   assert.equal(new Set(bands.slice(1).map(b=>b.depth)).size,10);
   const cold=profile(3,air,.5,-7),warm=profile(3,air,.5,7);
   assert.ok(cold.bottom<bands[3].bottom&&bands[3].bottom<warm.bottom);
-  const move=advection();
-  const a=move(air,0,0,0,warm);
-  const b=move(air,0,0,2,cold);
-  assert.ok(b.bottom<a.bottom&&b.bottom>cold.bottom);
-  assert.equal(b.offset[0][1],.01);
-  assert.ok(b.offset[1][1]<0&&b.offset[2][1]>.01);
+  const travel=cloudTransport({time:0,layers:air.map(a=>({
+    u:new Float32Array(360*181).fill(a.u),v:new Float32Array(360*181).fill(a.v)}))});
+  travel.advance(2);
+  const offset=travel.sample(0,0);
+  assert.equal(offset[0][1],.01);
+  assert.ok(offset[1][1]<0&&offset[2][1]>.01);
+  const b=profile(3,air,.5,thermalBias(7,-7,2));
+  assert.ok(b.bottom<warm.bottom&&b.bottom>cold.bottom);
   const down=profile(3,air.map(x=>({...x,w:-.5})),.5,0);
   assert.ok(down.bottom<bands[3].bottom&&down.depth<bands[3].depth);
 });
@@ -66,4 +70,12 @@ test('3D noise table joins across slices and midnight interpolation treats seven
   const mid=tintAt({1380:base,60:other},0);
   assert.deepEqual(mid[4],[1,.5,.75]);
   for(const i of [0,1,2,3,5,6])assert.deepEqual(mid[i],base[i]);
+});
+
+test('Moonlight follows lunar altitude and phase, daylight wins at noon',()=>{
+  assert.equal(sourceLight(-.2,-.1,1).power,0);
+  assert.equal(sourceLight(-.2,.6,0).power,0);
+  assert.ok(sourceLight(-.2,.6,1).moon);
+  assert.ok(sourceLight(-.2,.6,1).power>sourceLight(-.2,.6,.2).power);
+  assert.deepEqual(sourceLight(.8,.6,1),{moon:false,power:1});
 });
