@@ -37,7 +37,12 @@ function focus(i){
  }else if(i===10){
    station=6910;across=-120;distance=258;yaw=-.77;elev=.32;lift=56;
  }else if(i===11){
-   station=8150;across=-116;distance=173;yaw=-.13;elev=.23;lift=42;
+   station=8150;across=-116;distance=173;yaw=-.13;elev=.23;lift=31;
+ }else if(i===12){
+   station=9520;across=-151;distance=68;yaw=-.24;elev=.075;lift=34;
+ }else if(i===5||i===6){
+   [,station,across]=landmarks[i];distance=i===5?555:630;lift=i===5?24:89;
+   elev=i===5?.78:.48;yaw=i===5?-.37:.38;
  }else if(city){
    [,station,across,distance]=landmarks[i];yaw=i===3?-.98:.28;elev=i===2?.19:i===1?.29:.46;
  }else if(i===-4){station=4560;tissueY=-36;distance=3640;across=0;yaw=-.23;elev=-.19}
@@ -53,7 +58,7 @@ $('skin').onchange=()=>{
  dirty=true;
 };
 landmarks.forEach(([name],i)=>$('place').add(new Option(name,i)));
-['Cascada oriental','Cascada occidental','Fuente de Whitechapel','Fauna del lago'].forEach((name,i)=>$('place').add(new Option(name,8+i)));
+['Cascada oriental','Cascada occidental','Fuente de Whitechapel','Fauna del lago','Pradera alpina'].forEach((name,i)=>$('place').add(new Option(name,8+i)));
 $('place').add(new Option('Recorrido por Londres',-3));
 $('place').onchange=()=>{const i=+$('place').value;if(i===-3)$('along').oninput();else focus(i)};
 $('along').oninput=()=>{

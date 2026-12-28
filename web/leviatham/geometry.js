@@ -1,3 +1,4 @@
+import {landscape} from './landscape.js';
 import {whale} from './body.js';
 import {london} from './london.js';
 export const add=(a,b,k=1)=>a.map((x,i)=>x+b[i]*k);
@@ -9,7 +10,7 @@ export const cross=([x,y,z],[i,j,k])=>[y*k-z*j,z*i-x*k,x*j-y*i];
 export function build(){
  const groups=[],batches=new Map();
  let group,base=0,roof=0;
- const g={layer:0,fin:0,pin:-1,detail:0,
+ const g={land:landscape(),layer:0,fin:0,pin:-1,detail:0,
   group(name,x=-1){
    group={name,start:base,end:base};groups.push(group);g.pin=x;
   },
@@ -32,5 +33,5 @@ export function build(){
  }
  whale(g);
  const city=london(g);
- return {groups,batches:[...batches.values()].map(b=>({...b,values:new Float32Array(b.values)})),count:base,roof,...city};
+ return {landscape:g.land.finish(),groups,batches:[...batches.values()].map(b=>({...b,values:new Float32Array(b.values)})),count:base,roof,...city};
 }

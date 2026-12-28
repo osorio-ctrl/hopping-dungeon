@@ -1,3 +1,4 @@
+import {gardenViewer} from './landRenderer.js';
 import {gazeAt,moveIris} from './gaze.js';
 import {organs,fins,lighting} from './appearance.js';
 import {waves} from './waves.js';
@@ -10,7 +11,6 @@ uniform vec3 eye,right,up,look;
 uniform vec2 size;
 uniform float zoom,clock,alt,range,beat,opacity;
 uniform highp int layer,cut;
-uniform sampler2D swell;
 `;
 const full=`#version 300 es
 out vec2 uv;
@@ -90,19 +90,15 @@ out vec3 light;
 out vec3 edges;
 out float dist,energy;
 out vec3 position,local;
-out float alpha,steam;
+out float alpha;
 void main(){
  mat3 basis=mat3(i,j,k);
  vec3 p=center+basis*(corner*.5);
  ${moveIris}
  local=p;
- alpha=1.;steam=0.;
+ alpha=1.;
  ${organs}
- else if(layer==6){
-   p.y+=1.12*(texture(swell,p.xz/50.+clock*vec2(.069,.023)).r-.5);
- }else if(layer==8){
-   p.x+=max(0.,corner.y)*1.35*sin(clock*2.+p.x*.078+sin(p.z*.24));
- }else if(layer==9){
+ else if(layer==9){
    float phase=clock*1.57+attach.x+floor((center.x-attach.x+16.)/41.)*1.5;
    p.y+=.53*sin(phase);
    p.z+=1.8*cos(phase*.5);
@@ -116,17 +112,6 @@ void main(){
  bone[0].xyz=tangent;bone[1].xyz=cross(binormal,tangent);bone[2].xyz=binormal;
  ${fins}
  vec3 world=(bone*vec4(p.x-u,p.yz,1.)).xyz;
- if(layer==7){
-   float phase=fract(clock*.515+abs(attach.y));
-   float t=phase*1.94;
-   float mist=smoothstep(.39,.83,phase);steam=mist;
-   vec3 off=mat3(bone)*vec3(0.,0.,sign(attach.y)*t*6.);
-   world+=off+vec3(sin(attach.y*57.+clock)*t*1.3,-4.905*t*t,0.);
-   world+=vec3(-2.3*t+sin(center.x*64.),sin(clock+center.x*52.),cos(center.x*34.))*mist*3.1;
-   world+=vec3(0.,1.,0.)*sin(center.x)*phase*phase*3.;
-   world+=corner*mist*2.6;
-   alpha=(1.-smoothstep(.44,.99,phase))*mix(.72,.045,smoothstep(.34,.68,phase));
- }
  position=world;
  vec3 N=normalize(mat3(bone)*basis*normal);
  vec3 v=world-eye;
@@ -136,17 +121,12 @@ void main(){
  ${lighting}
  edges=corner*(1.-abs(normal));
  energy=pigment.a*pigment.a*.49;
- if(layer==11){
-   float spray=sin(clock*8.-length(center.xz-vec2(6910.,-120.))*.88);
-   light*=.9+.29*spray;
-   energy+=.23*spray;
- }
  if(layer==9)light=light*1.32+vec3(.055,.039,.021);
  if(layer==4){light*=1.+contraction*.39;energy+=contraction*.64;}
  if(layer==1){
    light+=vec3(.015,.136,.159)*fres;
    alpha=opacity;
- }else if(layer==7){light=mix(vec3(.78,.97,1.),vec3(.48,.88,1.),alpha);}
+ }
  dist=length(v);
 }`;
 const surface=`#version 300 es
@@ -154,38 +134,21 @@ ${camera}
 in vec3 light,edges;
 in float dist,energy;
 in vec3 position,local;
-in float alpha,steam;
+in float alpha;
 out vec4 frag;
 void main(){
  if(cut==1&&layer==2&&local.z>0.)discard;
- if(layer==7){
-   float feather=1.-smoothstep(.04,1.,dot(edges,edges));
-   frag=vec4(mix(light,vec3(.58,.81,.9),steam),alpha*feather);return;
- }
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
  vec3 c=light*(.84+.16*smoothstep(.0,1.1,e));
  c*=.97+.03*fract(52.982*fract(dot(floor(gl_FragCoord.xy/2.),vec2(.06711,.00583))));
  float fog=clamp((dist-range*.8)/max(480.,range*.78),0.,1.);
  c=mix(c,vec3(.084,.274,.319),fog*.59);
- if(layer==6){
-   vec2 q=local.xz;
-   vec2 a=q/49.+vec2(clock*.069,clock*.023);
-   vec2 b=q.yx/19.-vec2(.013,.054)*clock;
-   vec2 d=vec2(.016,0.);
-   float h=texture(swell,a).r+.42*texture(swell,b).r;
-   vec2 slope=vec2(texture(swell,a+d).r-texture(swell,a-d).r,
-                   texture(swell,a+d.yx).r-texture(swell,a-d.yx).r);
-   float shine=pow(max(0.,dot(normalize(vec3(slope.x,1.,slope.y)),normalize(vec3(-.25,1.,.1)))),64.);
-   float edge=pow(1.-abs(dot(normalize(position-eye),normalize(cross(dFdx(position),dFdy(position))))),3.);
-   c=mix(vec3(.032,.158,.228),vec3(.086,.506,.532),clamp(h*.82,0.,1.));
-   c+=vec3(.37,.65,.74)*(.52*shine+.21*edge+.6*smoothstep(1.03,1.29,h));
- }
  // The lower hull disappears behind the moving cloud deck during a dive.
  float w=sin(position.x*.002+clock*.37)+.56*sin(position.z*.004-position.x*.001);
  float cloud=(1.-smoothstep(3500.,5300.,position.y+w*250.))*smoothstep(650.,4500.,dist);
  c=mix(c,vec3(.24,.46,.55),cloud*.69);
- frag=vec4(c,(layer==1||layer==7)?alpha:clamp(1.-energy+cloud*.56,0.,1.));
+ frag=vec4(c,layer==1?alpha:clamp(1.-energy+cloud*.56,0.,1.));
 }`;
 const finish=`#version 300 es
 precision highp float;
@@ -268,12 +231,13 @@ export function renderer(canvas,model){
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tile);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,64,64,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(atob(waves),x=>x.charCodeAt(0)));
  gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
+ const gardens=gardenViewer(gl,model,program,camera,bones);
  const uniforms=new Map();
  return (actor,{eye,aim,vertical,zoom,station,opacity,cut})=>{
    const look=unit(sub(aim,eye)),right=unit(cross(look,vertical)),up=unit(cross(right,look)),range=Math.hypot(...sub(aim,eye));
    function use(p){
      gl.useProgram(p);
-     if(!uniforms.has(p))uniforms.set(p,Object.fromEntries(['eye','right','up','look','zoom','size','clock','alt','beat','range','layer','cut','opacity','swell','gaze'].map(k=>[k,gl.getUniformLocation(p,k)])));
+     if(!uniforms.has(p))uniforms.set(p,Object.fromEntries(['eye','right','up','look','zoom','size','clock','alt','beat','range','layer','cut','opacity','gaze'].map(k=>[k,gl.getUniformLocation(p,k)])));
      const u=uniforms.get(p);
      for(const [k,val] of Object.entries({eye,look,right,up}))gl.uniform3fv(u[k],val);
      gl.uniform2f(u.size,canvas.width,canvas.height);
@@ -286,10 +250,10 @@ export function renderer(canvas,model){
    use(voxel);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
    const u=uniforms.get(voxel);
    gl.uniform4fv(u.gaze,gazeAt(actor.spine,eye));
-   gl.uniform1f(u.opacity,opacity);gl.uniform1i(u.cut,cut);gl.uniform1i(u.swell,1);
+   gl.uniform1f(u.opacity,opacity);gl.uniform1i(u.cut,cut);
    function pass(layer){
     for(const b of batches){
-     if((layer===0?(b.layer===1||b.layer===7):b.layer!==layer))continue;
+     if((layer===0?b.layer===1:b.layer!==layer))continue;
      if(cut&&(b.layer===0||b.layer>5))continue;
      if(cut===2&&b.layer!==2)continue;
      gl.uniform1i(u.layer,b.layer);
@@ -301,6 +265,7 @@ export function renderer(canvas,model){
    }
    }
    pass(0);
+   if(!cut){gardens(use,station,range);gl.useProgram(voxel)}
    // Resolve the nearest shell fragment first. No accumulation across
    // overlapping courses, internal faces or the far side of the whale.
    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
@@ -309,8 +274,7 @@ export function renderer(canvas,model){
      gl.colorMask(true,true,true,true);gl.depthFunc(gl.EQUAL);
      gl.enable(gl.BLEND);pass(1);gl.depthFunc(gl.LESS);
    }
-   gl.enable(gl.BLEND);gl.depthMask(false);pass(7);
-   gl.depthMask(true);gl.disable(gl.BLEND);
+   gl.disable(gl.BLEND);
    gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);use(post);gl.drawArrays(gl.TRIANGLES,0,3);
  };

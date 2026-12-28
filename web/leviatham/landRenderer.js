@@ -1,0 +1,101 @@
+import {leafPixels} from '../flora/leaves.js';
+import {waves} from './waves.js';
+import {attributes,landVertex,landFragment} from './landMaterial.js';
+import {withinPatch} from './landscape.js';
+
+// [position, tint/material, normal or leaf card] plus [root/scale, yaw/pin].
+const layout=[[3,0],[4,3],[4,7],[4,0],[2,4]];
+
+export function gardenViewer(gl,model,program,camera,bones){
+ const header='#version 300 es\n'+camera;
+ const shader=program(gl,header+landVertex(false),header+landFragment(false));
+ gl.uniformBlockBinding(shader,gl.getUniformBlockIndex(shader,'Spine'),0);
+ gl.bindBufferBase(gl.UNIFORM_BUFFER,0,bones);
+ gl.activeTexture(gl.TEXTURE2);
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,1024,0,gl.RGBA,gl.UNSIGNED_BYTE,leafPixels());
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+ gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
+ gl.useProgram(shader);
+ gl.uniform1i(gl.getUniformLocation(shader,'leafSheet'),2);
+ gl.uniform1i(gl.getUniformLocation(shader,'waterTile'),1);
+ const slots=Object.keys(attributes).map(key=>gl.getAttribLocation(shader,key));
+ function buffer(data,type=gl.ARRAY_BUFFER){
+   const buf=gl.createBuffer();gl.bindBuffer(type,buf);
+   gl.bufferData(type,data,gl.STATIC_DRAW);return buf;
+ }
+ const meshes=new Map(),instances=new Map();
+ const batches=model.landscape.map(p=>{
+   const {mesh,roots}=p;
+   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+   if(!meshes.has(mesh))meshes.set(mesh,buffer(mesh.points));
+   if(!instances.has(roots))instances.set(roots,buffer(roots));
+   layout.forEach(([n,offset],i)=>{
+     const instanced=i>2,slot=slots[i];
+     gl.bindBuffer(gl.ARRAY_BUFFER,instanced?instances.get(roots):meshes.get(mesh));
+     gl.enableVertexAttribArray(slot);
+     gl.vertexAttribPointer(slot,n,gl.FLOAT,false,instanced?24:44,4*offset);
+     gl.vertexAttribDivisor(slot,instanced?1:0);
+   });
+   if(mesh.indices)buffer(mesh.indices,gl.ELEMENT_ARRAY_BUFFER);
+   gl.bindVertexArray(null);
+   return {p,vao};
+ });
+ return (use,station,range)=>{
+   use(shader);gl.disable(gl.CULL_FACE);
+   for(const {p,vao} of batches){
+     if(!withinPatch(p,station,range))continue;
+     gl.bindVertexArray(vao);
+     if(p.mesh.indices)gl.drawElementsInstanced(gl.TRIANGLES,p.mesh.indices.length,gl.UNSIGNED_INT,0,p.roots.length/6);
+     else gl.drawArraysInstanced(gl.TRIANGLES,0,p.mesh.points.length/11,p.roots.length/6);
+   }
+   gl.enable(gl.CULL_FACE);
+ };
+}
+
+export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume){
+ const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:landVertex(true),
+   fragmentShaderSource:landFragment(true),attributeLocations:attributes});
+ const sheet=new C.Texture({context,source:{arrayBufferView:leafPixels(),width:1024,height:1024},
+   flipY:true,sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
+ sheet.generateMipmap();
+ // Cesium's unsigned-byte texture path uses an unsized internal format.
+ // Expand the 64x64 height tile to portable RGBA instead of unsized RED.
+ const samples=atob(waves),rgba=new Uint8Array(samples.length*4);
+ for(let i=0;i<samples.length;i++)rgba[4*i]=samples.charCodeAt(i);
+ const tile=new C.Texture({context,flipY:false,
+   source:{arrayBufferView:rgba,width:64,height:64},
+   sampler:new C.Sampler({wrapS:C.TextureWrap.REPEAT,wrapT:C.TextureWrap.REPEAT,
+     minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
+ tile.generateMipmap();
+ const uniformMap={...uniforms,leafSheet:()=>sheet,waterTile:()=>tile};
+ const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
+ const buffers=new Map();
+ function buffer(data){
+   if(!buffers.has(data))buffers.set(data,C.Buffer.createVertexBuffer({context,
+      usage:C.BufferUsage.STATIC_DRAW,typedArray:data}));
+   return buffers.get(data);
+ }
+ const batches=model.landscape.map(p=>{
+   const {mesh,roots}=p;
+   const indexBuffer=mesh.indices?C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
+     typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;
+   const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout.map(([n,offset],index)=>({
+     index,vertexBuffer:buffer(index>2?roots:mesh.points),componentDatatype:C.ComponentDatatype.FLOAT,
+     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?24:44,instanceDivisor:index>2?1:0}))});
+   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState,
+     pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:roots.length/6});
+   return {p,cmd};
+ });
+ return {
+   draw(list,station,distance){
+     if(distance>52000)return;
+     for(const {p,cmd} of batches)if(withinPatch(p,station,distance))list.push(cmd);
+   },
+   destroy(){
+     for(const {cmd} of batches)cmd.vertexArray.destroy();
+     shaderProgram.destroy();tile.destroy();sheet.destroy();
+   }
+ };
+}

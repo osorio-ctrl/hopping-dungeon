@@ -10,12 +10,12 @@ export const organs=` float pulse=fract(clock*.69);
    p.z*=1.+.044*breath;
  }
 `;
-export const fins=` if(layer!=7&&abs(attach.y)>1.5){
+export const fins=` if(abs(attach.y)>1.5){
    float k=abs(attach.y);
    p.y+=130.*sin(clock*.73+k)+50.*cos(clock*1.72-center.x*.006);
    p.x+=250.*sin(k+clock*.42);
    p.z+=255.*cos(clock*.52+k);
- }else if(layer!=7&&attach.y!=0.){
+ }else if(attach.y!=0.){
    float span=clamp((abs(p.z)-1180.)/3530.,0.,1.);
    p.y+=span*span*(670.*sin(beat*.71-1.5*span+attach.y*.17)+165.);
    p.x+=span*270.*cos(beat*.71-span);

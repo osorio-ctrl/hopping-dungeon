@@ -1,11 +1,7 @@
-// Sample the same Earth flora and wildlife meshes offline at the scale of the
-// dorsal city. Store occupied cells with their original vertex or coat colours.
+// Only the animals on the dorsal city use voxel specimens.
 import {readFile,writeFile} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 import sharp from 'sharp';
-import {decodeModels} from '../../web/flora/habitat.js';
-import {biomes} from '../../web/flora/catalog.js';
-import {foliage} from '../../web/flora/particles.js';
 import {decode} from '../../web/fauna/rig.js';
 import {species} from '../../web/fauna/species.js';
 
@@ -19,13 +15,6 @@ function bake(key,vertices,N,pigment){
  }
  packed[key]=[N,Buffer.from([...points.values()].flat()).toString('base64')];
  console.log(key,points.size);
-}
-for(const id of [4,5]){
- const data=decodeModels(gunzipSync(await readFile('web/flora/'+id+'.bin')).buffer);
- for(let i=0;i<5;i++){
-   const src=foliage(data[i],biomes[id].species[i],id*10+i,false);
-   bake(id*10+i,src,6,k=>Array.from(src.slice(k+3,k+6),x=>x*255));
- }
 }
 for(const id of ['roe-deer','red-fox','red-deer-hind']){
  const bytes=gunzipSync(await readFile('web/fauna/models/'+id+'.bin'));

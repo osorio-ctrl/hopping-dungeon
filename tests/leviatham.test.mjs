@@ -78,7 +78,8 @@ test('La envolvente contiene las vísceras y los huesos axiales, con las aletas 
      }
    }
  }
- assert(n.slice(1).every(v=>v>0));
+ for(const layer of [1,2,3,4,5,9,10,12])assert(n[layer]>0);
+ for(const layer of [6,7,8,11])assert.equal(n[layer],0);
  assert.equal(city.groups.filter(o=>o.name.startsWith('05 · Pulmón')).length,2);
  assert.equal(city.groups.filter(o=>o.name.startsWith('Cascada')).length,2);
  assert.deepEqual([city.plots.length,city.bakeries,city.bridges,city.churches],[497,38,24,17]);
@@ -111,4 +112,64 @@ test('La mirada sigue a un observador lejano desde ambos flancos, incluso al inv
  const h=1.3,t=-.24,course={x:Math.sin(h),y:Math.cos(h),z:Math.sin(t),w:Math.cos(t)};
  const forward=toWhaleFrame({x:course.x*course.w,y:course.y*course.w,z:course.z},course);
  assert.ok(Math.hypot(forward[0]+1,forward[1],forward[2])<1e-8);
+});
+
+test('El agua y los parques del lomo tienen superficies continuas y vegetación arraigada',async()=>{
+ const {withinPatch}=await import('../web/leviatham/landscape.js');
+ const {trees,landscape}=build();
+ const patches=name=>landscape.filter(p=>p.name===name);
+ const near=name=>patches(name).filter(p=>!p.from);
+ const instances=parts=>parts.reduce((sum,p)=>sum+p.roots.length/6,0);
+ for(const [name,n] of Object.entries({lake:1,shore:1,mountain:1,river:1,falls:2,sluice:2,pool:1,jet:12})){
+   assert.equal(patches(name).length,n);
+ }
+ assert(patches('garden').length>40);
+ assert.equal(instances(near('trees')),trees);
+ assert(instances(near('grass'))>10000&&instances(near('understory'))>400);
+ for(const {mesh:{points,indices},roots,name} of landscape){
+   assert.equal(roots.length%6,0);assert(roots.every(Number.isFinite));
+   assert(points.length>0&&points.every(Number.isFinite));
+   assert.equal(points.length%11,0);
+   if(!indices)continue;
+   const n=points.length/11;
+   assert.equal(indices.length%6,0);
+   assert(indices.every(i=>i<n));
+   assert.equal(new Set(indices).size,n);
+   // Each cell consists of two triangles sharing their diagonal.
+   for(let i=0;i<indices.length;i+=6){
+     assert.equal(indices[i+2],indices[i+3]);
+     assert.equal(indices[i+1],indices[i+4]);
+   }
+   if(name==='river')assert.equal(roots[5],-1);
+ }
+ const heights=name=>patches(name)[0].mesh.points.filter((_,i)=>i%11===1);
+ const lake=heights('lake'),bank=heights('shore'),mountain=heights('mountain');
+ assert(lake.every(y=>y===lake[0]));
+ assert(bank.some(y=>y>lake[0]+2)&&bank.some(y=>y<lake[0]-2));
+ assert(Math.max(...mountain)-deck(9520)>100);
+ const close=patches('trees').filter(p=>withinPatch(p,9520,250));
+ assert(close.some(p=>!p.from&&Math.abs(p.x-9520)<=p.reach));
+ assert.equal(instances(close),trees);
+ const far=patches('trees').filter(p=>withinPatch(p,9520,6000));
+ assert(far.every(p=>p.from)&&instances(far)===trees);
+ assert(!patches('grass').some(p=>withinPatch(p,9520,6000)));
+ for(const name of ['shore','mountain']){
+   const {x,mesh:{points},roots}=patches(name)[0];
+   const side=Math.sqrt(points.length/11);
+   const step=points[11]-points[0];
+   let count=0;
+   for(const p of near('grass'))for(let i=0;i<p.roots.length;i+=6){
+     if(p.roots[i+5]!==x)continue;
+     assert.equal(p.roots[i+5],roots[5]);
+     const a=(p.roots[i]-points[0])/step,b=(p.roots[i+2]-points[2])/step;
+     const u=a%1,v=b%1,k=Math.floor(a)+Math.floor(b)*side;
+     const h=j=>points[j*11+1];
+     const floor=u+v<=1?h(k)*(1-u-v)+u*h(k+1)+v*h(k+side):
+       h(k+side+1)*(u+v-1)+(1-v)*h(k+1)+(1-u)*h(k+side);
+     assert(Math.abs(floor-p.roots[i+1])<.05);
+     if(name==='shore')assert(floor>lake[0]);
+     count++;
+   }
+   assert(count>100);
+ }
 });

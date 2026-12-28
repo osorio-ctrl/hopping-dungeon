@@ -1,5 +1,5 @@
 import {park,treeModel} from './parks.js';
-import {spillway,fountain} from './water.js';
+import {channel,spillway,fountain} from './water.js';
 import {random,deck,section} from './body.js';
 const {sin,cos,PI,abs,min,max,floor,round}=Math;
 const ash=0x526071,black=0x182031,slate=0x24273b,gold=0xcf965c,glass=0xffa14e,light=0x65ebdd;
@@ -199,10 +199,16 @@ export function london(g){
  }
  // London strata and embankments. Continuous, overlapping slabs bend
  // with the spine. Each structure is pinned to one rigid local frame.
+ channel(g,river,width);
  for(let i=0;i<248;i++){
    const x=475+48*i,y=deck(x),w=width(x),q=river(x),a=min(w*.192,122);
    g.group('Estrato '+i);
-   box(x,y-58,0,55,108,w*2,0x353546);
+   // Lower the bed so that slab edges cannot break the water surface.
+   box(x,y-71,0,55,82,w*2,0x353546);
+   for(const s of [-1,1]){
+     const edge=q+s*(a*.5+3),outer=s*w;
+     box(x,y-20,(edge+outer)/2,55,32,abs(outer-edge),0x353546);
+   }
    g.detail=1;
    // Coursed pavements, rain grooves and cobbled cross streets.
    for(let row=-5;row<=5;row++){
@@ -216,19 +222,19 @@ export function london(g){
    box(x,y+1,-28,54,3,5,0xaea28c);
    box(x,y+1,28,54,3,5,0xaea28c);
    box(x,y+1,0,22,1,1.3,0xd9b886);
-   g.layer=6;box(x,y-4,q,56,4,a,0x1e5866,.08);g.layer=0;
+
    for(const s of [-1,1]){
      const outlet=s>0&&[5300,5540].some(u=>abs(x-u)<41);
      if(!outlet)box(x,y,q+s*a*.5,56,13,8,ash);
      for(let k=0;k<3;k++)box(x+12*k,y-36,s*(w+r()*31),32,40+r()*62,61,pick(stone));
    }
    g.detail=1;
-   box(x,y-2,q+(r()-.5)*a*.77,8+r()*24,2,3,0x6becdc,.7);
+   r();r(); // Preserve the street seed after replacing block highlights.
    g.detail=0;
    if(i%2===1)lamp(x,y,24,i%10===1);
    if(i%2===0)lamp(x,y,-24,i%10===0);
    if(i%3===1&&w>350){
-     for(const a of [-1,1])tree(x,y,a*(w-35),41+r()*45);
+     for(const a of [-1,1])tree(x,y-4,a*(w-35),41+r()*45);
    }
  }
  for(let i=0;i<24;i++){
@@ -296,7 +302,7 @@ export function london(g){
    g.group(title,x);
    if(i===3)continue;
    const a=[235,326,347,0,248,330,330,155][i],d=min(-2*z-54,a*1.32);
-   box(x,y-30,z,a+58,72,d+13,ash);
+   if(i!==5&&i!==6)box(x,y-30,z,a+58,72,d+13,ash);
    if(i===1){
      clock(x-64,y,z+24,111,483,2);
      for(let j=-1;j<=1;j++)spire(x+73,y+177,z+j*95,66,140+r()*110,slate);

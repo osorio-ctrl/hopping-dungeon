@@ -1,3 +1,4 @@
+import {gardenGlobe} from './landRenderer.js';
 import {gazeAt,moveIris,toWhaleFrame} from './gaze.js';
 import {migratingSpine,count} from './motion.js';
 import {organs,fins,lighting} from './appearance.js';
@@ -107,7 +108,8 @@ function buffers(C,scene,model,uniformMap){
    pass(shell,skin.length/19,{depthTest:{enabled:true,func:C.DepthFunction.EQUAL},
      depthMask:false,blending:C.BlendingState.ALPHA_BLEND})
  ];
- return {commands,boundingVolume,modelMatrix,destroy(){solid.destroy();shell.destroy();shaderProgram.destroy()}};
+ const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume);
+ return {commands,gardens,boundingVolume,modelMatrix,destroy(){gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
  const heading=p.heading+2.13;
@@ -122,7 +124,7 @@ export function worldBoss(C,scene){
  const target=new C.Cartesian3(),inverse=new C.Matrix4();
  const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
  const centres=vectors(),tangents=vectors();
- let cmd,visible=false,beat=0,clock=0,disposed=false,utc=0;
+ let station,distance,cmd,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
    locate(ms){utc=ms;boss.pose=migration(ms);},
    draw(player,dt){
@@ -143,17 +145,26 @@ export function worldBoss(C,scene){
        C.Cartesian3.fromArray(spine,i*16+12,centres[i]);
      }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
+     C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
+     C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
+     const [along,up,side]=toWhaleFrame(target,course);
+     station=along+7000;
+     distance=Math.hypot(up-780,side);
      // In third person look at the mage, not at the orbiting camera.
      // The detached camera becomes the observer during a spectator visit.
      if(player)C.Cartesian3.fromDegrees(player.lon,player.lat,(player.walkZ??0)+1.4,C.Ellipsoid.WGS84,target);
      else C.Cartesian3.clone(scene.camera.positionWC,target);
-     C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,target,target);
      gazeAt(spine,toWhaleFrame(target,course),offsets,wasVisible?dt:Infinity);
      C.Cartesian4.fromArray(offsets,0,gaze);
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=9400;
    }};
- scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render)frame.commandList.push(...cmd.commands);},
+ scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render){
+     const [inside,depth,skin]=cmd.commands;
+     frame.commandList.push(inside);
+     cmd.gardens.draw(frame.commandList,station,distance);
+     frame.commandList.push(depth,skin);
+   }},
    isDestroyed:()=>disposed,destroy(){disposed=true;cmd?.destroy();}});
  return boss;
 }

@@ -4,7 +4,6 @@ from pathlib import Path
 from mathutils import Vector
 root=Path('outputs')
 records=np.fromfile(root/'leviatham.f32',dtype='<f4').reshape((-1,18))
-layers=np.fromfile(root/'leviatham.layers',dtype='u1')
 outlets=[]
 groups=json.loads((root/'leviatham.json').read_text())
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -80,14 +79,6 @@ faces=np.array([[3,2,1,0],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],dty
 for item in groups:
     name=item['name']
     a=records[item['start']:item['end']]
-    ids=layers[item['start']:item['end']]
-    if name.startswith('Cascada'):
-        x=a[0,16]
-        outlets.append((int(x),-a[0,2]-.35,float(a[:,1].mean())))
-    if name=='Whitechapel':
-        q=a[ids==6][0]
-        fountain_base=(q[0],-q[2],q[1]-25)
-    a=a[(ids!=6)&(ids!=7)]
     n=len(a)
     if n==0:continue
     center=a[:,:3]
@@ -120,17 +111,78 @@ for item in groups:
         ids=np.nonzero(np.repeat(weights==i,8))[0]
         obj.vertex_groups.new(name=arm.bones[int(i)].name).add(ids.tolist(),1.,'REPLACE')
     obj.modifiers.new('Columna','ARMATURE').object=rig
-# The actual river, lake, fountain basin and outfalls share one spectrum.
-# Subdivide their original boxes in rest space before deforming by the spine.
+# Rest-space triangles from the game. Use the same attachment for each
+# botanical instance as its patch, not one joint per branch or leaf.
 water=collection('05 / Agua y bruma')
-water_data=records[layers==6]
-a=water_data
-verts=(corners@a[:,3:12].reshape((-1,3,3))+a[:,None,:3]).reshape(-1,3)[:,[0,2,1]].copy()
-verts[:,1]*=-1
-# Build horizontal surfaces using the original upper faces (Y is up in WebGL).
-tops=verts.reshape((-1,8,3))[:,[3,7,6,2],:].reshape(-1,3)
+landscape=json.loads((root/'leviatham.land.json').read_text())
+water_vertices,water_indices,water_pins=[],[],[]
+def attach(obj,pins):
+    indices=np.clip(pins//200,0,71).astype(int)
+    for ix in np.unique(indices):
+        obj.vertex_groups.new(name=arm.bones[int(ix)].name).add(np.flatnonzero(indices==ix).tolist(),1.,'REPLACE')
+def to_blender(points):
+    return points[:,[0,2,1]]*[1,-1,1]
+def plant_geometry(data,roots,grass):
+    # Bake camera-facing sprays as radial leaf fans for the offline scene.
+    template=data[:,:3].copy()
+    if not grass:
+        angle=np.arctan2(template[:,1],template[:,0])
+        u,v,roll=data[:,7:10].T
+        w=u*np.cos(roll)-v*np.sin(roll)
+        template[:,0]-=w*np.sin(angle)
+        template[:,1]+=w*np.cos(angle)
+        template[:,2]+=u*np.sin(roll)+v*np.cos(roll)
+        template=template[:,[0,2,1]]
+    x,y,z=template.T
+    c,s=np.cos(roots[:,4:5]),np.sin(roots[:,4:5])
+    verts=np.stack([x*c-z*s,np.broadcast_to(y,c.shape[:1]+y.shape),x*s+z*c],axis=-1)
+    return (verts*roots[:,None,3:4]+roots[:,None,:3]).reshape(-1,3)
+garden_mat=bpy.data.materials.new('Colores del paisaje')
+garden_mat.use_nodes=True
+tree=garden_mat.node_tree
+paint=tree.nodes.new('ShaderNodeVertexColor')
+paint.layer_name='Pigmento'
+tree.links.new(paint.outputs['Color'],tree.nodes.get('Principled BSDF').inputs['Base Color'])
+for name,x,model,instances in landscape['patches']:
+    data,tris=landscape['meshes'][model]
+    data=np.asarray(data,dtype='f').reshape(-1,11)
+    roots=np.asarray(instances,dtype='f').reshape(-1,6)
+    if name=='falls':
+        outlets.append((int(x),-float(data[0,2]),float(data[0,1])))
+        continue
+    if name=='pool':
+        fountain_base=(x,-float(data[:,2].mean()),float(data[:,1].mean())-30)
+    if tris is not None:
+        points=data[:,:3]
+        tris=np.asarray(tris,dtype='i').reshape(-1,3)
+        pins=np.where(roots[0,5]<0,points[:,0],roots[0,5])
+    else:
+        points=plant_geometry(data,roots,name=='grass')
+        tris=np.arange(len(points),dtype='i').reshape(-1,3)
+        pins=np.repeat(roots[:,5],len(data))
+    verts=to_blender(points)
+    if name in ('lake','pool','river','sluice'):
+        water_indices.append(tris+sum(map(len,water_vertices)))
+        water_vertices.append(verts)
+        water_pins.append(pins)
+        continue
+    mesh=bpy.data.meshes.new(name)
+    mesh.from_pydata(verts.tolist(),[],tris.tolist())
+    mesh.update()
+    mesh.materials.append(garden_mat)
+    rgb=np.tile(np.clip(data[:,3:6],0,1)**2.2,(len(roots),1))
+    rgba=np.column_stack((rgb,np.ones(len(rgb),dtype='f')))
+    attr=mesh.color_attributes.new(name='Pigmento',type='FLOAT_COLOR',domain='POINT')
+    attr.data.foreach_set('color',rgba.ravel())
+    if name in ('garden','shore','mountain'):
+        mesh.polygons.foreach_set('use_smooth',np.ones(len(tris),dtype='?'))
+    obj=bpy.data.objects.new(name+' '+str(x),mesh)
+    land.objects.link(obj)
+    obj.parent=rig
+    attach(obj,pins)
+    obj.modifiers.new('Columna','ARMATURE').object=rig
 wm=bpy.data.meshes.new('Agua del Támesis')
-wm.from_pydata(tops.tolist(),[],np.arange(len(tops)).reshape((-1,4)).tolist())
+wm.from_pydata(np.concatenate(water_vertices).tolist(),[],np.concatenate(water_indices).tolist())
 wm.update()
 waves=bpy.data.objects.new('Támesis, lago y estanque',wm);water.objects.link(waves)
 waves.parent=rig
@@ -141,11 +193,7 @@ bs.inputs['IOR'].default_value=1.333
 bs.inputs['Metallic'].default_value=.14
 bs.inputs['Transmission Weight'].default_value=.21
 wm.materials.append(m)
-indices=np.where(a[:,16]<0,a[:,0],a[:,16])//200
-for ix in np.unique(indices):
-    waves.vertex_groups.new(name=arm.bones[int(ix)].name).add(np.where(np.repeat(indices==ix,4))[0].tolist(),1.,'REPLACE')
-sub=waves.modifiers.new('Resolución','SUBSURF')
-sub.subdivision_type='SIMPLE';sub.levels=3;sub.render_levels=4
+attach(waves,np.concatenate(water_pins))
 ocean=waves.modifiers.new('Oleaje','OCEAN')
 ocean.geometry_mode='DISPLACE'
 ocean.resolution=8;ocean.viewport_resolution=8
