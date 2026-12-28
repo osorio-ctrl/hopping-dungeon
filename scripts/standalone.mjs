@@ -16,7 +16,7 @@ const files={};
 for(const file of ['weather/gfs0.bin','weather/gfs1.bin','weather/gfs2.bin','grass/grass-atlas.png','maps/surface.png','maps/terrain.png','terrain/polar-etopo.bin','terrain/local.bin','terrain/global.bin',
   ...['chamonix','regions/aconcagua'].flatMap(dir=>['metadata.json','elevation.bin'].map(name=>'terrain/'+dir+'/'+name))
 ])files[file]=await url('web/'+file);
-const workers={'grass-worker.js':await bundle('grass/grass-worker.js')};
+const workers={'sim-worker.js':await bundle('weather/sim-worker.js'),'grass-worker.js':await bundle('grass/grass-worker.js')};
 for(const name of ['procedural-worker.js','dem-decode-worker.js'])workers[name]=await bundle('terrain/'+name);
 const assets={};
 for(const file of ['approximateTerrainHeights.json',...(await readdir(cesium+'Assets/IAU2006_XYS')).map(name=>'IAU2006_XYS/'+name)])

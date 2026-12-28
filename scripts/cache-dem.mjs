@@ -8,8 +8,10 @@ const curl=promisify(execFile);
 const coasts=process.argv.includes('--coasts');
 const seams=process.argv.includes('--seams');
 const stripes=process.argv.includes('--stripes');
-if([coasts,seams,stripes,process.argv.includes('--global')].filter(Boolean).length>1)throw Error('Choose one set of fixtures');
+const tides=process.argv.includes('--tides');
+if([coasts,seams,stripes,tides,process.argv.includes('--global')].filter(Boolean).length>1)throw Error('Choose one set of fixtures');
 let locations=[[6.909,45.922],[-70.011,-32.653],[-43.25,-22.93]];
+if(tides)locations=[[95.9381,4.2974],[178.7381,-37.7478],[178.6362,-37.7533]];
 if(stripes)locations=[[-65.4153,-27.5558],[91.4714,38.5976]];
 if(seams)locations=[[7.5452,45.9951]];
 if(coasts)locations=[[-49.6998,71.0494],[6.5976,44.9034],[6.5813,44.8875],[12.5892,41.4867],[-52.8873,70.8345]];
@@ -22,16 +24,17 @@ for(const [lon,lat] of locations)for(let z=4;z<=12;z++){
   let halo=z===12?.9:.38;
   if(coasts)halo=alpine?(z===12?3.4:2.1):(z===12?.92:.52);
   if(seams)halo=z===12?1.4:.65;
+  if(tides)halo=lon>150?(z>=10?1.5:1.1):.95;
   if(stripes)halo=lon>0?1.65:.75;
-  for(let y=Math.floor(cy-halo);y<=cy+halo;y++)for(let x=Math.floor(cx-halo);x<=cx+halo;x++)keys.add([z,x,y].join('/'));
+  for(let y=Math.floor(cy-halo);y<=cy+halo;y++)for(let x=Math.floor(cx-halo);x<=cx+halo;x++)keys.add([z,(x+2**z)%2**z,y].join('/'));
 }
-const root=stripes?'outputs/stripes/tiles':seams?'outputs/seam/tiles':coasts?'outputs/coast/tiles':'web/terrain/tiles';
+const root=tides?'outputs/tides/tiles':stripes?'outputs/stripes/tiles':seams?'outputs/seam/tiles':coasts?'outputs/coast/tiles':'web/terrain/tiles';
 await mkdir(root,{recursive:true});
 const globalPack=process.argv.includes('--global');
 if(globalPack){
   keys.clear();
   for(let z=0;z<=3;z++)for(let x=0;x<2**z;x++)for(let y=0;y<2**z;y++)
-    keys.add([z,x,y].join('/'));
+    keys.add([z,(x+2**z)%2**z,y].join('/'));
 }
 const queue=[...keys];
 const cached=[];

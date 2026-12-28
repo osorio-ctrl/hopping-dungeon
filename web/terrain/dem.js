@@ -26,6 +26,17 @@ async function download(key){
     throw error;
   }
 }
+// East Cape, NZ. These intermediate Terrarium rasters contain displaced
+// positive heights offshore. Every sample of all 192 z11 children was
+// checked by scripts/verify-ocean.mjs. Correct BEFORE filtering across seams.
+export const oceanTiles=new Set([
+  '8/255/156','8/255/157','8/255/158','9/510/313','9/510/314','9/510/315',
+  '10/1020/627','10/1020/628'
+]);
+export function checkOcean(key,heights){
+  if(oceanTiles.has(key))for(let i=0;i<heights.length;i++)if(heights[i]>0)heights[i]=0;
+  return heights;
+}
 async function pixels(z,x,y){
  const key=[z,x,y].join('/');
  if(cache.has(key)){const v=cache.get(key);cache.delete(key);cache.set(key,v);diagnostics.hits++;return v}
@@ -36,7 +47,7 @@ async function pixels(z,x,y){
  const run=async()=>{
    if(packed)diagnostics.local++;
    const blob=packed?new Blob([packed],{type:'image/png'}):await download(key);
-   const heights=await decodeDEM(blob);
+   const heights=checkOcean(key,await decodeDEM(blob));
    cache.set(key,heights);
    while(cache.size>LIMIT)cache.delete(cache.keys().next().value);
    diagnostics.tiles=cache.size;

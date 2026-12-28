@@ -28,6 +28,14 @@ if '--coasts' in sys.argv:
         'cordillera': 'lon=6.5976&lat=44.9034&range=124800&tilt=43&heading=-40',
     }
 
+if '--tides' in sys.argv:
+    cases = {
+        'sumatra': 'lon=95.9381&lat=4.2974&range=78&heading=-40&tilt=46&block=1',
+        'nz53': 'lon=178.7381&lat=-37.7478&range=53900&heading=145&tilt=52&block=2',
+        'nz18': 'lon=178.7381&lat=-37.7478&range=18700&heading=145&tilt=52&block=2',
+        'nz3': 'lon=178.6362&lat=-37.7533&range=3600&heading=145&tilt=21&block=2',
+    }
+
 if '--seams' in sys.argv:
     cases = {
         'alpine': 'lon=7.5452&lat=45.9951&range=233&block=1&tilt=23&heading=215',
@@ -102,6 +110,7 @@ measure = """async()=>{
   queries=0;
   for(let i=0;i<8;i++){
     window.waveTime+=80;
+    if(window.yieldToWorkers)await new Promise(r=>setTimeout(r,10));
     const start=now();
     frame();
     const pixel=new Uint8Array(4);
@@ -124,6 +133,8 @@ with sync_playwright() as p:
         page.on('pageerror',lambda e:errors.append(str(e)[:250]))
         page.on('console',lambda m: print(m.type,m.text[:200],flush=True) if m.type in ('error','warning') else None)
         page.add_init_script(init+(repair if '--repair-mask' in sys.argv else ''))
+        if '--tides' in sys.argv:
+            page.add_init_script('window.yieldToWorkers=true')
         page.goto(build.as_uri()+'?offline&debug&'+query)
         page.wait_for_selector('[data-ready=true]',timeout=55000)
         page.wait_for_function('''coasts=>{
@@ -142,9 +153,20 @@ with sync_playwright() as p:
           }
           return (ready || performance.now()-window.lastVisibleChange>4000) &&
             !grass.info.pending && !hopping.shore?.info.pending;
-        }''',arg=any(flag in sys.argv for flag in ('--coasts','--seams','--stripes')),polling=250,timeout=130000)
+        }''',arg=any(flag in sys.argv for flag in ('--coasts','--seams','--stripes','--tides')),polling=250,timeout=130000)
         page.wait_for_timeout(1600)
+        if '--tides' in sys.argv and name=='sumatra':
+            page.wait_for_function('hopping.shore.fluid?.time>5',timeout=60000)
         record=page.evaluate(measure)
+        if '--tides' in sys.argv:
+            record['shore']=page.evaluate('hopping.shore.info')
+            record['direction']=page.evaluate('hopping.water.info.direction')
+            if name=='sumatra':
+                assert record['shore']['active'] and record['water']>=8
+                if record['direction']:
+                    assert page.evaluate('''()=>{const [x,y]=hopping.water.info.direction,c=hopping.state.coast;
+                       return hopping.climate.info.threaded && hopping.shore.info.threaded && x*c.east+y*c.north>.97;}''')
+
         if '--seams' in sys.argv:
             record['joins']=page.evaluate('hopping.joins')
             if record['joins'] is not None:

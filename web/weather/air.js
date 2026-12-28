@@ -89,7 +89,11 @@ export function atmosphere(buffers){
     time+=dt;
   }
   function advance(dt){for(const _ of integrate(dt)){}}
-  return {layers,at,advance,integrate,get time(){return time;}};
+  function accept(result){
+    result.layers.forEach((fields,i)=>Object.assign(layers[i],fields));
+    time=result.time;
+  }
+  return {layers,at,advance,integrate,accept,get time(){return time;}};
 }
 
 // Sample ocean exposure in concentric rings on the existing biome map.

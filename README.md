@@ -2,7 +2,7 @@
 
 Elige un punto del planeta y acerca la cámara hasta ver al mago caminando por la ladera. Recoge cristales a pie, navega en bote o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
 
-Prueba **? → Borrasca** para seguir el viento a tres alturas y **? → Playa** para observar las olas. [Cómo funcionan las celdas de aire y agua, con capturas](docs/clima.md).
+Prueba **? → Borrasca** para seguir el viento a tres alturas y **? → Playa** para observar las olas. [Cómo funcionan las celdas de aire y agua, con capturas](docs/clima.md). [Comparación de la costa, el zoom y el rendimiento](docs/mareas.md).
 
 ![Relieve de Montenvers con el mago en la cresta](docs/media/montenvers.png)
 

@@ -1,7 +1,7 @@
 // Append test-only Terrarium tiles to a standalone build, leaving the shared packs untouched.
 import fs from 'node:fs';
 const input=process.argv[2],label=process.argv[3];
-const base=process.argv.includes('--stripes')?'outputs/stripes/':process.argv.includes('--seams')?'outputs/seam/':'outputs/coast/',dir=base+'tiles/';
+const base=process.argv.includes('--tides')?'outputs/tides/':process.argv.includes('--stripes')?'outputs/stripes/':process.argv.includes('--seams')?'outputs/seam/':'outputs/coast/',dir=base+'tiles/';
 if(!input||!label||!label.match(/^[a-zA-Z0-9_-]+$/))throw Error('Use node tests/coast-fixtures.mjs input.html label');
 const files=fs.readdirSync(dir).filter(f=>f.endsWith('.png')).sort();
 const data=[fs.readFileSync('web/terrain/local.bin')];

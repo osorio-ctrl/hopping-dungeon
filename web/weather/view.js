@@ -1,3 +1,4 @@
+import {simulationThread} from './thread.js';
 import {atmosphere,patch,width,height,side,spacing} from './air.js';
 import {clamp,seed,wrap} from '../world.js';
 
@@ -36,9 +37,14 @@ export function weather(C,scene,mat,data,buffers,ground,query){
   const model=atmosphere(buffers),local=patch(data,ground),u=mat.uniforms;
   const globalMap=texture(C,scene.context,width,height,true),micro=texture(C,scene.context,side,side,false);
   u.airMap=globalMap.map;u.localMap=micro.map;
-  const info={model,local,shift:new C.Cartesian2()};
+  const info={model,local,shift:new C.Cartesian2(),get threaded(){return !!worker;}};
   let pending;
   let layer=0,field='viento',open=false,dirty=true,last=0,nextLocal=0,nextRead=0,seconds=0,elapsed=0;
+  let busy=false;
+  let worker=simulationThread(result=>{
+    model.accept(result);busy=false;dirty=true;
+  },()=>{worker=null;busy=false;});
+  worker?.postMessage({buffers});
   const trails=streamlines(C,scene);
   for(const [id,[label]] of Object.entries(fields))$('variable').add(new Option(label,id));
   function select(){
@@ -64,8 +70,10 @@ export function weather(C,scene,mat,data,buffers,ground,query){
     const {lon,lat,range}=state;
     const delta=last?Math.min(.4,(t-last)/1000):0;last=t;
     elapsed+=delta;seconds+=delta;
-    if(!pending&&elapsed>=.65){
-      pending=model.integrate(Math.min(1.6,elapsed)*900);elapsed=0;
+    if(!pending&&!busy&&elapsed>=.65){
+      const dt=Math.min(1.6,elapsed)*900;elapsed=0;
+      if(worker){busy=true;worker.postMessage({elapsed:dt});}
+      else pending=model.integrate(dt);
     }
     if(pending){
       const budget=performance.now()+1.6;

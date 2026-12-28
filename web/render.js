@@ -46,18 +46,44 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   vec3 east=hdEast(up),north=cross(up,east);
   normal=hdJoined(normal,east,north,up,inputData.st);
   float h=inputData.height;
-  vec3 color;
-  if(h<.2){
-    color=anyWater(czm_inverseViewRotation*eye,up,east,north);
-  }else{
-    vec3 localPoint=detailPhase-czm_inverseViewRotation*eye;
+  vec3 eyeWorld=czm_inverseViewRotation*eye;
+  vec2 pos=coastOffset-vec2(dot(eyeWorld,coastEast),dot(eyeWorld,coastNorth));
+  float guard=coastStrength*(1.-smoothstep(127.,187.,length(pos)));
+  vec2 st=.5+pos/387.;
+  vec3 bank=vec3(76.5);
+  if(guard>0.&&h<100.)bank=textureLod(coastMap,st,0.).rgb*76.5;
+  float strip=guard*(1.-smoothstep(13.,26.,bank.r+bank.g));
+  float original=h<.2?1.:0.;
+  vec4 fluid=vec4(0.);
+  float cover=original;
+  if(strip>0.){
+    fluid=textureLod(coastFluid,st,0.);
+    // The depth texture continues across the DEM's sea-level contour.
+    // A retreating front reveals exactly the same ground on both sides.
+    float lens=smoothstep(.0,.22,fluid.r);
+    float opacity=lens*(1.-exp(-fluid.r*3.1));
+    opacity*=1.-smoothstep(.45,1.6,h-fluid.a*4.+1.);
+    cover=mix(original,opacity,strip);
+  }
+  vec3 color=vec3(0.);
+  if(cover<.999){
+    vec3 localPoint=detailPhase-eyeWorld;
     vec4 surface=hdLand(atlas,up,dist,footprint);
-    color=hdGround(world,up,normal,surface.rgb,h,dist,localPoint,footprint);
+    color=hdGround(world,up,normal,surface.rgb,max(.2,h),dist,localPoint,footprint);
     if(meadows>.5&&dist<50000.&&h>1.4&&h<2950.){
       color*=mix(1.,hdCover(localPoint,up,normal,h,dist,grassTime,tuftAtlas,footprint),surface.a);
     }
+    if(strip>0.)color=coastalBed(color,eyeWorld,h,pos,bank,fluid,strip);
   }
-  color=coastalDetail(color,czm_inverseViewRotation*eye,h,dist,up,east,north);
+  if(cover>.001){
+    vec3 sea=anyWater(eyeWorld,up,east,north);
+    color=mix(color,sea,cover);
+  }
+  if(strip>0.){
+    float broken=hdNoise(pos*.94+vec2(.17,-.21)*uTime);
+    float foam=smoothstep(.055,.77,fluid.g*(.58+.85*broken));
+    color=mix(color,vec3(.87,.9,.91),strip*foam*smoothstep(.005,.12,fluid.r));
+  }
   color=mix(color,vec3(.60,.78,.89),smoothstep(2400.,30000.,dist)*.43*(1.-smoothstep(42000.,159000.,dist)));
   vec3 eyeDir=normalize(czm_inverseViewRotation*eye);
   float facing=max(0.,dot(eyeDir,up));

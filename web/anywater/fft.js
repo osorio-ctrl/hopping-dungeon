@@ -34,7 +34,7 @@ uvec2 pcg2d( uvec2 v ) {
   return v;
 }
 vec2 gauss( ivec2 id, int c ) {
-  uvec2 h = pcg2d( uvec2( id ) + uvec2( uint( c ) * 7919u, uint( c ) * 104729u ) + uSeed );
+  uvec2 h = pcg2d( uvec2( id + (256-N)/2 ) + uvec2( uint( c ) * 7919u, uint( c ) * 104729u ) + uSeed );
   float u1 = ( float( h.x ) + 1.0 ) / 4294967296.0, u2 = float( h.y ) / 4294967296.0;
   return sqrt( - 2.0 * log( u1 ) ) * vec2( cos( 2.0 * PI * u2 ), sin( 2.0 * PI * u2 ) );
 }

@@ -1,3 +1,4 @@
+import {surfaceHeight} from './grass/horizon.js';
 import {installJoins} from './joins.js';
 import {shoreline} from './shore.js';
 import {heightSampler} from './heights.js';
@@ -84,7 +85,11 @@ async function boot(){
     work.longitude=lon*rad;work.latitude=lat*rad;
     return heights.get(work);
   }
-  const climate=weather(C,scene,mat,data,buffers,ground,query);
+  // Avoid hundreds of whole-mesh raycasts for each local weather refresh.
+  const climate=weather(C,scene,mat,data,buffers,(lon,lat)=>{
+    work.longitude=lon*rad;work.latitude=lat*rad;
+    return surfaceHeight(C,globe,work,false);
+  },query);
   const grass=grassLayer(C,scene,mobile,climate.info.shift);
   grass.ready.catch(failure);
   function pixelSize(){
@@ -245,10 +250,10 @@ async function boot(){
     camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,surface),
       new C.HeadingPitchRange(heading,-pitch,range));
     climate.tick(state,surface,t);
+    shore.tick(state,h,t);
     if(Number.isFinite(h))water.tick(state,surface,t);
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
-    shore.tick(state,h,t);
     grass.tick(state,surface,t);
     const count=cast.tick(state,surface,t,moving,left);
     if(frames++%3===0){

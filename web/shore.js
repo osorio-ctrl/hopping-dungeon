@@ -1,4 +1,5 @@
-import {surf} from './weather/surf.js';
+import {simulationThread} from './weather/thread.js';
+import {surf,windSamples,coastVector} from './weather/surf.js';
 import {surfaceHeight} from './grass/horizon.js';
 
 // Distances in grid steps to land, water and abrupt rocky banks. Only the
@@ -35,18 +36,39 @@ export function coastDistances(heights,n){
 export function shoreline(C,scene,material){
   const globe=scene.globe,u=material.uniforms,point=new C.Cartesian3(),p=new C.Cartographic();
   const info={pending:false,active:false};
-  let fluid,texture,previous=0,stress=0;
-  let job,anchor,frame,field,settled=false,waitingSince;
+  let fluid,texture,previous=0,stress=0,distances,setup,busy=false,epoch=0,sent=0;
+  const debug=new URLSearchParams(location.search).has('debug');
+  function upload(pixels){
+    if(display!==frame){
+      const source={arrayBufferView:distances,width:side,height:side};
+      if(field)field.copyFrom({source});
+      else u.coastMap=field=new C.Texture({context:scene.context,source,flipY:false});
+      display=frame;
+    }
+    const source={arrayBufferView:pixels,width:side,height:side};
+    if(texture)texture.copyFrom({source});
+    else u.coastFluid=texture=new C.Texture({context:scene.context,source,flipY:false});
+  }
+  let worker=simulationThread(result=>{
+    busy=false;
+    if(sent!==epoch||!frame)return;
+    fluid={time:result.time,...result.debug};
+    upload(result.pixels);
+  },()=>{info.threaded=false;worker=null;busy=false;anchor=frame=display=job=fluid=null;});
+  info.threaded=!!worker;
+  let job,anchor,frame,display,field,settled=false,waitingSince;
   function sample(x,y){
     C.Cartesian3.fromElements((x-half)*step,(y-half)*step,0,point);
     C.Matrix4.multiplyByPoint(job.frame,point,point);
     C.Cartographic.fromCartesian(point,C.Ellipsoid.WGS84,p);
-    return surfaceHeight(C,globe,p);
+    return surfaceHeight(C,globe,p,false);
   }
-  function tick({lon,lat,range,windAt},height,t){
+  function tick(state,height,t){
+    const {lon,lat,range,windAt}=state;
+    state.coast=undefined;
     u.coastStrength=0;
     if(range>=650||height>120||!Number.isFinite(height)){
-      anchor=job=frame=fluid=null;
+      anchor=job=frame=display=fluid=null;
       waitingSince=undefined;
       info.active=info.pending=settled=false;
       return;
@@ -69,7 +91,7 @@ export function shoreline(C,scene,material){
         sea||=h<.2;land||=h>=.2;
       }
       if(sea&&land)job.grid=new Float32Array(side*side);
-      else frame=job=fluid=null;
+      else frame=display=job=fluid=null;
     }
     if(job){
       const deadline=performance.now()+1.5;
@@ -77,17 +99,24 @@ export function shoreline(C,scene,material){
         for(let x=0;x<side;x++)job.grid[job.row*side+x]=sample(x,job.row);
       }while(++job.row<side&&performance.now()<deadline);
       if(job.row===side){
-        const source={arrayBufferView:coastDistances(job.grid,side),width:side,height:side};
-        if(field)field.copyFrom({source});
-        else u.coastMap=field=new C.Texture({context:scene.context,source,flipY:false});
-        const next=surf(job.grid,source.arrayBufferView,side,step);
+        distances=coastDistances(job.grid,side);
+        let shift;
         if(frame&&fluid){
           const delta=C.Matrix4.getTranslation(job.frame,point);
           C.Cartesian3.subtract(delta,C.Matrix4.getTranslation(frame,new C.Cartesian3()),delta);
-          next.restore(fluid,Math.round(C.Cartesian3.dot(delta,u.coastEast)/step),
-            Math.round(C.Cartesian3.dot(delta,u.coastNorth)/step));
+          shift=[Math.round(C.Cartesian3.dot(delta,u.coastEast)/step),
+            Math.round(C.Cartesian3.dot(delta,u.coastNorth)/step)];
         }
-        fluid=next;previous=t-90;stress=0;
+        epoch++;
+        if(worker){
+          setup={grid:job.grid,distances,side,step,shift};
+          fluid=null;
+        }else{
+          const next=surf(job.grid,distances,side,step);
+          if(shift)next.restore(fluid,...shift);
+          fluid=next;
+        }
+        previous=t-90;stress=0;
         frame=job.frame;
         C.Cartesian3.fromElements(frame[0],frame[1],frame[2],u.coastEast);
         C.Cartesian3.fromElements(frame[4],frame[5],frame[6],u.coastNorth);
@@ -98,20 +127,27 @@ export function shoreline(C,scene,material){
     info.active=!!frame;
     if(!frame)return;
     C.Matrix4.getTranslation(frame,point);
-    if(t>=stress){
-      const offset=C.Cartesian3.subtract(point,center,new C.Cartesian3());
-      fluid.setWind(windAt,C.Cartesian3.dot(offset,u.coastEast),C.Cartesian3.dot(offset,u.coastNorth));
-      stress=t+360;
-    }
-    if(t-previous>=fluid.dt*1000){
-      previous=Math.max(previous,t-240);
-      while(t-previous>=fluid.dt*1000){
-        fluid.step();previous+=fluid.dt*1000;
+    const offset=C.Cartesian3.subtract(point,center,new C.Cartesian3());
+    const ox=C.Cartesian3.dot(offset,u.coastEast),oy=C.Cartesian3.dot(offset,u.coastNorth);
+    state.coast=coastVector(distances,side,Math.round(half-ox/step),Math.round(half-oy/step));
+    if(!busy&&t-previous>=80){
+      const steps=Math.min(3,Math.floor((t-previous)/80));
+      previous=t-(t-previous)%80;
+      const wind=t>=stress?windSamples(side,step,windAt,ox,oy):null;
+      if(wind)stress=t+360;
+      if(worker){
+        busy=true;sent=epoch;
+        worker.postMessage({...setup,wind,steps,debug});
+        setup=null;
+      }else{
+        if(wind)fluid.setSamples(wind);
+        for(let i=0;i<steps;i++)fluid.step();
+        upload(fluid.encode());
       }
-      const source={arrayBufferView:fluid.encode(),width:side,height:side};
-      if(texture)texture.copyFrom({source});
-      else u.coastFluid=texture=new C.Texture({context:scene.context,source,flipY:false});
     }
+    // Keep the last matched depth/shore pair until the new worker reply.
+    if(!display)return;
+    C.Matrix4.getTranslation(display,point);
     C.Cartesian3.subtract(scene.camera.positionWC,point,point);
     u.coastOffset.x=C.Cartesian3.dot(point,u.coastEast);
     u.coastOffset.y=C.Cartesian3.dot(point,u.coastNorth);
@@ -121,28 +157,14 @@ export function shoreline(C,scene,material){
 }
 
 export const shoreSource=`
-vec3 coastalDetail(vec3 color,vec3 eye,float h,float dist,vec3 up,vec3 east,vec3 north){
-  if(coastStrength<=0.||dist>1100.||h>100.)return color;
-  vec2 pos=coastOffset-vec2(dot(eye,coastEast),dot(eye,coastNorth));
-  float guard=1.-smoothstep(122.,188.,length(pos));
-  if(guard<=0.)return color;
-  vec3 depths=textureLod(coastMap,.5+pos/${(side*step).toFixed(1)},0.).rgb*76.5;
+vec3 coastalBed(vec3 color,vec3 eye,float h,vec2 pos,vec3 depths,vec4 fluid,float strip){
   float edge=max(0.,depths.r+depths.g-1.5);
-  if(edge>30.)return color;
   vec2 p=awLive>.5?awCamera-vec2(dot(eye,awEast),dot(eye,awSouth)):pos;
   float rough=hdNoise(p*.124),small=hdNoise(p*.59);
   float broken=.67*rough+.33*small;
   float cliff=1.-smoothstep(2.,7.+20.*broken,depths.b);
-  float front=1.-smoothstep(.25,2.+7.*broken,edge);
-  vec4 fluid=textureLod(coastFluid,.5+pos/${(side*step).toFixed(1)},0.);
-  float crest=fluid.a*255./64.-1.;
-  float flood=smoothstep(.002,.14,fluid.r*.5)*smoothstep(-.08,.04,crest+.2-h);
-  vec3 foam=vec3(.86,.96,.99);
   vec3 result=color;
-  if(h<.2){
-    result=mix(result,vec3(.24,.66,.64),front*(.57-.35*cliff));
-    result=mix(vec3(.33,.34,.30),result,smoothstep(0.,.1,fluid.r));
-  }else{
+  if(cliff>.001){
     // Work in the local tangent frame to resolve cracks even on vertical
     // faces. Break up both lips of the cliff with the same rock strata.
     vec2 rockUV=p+vec2(.43,-.58)*h;
@@ -154,10 +176,6 @@ vec3 coastalDetail(vec3 color,vec3 eye,float h,float dist,vec3 up,vec3 east,vec3
     rock*=clamp(.54+dot(color,vec3(.38,.56,.17)),.62,1.19);
     float rim=1.-smoothstep(2.,8.+19.*broken,edge);
     result=mix(result,rock,.92*rim*cliff);
-    result*=1.-.28*fluid.b;
-    if(flood>.001)result=mix(result,anyWater(eye,up,east,north),flood);
   }
-  float bubbles=fluid.g*(h<.2?1.:flood);
-  result=mix(result,foam,smoothstep(.025,.68,bubbles));
-  return mix(color,result,coastStrength*guard);
+  return mix(color,result*(1.-.19*fluid.b),strip);
 }`;

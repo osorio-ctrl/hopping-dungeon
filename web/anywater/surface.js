@@ -34,7 +34,7 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north){
   float alpha2=uRough*uRough+vUnresolved;
   float foam=0.;
   if(awLive>.5 && dist<6000.){
-    float level=clamp(log2(dist/150.),0.,8.);
+    float level=clamp(log2(dist*float(textureSize(uDisp0,0).x)/38400.),0.,8.);
     vec2 start=vXZ;
     vec3 wave=awDisplacement(start,level);
     vec2 ray=V.xz/max(.32,V.y);

@@ -35,7 +35,7 @@ El [modelo de aire](weather/air.js) interpola tres niveles de NOAA GFS y refina 
 
 ## Verificación del relieve
 
-Se comparó la rama `web` de TerraGenesis en `e9b8938ae190fba12859f6a5b313607069ea4eeb` con Hopping Dungeon, antes y después de integrar la vegetación y el agua. El árbol Git de `web/terrain` se conserva en `173a4f7b2510364c76394e5d73efc40e7b3ac622`. La referencia del visor utiliza las mismas opciones predeterminadas de relieve calibrado, intensidad 0,65 y batimetría desactivada.
+Se comparó la rama `web` de TerraGenesis en `e9b8938ae190fba12859f6a5b313607069ea4eeb` con Hopping Dungeon, antes y después de integrar la vegetación y el agua. En aquella comparación, el árbol Git de `web/terrain` era `173a4f7b2510364c76394e5d73efc40e7b3ac622`. Desde entonces, [dem.js](terrain/dem.js) corrige ocho teselas de altitud con [tierra espuria en el mar de Nueva Zelanda](../docs/mareas.md). La referencia del visor utiliza las mismas opciones predeterminadas de relieve calibrado, intensidad 0,65 y batimetría desactivada.
 
 | Prueba en Chromium con los mismos mosaicos de entrada | Mallas |
 | --- | ---: |
