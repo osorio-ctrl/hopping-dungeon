@@ -20,9 +20,15 @@ vec3 skyLod(vec3 d,float lod){
   return mix(vec3(.64,.83,1.),vec3(.12,.35,.67),clamp(d.y*(1.-.05*lod),0.,1.));
 }
 vec3 awDisplacement(vec2 p,float level){
+  // Leave room for the shadow atlas and 3D edits on 16-sampler GPUs.
+  // Short waves still contribute gradient, variance and specular response.
+#ifdef HD_COMPACT_SEA
+  return textureLod(uDisp0,p/uLength.x,level).xyz;
+#else
   return textureLod(uDisp0,p/uLength.x,level).xyz+
          textureLod(uDisp1,p/uLength.y,level).xyz+
          textureLod(uDisp2,p/uLength.z,level).xyz;
+#endif
 }
 float reflectedFire(vec4 lamp,vec2 sp,vec3 V,vec3 N){
   if(lamp.w<=0.)return 0.;
@@ -85,7 +91,12 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
 
 
   // foam where the surface folds over itself
+#ifdef HD_COMPACT_SEA
+  float t0=texture(uDisp0,vXZ/uLength.x).w,t1=1.-.4*length(s1.xy),t2=1.-.32*length(s2.xy);
+#else
   float t0 = texture( uDisp0, vXZ / uLength.x ).w, t1 = texture( uDisp1, vXZ / uLength.y ).w, t2 = texture( uDisp2, vXZ / uLength.z ).w;
+
+#endif
   foam = ocean*clamp( ( uFoam.x - ( t0 + t1 + t2 - 2.0 ) ) * uFoam.y, 0.0, 1.0 );
 
   // the body of the water: light scattered back out of it, brighter through the crests against the sun

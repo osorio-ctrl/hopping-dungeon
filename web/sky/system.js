@@ -43,7 +43,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   function tick(t,p,observer){
     const {lon,lat,range}=observer,{astro,lens}=p,{apparent}=astro;
     const air=[model.at(lon,lat),model.at(lon,lat,1),model.at(lon,lat,2)];
-    if(observer.enchanted&&observer.air)air[0]=observer.air;
+    // Surface spells modify only the local wind grid. Clouds use regional air.
     // Approximate the diurnal heating anomaly at constant dew point.
     // Water and heavy cloud cover damp surface temperature swings.
     const elevation=V.dot(V.normalize(scene.camera.positionWC,new V()),V.fromArray(apparent[0].direction));

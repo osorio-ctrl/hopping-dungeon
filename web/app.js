@@ -1,3 +1,4 @@
+import {characterShadow} from './mage/shadows.js';
 import {passage} from './magic/walls.js';
 import {placeWindow} from './mage/visibility.js';
 import {landscape} from './magic/field.js';
@@ -24,7 +25,8 @@ import {weather} from './weather/view.js';
 import {asset,bytes} from './assets.js';
 import {terrainProvider} from './terrain/provider.js';
 import {prepareLocal} from './terrain/local.js';
-import {destination} from './terrain/terrain-stream.js';
+import {pan,mapCenter} from './map-camera.js';
+import {gameMenu} from './menu.js';
 import {actors} from './field.js';
 import {appearance} from './render.js';
 import {clamp,wrap,MIN,MAX,distanceAt,zoomAt,cameraPitch} from './world.js';
@@ -46,6 +48,7 @@ function picture(name){
   const img=new Image();img.src=asset('maps/'+name+'.png');return img.decode().then(()=>img);
 }
 function failure(e){
+  document.body.classList.remove('loading');
   console.error(String(e),e.stack);
   $('message').hidden=false;
   $('message').textContent='Error del visor 3D. '+e.message;
@@ -60,7 +63,7 @@ async function boot(){
   if(!window.WebGL2RenderingContext)throw Error('Se necesita WebGL 2. Abre el visor con la aceleración gráfica activada.');
   if(query.has('offline'))globalThis.HD_OFFLINE=true;
   const [atlas,map,buffers,geometry,fields]=await Promise.all([picture('surface'),picture('terrain'),
-    Promise.all([0,1,2].map(i=>bytes('weather/gfs'+i+'.bin'))),bytes('anywater/lakes.bin'),query.has('original')?null:rockFields(),prepareLocal()]);
+    Promise.all([0,1,2].map(i=>bytes('weather/gfs'+i+'.bin'))),bytes('anywater/lakes.bin'),rockFields(),prepareLocal()]);
   const decode=document.createElement('canvas');
   decode.width=3600;decode.height=1800;
   const ctx=decode.getContext('2d');ctx.drawImage(map,0,0);
@@ -68,11 +71,13 @@ async function boot(){
   decode.width=decode.height=1;
   const mobile=matchMedia('(pointer: coarse)').matches;
   if(globalThis.HD_LOGO)C.CreditDisplay.cesiumCredit=new C.Credit('<a href="https://cesium.com/"><img src="'+globalThis.HD_LOGO+'" title="Cesium ion"/></a>',true);
-  const rocks=fields?{fields,lake:lakeIndex(lakePolygons(geometry)),walls:query.get('paredes')==='1'}:null;
+  const genshin=(query.get('terreno')==='genshin'||query.get('paredes')==='1')&&!query.has('original');
+  const rocks=genshin?{fields,lake:lakeIndex(lakePolygons(geometry)),walls:query.get('paredes')==='1'}:null;
   const terrain=terrainProvider(C,data,mobile,rocks);
   let widget;
   try{
     widget=new C.CesiumWidget('globe',{
+      creditContainer:$('credits'),creditViewport:document.body,
       terrainProvider:terrain.provider,baseLayer:false,skyBox:false,scene3DOnly:true,
       useDefaultRenderLoop:false,showRenderLoopErrors:false,msaaSamples:1,
       contextOptions:{webgl:{antialias:false,powerPreference:'high-performance'}}
@@ -95,7 +100,9 @@ async function boot(){
   globe.preloadSiblings=true;
   globe.showSkirts=true;
   globe.maximumScreenSpaceError=3;
-  globe.tileCacheSize=mobile?240:420;
+  globe.tileCacheSize=mobile?540:1120;
+  // Keep geometry uploads within a short slice even when many DEMs finish together.
+  if('_loadQueueTimeSlice' in globe._surface)globe._surface._loadQueueTimeSlice=mobile?1.65:2.25;
   globe.loadingDescendantLimit=mobile?8:14;
   globe.baseColor=C.Color.fromCssColorString('#3478a1');
   const mat=appearance(C,scene,atlas,data,!!rocks,rocks?.walls);
@@ -109,14 +116,33 @@ async function boot(){
   window.addEventListener('pagehide',field.save);
   const heights=heightSampler(C,globe);
   const character=mage(C,scene,query,widget,lakes.contains);
-  const cast=actors(C,scene,p=>ground(p.longitude/rad,p.latitude/rad),lakes.contains,!!rocks);
-  const scree=rocks?rubble(C,scene,lakes.contains,field,ground):null;
+  const cast=actors(C,scene,p=>{
+    const h=surfaceHeight(C,globe,p,false);
+    return Number.isFinite(h)?h+field.delta({lon:p.longitude/rad,lat:p.latitude/rad}):h;
+  },lakes.contains,true);
+  const scree=rubble(C,scene,lakes.contains,field,ground);
   scree?.ready.catch(failure);
   const state={travel:0,lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',11,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,-89.95,89.95)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
   let last=0,lastPlan=-Infinity,first=true,frames=0;
-  let planKey;
+  let planKey,firstTile;
+  // A coarse global tile can be kilometres below the actual spawn point.
+  // Do not present it as the playable surface or seed chunks on that tile.
+  function readyAt(lon,lat,range,t){
+    if(range>1600)return true;
+    firstTile??=t;
+    if(t-firstTile>12000)return true;
+    const p=C.Cartographic.fromDegrees(lon,lat);
+    let tile=globe._surface._levelZeroTiles?.find(q=>C.Rectangle.contains(q.rectangle,p));
+    while(tile){
+      if(tile.level>=12&&tile.data?.vertexArray)return true;
+      const w=p.longitude<(tile.rectangle.west+tile.rectangle.east)*.5;
+      const n=p.latitude>(tile.rectangle.north+tile.rectangle.south)*.5;
+      tile=n?(w?tile._northwestChild:tile._northeastChild):(w?tile._southwestChild:tile._southeastChild);
+    }
+    return false;
+  }
   const keys=new Set(),pointers=new Map(),help=document.querySelector('dialog');
   const work=new C.Cartographic();
   function ground(lon,lat){
@@ -132,6 +158,7 @@ async function boot(){
   const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains);
   grass.ready.catch(failure);
   const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains);
+  const shadows=characterShadow(C,scene,mat.uniforms,flora.lighting);
   flora.ready.catch(e=>console.warn('Atlas botánico',e));
   installGuide(help,flora.info);
   const studio=document.createElement('div');
@@ -152,10 +179,6 @@ async function boot(){
   }
   pixelSize();
   function zoom(log){goal=clamp(log,Math.log(MIN),Math.log(MAX));}
-  function shift(angle,metres){
-    [state.lon,state.lat]=destination(state.lon,state.lat,angle,metres);
-    state.lat=clamp(state.lat,-89.99999,89.99999);
-  }
   let rotating=false;
   function setSpin(on){
     if(rotating===on)return;
@@ -185,8 +208,8 @@ async function boot(){
   }
   const spells=magic(C,scene,mat,state,field,ground,lakes.contains,()=>{
     dome.ui.reset();
-    if(state.range<=playRange){$('action').value='';return}
-    stopControls();
+    if(!state.map&&state.range<=playRange){$('action').value='';return}
+    stopControls();delete state.map;
     state.tilt=spells.ui.spell.ball?24:39;zoom(Math.log(spells.ui.spell.ball?15:26));$('action').value='';
   },(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
@@ -219,16 +242,18 @@ async function boot(){
     flight.toggle(false);
     dome.ui.reset();
     stopControls();state.body=locomotion();state.travel=0;state.walkZ=undefined;
-    state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
+    delete state.map;state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   $('plus').onclick=()=>zoom(goal-.95);
   $('minus').onclick=()=>zoom(goal+.95);
-  $('near').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(11));};
+  $('near').onclick=()=>{flight.toggle(false);delete state.map;dome.ui.reset();zoom(Math.log(11));};
+  $('travelHere').onclick=()=>{if(state.map){go(state.map.lon,state.map.lat);zoom(Math.log(11))}};
+  const menu=gameMenu(()=>{stopControls();flight.stopInput()});
   $('far').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(MAX));};
   $('distance').oninput=()=>zoom(Math.log(distanceAt(+$('distance').value/1000)));
   $('grid').onclick=()=>{block=block%4+1;pixelSize();};
   $('tilt').onclick=()=>{dome.ui.reset();state.tilt=state.tilt<28?43:state.tilt<60?72:21;};
-  $('action').onchange=()=>{flight.toggle(false);dome.ui.reset();if($('action').value)zoom(Math.log(16));$('action').blur();};
+  $('action').onchange=()=>{flight.toggle(false);dome.ui.reset();if($('action').value){delete state.map;zoom(Math.log(16))};$('action').blur();};
   $('inspect').addEventListener('click',()=>{dome.ui.reset();stopControls();});
   $('help').onclick=()=>{stopControls();flight.stopInput();help.showModal();};
   for(const [name,lon,lat,range,heading] of places){
@@ -258,7 +283,7 @@ async function boot(){
     const [a,b=a]=pointers.values();
     return [(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y)];
   };
-  const inGame=()=>!state.free&&state.range<=playRange&&!spells.ui.open;
+  const inGame=()=>!state.free&&!state.map&&state.range<=playRange&&!spells.ui.open;
   // Pressing a second mouse button produces no second pointerdown.
   canvas.onmousedown=e=>{
     if(e.button===2&&inGame()){tap=null;spells.cancelLaunch()}
@@ -296,8 +321,8 @@ async function boot(){
       return;
     }
     if(d>1&&l>1){zoom(goal+Math.log(d/l)*1.45);if(Math.abs(l-d)<3)rotate(dx,dy);}
-    else if((e.buttons&2)||e.shiftKey||(!tap&&state.range<=playRange))rotate(dx,dy);
-    else if(!tap)shift(state.heading+Math.atan2(-dx,dy),Math.hypot(dx,dy)*state.range/Math.max(innerWidth,innerHeight)*1.15);
+    else if((e.buttons&2)||e.shiftKey||(!tap&&!state.map&&state.range<=playRange))rotate(dx,dy);
+    else if(!tap)pan(state,state.heading+Math.atan2(-dx,dy),Math.hypot(dx,dy)*state.range/Math.max(innerWidth,innerHeight)*1.15);
   };
   canvas.onpointerup=e=>{
     spells.ink.up(e);
@@ -310,7 +335,7 @@ async function boot(){
       }
       if(point){
         const p=C.Cartographic.fromCartesian(point),lon=p.longitude/rad,lat=p.latitude/rad;
-        if(state.range>450)go(lon,lat);
+        if(state.map||state.range>playRange)Object.assign(mapCenter(state),{lon,lat});
         else{$('action').value='';walking={lon,lat};}
       }
     }
@@ -323,19 +348,29 @@ async function boot(){
       if(e.key==='Escape')$('closeMage').click();
       return;
     }
+    if(e.key==='Escape'&&spells.ui.open){e.preventDefault();$('dismiss').click();return}
+    if(!help.open&&e.key==='Escape'&&!e.repeat&&!spells.ui.open){
+      e.preventDefault();
+      if(!$('skyPanel').hidden)$('closeSky').click();
+      else if(!$('climate').hidden&&!menu.open)$('weather').click();
+      else menu.toggle();
+      return;
+    }
+    if(menu.open)return;
+    if(e.key==='Home'&&!help.open){e.preventDefault();$('near').click();return}
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
-    if(!state.free&&spells.ui.key(e)){
+    if(!state.free&&!state.map&&spells.ui.key(e)){
       if(spells.ui.open)stopControls();
       e.preventDefault();return;
     }
     if(spells.ui.open)return;
-    if(!state.free&&state.range<=playRange&&(e.code==='Space'||e.key.toLowerCase()==='c')){
+    if(!state.free&&!state.map&&state.range<=playRange&&(e.code==='Space'||e.key.toLowerCase()==='c')){
       e.preventDefault();
       if(!e.repeat&&!spells.cast)pad.request(e.code==='Space'?'jump':'dodge');
       return;
     }
     const k=e.key.toLowerCase();
-    if(!e.repeat&&(k==='f'||(k==='escape'&&state.free))){
+    if(!e.repeat&&k==='f'){
       e.preventDefault();flight.toggle(!state.free);return;
     }
     if(k==='h'&&!e.repeat){document.body.classList.toggle('clean');$('restoreSky').hidden=true;}
@@ -356,7 +391,7 @@ async function boot(){
   function move(dt){
     rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowup','arrowdown')*dt*140);
     const input=pad.read(),x=axis('d','a')+input.x,y=axis('w','s')+input.y;
-    if(state.range<=playRange){
+    if(!state.map&&state.range<=playRange){
       let strength=Math.hypot(x,y),direction=state.heading+Math.atan2(x,y),remaining;
       if(strength)walking=null;
       if(walking){
@@ -373,26 +408,13 @@ async function boot(){
     }
     if(state.body.action!=='Idle'||state.body.buffer)state.body=locomotion();
     const speed=spells.speed*Math.max(5,state.range*.23)*(keys.has('shift')?3:1)*dt;
-    if(x||y){
-      state.travel=state.heading+Math.atan2(x,y);
-      shift(state.travel,speed);
-      if(x)left=x<0;
-      return true;
-    }
-    if(walking){
-      const east=wrap(walking.lon-state.lon)*Math.cos(state.lat*rad),north=walking.lat-state.lat;
-      const dist=Math.hypot(east,north)*111195;
-      const dir=Math.atan2(east,north);
-      state.travel=dir;
-      left=Math.sin(dir-state.heading)<0;
-      if(dist<=Math.max(speed,.12))go(walking.lon,walking.lat);else shift(dir,speed);
-      return true;
-    }
+    walking=null;
+    if(x||y)pan(state,state.heading+Math.atan2(x,y),speed);
     return false;
   }
   function update(t){
     const dt=Math.min(.08,(t-last)/1000);last=t;
-    const observer=state.free??state;
+
     const delta=state.free?0:goal-Math.log(state.range);
     // Limit travel in log-space. Never gate a frame on network or tile readiness.
     const step=clamp(delta*(1-Math.exp(-7*dt)),-3.7*dt,3.7*dt);
@@ -400,24 +422,29 @@ async function boot(){
       if(axis('arrowright','arrowleft')||axis('arrowup','arrowdown'))setSpin(false);
       flight.step(dt,keys.has('shift'));
     }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
-    const playing=!state.free&&state.range<=playRange;
+    const playing=!state.free&&!state.map&&state.range<=playRange;
+    if(!playing)walking=null;
     if(playing&&field.walls.length)field.alignWalls(ground,state);
-    if(spells.ui.open||help.open){
+    if(menu.open||spells.ui.open||help.open){
       pad.read();
       if(playing)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
-    const moving=!state.free&&!spells.ui.open&&!help.open&&move(dt);
+    const moving=!menu.open&&!state.free&&!spells.ui.open&&!help.open&&move(dt);
+    const observer=state.free??state.map??state;
+    $('travelHere').hidden=!state.map||!!state.free;
     pad.display(playing&&!first,state.body);
     if(rotating&&!help.open)observer.heading+=dt*.34;
     const view=dome.start(t);
     const {lon,lat,heading}=observer;
     const h=ground(lon,lat);
     if(state.free)flight.place(scree?.top(lon,lat,h)??h,view.elevation);
+    else if(state.map){if(Number.isFinite(h))observer.floor=h}
     else if(Number.isFinite(h))surface=h;
-    const floor=state.free?.floor??surface,range=observer.range;
+    const floor=observer.floor??surface,range=observer.range;
     scene.backgroundColor=C.Color.lerp(sky,space,clamp(Math.log(range/35000)/Math.log(8),0,1),background);
-    const changing=Math.abs(delta)>.06;
-    globe.maximumScreenSpaceError=changing?(mobile?5:4):mobile?4:3;
+    // A fixed threshold while running avoids alternating two levels at every turn.
+    const detail=3-2*clamp((range-30000)/120000,0,1);
+    globe.maximumScreenSpaceError=(mobile?4:3)/detail;
     if(t-lastPlan>250){
       const key=[lon,lat,range,heading,delta<-.03].join('/');
       if(key!==planKey){
@@ -428,8 +455,8 @@ async function boot(){
     }
     terrain.stream.tick();
     if(!state.free){
-      const supportHeight=passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
-      state.walkZ=supportHeight;
+      const supportHeight=state.map?floor:passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
+      if(!state.map)state.walkZ=supportHeight;
       const target=supportHeight+clamp((32-range)/16,0,1)*(.98+.35*state.body.lift);
       // Third person orbits freely. Blend back to an above-ground view on the globe.
       const pitch=cameraPitch(range,state.tilt+Math.max(0,12-state.tilt)*clamp((range-playRange)/120,0,1))*rad;
@@ -449,31 +476,31 @@ async function boot(){
     if(Number.isFinite(h))water.tick(observer,floor,t);
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
-    scree?.tick(observer,floor,t);
-    grass.tick(observer,floor,t);
-    flora.tick(observer,floor,t,dome.info.shared.beam);
-    // The camera can visit a different tile while the mage stays at home.
-    // Keep the last known height if her mesh is no longer resident.
-    if(state.free){
-      const home=ground(state.lon,state.lat);
-      if(Number.isFinite(home))surface=home;
+    const ready=!first||Number.isFinite(h)&&readyAt(lon,lat,range,t);
+    if(ready){
+      scree.tick(observer,floor,t);
+      grass.tick(observer,floor,t);
+      flora.tick(observer,floor,t,dome.info.shared.beam);
     }
-    const standing=passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(state.lon,state.lat,surface)??surface;
+    // A detached view can evict the player's terrain tile. Retain her floor.
+    const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
+    shadows(state,standing,character.debug,dome.info,t,hasModel);
     placeWindow(C,scene,mat.uniforms,state,standing,hasModel);
     spells.render(observer,floor,character.debug?.origin);
-    const count=cast.tick(observer,floor,t,moving,left,hasModel,!!state.free,state.body.lift);
+    const count=cast.tick(observer,floor,t,moving,left,hasModel,observer!==state||!playing,state.body.lift);
     if(frames++%3===0){
       $('gems').value=String(count);
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
-      $('elevation').textContent='COTA '+Math.round(standing)+' m';
+      $('elevation').textContent='COTA '+Math.round(observer!==state?floor:standing)+' m';
       $('site').textContent=lat.toFixed(4)+'°  '+lon.toFixed(4)+'°';
       if(!$('distance').matches(':active'))$('distance').value=Math.round(1000*zoomAt(range));
-      if(first&&Number.isFinite(h)){
+      if(first&&ready){
+        document.body.classList.remove('loading');
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
         if(query.get('magia')==='1'&&!query.has('free')&&!spells.ui.aim&&!spells.ui.open){
-          $('aim').click();
+          $('aim').click();$('spellnote').hidden=true;
         }
         if(query.has('free'))requestAnimationFrame(()=>{
           if(state.free)return;

@@ -50,7 +50,7 @@ export function traceHorizon(view,heading,horizontalFov,ground,mobile=false){
 // The inner disk is resident in every direction. Outside it, prepare a
 // wider fan than the viewport and retain previous patches during turns.
 export function grassPlan(player,profile,mobile,size=16){
-  const reach=mobile?118:164,ring=mobile?60:76;
+  const reach=3*(mobile?96:142)+22,ring=mobile?84:110;
   const px=Math.floor(player.x/size),py=Math.floor(player.y/size);
   const r=Math.ceil(reach/size)+1;
   const plan=[];

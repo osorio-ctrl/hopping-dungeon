@@ -1,5 +1,6 @@
 import {offset,point} from './field.js';
 import {spring} from './walls.js';
+import {shadeMap,shadeHeader,shadeSource} from '../mage/shadows.js';
 import {aperture} from '../mage/visibility.js';
 
 // One row per local stamp. Coordinates are relative to the spell field in
@@ -103,6 +104,8 @@ export function interiors(C,scene,u,field,height){
         in vec4 local;in vec3 eye;flat in float own;
         uniform vec4 mageWindow;uniform sampler2D wallMap;uniform float wallCount,surfTime;
         ${aperture}
+${shadeHeader}
+${shadeSource}
         ${volumeSource}
         void main(){
           if(local.z>local.w+.07||betweenMageAndEye(eye,mageWindow))discard;
@@ -113,11 +116,11 @@ export function interiors(C,scene,u,field,height){
           vec3 rock=mix(vec3(.17,.145,.16),vec3(.47,.386,.315),grit);
           rock*=(.56+.24*abs(n.z)+.65*lamp)*(1.-.36*seam);
           wallMaterial(rock,p,own,0.,wallMap,wallCount,surfTime);
-          out_FragColor=vec4(rock,1.);
+          out_FragColor=vec4(rock*groundShadow(czm_inverseViewRotation*eye),1.);
         }`});
     cmd=new C.DrawCommand({vertexArray,shaderProgram:shader,count:mesh.length/5,modelMatrix:frame,
       pass:C.Pass.OPAQUE,cull:false,renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true}),
-      uniformMap:{mageWindow:()=>u.mageWindow,wallMap:()=>u.wallMap,wallCount:()=>u.wallCount,surfTime:()=>u.surfTime}});
+      uniformMap:{...shadeMap(u),mageWindow:()=>u.mageWindow,wallMap:()=>u.wallMap,wallCount:()=>u.wallCount,surfTime:()=>u.surfTime}});
   }
   scene.primitives.add({update(f){if(cmd&&u.wallCount&&f.passes.render)f.commandList.push(cmd)},
     isDestroyed:()=>false,destroy(){off();cmd?.vertexArray.destroy();shader?.destroy()}});

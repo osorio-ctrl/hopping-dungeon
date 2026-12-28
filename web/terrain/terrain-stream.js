@@ -15,7 +15,7 @@ export function destination(lon, lat, bearing, metres) {
     Math.cos(arc) - sin * Math.sin(next)) / RAD), next / RAD];
 }
 
-export function terrainPlan({lon, lat, height, heading = 0, travel = heading, speed = 0}, mobile = false) {
+export function terrainPlan({lon, lat, height, heading = 0, travel = heading, speed = 0}, mobile = false, reach = 1) {
   const altitude = Math.max(0, height);
   const horizon = RADIUS * Math.acos(RADIUS / (RADIUS + altitude));
   const close = Math.max(450, Math.min(60000, altitude * 1.3));
@@ -37,8 +37,8 @@ export function terrainPlan({lon, lat, height, heading = 0, travel = heading, sp
   for (let i = 0; i < bands; ++i) {
     const angle = i * TAU / bands;
     const forward = 1 - Math.cos(angle - heading);
-    add(...destination(lon, lat, angle, horizon * .92), distant, 3 + forward);
-    add(...destination(lon, lat, angle, close), fine, 5 + forward);
+    add(...destination(lon, lat, angle, Math.min(Math.PI*RADIUS/2,horizon * .92*reach)), distant, 3 + forward);
+    add(...destination(lon, lat, angle, close * reach), fine, 5 + forward);
   }
   for (const seconds of [.7, 2, 4]) {
     add(...destination(lon, lat, travel, Math.min(horizon * .5, close + seconds * speed)),

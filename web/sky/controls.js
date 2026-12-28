@@ -15,7 +15,7 @@ export function tintAt(keys,m){
   return keys[lo].map((color,i)=>color.map((c,j)=>c+(keys[hi][i][j]-c)*f));
 }
 export async function controls(C,scene,state,query,mobile,setSpin){
-  const observer=()=>state.free??state;
+  const observer=()=>state.free??state.map??state;
   const panel=$('skyPanel'),picker=$('cloudKind');
   const num=(key,def,a,b)=>query.has(key)&&Number.isFinite(+query.get(key))?clamp(+query.get(key),a,b):def;
   const from=Date.UTC(2000,0,2),to=Date.UTC(2050,11,30,23,59);

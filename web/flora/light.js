@@ -2,13 +2,27 @@ import {leafAtlas} from './leaves.js';
 import {biomes} from './catalog.js';
 import {clamp} from '../world.js';
 
+// Use the same anchors, widths and atlas masks as the rendered leaf cards.
+// Each card is two triangles, beginning at its lower left corner.
+export function leafCards(vertices){
+  const cards=[];
+  for(let i=0;i<vertices.length;i+=11){
+    if(vertices[i+6]!==1||vertices[i+7]>=0||vertices[i+8]>=0)continue;
+    // The corner is repeated by the second triangle.
+    cards.push([vertices[i],vertices[i+1],vertices[i+2],
+      Math.sqrt(vertices[i+7]*vertices[i+8]),vertices[i+10]]);
+    i+=55;
+  }
+  return cards;
+}
+
 // Project the planted instances along the light direction onto a shared plane.
 // World-space projection in the composite restores the receiver's actual height.
 export function forestLight(C,context,woods,mobile){
   const canvas=document.createElement('canvas'),n=mobile?512:768;
   canvas.width=canvas.height=n;
   const ctx=canvas.getContext('2d');
-  const shadow=new C.Texture({context,width:n,height:n,flipY:false});
+  const shadow=new C.Texture({context,width:n,height:n+256,flipY:false});
   const uniforms={woodMap:woods.texture,woodWindow:woods.window,canopyShadow:shadow,
     canopyEye:new C.Cartesian3(),forestBasis:new C.Matrix3(),forestLight:new C.Cartesian4()};
   const light=uniforms.forestLight;
@@ -45,9 +59,12 @@ export function forestLight(C,context,woods,mobile){
           ctx.lineTo(px+h*(dry===2?Math.cos(a):-x*.67),py+h*(dry===2?Math.sin(a):-y*.67));ctx.stroke();
           stamp(u,v,h*.086,1,.89);
           if(dry)continue;
-          for(let j=0;j<5;j++){
-            const l=h*(.61+.075*j);
-            stamp(px-x*l+Math.cos(a+j*2.4)*r*.43,py-y*l+Math.sin(a+j*2.4)*r*.43,r*.54,j%3,.68);
+          const ca=Math.cos(a),sa=Math.sin(a);
+          const stride=Math.max(1,Math.ceil(b.cards.length/32));
+          for(let j=0;j<b.cards.length;j+=stride){
+            const [dx,dy,dz,size,tile]=b.cards[j];
+            stamp(px+h*(ca*dx-sa*dy-x*dz),py+h*(sa*dx+ca*dy-y*dz),
+              size*h*Math.sqrt(stride),tile,.77);
           }
         }else{
           stamp(px-x*h*.48,py-y*h*.48,Math.max(.25,r*1.2),3,.89);
@@ -71,7 +88,8 @@ uniform vec4 forestLight;
 float canopy(vec2 p){
   vec2 uv=.5+p/112.;
   float edge=max(abs(uv.x-.5),abs(uv.y-.5));
-  return texture(canopyShadow,uv).a*(1.-smoothstep(.38,.5,edge));
+  vec2 dims=vec2(textureSize(canopyShadow,0));
+  return texture(canopyShadow,uv*dims.x/dims).a*(1.-smoothstep(.38,.5,edge));
 }
 vec3 shafts(vec3 col,vec3 ray,float depth,float sun,float direct){
   if(forestLight.w<.5||beam.w<.001)return col;
@@ -82,18 +100,6 @@ vec3 shafts(vec3 col,vec3 ray,float depth,float sun,float direct){
   vec2 sway=vec2(sin(clockInfo.x*1.3),cos(clockInfo.x*1.4))*.09;
   float haze=forestLight.z;
   float dist=min(depth,80.);
-  vec3 pos=canopyEye+dir*dist;
-  if(depth<80.){
-    vec2 p=start+axis*dist;
-    float shade=canopy(p+sway);
-    float detail=texture(turbulence,fract(p*.047+sway*.015)).r;
-    shade=smoothstep(.16,1.,shade+shade*(detail-.5)*.62);
-    float under=1.-smoothstep(6.,24.,pos.z);
-    float weight=light*under*(1.-smoothstep(38.,55.,length(pos.xy)));
-    vec3 pigment=mix(vec3(1.29,1.19,.89),vec3(.57,.72,.78),shade);
-    col*=mix(vec3(1.),pigment,weight);
-    col+=weight*vec3(.092,.074,.02)*(1.-shade);
-  }
   if(haze<.01)return col;
   float forwardLight=pow(max(0.,dot(ray,beam.xyz)),4.);
   float len=min(dist,44.);

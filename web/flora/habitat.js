@@ -87,10 +87,12 @@ function species({biome,realm},tree){
   }
   return choices.get(key);
 }
-export function* candidates(lon,lat,tree,radius,lookup){
+export function* candidates(lon,lat,tree,radius,lookup,streaming=false){
   const step=tree?8.8:2.35,metres=111195;
   const row=Math.floor(lat*metres/step),n=Math.ceil(radius/step)+1;
   for(let j=row-n;j<=row+n;j++){
+    // Give the frame back even on barren tiles that never yield a plant.
+    if(streaming&&(j-row+n)%4===0)yield null;
     const parallel=(j+.5)*step/metres;
     if(Math.abs(parallel)>=89.95)continue;
     const count=Math.round(360*metres*Math.cos(parallel*Math.PI/180)/step);
@@ -101,6 +103,7 @@ export function* candidates(lon,lat,tree,radius,lookup){
       const phi=(j+.1+.8*seed(i,j,18))*step/metres,lng=x*360-180;
       const distance=Math.hypot(wrap(lng-lon)*count*step/360,(phi-lat)*metres);
       if(distance>radius)continue;
+      if(streaming&&distance>radius/3&&seed(i,j,301)>Math.max(.22,radius*radius/(9*distance*distance)))continue;
       const env=lookup(lng,phi);
       if(!env.biome||!(tree?treeCover:herbCover)[env.cover])continue;
       const p=Math.round(count*step/(tree?45:12));

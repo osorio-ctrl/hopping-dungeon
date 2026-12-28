@@ -138,7 +138,7 @@ float hdCover(vec3 p,vec3 up,vec3 normal,float height,float dist,float time,samp
   vec3 breeze=(east*airWind.x+cross(up,east)*airWind.y)/max(4.,length(airWind));
   float sway=sin(dot(p,breeze)*.23-time*(.55+.11*length(airWind))+3.*patches)*min(1.,length(airWind)*.22);
   float blade=hdDetail(p+.12*sway*breeze,4096u,footprint);
-  float tufts=(blade-.5)*.44*(1.-smoothstep(80.,430.,dist));
+  float tufts=(blade-.5)*.44*(1.-smoothstep(240.,1290.,dist));
   // Blend the original Beyond silhouettes across the three orthogonal
   // planes. Edge-on planes contribute zero, including on steep hillsides.
   if(dist>45.&&dist<1600.&&footprint<1.){
@@ -150,8 +150,8 @@ float hdCover(vec3 p,vec3 up,vec3 normal,float height,float dist,float time,samp
     float silhouette=dot(w,vec3(hdTuft(plants,q.yz,lod),hdTuft(plants,q.zx,lod),hdTuft(plants,q.xy,lod)));
     tufts+=(silhouette-.17)*.29*smoothstep(45.,95.,dist)*(1.-smoothstep(.24,1.,footprint));
   }
-  float ripples=(patches-.47)*.24*(1.-smoothstep(300.,2200.,dist));
-  float detail=tufts+ripples+(broad-.4)*.18+.036*sway*(1.-smoothstep(90.,600.,dist));
+  float ripples=(patches-.47)*.24*(1.-smoothstep(900.,6600.,dist));
+  float detail=tufts+ripples+(broad-.4)*.18+.036*sway*(1.-smoothstep(270.,1800.,dist));
   return 1.+habitat*(.065+detail)*(1.-smoothstep(12000.,50000.,dist));
 }
 `;

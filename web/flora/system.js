@@ -3,7 +3,7 @@ import {plantUniforms} from '../magic/surface.js';
 import {foliage,groveMesh} from './particles.js';
 import {biomes} from './catalog.js';
 import {leafPixels} from './leaves.js';
-import {forestLight} from './light.js';
+import {forestLight,leafCards} from './light.js';
 import {woodland,groveCells} from './woodland.js';
 import {surfaceHeight} from '../grass/horizon.js';
 import {wrap,clamp,seed} from '../world.js';
@@ -48,7 +48,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
       attr(0,buf,3,44,0),attr(1,buf,4,44,12),attr(4,buf,4,44,28),attr(2,instances,4,32,0,1),attr(3,instances,4,32,16,1)]});
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,uniformMap,renderState,pass:C.Pass.OPAQUE,
       primitiveType:C.PrimitiveType.TRIANGLES,count:vertices.length/11});
-    return {draw,instances};
+    return {draw,instances,cards:leafCards(vertices)};
   }
   function release(key){
     batches.get(key).draw.vertexArray.destroy();
@@ -77,11 +77,12 @@ export function vegetation(C,scene,mobile,shift,inLake){
   }
   function* populate(plan){
     const {lon,lat,groups,inverse,counts}=plan;
-    if(plan.range<=950)for(const tree of [false,true]){
-      const radius=tree?(mobile?232:296):(mobile?58:80);
-      if(!tree&&plan.range>315)continue;
+    if(plan.range<=2850)for(const tree of [false,true]){
+      const radius=3*(tree?(mobile?232:296):(mobile?58:80));
+      if(!tree&&plan.range>945)continue;
       let index=0;
-      for(const c of candidates(lon,lat,tree,radius,lookup)){
+      for(const c of candidates(lon,lat,tree,radius,lookup,true)){
+        if(!c){yield;continue}
         if(++index%32===0)yield;
         const {lng,phi,angle,env,id,condition,light}=c;
         if(inLake(lng,phi))continue;
@@ -101,7 +102,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
         }else counts.understory++;
         // Stagger the switch by a stable trait, not a frame-wide threshold.
         const factor=.84+.32*angle/(2*Math.PI);
-        const far=plan.range>(tree?260:118)*factor||c.distance>(tree?(mobile?65:89):(mobile?26:39))*factor;
+        const far=plan.range>3*(tree?260:118)*factor||c.distance>3*(tree?(mobile?65:89):(mobile?26:39))*factor;
         if(!far)counts.detailed++;
         const variant=id+(far?10:0),key=env.biome*20+variant;
         if(!groups.has(key))groups.set(key,{variant,biome:env.biome,values:[]});
@@ -112,7 +113,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
     }
     if(Math.abs(lat)>81||!woods.available)return;
     let scanned=0;
-    for(const {band,lng,phi,step,edge,i,j} of groveCells(lon,lat,plan.range,mobile?232:296)){
+    for(const {band,lng,phi,step,edge,i,j} of groveCells(lon,lat,plan.range/3,mobile?232:296,3)){
       if(++scanned%80===0)yield;
       if(!woods.sample(lng,phi)||inLake(lng,phi))continue;
       const env=lookup(lng,phi),h=height(lng,phi);
@@ -139,19 +140,35 @@ export function vegetation(C,scene,mobile,shift,inLake){
     for(const {biome} of plan.groups.values())if(biome&&!loaded.has(biome))loaded.set(biome,models(biome));
     await Promise.all([...loaded].map(async ([id,data])=>loaded.set(id,await data)));
     if(plan!==pending||destroyed)return;
-    for(const key of batches.keys())if(!plan.groups.has(key))release(key);
-    for(const [key,{variant,biome,values,band}] of plan.groups){
-      const source=biome?loaded.get(biome)[variant]:null;
-      if(batches.has(key)&&batches.get(key).instances.sizeInBytes<values.length*4)release(key);
-      if(!batches.has(key)){
-        const vertices=key<0?groveMesh(band):foliage(source,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
-        batches.set(key,batch(vertices,values.length/8));
+    // Prepare large meshes in slices, then swap all roots on the same frame.
+    // The previous patch stays visible until the replacement is complete.
+    const prepared=new Map();
+    let until=performance.now()+1.8;
+    try{
+      for(const [key,{variant,biome,values,band}] of plan.groups){
+        if(performance.now()>until){
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          if(plan!==pending||destroyed)return;
+          until=performance.now()+1.8;
+        }
+        const rec={roots:new Float32Array(values),packed:new Float32Array(values.length)};
+        if(!batches.has(key)||batches.get(key).instances.sizeInBytes<values.length*4){
+          const src=biome?loaded.get(biome)[variant]:null;
+          const vertices=key<0?groveMesh(band):foliage(src,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
+          rec.fresh=batch(vertices,values.length/8);
+        }
+        prepared.set(key,rec);
       }
-      const b=batches.get(key),draw=b.draw;
-      b.roots=new Float32Array(values);
-      b.packed=new Float32Array(values.length);
-      draw.modelMatrix=plan.frame;
-      draw.boundingVolume=plan.bounds;
+      for(const key of batches.keys())if(!prepared.has(key)||prepared.get(key).fresh)release(key);
+      for(const [key,rec] of prepared){
+        if(rec.fresh){batches.set(key,rec.fresh);rec.fresh=null}
+        const b=batches.get(key);
+        b.roots=rec.roots;b.packed=rec.packed;
+        b.draw.modelMatrix=plan.frame;
+        b.draw.boundingVolume=plan.bounds;
+      }
+    }finally{
+      for(const rec of prepared.values())rec.fresh?.draw.vertexArray.destroy();
     }
     Object.assign(info,plan.counts);
     current=plan;pending=null;
@@ -167,7 +184,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
     info.site=lookup(lon,lat);
     info.mapRevision=woods.revision;
     woods.window.w=woods.available&&!uniforms.airOverlay?1:0;
-    if(range>24000||uniforms.airOverlay){
+    if(range>72000||uniforms.airOverlay){
       selected=null;
       light.hide();
       info.detailed=info.groves=info.trees=info.understory=info.fallen=info.bare=0;
@@ -175,23 +192,23 @@ export function vegetation(C,scene,mobile,shift,inLake){
       for(const key of batches.keys())release(key);
       return;
     }
-    visibility=clamp((24000-range)/7200,0,1);
+    visibility=clamp((72000-range)/21600,0,1);
     const slack=Math.max(110,range*.76);
     if(pending&&distance(pending,observer)>slack)pending=null;
     const tier=[98,110,122,138,165,216,238,260,284,304,315,480,950,1050,2400,2600,5700,6200,12500]
-      .filter(r=>range>r).length;
+      .filter(r=>range>r*3).length;
     if(!pending&&(!current||distance(current,observer)>Math.max(5,range*.045)||tier!==current.tier||current.mask!==woods.revision||
-       (ms-current.time>550&&(revision!==current.revision||Math.abs(current.floor-floor)>.25||
+       (ms-current.time>1050&&(revision!==current.revision||Math.abs(current.floor-floor)>.25||
           (!current.counts.groves&&!current.counts.trees&&!current.counts.understory&&ms-current.time>2200))))){
       const center=C.Cartesian3.fromDegrees(lon,lat,floor);
       const frame=C.Transforms.eastNorthUpToFixedFrame(center);
       pending={mask:woods.revision,lon,lat,range,tier,floor,frame,time:ms,revision,groups:new Map(),
-        inverse:C.Matrix4.inverseTransformation(frame,new C.Matrix4()),bounds:new C.BoundingSphere(center,range>=6200?39000:range>=2600?19500:range>=1050?9800:range>=480?5400:range>=165?3100:1600),
+        inverse:C.Matrix4.inverseTransformation(frame,new C.Matrix4()),bounds:new C.BoundingSphere(center,3*(range>=18600?39000:range>=7800?19500:range>=3150?9800:range>=1440?5400:range>=495?3100:1600)),
         counts:{detailed:0,groves:0,trees:0,understory:0,fallen:0,bare:0}};
       pending.job=populate(pending);
     }
     if(pending?.job){
-      const until=performance.now()+2.6;
+      const until=performance.now()+(mobile?1.35:1.85);
       do{
         if(pending.job.next().done){
           pending.job=null;
@@ -200,13 +217,13 @@ export function vegetation(C,scene,mobile,shift,inLake){
         }
       }while(performance.now()<until);
     }
-    if(!current||distance(current,observer)>slack*2){light.hide();return;}
+    if(!current||distance(current,observer)>slack*2||distance(current,observer)<1&&Math.abs(current.floor-floor)>4){light.hide();return;}
     info.floor=current.floor;
     enabled=true;
     C.Cartesian3.fromDegrees(lon,lat,floor,C.Ellipsoid.WGS84,point);
     C.Matrix4.multiplyByPoint(current.inverse,point,focus);
     C.Matrix4.multiplyByPoint(current.inverse,scene.camera.positionWC,eye);
-    if(range<115&&current.counts.trees+current.counts.understory){
+    if(range<345&&current.counts.trees+current.counts.understory){
       C.Cartesian3.clone(eye,light.uniforms.canopyEye);
       light.project(current,beam,batches);
     }else light.hide();

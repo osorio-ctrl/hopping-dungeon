@@ -50,14 +50,14 @@ export function woodland(C,context){
 }
 
 // Fixed geographic cells, in metres. The camera only selects the rings.
-export function* groveCells(lon,lat,range,near){
+export function* groveCells(lon,lat,range,near,scale=1){
   const bands=[[18,range>950?0:near-52,560],[52,range>2400?0:470,1610],
     [116,range>5700?0:1400,3540],[250,range>12500?0:3110,7610],
     [540,6650,16100],[1100,14200,33500]];
   for(let band=0;band<bands.length;band++){
     if(range<[0,165,480,1050,2600,6200][band])break;
     if(range>[2400,5700,12500,Infinity,Infinity,Infinity][band])continue;
-    const [step,inner,outer]=bands[band];
+    const [step,inner,outer]=bands[band].map(r=>r*scale);
     const n=Math.ceil(outer/step)+1,mid=Math.floor(lat*111195/step);
     for(let j=mid-n;j<=mid+n;j++){
       const y=(j+.5)*step/111195;

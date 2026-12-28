@@ -17,7 +17,7 @@ const launchRadius=distance=>Math.min(1.25,distance*.4);
 export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,support=height,solid=fastHeight){
  const simulation=elements(field,support,fastHeight,inLake,Math.random,solid);
  const sync=terrainEffects(C,scene,mat,field,fastHeight),draw=effects(C,scene,field,fastHeight,simulation);
- let time=0,cast,shield,shock=0,frame=0,casts=[],slip=1;
+ let time=0,cast,shield,shock=0,casts=[],slip=1;
  let orbit,charge=0,socket;
  const face=()=>state.travel??0;
  const ui=menu(start,reset,activate,prepare,cancel,n=>ink.adjustArea(n),cancelLaunch);
@@ -103,7 +103,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    return {target,spell,level,self,distance,radius,area,stream};
  }
  function start(dir=face(),held=false,distance,area=1){
-   if(cast||state.free||state.body?.lift||state.body?.roll)return;
+   if(cast||state.free||state.map||state.body?.lift||state.body?.roll)return;
    if(state.range>playRange){activate();ui.notify('Acercando la cámara. Vuelve a lanzar.');return}
    const planAtRelease=plan(dir,held,distance,area);
    const {target,spell,level,self,stream}=planAtRelease;
@@ -144,14 +144,13 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      simulation.wind(q,p.family==='twister'?'vortex':p.op,dir,l,e.area);
    for(const s of shots)hit(s.q,s.spell,s.level);
    e.shots=shots;
-   if(ui.shake&&!state.free&&Math.hypot(...offset(state,q))<90){
+   if(ui.shake&&!(state.free||state.map)&&Math.hypot(...offset(state,q))<90){
      shock=(.4+.2*l)*(['void','lava','stone','storm'].includes(p.family)?1:.4);
-     frame=shock>.5?2:0;
    }
  }
  function step(dt,observer){
    time+=dt;
-   if(state.free||state.range>playRange||ui.open)ink.cancel();
+   if(state.free||state.map||state.range>playRange||ui.open)ink.cancel();
    ink.tick(dt);charge=Math.max(0,charge-dt);
 
    if(orbit){
@@ -204,7 +203,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
        Object.assign(shield.wake,{lon:state.lon,lat:state.lat,dir:face()});
      }
    }
-   simulation.tick(dt,state,casts,impact,state.free?null:orbit);
+   simulation.tick(dt,state,casts,impact,(state.free||state.map)?null:orbit);
    if(cast?.progress>=1){
      // An idle mage keeps facing the throw. Locomotion owns travel while moving.
      if(cast.launchPoint&&!state.body.speed)state.travel=cast.dir;
@@ -214,8 +213,6 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    field.tick(dt,observer,observer.air,q=>height(q.lon,q.lat)>.2&&!inLake(q.lon,q.lat)&&!(shield&&Math.hypot(...offset(q,state))<4*shield.area));
    observer.enchanted=field.sources.some(s=>Math.hypot(...offset(s,observer))<100);
    shock*=Math.exp(-dt*7);
-   scene.canvas.style.filter=frame===2?'grayscale(1) contrast(360%) brightness(1.35)':frame===1?'contrast(165%) saturate(170%)':'';
-   if(frame)frame--;
  }
  function render(observer,h,ruby){
    if(ruby&&(ink.active||charge>0)){
@@ -224,19 +221,19 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      if(pt)socket=[pt.x,pt.y];
    }
    if(cast&&cast.age>=cast.release&&(!cast.origin||cast.channel))cast.origin=cast.orb||ruby;
-   const lamp=draw(observer,h,time,ruby,casts,shield,state.free?null:orbit);
+   const lamp=draw(observer,h,time,ruby,casts,shield,(state.free||state.map)?null:orbit);
    const wave=casts.findLast(e=>e.wave?e.wave.age<2.5:e.splash&&e.age-e.hit<2.5);
    sync(observer,lamp,wave?.wave||wave,casts,shield,simulation,time);
    scene.spellEmission=observer.range<280&&(orbit||casts.some(e=>e.age<e.hit+2||e.spell.family==='twister')||field.fires.length||shield)?1:0;
  }
  function shake(camera){
-   if(state.free)return;
+   if(state.free||state.map)return;
    if(shock<.008)return;
    camera.lookRight(Math.sin(time*91)*.017*shock);
    camera.lookUp(Math.cos(time*73)*.025*shock);
  }
  return {ink,get orbit(){return orbit},
-  get pose(){return cast||(!state.free&&!state.body.lift&&!state.body.roll&&
+  get pose(){return cast||(!(state.free||state.map)&&!state.body.lift&&!state.body.roll&&
     (ink.drawing||charge>0||ink.direction!=null)?{action:'Charge',dir:ink.direction}:null)},
   get cast(){return cast},get speed(){return slip},get shield(){return shield},get casts(){return casts},
   start,cancelLaunch,step,render,shake,ui,field,simulation};

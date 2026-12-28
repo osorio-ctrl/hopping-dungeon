@@ -1,9 +1,12 @@
+import {shadeHeader,shadeSource} from '../mage/shadows.js';
 import {plants} from '../magic/surface.js';
 import {side,spacing} from '../weather/air.js';
 import {groundSource,coverSource} from './ground.js';
 // Beyond the Last Dawn · createGrassMaterial.js, TSL translated to GLSL ES 3.
 // Local frame has east, north and height axes. Beyond uses east, up and south.
 export const vertexShaderSource=`
+${shadeHeader}
+${shadeSource}
 in vec2 corner;
 in vec3 grassRoot;
 in vec2 grassSize;
@@ -34,8 +37,8 @@ void main(){
   float seed=grassInfo.x, tier=grassInfo.z;
   vec2 offset=(grassRoot.xy-player.xy)*vec2(1.,-1.);
   float distanceXZ=length(offset);
-  float fade=tier>1.5?1.-smoothstep(14.,24.,distanceXZ):
-    tier>.5?1.-smoothstep(32.,48.,distanceXZ):1.-smoothstep(.62*reach,reach,distanceXZ);
+  float fade=tier>1.5?1.-smoothstep(42.,72.,distanceXZ):
+    tier>.5?1.-smoothstep(96.,144.,distanceXZ):1.-smoothstep(.62*reach,reach,distanceXZ);
   // The original zero-area quad has no fragments. Skip wind, terrain
   // shading and all texture reads for these fully faded instances.
   vec4 traceGround=traceSpell(grassRoot.xy-player.xy);
@@ -67,7 +70,7 @@ void main(){
     (1.-smoothstep(.5,1.5,abs(grassRoot.z-player.z)));
   vec2 bend=flow/max(14.,length(flow))*(.48+.65*wind)+push*offset/max(distanceXZ,.001);
   float compression=clamp(length(bend)*.65,0.,.65);
-  float farScale=smoothstep(24.,reach*.78,distanceXZ);
+  float farScale=smoothstep(24.,reach*.32,distanceXZ);
   float r=fract(seed*17.371);
   float variant=grassInfo.y>.5?2.:step(.25,r)+step(.75,r);
   float y=corner.y, flex=pow(y,1.4);
@@ -91,6 +94,7 @@ void main(){
   bladeColor*=mix(vec3(1.),vec3(.49,.71,.81),traceGround.z);
   if(spellFocus.z>.5)bladeColor+=fireLight(grassRoot.xy-player.xy+spellFocus.xy)*(.15+.33*y);
   bladeColor+=vec3(.105,.057,.003)*meadow*patchLight*y;
+  bladeColor*=groundShadow(mat3(czm_model)*(vec3(xy,z)-viewPos));
 }`;
 export const fragmentShaderSource=`
 in vec2 atlasUV;

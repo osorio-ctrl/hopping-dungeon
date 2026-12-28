@@ -1,3 +1,4 @@
+import {shadeMap,shadeHeader,shadeSource} from '../mage/shadows.js';
 import {aperture} from '../mage/visibility.js';
 import {fireSource,lightUniforms} from '../magic/surface.js';
 import {bytes} from '../assets.js';
@@ -26,6 +27,8 @@ void main(){
 const fragmentShaderSource=`
 uniform vec4 mageWindow;
 ${aperture}
+${shadeHeader}
+${shadeSource}
 in vec3 local;
 in vec3 rock;
 in vec3 traits;
@@ -55,7 +58,7 @@ void main(){
       c+=fireLight(sp)*(.28+c*.43+wet*.16);
     }
   }
-  out_FragColor=vec4(c,1.);
+  out_FragColor=vec4(c*groundShadow(rock),1.);
 }`;
 
 export function decodeScree(buffer){
@@ -70,8 +73,9 @@ export function decodeScree(buffer){
 
 // Parent stones shed increasingly small fragments in fans. Add finer
 // clusters only at close range, keeping anchors on fixed geographic cells.
-export function* scatter(lon,lat,range){
-  for(const [spacing,radius,height] of [[32,235,500],[9,82,175],[3,29,60]]){
+export function* scatter(lon,lat,range,scale=1){
+  for(const [spacing,extent,lod] of [[32,235,500],[9,82,175],[3,29,60]]){
+    const radius=extent*scale,height=lod*scale;
     if(range>=height)continue;
     const mid=Math.round(lat*111195/spacing),span=Math.ceil(radius/spacing)+1;
     for(let j=mid-span;j<=mid+span;j++){
@@ -85,9 +89,10 @@ export function* scatter(lon,lat,range){
         const u=(k+r(1)-.5)*360/cols-180,v=(j+r(2)-.5)*spacing/111195;
         const d=Math.hypot(wrap(u-lon)*cols*spacing/360,(v-lat)*111195);
         if(d>=radius)continue;
+        if(d>extent&&r(35)>(extent/d)**2)continue;
         const size=(.024+.106*r(3)**2)*spacing*clamp((radius-d)/(.23*radius),0,1)*clamp((height-range)/(.29*height),0,1);
         const angle=r(4)*Math.PI*2;
-        for(let m=0;m<2+6*r(5);m++){
+        for(let m=0;m<(d>extent?2:2+6*r(5));m++){
           const a=angle+(r(6+m)-.5)*3.5,reach=m?size*(1+.36*m):0;
           const radius=m?size*(.31+.5*r(15+m))/Math.sqrt(m+1):size;
           if(radius<.047)continue;
@@ -136,7 +141,7 @@ export function rubble(C,scene,inLake,field,ground){
           strideInBytes:32,offsetInBytes:(index-1)*16,instanceDivisor:1}))]});
       const command=new C.DrawCommand({vertexArray,shaderProgram:shader,renderState:state,pass:C.Pass.OPAQUE,
         primitiveType:C.PrimitiveType.TRIANGLES,count:mesh.length/3,instanceCount:0,
-        uniformMap:{mageWindow:()=>u.mageWindow,...lightUniforms(u),spellMap:()=>u.spellMap,spellEye:()=>u.spellEye,spellEast:()=>u.spellEast,spellNorth:()=>u.spellNorth,
+        uniformMap:{...shadeMap(u),mageWindow:()=>u.mageWindow,...lightUniforms(u),spellMap:()=>u.spellMap,spellEye:()=>u.spellEye,spellEast:()=>u.spellEast,spellNorth:()=>u.spellNorth,
           sunWorld:()=>u.sunWorld,detailPhase:()=>u.detailPhase}});
       return {mesh,command,instances};
     });
@@ -161,7 +166,7 @@ export function rubble(C,scene,inLake,field,ground){
     const frame=C.Transforms.eastNorthUpToFixedFrame(center),inverse=M.inverseTransformation(frame,new M());
     const positions=groups.map(()=>[]);
     let largest=0,smallest=Infinity,count=0,k=0;
-    for(const c of scatter(lon,lat,range)){
+    for(const c of scatter(lon,lat,range,3)){
       if(++k%40===0)yield;
       work.longitude=c.lon*rad;work.latitude=c.lat*rad;
       const h=surfaceHeight(C,globe,work,false);
@@ -179,13 +184,13 @@ export function rubble(C,scene,inLake,field,ground){
       a.push(pt.x,pt.y,pt.z,c.radius,Math.cos(c.angle),Math.sin(c.angle),h,.09+.14*c.mesh/10);
       count++;largest=Math.max(largest,c.radius);smallest=Math.min(smallest,c.radius);
     }
-    const bounds=new C.BoundingSphere(center,640);
+    const bounds=new C.BoundingSphere(center,1920);
     nearby.clear();
     groups.forEach(({command,instances},i)=>{
       const a=new Float32Array(positions[i]);
       if(a.length)instances.copyFromArrayView(a);
       groups[i].data=a;
-      for(let j=0;j<a.length;j+=8)indexRock(nearby,groups[i].mesh,a,j);
+      for(let j=0;j<a.length;j+=8)if(Math.abs(a[j])<84&&Math.abs(a[j+1])<84)indexRock(nearby,groups[i].mesh,a,j);
       command.modelMatrix=frame;command.boundingVolume=bounds;command.instanceCount=a.length/8;
     });
     Object.assign(info,{count,largest,smallest:count?smallest:0});
@@ -200,7 +205,7 @@ export function rubble(C,scene,inLake,field,ground){
     }
     function add(q,rock,h,solid){
       const group=groups[rock.mesh];
-      if(!group||!Number.isFinite(h)||distance(observer,q)>170)return;
+      if(!group||!Number.isFinite(h)||distance(observer,q)>510)return;
       V.fromDegrees(q.lon,q.lat,h,C.Ellipsoid.WGS84,pt);
       M.multiplyByPoint(origin.inverse,pt,pt);
       const row=[pt.x,pt.y,pt.z,rock.radius,Math.cos(rock.angle),Math.sin(rock.angle),h,.09+.14*rock.mesh/10];
@@ -209,7 +214,7 @@ export function rubble(C,scene,inLake,field,ground){
       if(solid)indexRock(deposited,group.mesh,row,0);
     }
     for(const edit of field.edits){
-      if(!edit.rock||distance(observer,edit)>110)continue;
+      if(!edit.rock||distance(observer,edit)>330)continue;
       add(edit,edit.rock,ground(edit.lon,edit.lat)-.13*edit.rock.radius,true);
     }
     for(const q of field.flying)add(q,q.rock,q.h,false);
@@ -218,7 +223,7 @@ export function rubble(C,scene,inLake,field,ground){
   let enabled=false;
   function tick(observer,floor,t){
     const {lon,lat,range}=observer;
-    enabled=groups&&range<500&&Math.abs(lat)<78&&!u.airOverlay;
+    enabled=groups&&range<1500&&Math.abs(lat)<78&&!u.airOverlay;
     if(!enabled){job=null;origin=null;info.count=0;return;}
     if(job&&distance(job,observer)>30)job=null;
     if(!job&&(!origin||distance(origin,observer)>3||Math.abs(range-origin.range)>Math.max(2,range*.07)||
@@ -230,7 +235,7 @@ export function rubble(C,scene,inLake,field,ground){
       const end=performance.now()+1.35;
       do{if(job.tasks.next().done){job=null;break;}}while(performance.now()<end);
     }
-    enabled=origin&&distance(origin,observer)<48;
+    enabled=origin&&distance(origin,observer)<48&&(distance(origin,observer)>1||Math.abs(origin.floor-floor)<4);
     if(enabled&&field)magicalStones(observer);
   }
   scene.primitives.add({

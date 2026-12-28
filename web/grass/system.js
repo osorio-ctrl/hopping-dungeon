@@ -1,3 +1,4 @@
+import {shadeMap} from '../mage/shadows.js';
 import {foliageStencil} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
 import {visibleRoots,reusable} from './visibility.js';
@@ -18,7 +19,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
   const {context,globe}=scene;
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
-  const material=globe.material,reach=mobile?96:142;
+  const material=globe.material,reach=3*(mobile?96:142);
   let queue=[],lastScan=-Infinity,previousHeading=0;
   const lastPlayer=new C.Cartesian3(),lastView=new C.Cartesian3();
   let anchorPoint,frame,inverse,noise,atlas,wind,shader,uniformMap;
@@ -55,7 +56,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
     atlas.generateMipmap();
     material.uniforms.tuftAtlas=atlas;
     shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:attributes});
-    uniformMap={...plantUniforms(material.uniforms),airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
+    uniformMap={...shadeMap(material.uniforms),...plantUniforms(material.uniforms),airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
       grassAtlas:()=>atlas,grassNoise:()=>wind,player:()=>player,viewPos:()=>view,
       detailPhase:()=>material.uniforms.detailPhase,
       sunWorld:()=>material.uniforms.sunWorld,
@@ -113,7 +114,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
     C.Matrix4.multiplyByPoint(frame,point,point);
     C.Cartographic.fromCartesian(point,C.Ellipsoid.WGS84,work);
     if(inLake(work.longitude/rad,work.latitude/rad))return NaN;
-    const h=surfaceHeight(C,globe,work);
+    const h=surfaceHeight(C,globe,work,false);
     // Transform elevation back to tangent height, including Earth's curvature.
     return Number.isFinite(h)?h-work.height:NaN;
   }
@@ -131,7 +132,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
     c.mid=(low+high)/2;
     const center=C.Matrix4.multiplyByPoint(frame,new C.Cartesian3(x0+S/2,y0+S/2,c.mid),new C.Cartesian3());
     c.bounds=new C.BoundingSphere(center,Math.hypot(S*.71,(high-low)/2)+2);
-    const patch={cx,cy,tier,heights};
+    const patch={cx,cy,tier,heights,sparse:c.sparse};
     if(!worker)return plantBuffer(patch,noise);
     c.patch=patch;
     const id=++sequence;
@@ -164,12 +165,14 @@ export function grassLayer(C,scene,mobile,shift,inLake){
     queue=[];
     for(const c of plan){
       const old=chunks.get(c.key);
-      const tier=c.d<30+(old?.tier===2?4:0)?2:c.d<59+(old?.tier>=1?4:0)?1:0;
+      const tier=c.d<84+(old?.tier===2?6:0)?2:c.d<156+(old?.tier>=1?8:0)?1:0;
+      // Distant grass uses fewer clusters from the same fixed world lattice.
+      const sparse=c.d>(old?.sparse===4?175:195)?4:c.d>(old?.sparse?44:52)?2:1;
       const pending=waiting.get(c.key);
-      if(pending&&pending.epoch===epoch&&pending.tier===tier)continue;
+      if(pending&&pending.epoch===epoch&&pending.tier===tier&&pending.sparse===sparse)continue;
       if(pending)waiting.delete(c.key);
-      if(old&&old.tier===tier&&old.epoch===epoch)continue;
-      queue.push({...c,tier,epoch});
+      if(old&&old.tier===tier&&old.epoch===epoch&&old.sparse===sparse)continue;
+      queue.push({...c,tier,epoch,sparse});
     }
     lastScan=t;previousHeading=heading;
     C.Cartesian3.clone(player,lastPlayer);
@@ -178,9 +181,9 @@ export function grassLayer(C,scene,mobile,shift,inLake){
   function tick({lon,lat,range,heading},height,t){
     seconds=t/1000;
     material.uniforms.grassTime=seconds;
-    visibility=(1-smooth(range,155,395))*material.uniforms.meadows;
+    visibility=(1-smooth(range,465,1185))*material.uniforms.meadows;
     // Warm actual cards while descending, before they are large enough to see.
-    const warm=Math.abs(lat)<71&&range<540&&!!shader&&height<3100&&height>.2;
+    const warm=Math.abs(lat)<71&&range<1620&&!!shader&&height<3100&&height>.2;
     enabled=warm&&visibility>0;
     if(!warm){
       if(chunks.size||tasks.size)clear();
@@ -230,7 +233,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
   const packed=new Float32Array(CELLS*CELLS*11);
   function compact(c){
     if(reusable(c,player,localPlanes))return;
-    const length=visibleRoots(c.roots,player,reach,localPlanes,packed);
+    const length=visibleRoots(c.roots,player,reach,localPlanes,packed,3);
     c.selection??=[];
     for(let i=0;i<localPlanes.length;i++)
       c.selection[i]=C.Cartesian4.clone(localPlanes[i],c.selection[i]);

@@ -174,6 +174,11 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    const ruby=socket(pos(world(32))),left=pos(world(26)),right=pos(world(14));
    const origin=motion?.emission==='center'?socket(left.map((n,i)=>(n+right[i])*.5)):
      motion?.emission==='palm'?socket(left):ruby;
-   return {contacts,ruby,origin,motion,staff,wind:[local[0],local[2]]};
+   const joints={};
+   for(const i of [1,3,4,7,8,9,12,13,14,19,20,21,24,25,26,32]){
+     const [x,y,z]=pos(world(i));
+     joints[i]=[(s*x+c*z)*scale,(-c*x+s*z)*scale,y*scale];
+   }
+   return {contacts,ruby,origin,motion,staff,joints,wind:[local[0],local[2]]};
  };
 }

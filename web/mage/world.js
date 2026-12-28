@@ -66,7 +66,7 @@ export function mage(C,scene,query,widget,inLake){
       actor.errorEvent.addEventListener(unavailable);
     }).catch(unavailable);
   function tick(state,surface,moving,dt,sample,air,cast,frozen){
-    const {lon,lat,range,heading,travel,free}=state;
+    const {lon,lat,range,heading,travel}=state,free=state.free||state.map;
     // Charge is an authored clip. Only the release needs the procedural cast solver.
     const aim=cast?.dir,charging=cast?.action==='Charge';
     if(charging)cast=null;

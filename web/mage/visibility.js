@@ -12,7 +12,7 @@ bool betweenMageAndEye(vec3 eyeSpace,vec4 aperture){
 export function placeWindow(C,scene,u,state,surface,visible){
   const cut=u.mageWindow;
   cut.z=0;
-  if(!visible||state.free||state.range>120||!Number.isFinite(surface))return;
+  if(!visible||state.free||state.map||state.range>120||!Number.isFinite(surface))return;
   const center=C.Cartesian3.fromDegrees(state.lon,state.lat,surface+(state.body.lift||0)+(state.body.swimming?.55:1.16));
   const screen=C.SceneTransforms.worldToWindowCoordinates(scene,center);
   if(!screen)return;
@@ -22,7 +22,13 @@ export function placeWindow(C,scene,u,state,surface,visible){
   cut.x=screen.x*w/canvas.clientWidth;
   cut.y=h-screen.y*h/canvas.clientHeight;
   cut.z=Math.max(23,2.32*h*scene.camera.frustum.projectionMatrix[5]/(2*depth));
-  cut.w=depth-.34;
+  // From above, the near half of the supporting floor is closer than
+  // the centre of the model, but it is not an obstacle.
+  const down=Math.max(0,Math.sin(state.aimView?.pitch||0));
+  cut.w=depth-.34-down*(state.body.swimming?.55:1.16);
+  const feet=C.SceneTransforms.worldToWindowCoordinates(scene,C.Cartesian3.fromDegrees(state.lon,state.lat,surface));
+  u.mageFloor.x=feet?h-feet.y*h/canvas.clientHeight:0;
+  u.mageFloor.y=scene.camera.positionCartographic.height-surface;
 }
 
 // The foliage shaders already discard holes in their leaf and grass atlases.

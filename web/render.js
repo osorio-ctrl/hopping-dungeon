@@ -1,3 +1,4 @@
+import {shadeUniforms,shadeSource} from './mage/shadows.js';
 import {volumeSource} from './magic/interior.js';
 import {aperture} from './mage/visibility.js';
 import {uniforms,groundColor,fireSource} from './magic/surface.js';
@@ -27,7 +28,7 @@ export function appearance(C,scene,atlas,data,rocks=false,walls=false){
   const material=new C.Material({
     translucent:false,
     fabric:{type:'HoppingSurface',uniforms:{
-      ...uniforms(C),mageWindow:new C.Cartesian4(),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
+      ...uniforms(C),...shadeUniforms(C),mageWindow:new C.Cartesian4(),mageFloor:new C.Cartesian2(),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
       airWind:new C.Cartesian2(),airEye:new C.Cartesian2(),airOverlay:0,microWeight:0,
       airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
       coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,sunWorld:new C.Cartesian3(1,0,0),meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
@@ -35,7 +36,9 @@ export function appearance(C,scene,atlas,data,rocks=false,walls=false){
 ${aperture}
 ${volumeSource}
 ${fireSource}
+${scene.context._gl.getParameter(scene.context._gl.MAX_TEXTURE_IMAGE_UNITS)<18?'#define HD_COMPACT_SEA':''}
 ${waterSource}
+${shadeSource}
 ${groundSource}
 ${rocks?mineralSource:''}
 ${rocks&&walls?wallSource:''}
@@ -46,7 +49,7 @@ ${joinSource}
 czm_material czm_getMaterial(czm_materialInput inputData){
   czm_material m=czm_getDefaultMaterial(inputData);
   vec3 eye=inputData.positionToEyeEC;
-  if(betweenMageAndEye(-eye,mageWindow))discard;
+  if(betweenMageAndEye(-eye,mageWindow)&&(mageFloor.y<0.||gl_FragCoord.y>mageFloor.x))discard;
   float dist=length(eye);
   vec3 world=(czm_inverseView * vec4(-eye,1.)).xyz;
   vec3 up=hdUp(world);
@@ -167,6 +170,7 @@ czm_material czm_getMaterial(czm_materialInput inputData){
     vec2 xy=spellEye.xy-vec2(dot(eyeWorld,spellEast),dot(eyeWorld,spellNorth));
     wallMaterial(color,vec3(xy,h),-1.,dot(up,normal),wallMap,wallCount,surfTime);
   }
+  color*=groundShadow(-eyeWorld);
   m.diffuse=clamp(color,0.,1.);
   m.alpha=1.;
   return m;

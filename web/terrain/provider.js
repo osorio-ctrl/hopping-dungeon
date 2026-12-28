@@ -22,7 +22,7 @@ export function terrainProvider(C,base,mobile,rocks){
     if(!rocks)return original;
     const ground=uplift(original,bounds,side,base,rocks.fields,rocks.lake);
     return border?carveWalls(ground,bounds,side):ground;
-  },{concurrency:mobile?6:10,speculative:2,budget:mobile?220:480});
+  },{concurrency:mobile?6:10,speculative:2,budget:mobile?440:900});
   C.TerrainProvider.heightmapTerrainQuality=.58;
   const provider=new C.CustomHeightmapTerrainProvider({
     width:SIZE,height:SIZE,credit:'Mapzen / AWS Terrain Tiles · NOAA ETOPO · IGN LiDAR HD · Copernicus DEM',
@@ -37,7 +37,13 @@ export function terrainProvider(C,base,mobile,rocks){
       const [x,y]=tileAt(lon,lat,z);
       if(available(x,y,z))focus.push({x,y,level:z,key:terrainKey(x,y,z)});
     }
-    stream.setPlan([...focus,...terrainPlan({lon,lat,height,heading},mobile).filter(t=>available(t.x,t.y,t.level))]);
+    const ring=terrainPlan({lon,lat,height,heading},mobile);
+    const far=terrainPlan({lon,lat,height,heading},mobile,3);
+    const warm=new Map();
+    for(const tile of [...focus,...ring,...far]){
+      if(!warm.has(tile.key)&&available(tile.x,tile.y,tile.level))warm.set(tile.key,tile);
+    }
+    stream.setPlan([...warm.values()]);
   }
   return {provider,stream,plan,diagnostics};
 }

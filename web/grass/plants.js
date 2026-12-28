@@ -4,10 +4,10 @@ const smooth=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 
 // Pure part of the Beyond sampler. Keep the original double precision until
 // the final GPU buffer, independent of whether a worker is available.
-export function plantBuffer({cx,cy,tier,heights},noise,blocked){
+export function plantBuffer({cx,cy,tier,heights,sparse=1},noise,blocked){
   const spacing=4>>tier,side=S/spacing+1,x0=cx*S,y0=cy*S;
   const instances=[],hash=noise.hash;
-  const step=4>>tier;
+  const step=(4>>tier)*sparse;
   for(let j=0;j<CELLS;j+=step)for(let i=0;i<CELLS;i+=step){
     const gx=cx*CELLS+i,gz=cy*CELLS+j;
     const dx=(i+hash(gx,gz,1))*stride,dy=(j+hash(gx,gz,2))*stride;

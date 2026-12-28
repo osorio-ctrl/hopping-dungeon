@@ -286,3 +286,60 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 #measurement{width:154px;text-align:center;color:white;white-space:nowrap;font:700 11px monospace;font-variant-numeric:tabular-nums}
 #arcana:has(#targeting:not([hidden])) :is(#castbar,#spellnote){display:none}
 @media(pointer:fine) and (hover:hover){.playing #castbar #aim{display:none}}
+
+/* The game view is uncluttered. Keep contextual reticles, ink and touch controls. */
+#menuButton{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));border-radius:50%;background:#0b162e80;border:1px solid #fcf4d84a;box-shadow:none;z-index:6;display:none}
+@media (any-pointer:coarse){#menuButton{display:grid}}
+@media (pointer:fine){
+  #movement,#flightControls,#castbar{display:none!important}
+}
+.in-menu :is(#menuButton,#arcana,#flightControls,#movement),body:has(:is(#codex,#skyPanel,#mageView):not([hidden])) #menuButton{display:none!important}
+#gameMenu{position:fixed;inset:0;background:#050c1e61;z-index:20;display:flex;justify-content:flex-end}
+#journal{width:min(100%,382px);height:100%;overflow:auto;overscroll-behavior:contain;padding:max(22px,env(safe-area-inset-top)) 22px max(24px,env(safe-area-inset-bottom));background:linear-gradient(150deg,#152338f7,#080f20fa 85%);border-left:1px solid #91c3d444;box-shadow:-8px 0 36px #030a183b}
+#journal :is(header,#stats,#inventory,#mageTools,.travel,#weather,#freeCamera){position:static;inset:auto;transform:none;min-width:0;margin:0;padding:0;pointer-events:auto}
+#journal :is(header,#stats,#inventory,.travel,#mageTools){background:none;border:0;display:flex;align-items:center}
+#menuTitle,.options,#journal #stats,#journal .travel,#journal #mageTools{display:flex;align-items:center;justify-content:space-between;gap:7px}
+#menuTitle{padding:4px 0 19px}
+#menuTitle strong{font-size:16px;letter-spacing:2px}
+#menuTitle small{font-size:11px}
+#journal button,#journal select{min-width:0;min-height:41px;height:auto;gap:5px;border-radius:7px;padding:8px 9px;font:600 12px system-ui;display:flex;align-items:center;justify-content:center;box-shadow:none}
+#journal button:focus-visible{outline-offset:2px;outline-width:1px}
+#journal #resume,#travelHere{width:100%;background:#92e1d4;color:#0c2534;border:0;font-size:14px}
+#journal #travelHere{margin-top:12px}
+#journal h3{font-size:11px;letter-spacing:1.7px;color:#f5cf89;text-transform:uppercase;margin:20px 0 12px;display:flex;align-items:center;gap:10px}
+#journal h3:after{content:"";height:1px;background:#efc87342;flex:1}
+.options>*{flex:auto}
+#worldTools{display:grid;grid-template-columns:repeat(3,1fr);margin-top:7px}
+#journal #worldTools button{padding:6px;min-width:0;display:flex;grid-area:auto;width:auto;justify-self:stretch;flex-direction:row}
+#cloud:after{content:'Cielo'}
+#help:after{content:'Guía'}
+#grid:after{content:'Píxel'}
+#journal #cameraTools button{padding:6px;display:flex}
+#journal #cameraTools :is(#plus,#minus){font-size:19px}
+#journal .travel{margin-top:8px}
+#journal #distance{flex:1;min-width:30px}
+#journal #stats{margin-top:7px}
+#journal #mageTools select{width:0;flex:1}
+#journal #mageTools button{font-size:12px}
+#credits{margin-top:18px;border-top:1px solid #ffffff24;padding-top:14px}
+#credits .cesium-widget-credits{position:static;display:block;width:auto;max-width:100%;font-size:11px}
+#closeClimate{position:absolute;right:5px;top:4px;min-width:30px;height:30px;font-size:16px}
+#climate>div:first-child{padding-right:29px}
+@media (pointer:coarse){
+  #movement,#flightControls{opacity:.66}
+  #movement:active,#flightControls:active{opacity:1}
+  #castbar #grimoire,#castbar #aim{display:none}
+  #castbar #throw{opacity:.78}
+}
+
+.loading #globe{opacity:0}
+#globe{transition:opacity .36s ease}
+.loading #menuButton{visibility:hidden}
+#credits .cesium-credit-textContainer{white-space:normal}
+#credits .cesium-credit-expand-link{cursor:pointer}
+.cesium-credit-lightbox-overlay{z-index:60!important}
+
+#journal #worldTools button{height:43px}
+#journal #worldTools svg{height:17px;width:17px}
+#journal #cameraTools #freeCamera{flex-direction:row}
+#journal #help{font-size:12px}

@@ -4,15 +4,23 @@
 
 # Hopping Dungeon · Tierra 3D
 
-Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
+Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. Abre el menú con **Esc** en ordenador o **☰** en celular. Allí encontrarás los controles de cámara, el grimorio, los destinos, la hora, el clima y los créditos de Cesium.
+
+La versión predeterminada recupera el relieve de [TerraGenesis anterior a las formaciones añadidas](https://github.com/osorio-ctrl/hopping-dungeon/tree/backup/terreno-antes-de-rocas-ad48da6). Conserva las piedras 3D, sus colisiones y las modificaciones locales de magia. Puedes comparar con [terreno Genshin](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?magia=1&terreno=genshin).
+
+Al alejarte más de 120 m, mueve el mapa con WASD o arrastrando. La maga se queda en su posición. Vuelve a ella con **Inicio** o **Maga**. Para trasladarla al punto que estás mirando, elige **Viajar al centro del mapa**.
+
+La sombra principal sigue al Sol o la Luna. Tres proyecciones más tenues completan la iluminación. Los árboles proyectan las máscaras de sus hojas sobre el suelo y los arbustos dejan la cara y la ropa de la maga sin esa proyección. El agua y el viento mágicos actúan en las celdas cercanas. El cielo sigue el pronóstico regional.
+
+El juego amplía al triple el radio de detalle cercano con niveles de detalle progresivos y menor densidad a distancia. Los equipos con 16 unidades de textura usan una variante del océano con desplazamiento de la banda larga y las cuatro bandas de normales.
 
 [Comparar el relieve de los Alpes](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/relieve.html) permite deslizar la separación entre las capturas y abrir cada encuadre en 3D. La pared fracturada solo se activa con `?paredes=1`.
 
-En **? → Caldera, Crestas, Desfiladero o Pedregal** puedes recorrer los nuevos macizos y acercarte a las piedras sueltas. [Comparación con el terreno anterior y generador en Python](docs/rocas.md).
+Con el terreno Genshin, en **Guía → Caldera, Crestas, Desfiladero o Pedregal** puedes recorrer los nuevos macizos y acercarte a las piedras sueltas. [Comparación con el terreno anterior y generador en Python](docs/rocas.md).
 
 Inspecciona los modelos en [Follaje 3D](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/follaje.html). Puedes cambiar la iluminación, el viento y el nivel de detalle. [Controles, distancias y pruebas de luz](docs/follaje.md).
 
-Abre **? → Amazonia** para recorrer la selva, **? → Dosel** para verla desde arriba y **? → Herbario** para consultar la ecorregión, la cobertura vegetal y la fauna característica. En el [herbario ilustrado](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/herbario.html) puedes girar los 70 árboles y las 70 plantas. [Catálogo, capturas y datos de origen](docs/flora.md).
+Abre **Guía → Amazonia** para recorrer la selva, **Guía → Dosel** para verla desde arriba y **Guía → Herbario** para consultar la ecorregión, la cobertura vegetal y la fauna característica. En el [herbario ilustrado](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/herbario.html) puedes girar los 70 árboles y las 70 plantas. [Catálogo, capturas y datos de origen](docs/flora.md).
 
 | Entre las plantas | Mirando hacia arriba | A 740 m sobre el bosque |
 | --- | --- | --- |
@@ -26,7 +34,7 @@ Pulsa el icono de nube y elige **Ocaso** para mirar hacia el Sol. Puedes editar 
 
 ![Cielo del Caribe al atardecer](docs/media/cielo-ocaso.png)
 
-Prueba **? → Borrasca** para seguir el viento a tres alturas y **? → Playa** para observar las olas. En **? → Córcega** puedes ver cómo vuelve el agua al mar y en **? → Lago Lemán** puedes comparar las ondulaciones del lago. [Ver la secuencia de la resaca](docs/resaca.md). [Cómo funcionan las celdas de aire y agua, con capturas](docs/clima.md). [Comparación de la costa, el zoom y el rendimiento](docs/mareas.md).
+Prueba **Guía → Borrasca** para seguir el viento a tres alturas y **Guía → Playa** para observar las olas. En **Guía → Córcega** puedes ver cómo vuelve el agua al mar y en **Guía → Lago Lemán** puedes comparar las ondulaciones del lago. [Ver la secuencia de la resaca](docs/resaca.md). [Cómo funcionan las celdas de aire y agua, con capturas](docs/clima.md). [Comparación de la costa, el zoom y el rendimiento](docs/mareas.md).
 
 ![Relieve de Montenvers con el mago en la cresta](docs/media/montenvers.png)
 
@@ -36,7 +44,7 @@ Prueba **? → Borrasca** para seguir el viento a tres alturas y **? → Playa**
 
 ![Oleaje y espuma de AnyWater en el Caribe](docs/media/caribe.png)
 
-En Montenvers, camina por la ladera para ver cómo el viento y el personaje mueven las plantas. Para probar el oleaje pulsa **? → Caribe**. El control de tamaño de píxel afecta a toda la imagen.
+En Montenvers, camina por la ladera para ver cómo el viento y el personaje mueven las plantas. Para probar el oleaje pulsa **Guía → Caribe**. El control de tamaño de píxel afecta a toda la imagen.
 
 Capturas de Chromium de la versión anterior a los controles de pasto y giro. También puedes ver el [globo](docs/media/mobile-orbita.png) y la [ladera](docs/media/mobile-mago.png) en pantalla móvil emulada, junto con el [oleaje del Caribe](docs/media/mobile-caribe.png).
 
@@ -50,7 +58,7 @@ Capturas de Chromium de la versión anterior a los controles de pasto y giro. Ta
 
 ## Maga de rubí
 
-El visor usa el personaje animado de `web/mage/maga.glb` sobre el terreno. A 120 m o menos aparecen la palanca y los botones de movimiento. El desplazamiento devuelve el selector a **Auto**. Puedes girar la cámara mientras caminas y saltar sin soltar la palanca. En el agua los botones cambian a **Rápido** e **Impulso**. Prueba la [natación en el Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?lon=-70&lat=16&range=11). Si el modelo aún está cargando, aparece el personaje 2D temporalmente.
+El visor usa el personaje animado de `web/mage/maga.glb` sobre el terreno. En pantalla táctil, a 120 m o menos aparecen la palanca y los botones de movimiento. El desplazamiento devuelve el selector a **Auto**. Puedes girar la cámara mientras caminas y saltar sin soltar la palanca. En el agua los botones cambian a **Rápido** e **Impulso**. Prueba la [natación en el Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?lon=-70&lat=16&range=11). Si el modelo aún está cargando, aparece el personaje 2D temporalmente.
 
 Abre **Maga 3D** para girarla, comprobar sus huesos y recorrer las 13 acciones fotograma por fotograma. Prueba [Sacar el bastón](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/maga.html?action=Draw) para ver el gesto completo. Al desplazarse y atacar físicamente, la maga tiene las manos libres. Al lanzar magia, gira el torso, busca el mango detrás del hombro derecho y lleva el bastón al frente. Al terminar lo guarda. El selector del mapa permite repetir una acción sin modificar las físicas del terreno. El visor de detalle también está en `/maga.html` y se puede empaquetar por separado con `npm run mage`.
 
@@ -139,11 +147,11 @@ Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 11 m de
 
 ## Cámara libre
 
-Pulsa **Libre**, justo encima del botón **+**, o abre el visor con `?free=1`. La cámara se separa en el punto donde estás mirando. Puedes cruzar la pradera y mirar las nubes sin mover a la maga ni recoger cristales. **Maga** devuelve la vista al personaje. En vuelo, el indicador inferior muestra el rumbo, la inclinación y la altura sobre el terreno.
+Pulsa **Libre** en el menú de cámara o abre el visor con `?free=1`. La cámara se separa en el punto donde estás mirando. Puedes cruzar la pradera y mirar las nubes sin mover a la maga ni recoger cristales. **Maga** devuelve la vista al personaje. En vuelo, el indicador inferior muestra el rumbo, la inclinación y la altura sobre el terreno.
 
 | Acción | Pantalla táctil | Ratón y teclado |
 | --- | --- | --- |
-| Entrar y volver | Libre / Maga | F para alternar o Esc para volver |
+| Entrar y volver | Libre / Maga | F para alternar o Inicio para volver |
 | Mirar en cualquier dirección | Desliza un dedo | Arrastra con el ratón o usa las flechas |
 | Volar y desplazarte lateralmente | Palanca izquierda | WASD y Mayús para acelerar |
 | Subir y bajar | Flechas de la derecha | E para subir y Q para bajar |
@@ -156,12 +164,12 @@ Puedes mover la palanca con un pulgar y girar con el otro. Para encuadrar el Sol
 
 | Acción | Controles |
 | --- | --- |
-| Acercar y alejar | Rueda, pellizco, barra inferior o + y − |
+| Acercar y alejar | Rueda, pellizco, barra del menú o + y − |
 | Caminar | Palanca izquierda o WASD. Desde lejos puedes arrastrar el terreno |
 | Correr | Pulsa **Correr** para alternar o mantén Mayús |
 | Saltar | **Saltar** o Espacio. Puedes dirigir el salto en el aire |
 | Esquivar hacia atrás | **Esquivar** o C |
-| Elegir un punto | De lejos, toca el planeta para centrarlo. A menos de 450 m, toca el suelo para caminar |
+| Elegir un punto | De lejos, toca el planeta para centrar la cámara. En modo Caminar, a 120 m o menos, toca el suelo para caminar |
 | Probar la vegetación | **Pasto** muestra u oculta las plantas y la cobertura lejana. **Giro** rota la cámara hasta que vuelvas a pulsarlo o gires a mano |
 | Girar e inclinar | Cerca de la maga usa el botón derecho, dos dedos o un dedo en modo Caminar. Desde lejos usa dos dedos o el botón derecho. También sirven Q/E y las flechas |
 | Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
