@@ -1,9 +1,10 @@
+import {joinSource} from './joins.js';
 import {shoreSource} from './shore.js';
 import {landPixels} from './land.js';
 import {groundSource,coverSource} from './grass/ground.js';
 import {waterSource} from './anywater/surface.js';
 import {seaUniforms} from './anywater/ocean.js';
-// Terrain vertices are untouched. All shading uses Cesium's actual 3D surface.
+// The base terrain stays intact. Only shared edges use a draw-time correction.
 export function appearance(C,scene,atlas,data){
   const canvas=document.createElement('canvas');
   canvas.width=3600;canvas.height=1800;
@@ -19,12 +20,13 @@ export function appearance(C,scene,atlas,data){
   palette.generateMipmap();
   const material=new C.Material({
     translucent:false,
-    fabric:{type:'HoppingSurface',uniforms:{atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,clouds:1.0,meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian2(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
+    fabric:{type:'HoppingSurface',uniforms:{joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,clouds:1.0,meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian2(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
       coastOffset:new C.Cartesian2(),coastEast:new C.Cartesian3(),coastNorth:new C.Cartesian3(),...seaUniforms(C)},source:`
 ${waterSource}
 ${groundSource}
 ${coverSource}
 ${shoreSource}
+${joinSource}
 czm_material czm_getMaterial(czm_materialInput inputData){
   czm_material m=czm_getDefaultMaterial(inputData);
   vec3 eye=inputData.positionToEyeEC;
@@ -35,6 +37,7 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   vec3 normal=normalize(czm_inverseViewRotation*face);
   normal*=sign(dot(normal,up)+.000001);
   vec3 east=hdEast(up),north=cross(up,east);
+  normal=hdJoined(normal,east,north,up,inputData.st);
   float h=inputData.height;
   vec3 color;
   if(h<.2){

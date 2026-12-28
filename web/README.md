@@ -19,6 +19,10 @@ La integración parte de la revisión `3f653c2` de `atmosphere-seamless-preview`
 3. [render.js](render.js) aplica las texturas y el sombreado de hierba, roca, nieve y agua según la posición y la pendiente. El posprocesado usa 32 niveles por canal y tramado. El botón de píxel ajusta la resolución de salida y mantiene intactos los vértices.
 4. [field.js](field.js) coloca los sprites en posiciones cartesianas 3D sobre el globo. Se reutilizan los objetos cercanos y la semilla depende de sus coordenadas. Los cristales recogidos permanecen ausentes hasta recargar la página.
 
+## Uniones de la malla
+
+[joins.js](joins.js) trata las uniones al dibujar el terreno con Cesium 1.127. El ajuste de posición se limita al perímetro de las teselas regulares de nivel 12 o superior. Desde el nivel 16, las caras junto a las líneas de muestras del modelo de elevación pueden compartir una orientación de iluminación. Consulta las [capturas y las verificaciones de los dos rumbos](../docs/uniones.md).
+
 ## Color del suelo y línea de costa
 
 El [atlas de color](land.js) se interpola entre celdas. El [material compartido por la tierra y las briznas](grass/ground.js) varía la mezcla con la posición en el planeta, la altura y la orientación de la ladera. El tamaño del píxel sigue siendo un control independiente.

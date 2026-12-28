@@ -28,6 +28,12 @@ if '--coasts' in sys.argv:
         'cordillera': 'lon=6.5976&lat=44.9034&range=124800&tilt=43&heading=-40',
     }
 
+if '--seams' in sys.argv:
+    cases = {
+        'alpine': 'lon=7.5452&lat=45.9951&range=233&block=1&tilt=23&heading=215',
+        'reverse': 'lon=7.5452&lat=45.9951&range=233&block=1&tilt=23&heading=35',
+    }
+
 # Fix only the simulation clock while terrain loads. The final frames use
 # identical timestamps for vegetation, sprite bobbing, water and camera.
 init = """
@@ -130,9 +136,18 @@ with sync_playwright() as p:
           }
           return (ready || performance.now()-window.lastVisibleChange>4000) &&
             !grass.info.pending && !hopping.shore?.info.pending;
-        }''',arg='--coasts' in sys.argv,polling=250,timeout=130000)
+        }''',arg='--coasts' in sys.argv or '--seams' in sys.argv,polling=250,timeout=130000)
         page.wait_for_timeout(1600)
         record=page.evaluate(measure)
+        if '--seams' in sys.argv:
+            record['joins']=page.evaluate('hopping.joins')
+            if record['joins'] is not None:
+                assert record['joins']['active'] and record['joins']['joined']>0 and record['joins']['faces']>0
+                assert page.evaluate('''()=>{
+                  const provider=hopping.scene.globe._surface._tileProvider;
+                  const draws=provider._drawCommands.slice(0,provider._usedDrawCommands);
+                  return draws.every(cmd=>cmd.shaderProgram.vertexShaderSource.sources.some(s=>s.includes('seamHD')));
+                }''')
         if '--coasts' in sys.argv:
             record['shore']=page.evaluate('hopping.shore?.info')
             assert page.evaluate('!!hopping.scene.globe._surface._tileProvider.materialUniformMap')
