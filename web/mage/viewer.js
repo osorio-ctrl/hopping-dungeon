@@ -1,10 +1,11 @@
-import {pose as controller} from './procedural.js';
+import {actionGlb} from "./export.js";
+import {pose as controller,twist} from './procedural.js';
 import {gestureName,styleOf} from './gestures.js';
 import {book,recipe,balls,ballDuration} from '../magic/book.js';
 import {point} from '../magic/field.js';
 import {software} from './software.js';
 import {decode} from './skin.js';
-import {labels} from './clips.js';
+import {actions as labels,actionDuration,sampleAction} from './handling.js';
 import {bytes} from '../assets.js';
 const $=id=>document.getElementById(id);
 async function start(){
@@ -12,7 +13,15 @@ const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{alp
 
 const binary=new Uint8Array(await bytes('mage/maga.glb'));
 const rig=decode(binary);
-const {data,offset,bones,clips,sample,palette}=rig;
+const download=$('download');
+let exportUrl;
+download.onclick=()=>{
+ exportUrl??=URL.createObjectURL(new Blob([actionGlb(binary)],{type:'model/gltf-binary'}));
+ download.href=exportUrl;
+};
+const {data,offset,bones,palette}=rig;
+const joints=bones.map(b=>b.local);
+let staff=false;
 function gpu(){
 function shader(type,source){let s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 const pr=gl.createProgram();
@@ -77,20 +86,20 @@ return (pose,center,cx,sx,cy,sy,unit,visible)=>{
 }
 const render=gl?gpu():software(canvas,binary,data,offset);
 function visible(name){
+ if(name==='Vara'||name==='Gema')return staff;
  if(magic)return name!=='Asiento'&&name!=='Efectos';
- if((name==='Vara'||name==='Gema')&&['Swim','Fall'].includes(action))return false;
  if(name==='Asiento')return action==='Sit';
  if(name==='Efectos')return ['Attack','Charge','Spell','Shield','Swim'].includes(action);
  return true;
 }
 const query=new URLSearchParams(document.body.dataset.preview||location.search);
 if(document.body.dataset.initial)query.set('action',document.body.dataset.initial);
-const angle={Idle:.39,Sit:.83,Run:1.23,Jump:.86,Dodge:1.06,Spell:.53,Shield:1.13,Fly:1.19,Swim:1.04,Charge:.76};
+const angle={Draw:1.17,Idle:.39,Sit:.83,Run:1.23,Jump:.86,Dodge:1.06,Spell:.53,Shield:1.13,Fly:1.19,Swim:1.04,Charge:.76};
 let portrait=false;
 let manual=false,yaw=.52,pitch=.14,zoom=1,spin=false,showBones=false;
 let magic=false,spell=recipe(10),simulate,preview,previewTime=-1,report;
 const focus={lon:0,lat:0,range:8};
-const secondsFor=()=>magic?preview.duration:clips[action].duration;
+const secondsFor=()=>magic?preview.duration:actionDuration(rig,action);
 function previewPose(){
  const targetTime=phase*preview.duration;
  // Rewind and replay the same matcher on seek. A paused camera orbit must
@@ -108,13 +117,14 @@ function previewPose(){
    previewTime+=dt;preview.progress=previewTime/preview.duration;
    report=simulate('Spell',preview.progress,dt,focus,0,0,surface,{u:1.5,v:-.65},preview);
  }
+ staff=report.staff;
  const info=report.motion;
- $('source').textContent=gestureName(spell)+' · Base '+labels[info.source]+' · f'+(info.frame+1);
+ $('source').textContent=info.handling?(info.handling==='draw'?'Sacando el bastón':'Guardando el bastón'):gestureName(spell)+' · Base '+labels[info.source]+' · f'+(info.frame+1);
  return palette();
 }
 let action='Idle',phase=0,playing=true,last=0,dirty=true;
 const centers={Jump:46,Sit:28,Swim:17,Fly:37,Fall:42,Dodge:28,Charge:39};
-const radius={Jump:120,Attack:114,Spell:144,Fly:102,Swim:111,Fall:104,Dodge:107,Charge:110,Shield:102};
+const radius={Draw:106,Jump:120,Attack:114,Spell:144,Fly:102,Swim:111,Fall:104,Dodge:107,Charge:110,Shield:102};
 const lines=bones.filter(b=>b.parent&&!['Hips','Eyes','Skirt','Staff'].includes(b.name)&&bones.indexOf(b)<=bones.findIndex(k=>k.name==='Ruby')).map(b=>{
   const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
   dot.setAttribute('fill','#fff1bb');dot.setAttribute('stroke','#422153');dot.setAttribute('r','3.6');
@@ -128,7 +138,8 @@ function draw(){
  const unit=portrait?Math.min(w/65,h/43)*zoom:magic?Math.min(w/109,h/101)*zoom:Math.min(w/(radius[action]||88),h/(radius[action]||83))*zoom;
  const cx=Math.cos(yaw),sx=Math.sin(yaw),cy=Math.cos(pitch),sy=Math.sin(pitch);
  const center=magic?[0,37,4]:[0,centers[action]||33,action==='Spell'?18:0];
- const pose=magic?previewPose():sample(action,phase);
+ if(!magic)staff=sampleAction(rig,joints,action,phase,twist);
+ const pose=magic?previewPose():palette();
  if(portrait){const head=bones.find(b=>b.name==='Head').global;for(let i=0;i<3;i++)center[i]=40*head[12+i]+11.5*head[4+i];}
  render(pose,center,cx,sx,cy,sy,unit,visible);
  if(showBones){
@@ -139,7 +150,7 @@ function draw(){
    for(const {b,el,dot} of lines){
      const [x,y]=point(b).split(' ');
      dot.setAttribute('cx',x);dot.setAttribute('cy',y);
-     dot.style.display=!magic&&b.name==='Ruby'&&['Swim','Fall'].includes(action)?'none':'';
+     dot.style.display=el.style.display=b.name==='Ruby'&&!staff?'none':'';
      el.setAttribute('d',b.global[0]**2+b.global[1]**2+b.global[2]**2<.001?'':'M'+point(b.parent)+' L'+point(b));
    }
  }

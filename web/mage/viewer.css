@@ -80,3 +80,4 @@ aside{max-height:100%;min-height:0;overflow:auto}
  #gestures label{margin:1px 0}
  aside{max-height:54dvh}
 }
+nav button[data-clip="Draw"]{grid-column:1/-1;justify-content:center}

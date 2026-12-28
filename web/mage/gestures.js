@@ -23,8 +23,8 @@ export function styleOf(p){
  return styles[p.family]||'palm';
 }
 export const gestureName=p=>names[styleOf(p)];
-const axisAngle=Math.atan2(13,28)-Math.atan2(1.6,36.6);
-const shaft=m=>unit(add(column(m,0),column(m,4),Math.tan(axisAngle)));
+export const axisAngle=Math.atan2(13,28)-Math.atan2(1.6,36.6);
+export const shaft=m=>unit(add(column(m,0),column(m,4),Math.tan(axisAngle)));
 
 // All goals are expressed in the moving chest frame. The right palm is
 // the fulcrum. The other hand can slide, detach, cast and regrip.
@@ -102,7 +102,7 @@ export function intent(cast,t,ctx){
 }
 // Analytic two-link solve in Spine space with a preferred elbow plane
 // inherited from the selected sample. No joint translation is stretched.
-function arm(m,i,goal,roll,seed){
+export function arm(m,i,goal,roll,seed){
  const sign=i===11?-1:1;
  const shoulder=pos(m[i]),upper=pos(m[i+1]),lower=pos(m[i+2]),palm=pos(m[i+3]);
  const a=size(upper),b=size(lower),c=size(palm);
@@ -137,7 +137,7 @@ export function casting(rig,world,twist){
  let aiming,reference,last,previous,prior,clock=0,pace=0,filtered,held,wasCasting=false;
  function observe(){
    const now=describe(world);
-   prior=previous;previous=now;
+   prior=previous;previous=now;return now;
  }
  function apply(cast,dt,ctx){
    clock+=dt;
@@ -220,10 +220,9 @@ export function casting(rig,world,twist){
    const compression=(g.down+.019)*w;
    m[1][13]-=compression;
    const emission=g.free?'center':g.grip||g.style==='orbit'?'ruby':'palm';
-   observe();
    return {style:g.style,source:match.clip,frame:match.index,count:match.count,cost:match.cost,
      searches:match.searches,weight:w,grip:g.grip,hover:g.free,emission,kick:g.kick,
      palms:[palmR,palmL],axis,phase:t,compression};
  }
- return {prepare:search.prepare,apply};
+ return {prepare:search.prepare,apply,observe};
 }

@@ -2,7 +2,7 @@ import {decode} from './skin.js';
 import {pose} from './procedural.js';
 import {bytes} from '../assets.js';
 import {playRange} from './motion.js';
-import {labels} from './clips.js';
+import {actions as labels,actionDuration} from './handling.js';
 
 // Geographic bearing is clockwise from north. East is zero in the local ENU frame.
 export function rotationForTravel(travel,heading,action){
@@ -17,7 +17,7 @@ export function mage(C,scene,query,widget,inLake){
   for(const [clip,name] of Object.entries(labels))menu.add(new Option(name,clip));
   if(Object.hasOwn(labels,query.get('action')))menu.value=query.get('action');
   document.getElementById('mageTools').hidden=false;
-  let actor,active,failed=false,rig,step,debug,clock=0,orientation;
+  let equipment,actor,active,failed=false,rig,step,debug,clock=0,orientation;
   const frame=new C.Matrix4(),turn=new C.Matrix3(),origin=new C.Cartesian3();
   const flyout=document.getElementById('mageView'),child=flyout.querySelector('iframe');
   inspect.onclick=()=>{
@@ -85,16 +85,18 @@ export function mage(C,scene,query,widget,inLake){
     C.Matrix3.fromRotationZ(facing,turn);
     C.Matrix4.multiplyByMatrix3(frame,turn,actor.modelMatrix);
     if(!actor.ready)return false;
+    equipment??=['Vara','Gema'].map(name=>actor.getNode(name));
     if(action!==active){
       actor.activeAnimations.removeAll();
-      actor.activeAnimations.add({name:action,loop:C.ModelAnimationLoop.REPEAT});
+      actor.activeAnimations.add({name:action==='Draw'?'Idle':action,loop:C.ModelAnimationLoop.REPEAT});
       active=action;clock=0;
     }
     menu.dataset.active=body?motion:action;
     step??=pose(C,actor,rig);
-    const duration=rig.clips[action].duration;
+    const duration=actionDuration(rig,action);
     clock=(clock+dt*(body?.rate??1))%duration;
     debug=step(action,cast?.progress??body?.phase??clock/duration,dt,state,facing,base,sample,air,cast,body);
+    for(const mesh of equipment)if(mesh)mesh.show=debug.staff;
     return true;
   }
   return {tick,ready,get debug(){return debug},get model(){return actor;}};

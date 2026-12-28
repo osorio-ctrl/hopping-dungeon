@@ -17,7 +17,7 @@ export function setAxes(m,x,y){
 }
 // A shortest-arc quaternion interpolation avoids collapsing the staff on
 // large rotations. Translation stays independent of angular inertia.
-function rotation(m){
+export function rotation(m){
  const tr=m[0]+m[5]+m[10],q=[];
  if(tr>0){
    const k=2*Math.sqrt(1+tr);

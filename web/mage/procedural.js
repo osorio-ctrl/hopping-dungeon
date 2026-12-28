@@ -1,4 +1,5 @@
-import {casting} from './gestures.js';
+import {drawStaff,sampleAction,staffPhase} from './handling.js';
+import {casting,shaft} from './gestures.js';
 import {blend} from './matching.js';
 import {clamp} from '../world.js';
 import {point} from '../magic/field.js';
@@ -16,7 +17,7 @@ function mul(a,b){
    m[i+j]=a[j]*b[i]+a[j+4]*b[i+1]+a[j+8]*b[i+2]+a[j+12]*b[i+3];
  return m;
 }
-function twist(m,axis,t){
+export function twist(m,axis,t){
  if(!t)return;
  const a=(axis+1)%3*4,b=(axis+2)%3*4;
  for(let j=0;j<3;j++){
@@ -71,9 +72,10 @@ export function pose(C,actor,rig){
    time+=dt;
    // The glTF jump contains its own rise. Let physics carry the body
    // once and retain the authored tuck, arm swing and staff motion.
+   let staff=true;
    if(cast)gesture.prepare();
    if(cast)rig.sample('Idle',time/rig.clips.Idle.duration%1);
-   else rig.sample(action,phase);
+   else staff=sampleAction(rig,m,action,phase,twist,body?.action==='Walk');
    const state=cast?'magic':body?.action||action;
    if(state!==prior){
      if(prior&&(cast||prior==='magic')){
@@ -85,7 +87,7 @@ export function pose(C,actor,rig){
    if(transition){
      changeTime+=dt;
      const f=clamp(changeTime/.19,0,1);
-     for(const i of [1,2,3,4,7,8,9,10,11,12,13,19,20,21,22,23,24,25,31]){
+     for(const i of [1,2,3,4,7,8,9,10,11,12,13,19,20,21,22,23,24,25]){
        blend(m[i],from[i],1-f*f*(3-2*f));
      }
      if(f===1)transition=false;
@@ -123,13 +125,28 @@ export function pose(C,actor,rig){
    }
    const motion=gesture.apply(cast,dt,{elevation,reach,side,wind:Math.tanh((u*s-v*c)/12),speed:clamp((body?.speed||0)/6,0,1)});
    if(cast){
+     const draw=staffPhase(cast);
+     staff=drawStaff(m,draw,twist);
+     if(transition&&draw<.32){
+       const t=draw/.32;
+       for(const i of [11,12,13,23,24,25])blend(m[i],from[i],1-t*t*(3-2*t));
+     }
+     // Feed the displayed wrists and jewel back to the next pose search.
+     const actual=gesture.observe();
+     motion.palms=[actual.slice(0,3),actual.slice(3,6)];
+     motion.axis=shaft(m[31]);
+     if(draw<1){
+       motion.grip=0;
+       motion.hover=(!staff||motion.hover&&draw>.73)?1:0;
+       motion.handling=cast.progress<.5?'draw':'stow';
+     }
      for(let i=33;i<=40;i++)for(let j=0;j<12;j++)m[i][j]*=.00001;
    }
    for(let i=0;i<33;i++)last[i].set(m[i]);
    const local=localVector(world(4),[s*u-c*v,0,c*u+s*v]);
    hair(dt,local[0]+(motion?.kick||0)*3,local[2]-(motion?.kick||0)*8,time,(i,x,z)=>{twist(m[i],2,x);twist(m[i],0,-z)});
    contacts.length=0;
-   const grounded=['Idle','Run','Shield','Attack','Spell'].includes(action)&&focus.range<190;
+   const grounded=['Idle','Run','Shield','Attack','Spell','Draw'].includes(action)&&focus.range<190;
    if(grounded)for(const i of [7,19]){
      let [x,y,z]=pos(world(i+2));
      if(motion){
@@ -166,6 +183,6 @@ export function pose(C,actor,rig){
    const ruby=socket(pos(world(32))),left=pos(world(26)),right=pos(world(14));
    const origin=motion?.emission==='center'?socket(left.map((n,i)=>(n+right[i])*.5)):
      motion?.emission==='palm'?socket(left):ruby;
-   return {contacts,ruby,origin,motion,wind:[local[0],local[2]]};
+   return {contacts,ruby,origin,motion,staff,wind:[local[0],local[2]]};
  };
 }

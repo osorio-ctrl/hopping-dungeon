@@ -48,7 +48,7 @@ Capturas de Chromium de la versión anterior a los controles de pasto y giro. Ta
 
 El visor usa el personaje animado de `web/mage/maga.glb` sobre el terreno. A 120 m o menos aparecen la palanca y los botones de movimiento. El desplazamiento devuelve el selector a **Auto**. Puedes girar la cámara mientras caminas y saltar sin soltar la palanca. En el agua los botones cambian a **Rápido** e **Impulso**. Prueba la [natación en el Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?lon=-70&lat=16&range=11). Si el modelo aún está cargando, aparece el personaje 2D temporalmente.
 
-Abre **Maga 3D** para girarla, comprobar sus huesos y recorrer las 12 acciones fotograma por fotograma. El selector del mapa permite repetir una acción sin modificar las físicas del terreno. El visor de detalle también está en `/maga.html` y se puede empaquetar por separado con `npm run mage`.
+Abre **Maga 3D** para girarla, comprobar sus huesos y recorrer las 13 acciones fotograma por fotograma. Prueba [Sacar el bastón](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/maga.html?action=Draw) para ver el gesto completo. Al desplazarse y atacar físicamente, la maga tiene las manos libres. Al lanzar magia, gira el torso, busca el mango detrás del hombro derecho y lleva el bastón al frente. Al terminar lo guarda. El selector del mapa permite repetir una acción sin modificar las físicas del terreno. El visor de detalle también está en `/maga.html` y se puede empaquetar por separado con `npm run mage`.
 
 ### Gestos y motion matching
 
@@ -56,7 +56,7 @@ Abre [Rayo en el visor de magia](https://hopping-dungeon-tierra-3d.davids-villam
 
 El controlador comparte 14 familias de gestos entre las 136 recetas. En cada búsqueda compara la postura y la velocidad de palmas, codos, pies y rubí con 258 muestras de siete clips del GLB a 24 Hz. También contrasta la trayectoria solicitada a dos y cinco fotogramas. El pie del visor indica el gesto, el clip de base y su fotograma. Los brazos se ajustan por cinemática inversa, con un punto de apoyo en la mano derecha, un segundo agarre opcional y un modo de suspensión para liberar ambas manos. Las muñecas giran y cada palma se mueve como una pieza. El modelo carece de huesos individuales en los dedos.
 
-Los gestos se calculan en tiempo real. El GLB descargable conserva sus 12 clips originales. Para añadir una receta, reutiliza su familia o define otra intención en `web/mage/gestures.js`. Las pruebas de agarre, entrada desde carrera y canalización están en `tests/gestures.test.mjs`.
+Los gestos se calculan en tiempo real. El botón **Descargar GLB** del visor de acciones genera 13 clips con el movimiento de los brazos y el bastón a 48 muestras por segundo. El modelo fuente conserva las 12 tomas originales para la búsqueda de poses. Los gestos que dependen del objetivo se calculan en el juego. Para añadir una receta, reutiliza su familia o define otra intención en `web/mage/gestures.js`. Las pruebas de agarre, entrada desde carrera y canalización están en `tests/gestures.test.mjs`.
 
 ### Cuatro proyectiles elementales
 
