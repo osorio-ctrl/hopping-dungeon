@@ -58,6 +58,23 @@ El controlador comparte 14 familias de gestos entre las 136 recetas. En cada bú
 
 Los gestos se calculan en tiempo real. El GLB descargable conserva sus 12 clips originales. Para añadir una receta, reutiliza su familia o define otra intención en `web/mage/gestures.js`. Las pruebas de agarre, entrada desde carrera y canalización están en `tests/gestures.test.mjs`.
 
+### Cuatro proyectiles elementales
+
+Abre **Magia**, toca un elemento de la primera fila, elige la potencia y pulsa **Equipar**. Toca un punto del terreno o pulsa **Lanzar** para disparar hacia delante. En teclado, 1–4 equipan el elemento y **R** lo lanza.
+
+| 1 · Fire Ball | 2 · Water Ball | 3 · Earth Ball | 4 · Wind Ball |
+| --- | --- | --- | --- |
+| ![Bola de fuego](docs/media/fire-ball.png) | ![Agua recogida del mar](docs/media/water-ball.png) | ![Extracción de roca](docs/media/earth-ball.png) | ![Vórtice de viento](docs/media/wind-ball.png) |
+| Una chispa prende, deja una estela y enciende suelo seco. | Busca agua líquida en un radio de 13 m. Sin una fuente, la humedad regula el tamaño de la bola. | Deja una cavidad y lanza la roca extraída. Necesita suelo firme. | La rotación y el impulso desvían gotas, polvo y brasas. |
+
+Prueba primero fuego y luego agua contra el mismo punto en [Pradera](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?hour=12). En el [Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?lon=-70&lat=16&hour=12), observa cómo las gotas salen del mar y la onda se expande tras el impacto.
+
+Los proyectiles avanzan en pasos de 1/60 s. Comprueban contacto con el relieve y las piedras cargadas en cada paso. El terreno conserva la excavación y la malla depositada en tierra. La huella usa los mismos atlas de roca del mundo y la roca pasa por el mismo material y la misma prueba de apoyo de los pies que el pedregal natural.
+
+El emisor y la curva de opacidad adaptan [three-particle-fire de Yomotsu](https://github.com/yomotsu/three-particle-fire/tree/2e3b72ad8731877a8a7456140ddf067edb604db3) a Cesium. La [licencia MIT](web/magic/combustion.js) acompaña al código. El combustible, el enfriamiento, la flotación, el humo y las brasas se calculan en el juego.
+
+La simulación local usa una cuadrícula de 20 × 20 × 14 celdas a 20 Hz con transporte de velocidad y nueve iteraciones de presión. Los remolinos, chorros y pulsos añaden impulso. El líquido usa 96 partículas con presión de corto alcance, cohesión y viscosidad. Una fuerza de confinamiento mantiene unida la bola hasta el contacto. La superficie visible se ajusta a la dispersión de las gotas. Son aproximaciones para juego en tiempo real. El hechizo toma el origen del agua y deja humedad, sin descontar volumen de lagos ni océanos.
+
 ### Magia en el mapa
 
 Pulsa **Magia** o **M**, elige uno o dos símbolos y selecciona una forma. **Equipar** cambia los toques del mapa a lanzamientos. **Lanzar** o **R** apunta hacia delante. Mantén el botón para canalizar Chorro o Rayo de sol hasta cuatro segundos. **Caminar** devuelve el control táctil al desplazamiento. Para desequipar el hechizo y recuperar la barra de zoom en el móvil, abre el grimorio y pulsa **Guardar**. **Impacto y cámara** desactiva el golpe de contraste y la sacudida. Por defecto respeta la preferencia de movimiento reducido.

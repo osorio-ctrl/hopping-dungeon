@@ -130,7 +130,16 @@ czm_material czm_getMaterial(czm_materialInput inputData){
       }
       breaker=vec3(tilt*weight,weight);
     }
+    float sprayCover=0.;
+    if(spellWave.w>0.&&spellEye.z>.5){
+      vec2 impact=spellEye.xy-vec2(dot(eyeWorld,spellEast),dot(eyeWorld,spellNorth))-spellWave.xy;
+      float radius=length(impact),front=radius-4.2*spellWave.z;
+      float power=spellWave.w*exp(-front*front*.6-spellWave.z*1.1)*(1.-smoothstep(1.6,2.5,spellWave.z));
+      breaker.xy+=vec2(impact.x,-impact.y)/max(.15,radius)*sin(front*6.)*power*.5;
+      sprayCover=clamp(power*(.52+.42*cos(front*6.)),0.,.85);
+    }
     vec3 sea=anyWater(eyeWorld,up,east,north,lake,breaker);
+    sea=mix(sea,vec3(.67,.94,.99),sprayCover);
     color=mix(color,sea,cover);
   }
   if(strip>0.){

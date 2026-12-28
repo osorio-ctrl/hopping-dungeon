@@ -1,7 +1,7 @@
 import {N,offset} from './field.js';
 export function uniforms(C){
  return {spellMap:C.Material.DefaultImageId,spellEast:new C.Cartesian3(),spellNorth:new C.Cartesian3(),
-   spellEye:new C.Cartesian3(),spellLamp:new C.Cartesian4(),spellTint:new C.Cartesian3()};
+   spellEye:new C.Cartesian3(),spellWave:new C.Cartesian4(),spellLamp:new C.Cartesian4(),spellTint:new C.Cartesian3()};
 }
 export const groundColor=`
   if(spellEye.z>0.){
@@ -54,8 +54,13 @@ export function terrainEffects(C,scene,mat,field){
  u.spellMap=new C.Texture({context:scene.context,source,flipY:false});
  u.spellFocus=new V();
  let version=-1,frame;
- return function sync(observer,lamp){
-   const active=observer.range<4000&&(field.edits.length||lamp);
+ return function sync(observer,lamp,splash){
+   u.spellWave.w=0;
+   if(splash){
+     const [x,y]=offset(field.anchor,splash.target);
+     C.Cartesian4.fromElements(x,y,splash.age-splash.hit,splash.splash,u.spellWave);
+   }
+   const active=observer.range<4000&&(field.edits.length||lamp||splash);
    u.spellFocus.z=u.spellEye.z=active?1:0;
    if(!active)return;
    if(version!==field.revision){

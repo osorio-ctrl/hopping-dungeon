@@ -12,6 +12,7 @@ const names={palm:'Palma',stream:'Flujo',sweep:'Barrido',strike:'Golpe de tierra
  seal:'Sello',lift:'Ascenso',sky:'Descarga',orbit:'Espiral',orb:'Esfera',open:'Apertura',guard:'Guardia',
  beam:'Haz',fist:'Puño'};
 export function styleOf(p){
+ if(p.ball)return {rock:'lift',wind:'sweep',fire:'palm',water:'orb'}[p.op];
  if(p.b===15&&p.family!=='ward')return 'fist';
  if(['sun','camp','beacon','renew'].includes(p.op))return 'orb';
  if(['star','shower','thunder','storm','asteroid'].includes(p.op))return 'summon';

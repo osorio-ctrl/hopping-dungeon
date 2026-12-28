@@ -103,12 +103,12 @@ async function boot(){
   const water=ocean(C,scene,mat,mobile);
   let storage;
   try{storage=localStorage}catch{}
-  const field=landscape(storage);
+  const field=landscape(storage,fields);
   window.addEventListener('pagehide',field.save);
   const heights=heightSampler(C,globe);
   const character=mage(C,scene,query,widget,lakes.contains);
   const cast=actors(C,scene,p=>ground(p.longitude/rad,p.latitude/rad),lakes.contains,!!rocks);
-  const scree=rocks?rubble(C,scene,lakes.contains):null;
+  const scree=rocks?rubble(C,scene,lakes.contains,field,ground):null;
   scree?.ready.catch(failure);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',11,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
@@ -178,11 +178,12 @@ async function boot(){
     keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
   }
   const spells=magic(C,scene,mat,state,field,ground,lakes.contains,()=>{
-    stopControls();dome.ui.reset();state.tilt=39;zoom(Math.log(26));$('action').value='';
+    stopControls();dome.ui.reset();
+    state.tilt=spells.ui.spell.ball?24:39;zoom(Math.log(spells.ui.spell.ball?15:26));$('action').value='';
   },(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
     return surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
-  });
+  },stepHeight);
   const flight=freeCamera(C,camera,state,axis,()=>{
     stopControls();state.body=locomotion();
   },dome.ui);

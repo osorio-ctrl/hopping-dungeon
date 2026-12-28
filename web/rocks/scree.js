@@ -98,7 +98,7 @@ export function stoneTop(mesh,x,y){
   return z;
 }
 
-export function rubble(C,scene,inLake){
+export function rubble(C,scene,inLake,field,ground){
   const {context,globe}=scene,u=globe.material.uniforms;
   const V=C.Cartesian3,M=C.Matrix4,work=new C.Cartographic(),pt=new V();
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
@@ -111,7 +111,7 @@ export function rubble(C,scene,inLake){
     if(destroyed)return;
     groups=decodeScree(buffer).map(mesh=>{
       const shape=C.Buffer.createVertexBuffer({context,typedArray:mesh,usage:C.BufferUsage.STATIC_DRAW});
-      const instances=C.Buffer.createVertexBuffer({context,sizeInBytes:32*1024,usage:C.BufferUsage.DYNAMIC_DRAW});
+      const instances=C.Buffer.createVertexBuffer({context,sizeInBytes:32*1296,usage:C.BufferUsage.DYNAMIC_DRAW});
       const vertexArray=new C.VertexArray({context,attributes:[
         {index:0,vertexBuffer:shape,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT},
         ...[1,2].map(index=>({index,vertexBuffer:instances,componentsPerAttribute:4,componentDatatype:C.ComponentDatatype.FLOAT,
@@ -156,6 +156,29 @@ export function rubble(C,scene,inLake){
     Object.assign(info,{count,largest,smallest:count?smallest:0});
     origin={...focus,inverse};
   }
+  // Append moving and deposited spell rocks to the existing material pass.
+  // Only settled instances participate in collision queries.
+  function magicalStones(observer){
+    for(const group of groups){
+      group.solids=[];
+      group.command.instanceCount=group.data.length/8;
+    }
+    function add(q,rock,h,solid){
+      const group=groups[rock.mesh];
+      if(!group||!Number.isFinite(h)||distance(observer,q)>170)return;
+      V.fromDegrees(q.lon,q.lat,h,C.Ellipsoid.WGS84,pt);
+      M.multiplyByPoint(origin.inverse,pt,pt);
+      const row=[pt.x,pt.y,pt.z,rock.radius,Math.cos(rock.angle),Math.sin(rock.angle),h,.09+.14*rock.mesh/10];
+      group.instances.copyFromArrayView(new Float32Array(row),group.command.instanceCount*32);
+      group.command.instanceCount++;
+      if(solid)group.solids.push(...row);
+    }
+    for(const edit of field.edits){
+      if(!edit.rock||distance(observer,edit)>110)continue;
+      add(edit,edit.rock,ground(edit.lon,edit.lat)-.13*edit.rock.radius,true);
+    }
+    for(const q of field.flying)add(q,q.rock,q.h,false);
+  }
   const distance=(p,q)=>111195*Math.hypot(wrap(p.lon-q.lon)*Math.cos(p.lat*rad),p.lat-q.lat);
   let enabled=false;
   function tick(observer,floor,t){
@@ -173,6 +196,7 @@ export function rubble(C,scene,inLake){
       do{if(job.tasks.next().done){job=null;break;}}while(performance.now()<end);
     }
     enabled=origin&&distance(origin,observer)<48;
+    if(enabled&&field)magicalStones(observer);
   }
   scene.primitives.add({
     isDestroyed:()=>destroyed,
@@ -190,7 +214,8 @@ export function rubble(C,scene,inLake){
     V.fromDegrees(lon,lat,h,C.Ellipsoid.WGS84,pt);
     M.multiplyByPoint(origin.inverse,pt,pt);
     let z=pt.z;
-    for(const {mesh,data} of groups)for(let i=0;i<data.length;i+=8){
+    for(const group of groups)for(const data of [group.data,group.solids||[]])for(let i=0;i<data.length;i+=8){
+      const {mesh}=group;
       const r=data[i+3],dx=pt.x-data[i],dy=pt.y-data[i+1];
       if(dx*dx+dy*dy>r*r*12)continue;
       const c=data[i+4],s=data[i+5];

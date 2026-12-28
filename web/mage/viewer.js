@@ -1,6 +1,6 @@
 import {pose as controller} from './procedural.js';
 import {gestureName,styleOf} from './gestures.js';
-import {book,recipe} from '../magic/book.js';
+import {book,recipe,balls,ballDuration} from '../magic/book.js';
 import {point} from '../magic/field.js';
 import {software} from './software.js';
 import {decode} from './skin.js';
@@ -177,7 +177,7 @@ function choose(p){
  $('spell').value=p.id;
  const level=+$('intensity').value;
  const heavy=['void','lava','stone'].includes(p.family);
- preview={spell,level,duration:((heavy?.65:.37)+level*.072)*2.03,channel:['solar','water','current','healray'].includes(p.op)};
+ preview={spell,level,duration:p.ball?ballDuration(p.op):((heavy?.65:.37)+level*.072)*2.03,channel:!p.ball&&['solar','water','current','healray'].includes(p.op)};
  previewTime=-1;dirty=true;phase=0;
  if(!manual&&!spin)yaw=({sky:.17,summon:.19,orb:.21,open:.11,beam:1.07,stream:1.03})[styleOf(p)]??.56;
  $('title').textContent=p.name;
@@ -185,7 +185,8 @@ function choose(p){
  for(const b of $('poses').children)b.setAttribute('aria-pressed',b.dataset.style===styleOf(p));
  play(true);
 }
-for(const p of [...book].sort((a,b)=>a.name.localeCompare(b.name,'es')))$('spell').add(new Option(p.name,p.id));
+const catalogue=[...book,...balls];
+for(const p of catalogue.sort((a,b)=>a.name.localeCompare(b.name,'es')))$('spell').add(new Option(p.name,p.id));
 for(const id of [0,153,10,34,136,51,18,55,104,187,17,255,30,170]){
  const p=book.find(s=>s.id===id);
  const b=document.createElement('button');b.textContent=gestureName(p);b.dataset.style=styleOf(p);
@@ -193,7 +194,7 @@ for(const id of [0,153,10,34,136,51,18,55,104,187,17,255,30,170]){
 }
 $('classic').onclick=()=>change(action,false);
 $('sorcery').onclick=()=>choose(spell);
-$('spell').onchange=()=>choose(book.find(p=>p.id===+$('spell').value));
+$('spell').onchange=()=>choose(catalogue.find(p=>p.id===+$('spell').value));
 $('intensity').onchange=()=>choose(spell);
 $('direction').oninput=$('altitude').oninput=()=>{previewTime=-1;dirty=true};
 function change(name,notify=true){
@@ -254,7 +255,7 @@ window.onkeydown=e=>{
 };
 change(Object.hasOwn(labels,query.get('action'))?query.get('action'):'Idle',false);
 if(['1','2','3'].includes(query.get('level')))$('intensity').value=query.get('level');
-if(query.has('magic'))choose(book.find(p=>p.id===+query.get('magic'))||spell);
+if(query.has('magic'))choose(catalogue.find(p=>p.id===+query.get('magic'))||spell);
 $('msg').hidden=true;resize();draw();requestAnimationFrame(tick);
 }
 start().catch(e=>{$('msg').textContent='No se pudo abrir el personaje. '+e.message;console.error(e);});

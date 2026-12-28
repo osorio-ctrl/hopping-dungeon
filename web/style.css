@@ -256,3 +256,8 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 @media(max-height:350px) and (min-width:510px){
   .playing .zoom #tilt{display:none}
 }
+#elements{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:9px 0}
+#elements button{padding:4px;min-width:0;height:54px;font-size:11px;color:var(--element);box-shadow:none}
+#elements button[aria-pressed=true]{background:#284064;border-color:currentColor;box-shadow:inset 0 -2px currentColor}
+#elements svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.6;fill:none}
+@media(max-height:740px){#runes button{height:47px}#runes svg{height:18px}#elements button{height:45px}}

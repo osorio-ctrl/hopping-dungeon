@@ -1,9 +1,10 @@
+import {sprites} from './sprites.js';
 import {offset,point} from './field.js';
 import {clamp} from '../world.js';
 const {sin,cos,PI}=Math,tau=2*PI;
 const hash=i=>{const n=sin(i*7.329)*43758.55;return n-Math.floor(n)};
 const lerp=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
-const gold=[1,.51,.084],white=[1,.94,.76],blue=[.19,.7,1],fire=[1,.14,.01];
+const gold=[1,.51,.084],white=[1,.94,.76],blue=[.19,.7,1];
 export const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
 // Emission-only pass. Convolve each luminous speck analytically with narrow
 // and broad lobes. This keeps the bright core at pixel resolution without
@@ -50,7 +51,8 @@ function batch(C,scene){
  }
  return {dot,begin(q,h){count=0;C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(q.lon,q.lat,h),C.Ellipsoid.WGS84,command.modelMatrix)}};
 }
-export function effects(C,scene,field,height){
+export function effects(C,scene,field,height,simulation){
+ const materials=sprites(C,scene,simulation);
  const {dot,begin}=batch(C,scene);
  let lamp;
  function ring([x,y,z],r,col,gain,t,n=72,tilt=0,runic=false){
@@ -71,22 +73,10 @@ export function effects(C,scene,field,height){
    }
  }
  function draw(focus,h,time,ruby,casts,shield){
-   lamp=null;begin(focus,h);
+   begin(focus,h);lamp=materials(focus,h,casts,dot);
    if(focus.range>650||!Number.isFinite(h))return;
    const xyz=q=>[...offset(focus,q),(q.h??height(q.lon,q.lat)??h)-h];
-   const [ox,oy]=offset(focus,field.anchor);
    const flow=focus.air||{u:0,v:0};
-   const fireCount=field.fires.length;
-   for(let i=0;i<fireCount;i+=Math.max(1,Math.ceil(fireCount/220))){
-     const [a,b,p]=field.fires[i],x=ox+a,y=oy+b;
-     if(Math.abs(x)+Math.abs(y)>95)continue;
-     const q=point(focus,x,y),z=(height(q.lon,q.lat)??h)-h;
-     for(let j=0;j<5;j++){
-       const t=(time*.87+hash(i*4+j))%1;
-       dot(x+.32*sin(25*i+j)+t*t*flow.u*.065,y+.38*cos(i*16+j)+t*t*flow.v*.065,z+.14+t*p*2.25,
-         (.22+.95*(1-t))*p,j%2?gold:fire,p*(1-t)*1.2);
-     }
-   }
    for(const e of field.sources){
      const [x,y,z]=xyz(e),t=e.age,k=1-t/e.duration;
      if(Math.hypot(x,y)>100)continue;
@@ -110,6 +100,7 @@ export function effects(C,scene,field,height){
      }
    }
    for(const e of casts){
+     if(e.ball)continue;
      const {spell,level,age,release,hit,target,dir}=e,op=spell.op,f=spell.family,col=level===3&&['inferno','phoenix','sun','flame'].includes(op)?blue:op==='solar'&&level<3?gold:rgb(spell.color);
      const to=xyz(target),from=xyz(e.origin||ruby||{...focus,h:h+2.5});
      const heavy=['void','lava','stone'].includes(f);
@@ -165,14 +156,6 @@ export function effects(C,scene,field,height){
          const a=tau*i/(level*3)+delay*4-j*.035;
          const r=op==='sun'?2:5;
          dot(x+r*cos(a),y+r*sin(a),z+2+sin(a*2),1.05-j*.055,col,.82-j*.04);
-       }
-     }
-     if(f==='twister'||['spin','gale','dust'].includes(op)){
-       const count=['ash','inferno','waterspout'].includes(op)?level:1,fade=clamp((5-delay)*2,0,1);
-       for(let b=0;b<count;b++)for(let i=0;i<350;i++){
-         const v=i/350,a=v*24-time*8+b,theta=b*tau/count+time,r=(.35+v*2.3)*(.6+.52*hash(i));
-         const dx=count===1?0:3*cos(theta),dy=count===1?0:3*sin(theta);
-         dot(x+dx+r*cos(a),y+dy+r*sin(a),z+v*8,.28+v*.71,i%5?col:gold,fade*.55);
        }
      }
      if(e.shots?.length>1&&delay<1.6){

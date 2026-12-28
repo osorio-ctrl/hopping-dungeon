@@ -72,7 +72,7 @@ export function mage(C,scene,query,widget,inLake){
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
     const action=cast?.action||menu.value||(motion==='Walk'?'Run':motion);
     const base=surface+(body?.lift??0);
-    const height=base+(action==='Swim'&&water?-.78:.025);
+    const height=base+(water&&(action==='Swim'||cast)?-.78:.025);
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
     actor.show=(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
     if(!actor.show)return false;

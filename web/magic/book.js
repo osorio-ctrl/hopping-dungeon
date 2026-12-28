@@ -46,3 +46,14 @@ function add(a,b,name,op){
 glyphs.forEach((name,i)=>add(i,i,name,base[i]));
 rows.forEach((row,b)=>{if(row)row.split('|').forEach((s,a)=>add(a,b,...s.split(':')))});
 export const recipe=(a,b=a)=>book.find(p=>p.id===Math.min(a,b)*16+Math.max(a,b));
+
+// Keep the 136 existing recipes, including continuous jets, independently selectable.
+export const balls=[
+  [0,'Fire Ball','La chispa prende, estalla y lanza una bola de fuego'],
+  [1,'Water Ball','Atrae agua cercana o condensa la humedad del aire'],
+  [3,'Earth Ball','Arranca una roca del suelo y la deposita donde golpea'],
+  [2,'Wind Ball','Lanza un vórtice que arrastra polvo, gotas y brasas']
+].map(([index,name,hint],i)=>({...recipe(index),id:-1-i,name,hint,ball:true}));
+
+export const ballRelease=op=>op==='rock'?1.05:op==='water'?1.1:.88;
+export const ballDuration=op=>ballRelease(op)*1.84;

@@ -95,8 +95,7 @@ export function uplift(values,bounds,side,base,fields,lake){
           const east=(i-x0)*dx;
           const u=(1+flip*(east*ca+north*sa))*N*.5,v=(1+(north*ca-east*sa)/aspect)*N*.5;
           if(u<0||u>=N||v<0||v>=N)continue;
-          const x=Math.floor(u),y=Math.floor(v),p=y*(N+1)+x,a=u-x,b=v-y;
-          const z=((1-a)*field[p]+a*field[p+1])*(1-b)+((1-a)*field[p+N+1]+a*field[p+N+2])*b;
+          const z=bedSample(field,N,u,v);
           if(z===0)continue;
           out??=values.slice();
           out[at]=Math.max(out[at],h+z*strength*smooth((h-7)/65));
@@ -124,4 +123,11 @@ export function slopeField(bounds,h,out){
     count++;out[4*k+2]=2;
   }
   return count;
+}
+
+// Also sampled by local spell edits. Same interpolation across both scales.
+export function bedSample(field,N,u,v){
+  if(u<0||v<0||u>=N||v>=N)return 0;
+  const x=Math.floor(u),y=Math.floor(v),p=y*(N+1)+x,a=u-x,b=v-y;
+  return ((1-a)*field[p]+a*field[p+1])*(1-b)+((1-a)*field[p+N+1]+a*field[p+N+2])*b;
 }

@@ -1,3 +1,4 @@
+import {elements} from './elements.js';
 import {formation} from './patterns.js';
 import {menu} from './menu.js';
 import {effects,rgb} from './effects.js';
@@ -5,13 +6,14 @@ import {terrainEffects} from './surface.js';
 import {point,offset} from './field.js';
 import {clamp} from '../world.js';
 
-export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight){
- const sync=terrainEffects(C,scene,mat,field),draw=effects(C,scene,field,fastHeight);
+export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,support=height){
+ const simulation=elements(field,support,fastHeight,inLake);
+ const sync=terrainEffects(C,scene,mat,field),draw=effects(C,scene,field,fastHeight,simulation);
  let lift=0,time=0,cast,shield,shock=0,frame=0,casts=[],slip=1;
  const ui=menu(start,reset,activate);
  function reset(){
    if(field.edits.length&&!confirm('¿Restaurar todo el terreno modificado por tus hechizos en este dispositivo?'))return false;
-   field.clear();casts=[];cast=shield=null;shock=0;return true;
+   field.clear();simulation.clear();casts=[];cast=shield=null;shock=0;return true;
  }
  function start(q){
    if(cast||state.free||state.body?.lift||state.body?.roll)return;
@@ -28,6 +30,10 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight)
    const action=self?'Shield':spell.b===15||['fire','wind','mud'].includes(spell.family)?'Attack':'Spell';
    const release=(heavy?.65:.37)+level*.072,hit=release+(self?.05:heavy?.55:.31);
    cast={age:0,channel:ui.holding&&['solar','water','current','healray'].includes(spell.op),held:0,action,dir,target,spell,level,release,hit,progress:0,duration:release*2.03};
+   if(spell.ball&&!simulation.begin(cast,state)){
+     ui.notify(spell.op==='rock'?'Busca suelo firme para extraer roca':'Espera a que cargue el terreno');
+     cast=null;return;
+   }
    state.travel=dir;casts.push(cast);
  }
  function impact(e){
@@ -39,7 +45,9 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight)
      const h=height(q.lon,q.lat);
      field.impact(q,p,l,dir,inLake(q.lon,q.lat)||h<.2);
    };
-   const shots=formation(p,l,dir,q);
+   const shots=e.ball?(e.ball.rock?[]:[{q,spell:p,level:l}]):formation(p,l,dir,q);
+   if(!e.ball&&(['wind','twister'].includes(p.family)||p.op==='blast'))
+     simulation.wind(q,p.family==='twister'?'vortex':p.op,dir,l);
    for(const s of shots)hit(s.q,s.spell,s.level);
    e.shots=shots;
    if(ui.shake&&!state.free&&Math.hypot(...offset(state,q))<90){
@@ -64,6 +72,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight)
      e.progress=clamp(e.age/e.duration,0,1);
      if(!e.struck&&e.age>=e.hit){e.struck=true;impact(e)}
    }
+   simulation.tick(dt,state,casts,impact);
    if(cast?.progress>=1)cast=null;
    casts=casts.filter(e=>e.age<e.hit+5);
    field.tick(dt,observer,observer.air,q=>height(q.lon,q.lat)>.2&&!inLake(q.lon,q.lat)&&!(shield&&Math.hypot(...offset(q,state))<4));
@@ -75,7 +84,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight)
  function render(observer,h,ruby){
    if(cast&&cast.age>=cast.release&&(!cast.origin||cast.channel))cast.origin=ruby;
    const lamp=draw(observer,h,time,ruby,casts,shield);
-   sync(observer,lamp);
+   sync(observer,lamp,casts.findLast(e=>e.splash&&e.age-e.hit<2.5));
    scene.spellEmission=observer.range<280&&(casts.some(e=>e.age<e.hit+2||e.spell.family==='twister')||field.fires.length||shield)?1:0;
  }
  function shake(camera){
@@ -86,5 +95,5 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight)
    camera.lookUp(Math.cos(time*73)*.025*shock);
  }
  return {get cast(){return cast},get speed(){return slip},get shield(){return shield},get casts(){return casts},
-  start,step,render,shake,ui,field};
+  start,step,render,shake,ui,field,simulation};
 }

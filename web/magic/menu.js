@@ -1,4 +1,4 @@
-import {book,glyphs,recipe} from './book.js';
+import {book,glyphs,recipe,balls} from './book.js';
 const shapes=[
 'M13 2C9 9 14 11 8 14L7 8Q-2 21 12 22C22 22 23 12 13 2Z',
 'M12 2Q-3 21 12 22Q27 21 12 2ZM8 15L10 18',
@@ -23,6 +23,7 @@ export function menu(start,reset,activate){
  el.innerHTML=`<div id="castbar"><button id="grimoire" aria-expanded="false"><span>✦</span> Magia</button><button id="aim" hidden>Apuntar</button><button id="throw" hidden>Lanzar</button></div>
  <section hidden id="codex" aria-label="Grimorio">
  <div class="arow"><strong>GRIMORIO</strong><button id="dismiss" aria-label="Cerrar">×</button></div>
+ <div id="elements" aria-label="Bolas elementales"></div>
  <select id="recipes" aria-label="Elegir hechizo"></select>
  <small id="ingredients"></small><div id="runes"></div>
  <div class="arow" id="power">Forma <button>I</button><button>II</button><button>III</button></div>
@@ -32,10 +33,10 @@ export function menu(start,reset,activate){
  </section><output id="spellnote" hidden></output>`;
  document.body.append(el);
  const panel=$('codex'),select=$('recipes'),pick=$('grimoire'),aim=$('aim'),fire=$('throw');
- let holding=false,spell=recipe(8),level=2,first=null,armed=false,targeting=false,timer;
+ let holding=false,spell=balls[0],level=2,first=null,armed=false,targeting=false,timer;
  const notify=msg=>{const n=$('spellnote');n.textContent=msg;n.hidden=false;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,2400)};
  $('punch').checked=!matchMedia('(prefers-reduced-motion: reduce)').matches;
- const opts=[...book.slice(0,16),...book.slice(16).sort((a,b)=>a.name.localeCompare(b.name,'es'))];
+ const opts=[...balls,...book.slice(0,16),...book.slice(16).sort((a,b)=>a.name.localeCompare(b.name,'es'))];
  for(const p of opts)select.add(new Option(p.name,p.id));
  function update(){
    el.style.setProperty('--orb',spell.color);
@@ -45,7 +46,8 @@ export function menu(start,reset,activate){
      inspect.dataset.magic=armed?spell.id:'';
      inspect.dataset.level=level;
    }
-   $('ingredients').textContent=glyphs[spell.a]+(spell.a===spell.b?' · elige otro para fusionar':' + '+glyphs[spell.b]);
+   [...$('elements').children].forEach((b,i)=>b.setAttribute('aria-pressed',spell===balls[i]));
+   $('ingredients').textContent=spell.ball?'Proyectil · '+['Fuego','Agua','Tierra','Viento'][-spell.id-1]:glyphs[spell.a]+(spell.a===spell.b?' · elige otro para fusionar':' + '+glyphs[spell.b]);
    const tip={
      solar:['Un haz de calor','Tres haces en abanico','Tres haces azules que funden el suelo'],
      ash:['Vendaval de ceniza','Ceniza y brasas','Tres tornados de fuego'],
@@ -53,8 +55,8 @@ export function menu(start,reset,activate){
      ice:['Congela el suelo y el agua','Extiende el hielo','Dispara cristales de hielo'],
      lava:['Funde la superficie','Deja una poza ardiente','Levanta un cono volcánico']
    }[spell.op]?.[level-1]||spell.hint;
-   $('desc').textContent=tip+'. '+(['solar','water','current','healray'].includes(spell.op)?'Mantén Lanzar para canalizar.':'');
-   [...$('runes').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===spell.a||i===spell.b));
+   $('desc').textContent=tip+'. '+(!spell.ball&&['solar','water','current','healray'].includes(spell.op)?'Mantén Lanzar para canalizar.':'');
+   [...$('runes').children].forEach((b,i)=>b.setAttribute('aria-pressed',!spell.ball&&(i===spell.a||i===spell.b)));
    [...$('power').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===level-1));
    $('equip').textContent='Equipar '+spell.name;
    pick.innerHTML=armed?'<span>✦</span> '+spell.name+' '+['I','II','III'][level-1]:'<span>✦</span> Magia';
@@ -63,7 +65,14 @@ export function menu(start,reset,activate){
    aim.textContent=targeting?'Caminar':'Apuntar';
    document.body.classList.toggle('aiming',targeting);
  }
- select.onchange=()=>{spell=book.find(p=>p.id===+select.value);first=null;update()};
+ balls.forEach((p,i)=>{
+   const b=document.createElement('button');
+   b.style.setProperty('--element',p.color);
+   b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+shapes[p.a]+'"/></svg>'+['Fuego','Agua','Tierra','Viento'][i];
+   b.onclick=()=>{spell=p;first=null;update()};
+   $('elements').append(b);
+ });
+ select.onchange=()=>{spell=opts.find(p=>p.id===+select.value);first=null;update()};
  glyphs.forEach((name,i)=>{
    const b=document.createElement('button');b.title=name;
    b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+shapes[i]+'"/></svg>'+name;
@@ -93,6 +102,7 @@ export function menu(start,reset,activate){
    get aim(){return targeting&&panel.hidden},get open(){return !panel.hidden},notify,
    key(e){
      if(e.repeat)return false;
+     if(/^[1-4]$/.test(e.key)){spell=balls[+e.key-1];first=null;update();$('equip').click();return true}
      if(e.key==='Escape'&&(!panel.hidden||targeting)){targeting=false;show(false);return true}
      if(e.key.toLowerCase()==='m'){show(panel.hidden);return true}
      if(e.key.toLowerCase()==='r'&&panel.hidden&&armed){holding=true;start();return true}

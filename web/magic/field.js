@@ -1,3 +1,4 @@
+import {bedSample} from '../rocks/relief.js';
 import {wrap,clamp} from '../world.js';
 export const N=256,half=N/2;
 const rad=Math.PI/180, M=111195;
@@ -7,11 +8,31 @@ const key='hd:elemental:2';
 const smooth=x=>x*x*(3-2*x);
 // Georeferenced edits stay separate from streamed DEMs. Only rebuild the nearby
 // one-metre field on simulation steps, never on a camera turn.
-export function landscape(storage){
+export function landscape(storage,fields){
  let edits=[],sources=[],anchor,dirty=true,elapsed=0,saveIn=0,time=0,revision=0,saved=true;
  try{edits=JSON.parse(storage?.getItem(key)||'[]').filter(e=>Number.isFinite(e.lon+e.lat+e.r+e.h)).slice(-256)}catch{}
  const pixels=new Uint8Array(N*N*4);
- const fires=[];
+ const fires=[],flying=[];
+ // The same rock index, scale and strike angle survive travel and reload.
+ function quarry(q,rock){
+   write({...q,dir:rock.angle,r:rock.radius*2.1,h:-rock.radius*.81,
+     shape:'cut',kind:rock.mesh%5,rise:1,age:0});
+   if(anchor)rebuild();
+ }
+ function settle(q,rock){
+   write({...q,dir:rock.angle,r:rock.radius*2.6,h:rock.radius*.28,
+     shape:'bed',kind:rock.mesh%5,rise:1,age:0,rock:{...rock}});
+   if(anchor)rebuild();
+ }
+ function geology(e,s,l){
+   const base=fields?.[e.kind]?.[4];
+   const band=base?bedSample(base,32,(1+s)*16,(1+l)*16)/40000:0;
+   const edge=Math.max(Math.abs(s+.14*l),Math.abs(.86*l-.16*s),.72*Math.abs(s-l));
+   const shelf=smooth(clamp((.81-edge)*4,0,1));
+   if(e.shape==='cut')return (.8*shelf+.44*band);
+   if(e.shape==='bench')return Math.min(1,.94*shelf+.59*band);
+   return band*.85+.27*shelf;
+ }
  function save(){
    saveIn=0;
    try{storage?.setItem(key,JSON.stringify(edits));saved=!!storage}catch{saved=false}
@@ -52,6 +73,7 @@ export function landscape(storage){
        if(e.shape==='cone')shape=(m-.78*Math.exp(-d*d*38))*(1+.1*rough);
        if(e.shape==='pit')shape=m-.38*Math.exp(-((d-.72)**2)*78);
        if(e.shape==='ring')shape=Math.exp(-((d-.64)**2)*40)*w;
+       if(['cut','bed','bench'].includes(e.shape))shape=geology(e,s,l)*smooth(clamp((1-d)*6,0,1));
        if(e.restore){
          pixels[k]=Math.round(96+(pixels[k]-96)*(1-w));
          pixels[k+1]*=1-w;pixels[k+2]*=1-w;pixels[k+3]=128;continue;
@@ -85,11 +107,12 @@ export function landscape(storage){
    const huge=['ridge','doom','asteroid','volcano','fort','icefield','quake','eruption'].includes(op);
    let h=(rocky?(huge?12:5):pit?(huge?-7:-3.6):f==='lava'?9:f==='mud'?-1.65:op==='blast'?-2.2:0)*scale;
    const r=(huge?12:pit||rocky||f==='lava'?8:6)*scale;
-   const shape=op==='ridge'?'ridge':f==='lava'?'cone':op==='fort'||op==='moat'?'ring':pit?'pit':'dome';
+   const shape=op==='ridge'?'ridge':f==='lava'?'cone':op==='fort'||op==='moat'?'ring':pit?'pit':rocky?'bench':'dome';
    const frozen=water&&cell(q).heat<-.1;
+   if(f==='life')for(const edit of edits)if(edit.rock&&Math.hypot(...offset(q,edit))<r)delete edit.rock;
    if((hot||wet||h||f==='life')&&(!water||h>0||cold||frozen)){
      const melt=frozen&&hot;
-     write({...q,dir,r,h,shape,rise:h>0?.04:1,charred:hot&&!water,burn:hot&&!water?1:0,cold:cold?1:0,wet:wet||melt?1:0,restore:f==='life',age:0});
+     write({...q,dir,r,h,shape,kind:Math.abs(Math.floor(q.lon*10000+q.lat*151))%5,rise:h>0?.04:1,charred:hot&&!water,burn:hot&&!water?1:0,cold:cold?1:0,wet:wet||melt?1:0,restore:f==='life',age:0});
      if(wet||f==='life'){
        for(const e of edits)if(e.burn&&Math.hypot(...offset(e,q))<r+.35*e.r)e.burn=0;
      }
@@ -156,7 +179,7 @@ export function landscape(storage){
    a.u*=k;a.v*=k;a.w=clamp(a.w,-9,12);a.pressure=clamp(a.pressure,250,1100);
    a.speed=Math.hypot(a.u,a.v);return a;
  }
- return {impact,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
+ return {impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
   get edits(){return edits},get sources(){return sources},get saved(){return saved},
-  clear(){edits=[];sources=[];dirty=true;save()}};
+  clear(){flying.length=0;edits=[];sources=[];dirty=true;save()}};
 }
