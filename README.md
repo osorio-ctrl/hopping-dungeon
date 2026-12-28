@@ -10,9 +10,9 @@ Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corr
 
 [**Seguir a Leviatham en vivo**](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?leviatham=1) o abre **☰ → Leviatham → Seguir en vivo**. Mueve la cámara para soltar el seguimiento. Pulsa **F** o **Maga** para regresar al personaje.
 
-El jefe recorre el planeta una vez por año según el reloj UTC del dispositivo. Sigue su curso aunque cierres el juego. La hora del cielo y los controles del bestiario no alteran su posición. Pasa por la Antártida a principios de enero, por el Caribe hacia el 21 de mayo, sobre Londres hacia el 4 de julio y por Hawái hacia el 16 de septiembre. Vuelve al sur por el Pacífico. Es una ruta fantástica que reúne zonas de distintas [poblaciones de jorobadas](https://www.fisheries.noaa.gov/species/humpback-whale).
+Leviatham completa una vuelta cada **siete días reales**. El reloj UTC del dispositivo determina su posición incluso al volver a abrir la partida. La hora del cielo y los controles del bestiario no alteran su curso. Cada lunes a las 00:00 UTC cruza la Antártida. Pasa por el Caribe el miércoles, sobre Londres el jueves y por Hawái el viernes, siempre en horario UTC. Vuelve al sur por el Pacífico. Es una ruta fantástica que reúne zonas de distintas [poblaciones de jorobadas](https://www.fisheries.noaa.gov/species/humpback-whale).
 
-En ocho tramos de mar abierto se sumerge hasta unos 2,6 km. Al atravesar una nube abre un surco, desplaza vapor hacia los bordes y modifica la sombra. La estela se reconstruye con las últimas dos horas de trayectoria y se disipa gradualmente.
+En ocho tramos de mar abierto se sumerge hasta unos 2,6 km. Al atravesar una nube abre un surco, desplaza vapor hacia los bordes y modifica la sombra. La estela se reconstruye con los últimos 140 segundos de trayectoria y se disipa gradualmente.
 
 [Explorar la ballena y Londres](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html) o abre **☰ → Leviatham → Bestiario**. El visor muestra la maqueta 3D del primer jefe y su nivel dorsal. Puedes volver a la partida con la flecha. Requiere WebGL 2.
 

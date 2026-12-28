@@ -1,8 +1,10 @@
+import {migratingSpine,count} from './motion.js';
+import {organs,fins,lighting} from './appearance.js';
 import {build} from './geometry.js';
 import {migration} from './migration.js';
 import {destination} from '../terrain/terrain-stream.js';
 
-// One instanced draw in the globe's ordinary depth buffer. Units are metres,
+// Instanced voxels in the globe's ordinary depth buffer. Units are metres,
 // local x points from head to tail, y up, z towards the port flipper.
 const vertex=`
 in vec3 corner;
@@ -14,51 +16,51 @@ in vec3 axisZ;
 in vec4 pigment;
 in vec3 joint;
 uniform vec4 course;
-uniform float stroke;
-out vec3 paint;
-out float shell;
+uniform vec3 centres[${count}];
+uniform vec3 tangents[${count}];
+uniform float beat,clock;
+out vec4 paint;
+out vec3 edges;
 void main(){
+ int layer=int(joint.z);
+ vec2 attach=joint.xy;
+ vec3 center=centre;
  mat3 basis=mat3(axisX,axisY,axisZ);
- vec3 p=centre+.5*basis*corner;
- float x=joint.x<0.?p.x:joint.x;
- float u=clamp(x/14400.,0.,1.);
- float beat=stroke-u*5.8;
- float sway=stroke*.5-u*4.;
- float slope=.021*sin(beat)+u*u*u*(.25*sin(beat)-.49*u*cos(beat));
- float lateral=.014*sin(sway)-.027*u*cos(sway);
- vec3 along=normalize(vec3(1.,slope,lateral));
- vec3 side=normalize(cross(along,vec3(0.,1.,0.)));
- mat3 spine=mat3(along,cross(side,along),side);
- if(abs(joint.y)==1.){
-   float span=clamp((abs(p.z)-1180.)/3530.,0.,1.);
-   p.y+=span*span*(540.*sin(stroke-1.5*span+joint.y*.17)+125.);
-   p.x+=span*230.*cos(stroke-span);
- }
- if(joint.z==4.)p.y+=18.*sin(stroke*6.);
- vec3 centreline=vec3(x-7000.,u*u*u*u*1050.*sin(beat)+36.*sin(beat),91.*u*u*sin(sway));
- vec3 v=centreline+spine*vec3(p.x-x,p.yz);
+ vec3 p=center+.5*basis*corner;
+ ${organs}
+ float x=clamp(attach.x<0.?p.x:attach.x,0.,14400.);
+ int n=min(${count-2},int(x*.005));
+ float f=x*.005-float(n);
+ vec3 tangent=normalize(mix(tangents[n],tangents[n+1],f));
+ vec3 side=normalize(cross(tangent,vec3(0.,1.,0.)));
+ mat3 spine=mat3(tangent,cross(side,tangent),side);
+ ${fins}
+ vec3 world=mix(centres[n],centres[n+1],f)+spine*vec3(p.x-x,p.yz);
  vec3 back=vec3(-course.xy,0.);
  vec3 X=back*course.w-vec3(0.,0.,course.z);
  vec3 Y=back*course.z+vec3(0.,0.,course.w);
- vec3 offset=mat3(X,Y,cross(X,Y))*v;
+ mat3 orient=mat3(X,Y,cross(X,Y));
+ vec3 offset=orient*world;
+ vec3 v=world-transpose(orient)*czm_inverseModelView[3].xyz;
  vec3 N=normalize(spine*basis*faceNormal);
- float key=max(0.,dot(N,normalize(vec3(-.52,.72,-.52))));
- float rim=max(0.,dot(N,normalize(vec3(.2,.3,.95))));
- paint=pigment.rgb*(vec3(.47,.55,.69)+.63*key)+vec3(.04,.17,.19)*rim;
- paint+=pigment.a*pigment.rgb*.85;
- // Resolve the translucent skin up close, without distant pixel holes.
- shell=joint.z==1.?1.-smoothstep(900.,4700.,length((czm_modelView*vec4(offset,1.)).xyz)):0.;
+ vec3 light;
+ ${lighting}
+ if(layer==4)light*=1.+contraction*.39;
+ if(layer==1)light+=vec3(.015,.136,.159)*fres;
+ edges=corner*(1.-abs(faceNormal));
+ paint=vec4(light,layer==1?.46:1.);
  gl_Position=czm_modelViewProjection*vec4(offset,1.);
 }`;
 const fragment=`
-in vec3 paint;
-in float shell;
+in vec4 paint;
+in vec3 edges;
 void main(){
- if(shell>0.&&fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))))>1.-.24*shell)discard;
- out_FragColor=vec4(paint,1.);
+ vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
+ float e=min(min(px.x,px.y),px.z);
+ out_FragColor=vec4(paint.rgb*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
 }`;
 function buffers(C,scene,model,uniformMap){
- const cube=[],data=[];
+ const cube=[],inside=[],skin=[];
  for(let n=0;n<3;n++)for(const s of [-1,1]){
    for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
      const p=[0,0,0],normal=[0,0,0];
@@ -70,6 +72,7 @@ function buffers(C,scene,model,uniformMap){
  // Omit its microscopic props and particle sprays at globe distances.
  for(const {layer,lod,values:v} of model.batches){
    if(lod)continue;
+   const data=layer===1?skin:inside;
    for(let i=0;i<v.length;i+=18){
      if(layer===0&&Math.max(Math.abs(v[i+3]),Math.abs(v[i+7]),Math.abs(v[i+11]))<13)continue;
      for(let k=0;k<18;k++)data.push(v[i+k]);
@@ -78,18 +81,34 @@ function buffers(C,scene,model,uniformMap){
  }
  const {context}=scene;
  const buffer=a=>C.Buffer.createVertexBuffer({context,typedArray:new Float32Array(a),usage:C.BufferUsage.STATIC_DRAW});
- const corners=buffer(cube),instances=buffer(data);
- const attr=(index,offset,n=3)=>({index,vertexBuffer:index<2?corners:instances,componentDatatype:C.ComponentDatatype.FLOAT,
-   componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index<2?24:76,instanceDivisor:index<2?0:1});
- const vertexArray=new C.VertexArray({context,attributes:[attr(0,0),attr(1,3),attr(2,0),attr(3,3),attr(4,6),attr(5,9),attr(6,12,4),attr(7,16)]});
+ const corners=buffer(cube);
+ function mesh(data){
+   const instances=buffer(data);
+   const attr=(index,offset,n=3)=>({index,vertexBuffer:index<2?corners:instances,componentDatatype:C.ComponentDatatype.FLOAT,
+     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index<2?24:76,instanceDivisor:index<2?0:1});
+   return new C.VertexArray({context,attributes:[attr(0,0),attr(1,3),attr(2,0),attr(3,3),attr(4,6),attr(5,9),attr(6,12,4),attr(7,16)]});
+ }
  const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:vertex,fragmentShaderSource:fragment,
   attributeLocations:{corner:0,faceNormal:1,centre:2,axisX:3,axisY:4,axisZ:5,pigment:6,joint:7}});
- return new C.DrawCommand({vertexArray,shaderProgram,uniformMap,count:36,instanceCount:data.length/19,pass:C.Pass.OPAQUE,
-   boundingVolume:new C.BoundingSphere(),modelMatrix:new C.Matrix4(),
-   renderState:C.RenderState.fromCache({depthMask:true,depthTest:{enabled:true},cull:{enabled:true}})});
+ const boundingVolume=new C.BoundingSphere(),modelMatrix=new C.Matrix4();
+ function pass(vertexArray,instanceCount,state={}){
+   return new C.DrawCommand({vertexArray,shaderProgram,uniformMap,count:36,instanceCount,
+     pass:C.Pass.OPAQUE,boundingVolume,modelMatrix,
+     renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:true},...state})});
+ }
+ // As in the bestiary, write the nearest skin depth before blending it.
+ // Keep these commands together so overlapping voxels never stack opacity.
+ const solid=mesh(inside),shell=mesh(skin);
+ const commands=[
+   pass(solid,inside.length/19),
+   pass(shell,skin.length/19,{colorMask:{red:false,green:false,blue:false,alpha:false}}),
+   pass(shell,skin.length/19,{depthTest:{enabled:true,func:C.DepthFunction.EQUAL},
+     depthMask:false,blending:C.BlendingState.ALPHA_BLEND})
+ ];
+ return {commands,boundingVolume,modelMatrix,destroy(){solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
- const heading=p.heading-1.99;
+ const heading=p.heading+2.13;
  const r=Math.min(47000,Math.max(16900,16500/aspect,7800*aspect));
  const [lon,lat]=destination(p.lon,p.lat,heading+Math.PI,r);
  const altitude=p.z+Math.min(r*.24,960+Math.max(0,p.z+1950)*.63);
@@ -97,7 +116,10 @@ export function followPose(p,aspect){
 }
 export function worldBoss(C,scene){
  const centre=new C.Cartesian3(),course=new C.Cartesian4();
- let cmd,visible=false,stroke=0,disposed=false,utc=0;
+ const solve=migratingSpine();
+ const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
+ const centres=vectors(),tangents=vectors();
+ let cmd,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
    locate(ms){utc=ms;boss.pose=migration(ms);},
    draw(){
@@ -106,13 +128,20 @@ export function worldBoss(C,scene){
      const range=C.Cartesian3.distance(scene.camera.positionWC,centre);
      visible=range<370000;
      if(!visible)return;
-     if(!cmd)cmd=buffers(C,scene,build(),{course:()=>course,stroke:()=>stroke});
+     if(!cmd)cmd=buffers(C,scene,build(),{course:()=>course,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents});
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
-     stroke=(utc%3600000)*.001*Math.PI/90;
+     // 100 beats per time window keeps both secondary wave phases continuous.
+     beat=(utc%1000000)*Math.PI/5000;
+     clock=(utc%86400000)*.001;
+     const spine=solve(beat,p.pitch);
+     for(let i=0;i<count;i++){
+       C.Cartesian3.fromArray(spine,i*16,tangents[i]);
+       C.Cartesian3.fromArray(spine,i*16+12,centres[i]);
+     }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=9400;
    }};
- scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render)frame.commandList.push(cmd);},
-   isDestroyed:()=>disposed,destroy(){disposed=true;cmd?.vertexArray.destroy();cmd?.shaderProgram.destroy();}});
+ scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render)frame.commandList.push(...cmd.commands);},
+   isDestroyed:()=>disposed,destroy(){disposed=true;cmd?.destroy();}});
  return boss;
 }

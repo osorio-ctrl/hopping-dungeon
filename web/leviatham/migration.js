@@ -1,5 +1,9 @@
 // Absolute UTC phase. The calendar is independent of the sky time slider,
 // the observer, frame rate, saves and the bestiary's rehearsal controls.
+// Monday 00:00 UTC anchors a continuous week, including across New Year.
+// The original 365 route units are distances in calendar phase, not days.
+export const period=7*86400000;
+const epoch=Date.UTC(2026,0,5),rate=365/period;
 const rad=Math.PI/180;
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 export const route=[
@@ -53,15 +57,13 @@ function point(d){
  return p;
 }
 export function migration(utc){
- const year=new Date(utc).getUTCFullYear(),start=Date.UTC(year,0,1);
- const rate=365/(Date.UTC(year+1,0,1)-start);
- const d=(utc-start)*rate,p=point(d);
- const a=point((d+365-30000*rate)%365),b=point((d+30000*rate)%365);
+ const d=(((utc-epoch)%period+period)%period)*rate,p=point(d);
+ const a=point((d+365-500*rate)%365),b=point((d+500*rate)%365);
  const east=(b.lon-a.lon)*111195*Math.cos(p.lat*rad),north=(b.lat-a.lat)*111195;
- const speed=Math.hypot(east,north)/60,vertical=(b.z-a.z)/60;
+ const speed=Math.hypot(east,north),vertical=b.z-a.z;
  const heading=Math.atan2(east,north),pitch=Math.atan2(vertical,speed);
  const next=route.find(([t,,,name])=>t>d&&name)??route[0];
- const stage=p.z< -1950?'En inmersión':Math.abs(p.z)<1200?'En superficie':vertical<-.012?'Descendiendo':vertical>.012?'Ascendiendo':p.z<0?'En inmersión':'En vuelo';
+ const stage=p.z< -1950?'En inmersión':Math.abs(p.z)<1200?'En superficie':vertical<-.62?'Descendiendo':vertical>.62?'Ascendiendo':p.z<0?'En inmersión':'En vuelo';
  return {...p,heading,pitch,speed,vertical,stage,next:next[3],phase:d};
 }
 
@@ -69,7 +71,7 @@ export function migration(utc){
 // The trail follows the actual tail, including its delayed vertical path.
 export function wakePath(utc){
  const out=[];
- for(const age of [0,1500,3600,7200]){
+ for(const age of [0,30,70,140]){
    const p=migration(utc-age*1000);
    if(!age)out.push(end(p,7050));
    out.push(end(p,-6900));

@@ -8,6 +8,34 @@ function frame(dir,roll){
  const side=unit(cross(dir,[0,1,0])),up=cross(side,dir);
  return [dir,add(mul(up,cos(roll)),side,sin(roll)),add(mul(side,cos(roll)),up,-sin(roll))];
 }
+function solveSpine(path,rolls,steer,incline,beat,spine){
+  const positions=[path[0]];
+  for(let i=1;i<count;i++){
+    const t=i/(count-1),d=unit(sub(path[i],path[i-1])),[,up,side]=frame(d,rolls[i]);
+    const drive=.024+.64*t**3;
+    const wave=drive*cos(beat-6.8*t)-incline[i]*.16*t;
+    const bend=.022*sin(beat*.57-5*t)+steer[i]*t*.15;
+    positions.push(add(positions[i-1],unit(add(add(d,up,wave),side,bend)),spacing));
+  }
+  for(let i=0;i<count;i++){
+    const d=unit(sub(positions[Math.min(i+1,count-1)],positions[Math.max(i-1,0)]));
+    const [x,y,z]=frame(d,rolls[i]);
+    spine.set([...x,0,...y,0,...z,0,...positions[i],1],i*16);
+  }
+}
+
+// Rebuild the travelling wave at an absolute time without replaying frames.
+// The globe supplies the course and pitch in its local geographic frame.
+export function migratingSpine(){
+ const path=Array.from({length:count},(_,i)=>[spacing*i-7000,0,0]);
+ const zero=new Float64Array(count),incline=new Float64Array(count);
+ const spine=new Float32Array(count*16);
+ return (beat,pitch)=>{
+   incline.fill(pitch);
+   solveSpine(path,zero,zero,incline,beat,spine);
+   return spine;
+ };
+}
 export function leviatham(){
  const path=Array.from({length:count},(_,i)=>[spacing*i,6400,0]);
  const steer=new Float64Array(count),incline=new Float64Array(count);
@@ -60,25 +88,10 @@ export function leviatham(){
      for(const wave of [rolls,steer,incline])wave[i]+=(wave[i-1]-wave[i])*lag(dt,13);
    }
  }
- function solve(){
-   const positions=[path[0]];
-   for(let i=1;i<count;i++){
-     const t=i/(count-1),d=unit(sub(path[i],path[i-1])),[,up,side]=frame(d,rolls[i]);
-     const drive=.024+.64*t**3;
-     const wave=drive*cos(beat-6.8*t)-incline[i]*.16*t;
-     const bend=.022*sin(beat*.57-5*t)+steer[i]*t*.15;
-     positions.push(add(positions[i-1],unit(add(add(d,up,wave),side,bend)),spacing));
-   }
-   for(let i=0;i<count;i++){
-     const d=unit(sub(positions[Math.min(i+1,count-1)],positions[Math.max(i-1,0)]));
-     const [x,y,z]=frame(d,rolls[i]);
-     spine.set([...x,0,...y,0,...z,0,...positions[i],1],i*16);
-   }
- }
  function step(dt){
    const n=Math.max(1,Math.ceil(dt*60));
    for(let i=0;i<n;i++)advance(dt/n);
-   solve();
+   solveSpine(path,rolls,steer,incline,beat,spine);
  }
  function at(x){
    const f=clamp(x/spacing,0,count-1),i=Math.min(count-2,Math.floor(f));
@@ -86,7 +99,7 @@ export function leviatham(){
    const X=unit(col(0)),Z=unit(cross(X,col(4))),Y=cross(Z,X);
    return {X,Y,Z,p:col(12)};
  }
- solve();
+ solveSpine(path,rolls,steer,incline,beat,spine);
  return {step,at,command,spine,get mode(){return mode},get time(){return time},get beat(){return beat},
    get heading(){return yaw},get height(){return path[0][1]},get bank(){return bank},get stage(){return stage}};
 }

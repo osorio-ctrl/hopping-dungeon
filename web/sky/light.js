@@ -191,7 +191,7 @@ void main(){
       col+=(1.-clamp(col,0.,1.))*(1.-exp(-reflected));
     }
     float haze=(1.-exp(-distanceKm*.054))*(1.-space);
-    col=mix(col,atmosphere(ray,up,sun),haze*.72);
+    col=mix(col,atmosphere(ray,up,sun),haze*mix(.72,.28,deepView));
   }
   // Bilinear reconstruction of the low-resolution, premultiplied volume.
   vec2 grid=vec2(textureSize(vapor,0)),texel=v_textureCoordinates*grid-.5;
