@@ -12,15 +12,35 @@ float hdNoise(vec2 p){
   return mix(mix(hdHash(i),hdHash(i+vec2(1,0)),f.x),
     mix(hdHash(i+vec2(0,1)),hdHash(i+1.),f.x),f.y);
 }
-// Camera-relative coordinates preserve sub-metre detail on the globe.
-// Integer lattice wrapping keeps the texture fixed when the phase rolls over.
-float hdGrain(vec3 delta){
-  vec2 p=detailPhase+vec2(delta.x+.35*delta.z,delta.y+.76*delta.z);
-  p=mod(p*2.,8192.);
-  vec2 i=floor(p),j=mod(i+1.,8192.),f=fract(p);
+// Evaluate the material in Earth-fixed 3D. A single planar projection
+// collapses to lines wherever the surface is parallel to its projection ray.
+// Hash four lattice corners at once and interpolate the two adjacent planes.
+vec4 hdCorners(uvec4 key){
+  key^=key>>16u;
+  key*=0x7feb352du;
+  key^=key>>15u;
+  key*=0x846ca68bu;
+  key^=key>>16u;
+  return vec4(key>>8u)*(1./16777216.);
+}
+float hdVolume(vec3 p,uint mask){
+  vec3 f=fract(p);
   f=f*f*(3.-2.*f);
-  return mix(mix(hdHash(i),hdHash(vec2(j.x,i.y)),f.x),
-    mix(hdHash(vec2(i.x,j.y)),hdHash(j),f.x),f.y);
+  uvec3 a=uvec3(ivec3(floor(p)))&mask;
+  uvec3 b=(a+1u)&mask;
+  uvec4 xy=uvec4(a.x,b.x,a.x,b.x)*0x9e3779b1u+
+           uvec4(a.y,a.y,b.y,b.y)*0x85ebca77u;
+  vec4 v=mix(hdCorners(xy+a.z*0xc2b2ae3du),hdCorners(xy+b.z*0xc2b2ae3du),f.z);
+  vec2 rows=mix(v.xz,v.yw,f.x);
+  return mix(rows.x,rows.y,f.y);
+}
+// A power-of-two lattice closes exactly at the 4096 m camera phase wrap.
+// Filter once the footprint of a screen pixel approaches one noise cell.
+float hdDetail(vec3 p,uint cells,float footprint){
+  float scale=float(cells)/4096.;
+  float weight=1.-smoothstep(.34,1.3,footprint*scale);
+  if(weight<=0.)return .5;
+  return mix(.5,hdVolume(p*scale,cells-1u),weight);
 }
 vec3 hdUp(vec3 world){
   return normalize(world*vec3(1.,1.,1.0067395));
@@ -33,12 +53,13 @@ vec2 hdUV(vec3 up){
 }
 // Continuous warp in Earth-fixed coordinates. Longitude repeats at the
 // dateline, and the distortion vanishes at the poles. No screen-space drift.
-vec4 hdLand(sampler2D palette,vec3 up,float dist){
+vec4 hdLand(sampler2D palette,vec3 up,float dist,float footprint){
   vec2 p=vec2(up.x+.41*up.z,up.y-.83*up.z)*6371000.;
   vec2 q=vec2(up.z-.57*up.y,up.x+.61*up.y)*6371000.;
   vec2 warp=vec2(hdNoise(p/6900.),hdNoise(q/5300.))-.5;
-  warp+=.33*(vec2(hdNoise(q/1350.),hdNoise(p/1640.))-.5);
-  warp+=.075*(vec2(hdNoise(p/225.),hdNoise(q/290.))-.5);
+  warp*=1.-smoothstep(2800.,8500.,footprint);
+  if(footprint<1900.)warp+=.33*(1.-smoothstep(600.,1900.,footprint))*(vec2(hdNoise(q/1350.),hdNoise(p/1640.))-.5);
+  if(footprint<340.)warp+=.075*(1.-smoothstep(100.,340.,footprint))*(vec2(hdNoise(p/225.),hdNoise(q/290.))-.5);
   vec2 uv=hdUV(up)+warp*vec2(.76/3600.,.76/1800.)*(1.-smoothstep(.98,1.,abs(up.z)));
   float lod=clamp(log2(max(1.,dist/1900000.)),0.,4.);
   return textureLod(palette,uv,lod);
@@ -48,15 +69,20 @@ float hdIce(vec3 up,float h,float grade,float variation){
   float snowLine=4650.-1900.*smoothstep(.32,.83,latitude)-2110.*smoothstep(.83,.97,latitude);
   return smoothstep(-240.,210.,h-snowLine+430.*(variation-.45)-grade*1750.);
 }
-vec3 hdGround(vec3 world,vec3 up,vec3 normal,vec3 base,float h,float dist,vec3 delta){
+vec3 hdGround(vec3 world,vec3 up,vec3 normal,vec3 base,float h,float dist,vec3 localPoint,float footprint){
   vec3 east=hdEast(up),north=cross(up,east);
   float grade=1.-abs(dot(up,normal));
-  vec2 p=vec2(world.x+world.z*.35,world.y+world.z*.76);
   float closeUp=1.-smoothstep(300000.,2100000.,dist);
   float micro=1.-smoothstep(100.,1900.,dist);
-  float broad=hdNoise(p/1180.);
-  float fine=hdNoise(p*.073);
-  float grain=micro>0.?hdGrain(delta):.5;
+  // Keep low-frequency colour variation over large mountain ranges.
+  float farBand=.5;
+  if(footprint>400.&&footprint<7800.){
+    farBand+=.66*(hdVolume(world/5900.,0xffffffffu)-.5)*(1.-smoothstep(2900.,7800.,footprint));
+  }
+  float broad=farBand;
+  if(footprint<1600.)broad=mix(hdVolume(world/1180.,0xffffffffu),farBand,smoothstep(400.,1600.,footprint));
+  float fine=hdDetail(localPoint,256u,footprint);
+  float grain=micro>0.?hdDetail(localPoint,8192u,footprint):.5;
   float variation=mix(broad,fine,1.-smoothstep(1600.,26000.,dist));
   // Dark ravines and sunlit crests come from the rendered triangles.
   float alpine=smoothstep(1280.,3050.,h+390.*(broad-.5));
@@ -93,24 +119,34 @@ vec3 hdGround(vec3 world,vec3 up,vec3 normal,vec3 base,float h,float dist,vec3 d
 // sampling footprint widens with distance, so the far field cannot alias
 // into isolated bright pixels or terminate at the chunk boundary.
 export const coverSource=`
-float hdCover(vec3 world,vec3 up,vec3 normal,float height,float dist,float time,sampler2D plants){
+float hdTuft(sampler2D plants,vec2 q,float lod){
+  float seed=hdHash(mod(floor(q),1720.));
+  float tile=floor(3.*seed);
+  // Scatter each silhouette inside its own cell. Leave the transparent
+  // atlas margin intact so individual clumps cannot bleed into neighbours.
+  vec2 jitter=fract(seed*vec2(31.,97.))-.5;
+  vec2 st=clamp((fract(q)-.5)*1.32+.5+jitter*.30,0.,1.);
+  vec2 uv=(vec2(256.*tile,0.)+8.5+239.*st)/vec2(1024.,256.);
+  return textureLod(plants,uv,lod).a;
+}
+float hdCover(vec3 p,vec3 up,vec3 normal,float height,float dist,float time,sampler2D plants,float footprint){
   float habitat=smoothstep(1.4,6.,height)*(1.-smoothstep(2750.,2950.,height))
     *smoothstep(.673,.84,dot(normal,up))*(1.-smoothstep(.85,.945,abs(up.z)));
   if(habitat<=0.)return 1.;
-  vec2 p=vec2(world.x+world.z*.35,world.y+world.z*.76);
-  float broad=hdNoise(p*.021),patches=hdNoise(p*.087);
-  float sway=sin(dot(p,vec2(.23,.17))+time*1.2+3.*patches);
-  float blade=hdNoise(p*vec2(1.75,.67)+.21*sway);
-  float tufts=(blade-.46)*.38*(1.-smoothstep(80.,430.,dist));
-  // Project the original clump silhouettes into the distant ground cover.
-  // Mip-filter at the projected footprint before blending into larger patches.
-  if(dist>45.&&dist<1600.){
-    vec2 q=p*.42+vec2(.055*sway,.13*broad);
-    float tile=floor(3.*hdHash(floor(q)));
-    vec2 uv=(vec2(256.*tile,0.)+8.5+239.*fract(q))/vec2(1024.,256.);
-    float lod=clamp(log2(dist*.18),1.,6.);
-    float silhouette=textureLod(plants,uv,lod).a;
-    tufts+=(silhouette-.26)*.32*smoothstep(45.,95.,dist)*(1.-smoothstep(420.,1600.,dist));
+  float broad=hdDetail(p,128u,footprint),patches=hdDetail(p,512u,footprint);
+  float sway=sin(dot(p,vec3(150.,111.,-89.))*(6.2831853/4096.)+time*1.2+3.*patches);
+  float blade=hdDetail(p+.12*sway,4096u,footprint);
+  float tufts=(blade-.5)*.44*(1.-smoothstep(80.,430.,dist));
+  // Blend the original Beyond silhouettes across the three orthogonal
+  // planes. Edge-on planes contribute zero, including on steep hillsides.
+  if(dist>45.&&dist<1600.&&footprint<1.){
+    vec3 q=p*(1720./4096.)+vec3(.055*sway+patches,1.3*broad,.67*patches-.47*broad);
+    vec3 w=normal*normal;
+    w*=w;
+    w/=w.x+w.y+w.z;
+    float lod=clamp(log2(max(dist*.18,footprint*100.)),1.,6.);
+    float silhouette=dot(w,vec3(hdTuft(plants,q.yz,lod),hdTuft(plants,q.zx,lod),hdTuft(plants,q.xy,lod)));
+    tufts+=(silhouette-.17)*.29*smoothstep(45.,95.,dist)*(1.-smoothstep(.24,1.,footprint));
   }
   float ripples=(patches-.47)*.24*(1.-smoothstep(300.,2200.,dist));
   float detail=tufts+ripples+(broad-.4)*.18+.036*sway*(1.-smoothstep(90.,600.,dist));

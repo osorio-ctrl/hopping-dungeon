@@ -232,8 +232,7 @@ async function boot(){
       new C.HeadingPitchRange(heading,-pitch,range));
     if(Number.isFinite(h))water.tick(state,surface,t);
     const eye=camera.positionWC;
-    mat.uniforms.detailPhase.x=(eye.x+.35*eye.z)%4096;
-    mat.uniforms.detailPhase.y=(eye.y+.76*eye.z)%4096;
+    C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     shore.tick(state,h,t);
     grass.tick(state,surface,t);
     const count=cast.tick(state,surface,t,moving,left);

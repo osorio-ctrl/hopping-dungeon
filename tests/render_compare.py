@@ -34,6 +34,12 @@ if '--seams' in sys.argv:
         'reverse': 'lon=7.5452&lat=45.9951&range=233&block=1&tilt=23&heading=35',
     }
 
+if '--stripes' in sys.argv:
+    cases = {
+        'llanura': 'lon=-65.4153&lat=-27.5558&range=272&block=1&tilt=31&heading=-26',
+        'meseta': 'lon=91.4714&lat=38.5976&range=692100&block=2&tilt=31&heading=-40',
+    }
+
 # Fix only the simulation clock while terrain loads. The final frames use
 # identical timestamps for vegetation, sprite bobbing, water and camera.
 init = """
@@ -136,7 +142,7 @@ with sync_playwright() as p:
           }
           return (ready || performance.now()-window.lastVisibleChange>4000) &&
             !grass.info.pending && !hopping.shore?.info.pending;
-        }''',arg='--coasts' in sys.argv or '--seams' in sys.argv,polling=250,timeout=130000)
+        }''',arg=any(flag in sys.argv for flag in ('--coasts','--seams','--stripes')),polling=250,timeout=130000)
         page.wait_for_timeout(1600)
         record=page.evaluate(measure)
         if '--seams' in sys.argv:

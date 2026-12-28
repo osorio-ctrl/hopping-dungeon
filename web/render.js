@@ -20,7 +20,7 @@ export function appearance(C,scene,atlas,data){
   palette.generateMipmap();
   const material=new C.Material({
     translucent:false,
-    fabric:{type:'HoppingSurface',uniforms:{joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,clouds:1.0,meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian2(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
+    fabric:{type:'HoppingSurface',uniforms:{joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,clouds:1.0,meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
       coastOffset:new C.Cartesian2(),coastEast:new C.Cartesian3(),coastNorth:new C.Cartesian3(),...seaUniforms(C)},source:`
 ${waterSource}
 ${groundSource}
@@ -33,7 +33,9 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   float dist=length(eye);
   vec3 world=(czm_inverseView * vec4(-eye,1.)).xyz;
   vec3 up=hdUp(world);
-  vec3 face=normalize(cross(dFdx(eye),dFdy(eye)));
+  vec3 dx=dFdx(eye),dy=dFdy(eye);
+  float footprint=sqrt(max(dot(dx,dx),dot(dy,dy)));
+  vec3 face=normalize(cross(dx,dy));
   vec3 normal=normalize(czm_inverseViewRotation*face);
   normal*=sign(dot(normal,up)+.000001);
   vec3 east=hdEast(up),north=cross(up,east);
@@ -43,10 +45,11 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   if(h<.2){
     color=anyWater(czm_inverseViewRotation*eye,up,east,north);
   }else{
-    vec4 surface=hdLand(atlas,up,dist);
-    color=hdGround(world,up,normal,surface.rgb,h,dist,-czm_inverseViewRotation*eye);
+    vec3 localPoint=detailPhase-czm_inverseViewRotation*eye;
+    vec4 surface=hdLand(atlas,up,dist,footprint);
+    color=hdGround(world,up,normal,surface.rgb,h,dist,localPoint,footprint);
     if(meadows>.5&&dist<50000.&&h>1.4&&h<2950.){
-      color*=mix(1.,hdCover(world,up,normal,h,dist,grassTime,tuftAtlas),surface.a);
+      color*=mix(1.,hdCover(localPoint,up,normal,h,dist,grassTime,tuftAtlas,footprint),surface.a);
     }
   }
   color=coastalDetail(color,czm_inverseViewRotation*eye,h,dist);

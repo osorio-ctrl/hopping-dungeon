@@ -10,7 +10,7 @@ uniform sampler2D surfaceAtlas;
 uniform sampler2D grassAtlas;
 uniform float reach;
 uniform float growth;
-uniform vec2 detailPhase;
+uniform vec3 detailPhase;
 ${groundSource}
 ${coverSource}
 in vec3 grassInfo;
@@ -47,7 +47,9 @@ void main(){
   vec3 normal=normalize(mat3(czm_model)*groundNormal);
   vec3 up=hdUp(world);
   float dist=length(viewPos-grassRoot),h=grassRoot.z+.025;
-  vec4 surface=hdLand(surfaceAtlas,up,dist);
+  vec3 localPoint=detailPhase+mat3(czm_model)*(vec3(grassRoot.xy,h)-viewPos);
+  float footprint=2.*dist/(czm_viewport.w*czm_projection[1][1]);
+  vec4 surface=hdLand(surfaceAtlas,up,dist,footprint);
   fade*=smoothstep(.0,.65,surface.a)*smoothstep(1.4,6.,h)
     *(1.-smoothstep(.85,.945,abs(up.z)));
   float t=(floor(seconds*5.+seed)-seed)/5.;
@@ -73,8 +75,8 @@ void main(){
   float z=grassRoot.z+y*size.y*(1.-compression*flex);
   gl_Position=czm_modelViewProjection*vec4(xy,z,1.);
   atlasUV=((corner+vec2(.5,0.))*239.+8.5+vec2(variant*256.,0.))/vec2(1024.,256.);
-  vec3 tint=hdGround(world,up,normal,surface.rgb,h,dist,mat3(czm_model)*(grassRoot-viewPos));
-  tint*=mix(1.,hdCover(world,up,normal,h,dist,seconds,grassAtlas),surface.a);
+  vec3 tint=hdGround(world,up,normal,surface.rgb,h,dist,localPoint,footprint);
+  tint*=mix(1.,hdCover(localPoint,up,normal,h,dist,seconds,grassAtlas,footprint),surface.a);
   bladeColor=tint*mix(1.,(1.28+.12*seed)*cloudShade(root),y);
 }`;
 export const fragmentShaderSource=`
