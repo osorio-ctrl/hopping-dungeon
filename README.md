@@ -47,6 +47,21 @@ npm start
 
 Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m de la maga en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Maga** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
 
+## Cámara libre
+
+Pulsa **Libre**, justo encima del botón **+**, o abre el visor con `?free=1`. La cámara se separa en el punto donde estás mirando. Puedes cruzar la pradera y mirar las nubes sin mover a la maga ni recoger cristales. **Maga** devuelve la vista al personaje. En vuelo, el indicador inferior muestra el rumbo, la inclinación y la altura sobre el terreno.
+
+| Acción | Pantalla táctil | Ratón y teclado |
+| --- | --- | --- |
+| Entrar y volver | Libre / Maga | F para alternar o Esc para volver |
+| Mirar en cualquier dirección | Desliza un dedo | Arrastra con el ratón o usa las flechas |
+| Volar y desplazarte lateralmente | Palanca izquierda | WASD y Mayús para acelerar |
+| Subir y bajar | Flechas de la derecha | E para subir y Q para bajar |
+| Avanzar y retroceder en la dirección de la vista | Separa y junta dos dedos | Rueda o teclas + y − |
+| Nivelar la vista | Botón entre las flechas | Clic en el mismo botón |
+
+Puedes mover la palanca con un pulgar y girar con el otro. Para encuadrar el Sol, abre **Cielo y luz** y elige **Alba** u **Ocaso**. Al arrastrar recuperas el control manual.
+
 ## Cómo jugar
 
 | Acción | Controles |

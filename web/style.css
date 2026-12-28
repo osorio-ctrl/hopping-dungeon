@@ -122,3 +122,34 @@ header small,#stats small{font-size:12px}
 #restoreSky{position:fixed;right:16px;bottom:24px;opacity:.48;border-radius:50%;z-index:12}
 @media(max-width:650px){#skyPanel{bottom:12px;right:12px;max-height:48dvh;width:calc(100vw - 24px)}body:has(#skyPanel:not([hidden])) :is(.travel,.zoom,#stats,#mageTools,#inventory,#weather,header,.tools){display:none}}
 @media(max-height:550px){#skyPanel{bottom:10px;right:10px;max-height:calc(100dvh - 20px)}}
+
+/* Detached camera. The stick and the canvas own separate touch pointers. */
+#freeCamera{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:52px;min-width:48px;font-size:12px}
+#freeCamera:disabled{opacity:.5}
+#flightControls,.flying :is(.travel,#stats,#inventory,#mageTools,.zoom button:not(#freeCamera)){display:none}
+.flying #flightControls{display:block}
+.flying .zoom{bottom:calc(var(--pad) + 182px)}
+.flying #weather{left:var(--pad)}
+#flightControls>*{position:fixed;user-select:none;touch-action:none;-webkit-touch-callout:none}
+#flightLift{bottom:calc(var(--pad) + 10px);right:var(--pad);display:grid;gap:6px}
+#flightLift button{width:48px;height:46px;touch-action:none}
+#flightLift button.held{color:var(--cyan);background:#133243;border-color:var(--cyan)}
+#flightStick{left:var(--pad);bottom:calc(var(--pad) + 14px);width:clamp(96px,25vw,124px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;border:1px solid #a7d8ff9c;background:radial-gradient(circle,#20334b55 48%,#0a183a9c 49%);cursor:move}
+#flightStick i{width:36%;aspect-ratio:1;background:#a7f0e2cc;box-shadow:0 2px 5px #0005;border:2px solid #e0fff5;border-radius:50%;pointer-events:none}
+#flightInfo{left:50%;transform:translateX(-50%);bottom:calc(var(--pad) + 10px);display:grid;text-align:center;gap:5px;pointer-events:none;padding:9px 12px;background:#0b1630de;border:1px solid #435572;border-radius:6px}
+#clearance{font-size:11px;color:var(--cyan);letter-spacing:0}
+.clean #flightControls,.clean #freeCamera{display:none}
+@media(max-width:490px){
+  #flightInfo{left:56%;padding:7px 8px}
+  body:has(#skyPanel:not([hidden])) :is(#flightControls,.zoom){display:none}
+}
+@media(max-height:550px){
+  .zoom{gap:4px;bottom:24px}
+  #freeCamera{height:40px;gap:1px;font-size:11px}
+  #freeCamera svg{height:16px}
+  .flying .zoom{bottom:166px}
+  #flightLift{bottom:22px;gap:4px}
+  #flightLift button,.zoom button{height:40px}
+  #flightStick{width:94px}
+  .flying #weather{top:calc(var(--pad) + 61px)}
+}

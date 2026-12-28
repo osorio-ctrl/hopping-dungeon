@@ -10,6 +10,8 @@
 
 Los controles **Maga** y **Órbita** fijan distancias objetivo. El movimiento continúa mientras el [gestor de teselas](terrain/terrain-stream.js) anticipa el descenso, comparte solicitudes y mantiene en memoria el terreno cercano. La resolución de malla se ajusta durante el movimiento y vuelve a aumentar al detenerse. El límite de teselas es menor en pantallas táctiles.
 
+En modo **Libre**, [free-camera.js](free-camera.js) conserva una posición geográfica propia para la cámara. El clima, el agua, el pasto y el detalle del terreno siguen al observador. La posición de la maga se mantiene aparte. La altura mínima se calcula respecto de la última cota disponible, con 1,65 m de margen. Con teselas pendientes, la altura puede corregirse al recibir el relieve. Para comprobar la entrada, el vuelo con dos pulgares y el regreso, ejecuta `npm run standalone` y `python tests/free_camera.py` con Playwright y Chromium.
+
 ## Relieve de TerraGenesis
 
 La integración parte de la revisión `3f653c2` de `atmosphere-seamless-preview`. Conserva el modelado [procedural](terrain/procedural-terrain.js), el [perfil de Montenvers](terrain/montenvers-profile.js), las [formas rocosas](terrain/lithic-relief.js) y la [interpolación regional](terrain/regional-height.js). El cargador se adaptó al empaquetado local y al funcionamiento sin red.

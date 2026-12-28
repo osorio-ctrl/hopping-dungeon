@@ -36,13 +36,13 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin)
     dt=last===undefined?0:Math.min(1,(t-last)/1000);last=t;
     return ui.update(t,dt);
   }
-  function tick(t,p){
-    const {lon,lat,range}=state,{astro,lens}=p,{apparent}=astro;
-    const air=[state.air,model.at(lon,lat,1),model.at(lon,lat,2)];
+  function tick(t,p,observer){
+    const {lon,lat,range}=observer,{astro,lens}=p,{apparent}=astro;
+    const air=[observer.air,model.at(lon,lat,1),model.at(lon,lat,2)];
     // Approximate the diurnal heating anomaly at constant dew point.
     // Water and heavy cloud cover damp surface temperature swings.
     const elevation=V.dot(V.normalize(scene.camera.positionWC,new V()),V.fromArray(apparent[0].direction));
-    const heating=(clamp(elevation,-.4,1)-.15)*(state.lake||air[0].z<=1?1.3:5)*(1-air[0].cloud*.006);
+    const heating=(clamp(elevation,-.4,1)-.15)*(observer.lake||air[0].z<=1?1.3:5)*(1-air[0].cloud*.006);
     const band=profile(p.mode,air,p.amount,p.bias+heating);
     const flow=advance(air,lon,lat,dt*p.rate,band,prevMode!==p.mode);
     prevMode=p.mode;

@@ -1,3 +1,4 @@
+import {freeCamera} from './free-camera.js';
 import {installSky} from './sky/system.js';
 import {mage} from './mage/world.js';
 import {surfaceHeight} from './grass/horizon.js';
@@ -119,11 +120,18 @@ async function boot(){
   }
   let rotating=false;
   function setSpin(on){
+    if(rotating===on)return;
     rotating=on;
     $('spin').setAttribute('aria-pressed',String(on));
     $('spin').title=on?'Detener el giro':'Girar la cámara';
   }
   const dome=await installSky(C,scene,mat,state,climate,query,mobile,setSpin);
+  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
+  let tap=null;
+  function stopControls(){
+    keys.clear();pointers.clear();tap=walking=null;setSpin(false);
+  }
+  const flight=freeCamera(C,camera,state,axis,stopControls,dome.ui);
   $('spin').onclick=()=>{dome.ui.cancel();setSpin(!rotating);};
   $('meadow').onclick=()=>{
     mat.uniforms.meadows=1-mat.uniforms.meadows;
@@ -131,24 +139,30 @@ async function boot(){
   };
   function rotate(dx,dy){
     if(dx||dy)setSpin(false);
+    if(state.free){
+      const scale=Math.PI/clamp(Math.min(innerWidth,innerHeight)*.85,285,630);
+      flight.turn(dx*scale,-dy*scale);
+      return;
+    }
     state.heading-=dx*.006;
     if((dx||dy)&&dome.ui.rotate(dy))return;
     state.tilt=clamp(state.tilt+dy*.23,12,85);
   }
   function go(lon,lat){
+    flight.toggle(false);
     dome.ui.reset();
     state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   $('plus').onclick=()=>zoom(goal-.95);
   $('minus').onclick=()=>zoom(goal+.95);
-  $('near').onclick=()=>{dome.ui.reset();zoom(Math.log(24));};
-  $('far').onclick=()=>{dome.ui.reset();zoom(Math.log(MAX));};
+  $('near').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(24));};
+  $('far').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(MAX));};
   $('distance').oninput=()=>zoom(Math.log(distanceAt(+$('distance').value/1000)));
   $('grid').onclick=()=>{block=block%4+1;pixelSize();};
   $('tilt').onclick=()=>{dome.ui.reset();state.tilt=state.tilt<28?43:state.tilt<60?72:21;};
-  $('action').onchange=()=>{dome.ui.reset();if($('action').value)zoom(Math.log(16));$('action').blur();};
+  $('action').onchange=()=>{flight.toggle(false);dome.ui.reset();if($('action').value)zoom(Math.log(16));$('action').blur();};
   $('inspect').addEventListener('click',()=>{dome.ui.reset();keys.clear();walking=null;});
-  $('help').onclick=()=>{keys.clear();walking=null;help.showModal();};
+  $('help').onclick=()=>{stopControls();flight.stopInput();help.showModal();};
   for(const [name,lon,lat,range,heading] of places){
     const b=document.createElement('button');b.textContent=name;
     b.onclick=()=>{
@@ -167,16 +181,16 @@ async function boot(){
   canvas.oncontextmenu=e=>e.preventDefault();
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
-    zoom(goal+clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1));
+    const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
+    if(state.free)flight.dolly(-delta);else zoom(goal+delta);
   },{passive:false});
   const gesture=()=>{
     const [a,b=a]=pointers.values();
     return [(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y)];
   };
-  let tap=null;
   canvas.onpointerdown=e=>{
     canvas.setPointerCapture(e.pointerId);
-    tap=!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
+    tap=!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});walking=null;
   };
   canvas.onpointermove=e=>{
@@ -185,12 +199,17 @@ async function boot(){
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const [u,v,l]=gesture(),dx=u-x,dy=v-y;
     if(tap&&Math.hypot(tap[0]-u,tap[1]-v)>5)tap=null;
+    if(state.free){
+      if(pointers.size===1)rotate(dx,dy);
+      else if(d>1&&l>1)flight.dolly(Math.log(l/d)*1.6);
+      return;
+    }
     if(d>1&&l>1){zoom(goal+Math.log(d/l)*1.45);if(Math.abs(l-d)<3)rotate(dx,dy);}
     else if(e.buttons===2||e.shiftKey)rotate(dx,dy);
     else if(!tap)shift(state.heading+Math.atan2(-dx,dy),Math.hypot(dx,dy)*state.range/Math.max(innerWidth,innerHeight)*1.15);
   };
   canvas.onpointerup=e=>{
-    if(tap){
+    if(tap&&!state.free){
       const ray=camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY));
       const point=ray&&globe.pick(ray,scene);
       if(point){
@@ -208,17 +227,21 @@ async function boot(){
     }
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
     const k=e.key.toLowerCase();
-    if(k==='h'){document.body.classList.toggle('clean');$('restoreSky').hidden=true;}
+    if(!e.repeat&&(k==='f'||(k==='escape'&&state.free))){
+      e.preventDefault();flight.toggle(!state.free);return;
+    }
+    if(k==='h'&&!e.repeat){document.body.classList.toggle('clean');$('restoreSky').hidden=true;}
     if(k==='?'&&!e.repeat)$('help').click();
-    if(k==='+'||k==='=')zoom(goal-.42);
-    if(k==='-')zoom(goal+.42);
+    if(k==='+'||k==='='||k==='-'){
+      const amount=k==='-'?-.42:.42;
+      if(state.free)flight.dolly(amount);else zoom(goal-amount);
+    }
     if(['w','a','s','d','shift','q','e','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
       e.preventDefault();keys.add(k);walking=null;
     }
   });
   window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-  window.addEventListener('blur',()=>{keys.clear();pointers.clear();tap=walking=null;});
-  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
+  window.addEventListener('blur',()=>{stopControls();flight.stopInput();});
   function move(dt){
     rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowup','arrowdown')*dt*140);
     const x=axis('d','a'),y=axis('w','s');
@@ -242,16 +265,23 @@ async function boot(){
   }
   function update(t){
     const dt=Math.min(.08,(t-last)/1000);last=t;
-    const delta=goal-Math.log(state.range);
+    const observer=state.free??state;
+    const delta=state.free?0:goal-Math.log(state.range);
     // Limit travel in log-space. Never gate a frame on network or tile readiness.
     const step=clamp(delta*(1-Math.exp(-7*dt)),-3.7*dt,3.7*dt);
-    state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
-    const moving=move(dt);
-    if(rotating&&!help.open)state.heading+=dt*.34;
+    if(state.free){
+      if(axis('arrowright','arrowleft')||axis('arrowup','arrowdown'))setSpin(false);
+      flight.step(dt,keys.has('shift'));
+    }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
+    const moving=!state.free&&move(dt);
+    if(rotating&&!help.open)observer.heading+=dt*.34;
     const view=dome.start(t);
-    const {lon,lat,range}=state;
+    const {lon,lat,heading}=observer;
+    const h=ground(lon,lat);
+    if(state.free)flight.place(h,view.elevation);
+    else if(Number.isFinite(h))surface=h;
+    const floor=state.free?.floor??surface,range=observer.range;
     scene.backgroundColor=C.Color.lerp(sky,space,clamp(Math.log(range/35000)/Math.log(8),0,1),background);
-    const heading=state.heading;
     const changing=Math.abs(delta)>.06;
     globe.maximumScreenSpaceError=changing?(mobile?5:4):mobile?4:3;
     if(t-lastPlan>250){
@@ -263,39 +293,49 @@ async function boot(){
       lastPlan=t;
     }
     terrain.stream.tick();
-    const h=ground(lon,lat);
-    if(Number.isFinite(h))surface=h;
-    let pitch=cameraPitch(range,state.tilt)*rad;
-    // Keep the camera on the visible side of local ridges on steep ground.
-    if(range<50000){
-      for(const f of [1,.6,.25]){
-        const [x,y]=destination(lon,lat,heading+Math.PI,range*f*Math.cos(pitch));
-        const floor=ground(x,y);
-        if(Number.isFinite(floor))pitch=Math.max(pitch,Math.min(1.53,Math.atan2(floor-surface+1,range*f*Math.cos(pitch))));
+    if(!state.free){
+      let pitch=cameraPitch(range,state.tilt)*rad;
+      // Keep the camera on the visible side of local ridges on steep ground.
+      if(range<50000){
+        for(const f of [1,.6,.25]){
+          const [x,y]=destination(lon,lat,heading+Math.PI,range*f*Math.cos(pitch));
+          const floor=ground(x,y);
+          if(Number.isFinite(floor))pitch=Math.max(pitch,Math.min(1.53,Math.atan2(floor-surface+1,range*f*Math.cos(pitch))));
+        }
       }
+      camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,surface),
+        new C.HeadingPitchRange(heading,-pitch,range));
+      if(!first&&view.elevation!==undefined&&range<26000)
+        camera.lookUp((pitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
-    camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,surface),
-      new C.HeadingPitchRange(heading,-pitch,range));
-    if(!first&&view.elevation!==undefined&&range<26000)
-      camera.lookUp((pitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
-    lakes.update(state);
-    state.lake=lakes.contains(lon,lat);
-    climate.tick(state,surface,t);
-    dome.tick(t,view);
-    shore.tick(state,h,t);
-    if(Number.isFinite(h))water.tick(state,surface,t);
+    lakes.update(observer);
+    observer.lake=lakes.contains(lon,lat);
+    climate.tick(observer,floor,t);
+    dome.tick(t,view,observer);
+    shore.tick(observer,h,t);
+    if(Number.isFinite(h))water.tick(observer,floor,t);
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
-    grass.tick(state,surface,t);
+    grass.tick(observer,floor,t);
+    // The camera can visit a different tile while the mage stays at home.
+    // Keep the last known height if her mesh is no longer resident.
+    if(state.free){
+      const home=ground(state.lon,state.lat);
+      if(Number.isFinite(home))surface=home;
+    }
     const hasModel=character.tick(state,surface,moving);
-    const count=cast.tick(state,surface,t,moving,left,hasModel);
+    const count=cast.tick(observer,floor,t,moving,left,hasModel,!!state.free);
     if(frames++%3===0){
       $('gems').value=String(count);
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
       $('elevation').textContent='COTA '+Math.round(surface)+' m';
       $('site').textContent=lat.toFixed(4)+'°  '+lon.toFixed(4)+'°';
       if(!$('distance').matches(':active'))$('distance').value=Math.round(1000*zoomAt(range));
-      if(first&&Number.isFinite(h)){$('message').hidden=true;canvas.dataset.ready='true';first=false;}
+      if(first&&Number.isFinite(h)){
+        $('message').hidden=true;canvas.dataset.ready='true';first=false;
+        $('freeCamera').disabled=false;
+        if(query.has('free'))requestAnimationFrame(()=>{if(!state.free)flight.toggle(true);});
+      }
     }
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));

@@ -58,14 +58,14 @@ export function mage(C,scene,query,widget,inLake){
       actor=scene.primitives.add(model);
       actor.errorEvent.addEventListener(unavailable);
     }).catch(unavailable);
-  function tick({lon,lat,range,heading,travel},surface,moving){
+  function tick({lon,lat,range,heading,travel,free},surface,moving){
     if(!actor||failed)return false;
     const water=surface<.2||inLake(lon,lat);
     const action=menu.value||(water?'Swim':moving?'Run':'Idle');
-    actor.show=range<2500;
-    if(!actor.show)return false;
     const height=surface+(action==='Swim'&&water?-.78:.15);
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
+    actor.show=(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
+    if(!actor.show)return false;
     C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
     const facing=rotationForTravel(travel,heading,action);

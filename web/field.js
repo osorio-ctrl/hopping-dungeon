@@ -17,7 +17,7 @@ export function actors(C,scene,base,getHeight,inLake){
   player.disableDepthTestDistance=Number.POSITIVE_INFINITY;
   const rad=Math.PI/180;
   const work=new C.Cartographic();
-  function refresh(lon,lat,range,time){
+  function refresh(lon,lat,range,time,detached){
     // Grid indices are fixed to the Earth. Retain nearby billboards as the
     // camera moves and release only those leaving the guard ring.
     const x=Math.floor((lon+180)*5000),y=Math.floor((lat+90)*5000);
@@ -37,7 +37,7 @@ export function actors(C,scene,base,getHeight,inLake){
       const id=sample(base,lng,phi).id;
       const kind=k<.045?'gem':h<3||inLake(lng,phi)?null:h>2700||(Math.abs(phi)>67&&h>850)?'ice':Math.abs(phi)>67||h>1850||k<.105?'rock':id===3?'cactus':id===6?'dry':h>1000?'pine':'tree';
       if(!kind)continue;
-      if(kind==='gem'&&d<3.5){found.add(key);continue;}
+      if(!detached&&kind==='gem'&&d<3.5){found.add(key);continue;}
       wanted.add(key);
       let entry=active.get(key);
       if(!entry){entry={sprite:make(),lng,phi};active.set(key,entry);}
@@ -62,18 +62,18 @@ export function actors(C,scene,base,getHeight,inLake){
   }
   let playerImage;
   let last=-Infinity;
-  function tick({lon,lat,range,heading,windAt},height,t,moving,left,hasModel=false){
+  function tick({lon,lat,range,heading,windAt},height,t,moving,left,hasModel=false,detached=false){
     collection.show=range<2500;
     if(!collection.show)return found.size;
     const water=height<.2||inLake(lon,lat);
     const id=(water?'boat':'hero')+(left?'L':'R');
     if(playerImage!==id){image(player,id);playerImage=id;}
-    player.show=!hasModel;
+    player.show=!hasModel&&!detached;
     const pixels=clamp(3200/range,18,140)*clamp((2400-range)/1600,0,1);
     player.width=player.height=pixels;
     player.pixelOffset=new C.Cartesian2(0,pixels*(.13-(moving?.07*Math.abs(Math.sin(t/110)):0)));
     player.position=C.Cartesian3.fromDegrees(lon,lat,height+.1);
-    if(t-last>120){refresh(lon,lat,range,t);last=t;}
+    if(t-last>120){refresh(lon,lat,range,t,detached);last=t;}
     for(const {sprite,kind,lng,phi} of active.values()){
       if(!['tree','dry','pine','cactus'].includes(kind))continue;
       const wind=windAt(wrap(lng-lon)*111195*Math.cos(lat*rad),(phi-lat)*111195);

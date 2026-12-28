@@ -29,9 +29,19 @@
 </div>
 <div id="message" role="status"><span class="loader"></span>Preparando la Tierra en 3D…</div>
 <div class="zoom">
+<button id="freeCamera" type="button" title="Cámara libre (F)" aria-label="Cámara libre (F)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></svg><span>Libre</span></button>
 <button id="plus" aria-label="Acercar">+</button>
 <button id="minus" aria-label="Alejar">−</button>
 <button id="tilt" title="Inclinación" aria-label="Inclinación"><svg viewBox="0 0 24 24"><path d="M2 19 9 6l5 9 3-5 5 9Z"/></svg></button>
+</div>
+<div id="flightControls">
+  <div id="flightStick" aria-label="Palanca de movimiento"><i></i></div>
+  <div id="flightInfo"><output id="bearingFree"></output><output id="clearance"></output></div>
+  <div id="flightLift">
+    <button id="rise" aria-label="Subir (E)"><svg viewBox="0 0 24 24"><path d="M5 12l7-7 7 7M12 5v15"/></svg></button>
+    <button id="level" aria-label="Nivelar al horizonte" title="Nivelar al horizonte"><svg viewBox="0 0 24 24"><path d="M2 12h20M6 9a6 6 0 0 1 12 0M6 16h12"/></svg></button>
+    <button id="descend" aria-label="Bajar (Q)"><svg viewBox="0 0 24 24"><path d="M5 12l7 7 7-7M12 19V4"/></svg></button>
+  </div>
 </div>
 <div class="travel">
 <button id="near" aria-label="Acercarse a la maga">Maga</button>
@@ -77,6 +87,8 @@
 <dialog>
 <form method="dialog"><button aria-label="Cerrar">×</button></form>
 <h2>Explora la Tierra</h2>
+<p><b>Libre</b> separa la cámara de la maga. Arrastra con un dedo o el ratón para mirar en cualquier dirección. Usa la palanca para volar, las flechas laterales para subir y bajar y el botón central para nivelar la vista. Pellizca o usa la rueda para avanzar y retroceder.</p>
+<p>En teclado, <b>F</b> cambia de cámara. Usa WASD para volar, Q/E para bajar y subir, las flechas para mirar y Mayús para acelerar. Pulsa <b>Maga</b> o Escape para volver.</p>
 <p>En <b>Auto</b>, la maga corre hacia tu destino y nada en el agua. Abre <b>Maga 3D</b> para ver las animaciones y los huesos de cerca. El selector repite una acción en el mapa.</p>
 <p>Activa <b>Giro</b> para observar el horizonte. Alterna <b>Pasto</b> para comparar las plantas con el color del suelo. El giro se detiene al rotar la cámara manualmente.</p>
 <p>Usa la rueda, pellizca con dos dedos o desliza el control entre Maga y Órbita. Ambos botones mueven la misma cámara.</p>

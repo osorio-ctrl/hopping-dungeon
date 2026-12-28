@@ -15,12 +15,13 @@ export function tintAt(keys,m){
   return keys[lo].map((color,i)=>color.map((c,j)=>c+(keys[hi][i][j]-c)*f));
 }
 export async function controls(C,scene,state,query,mobile,setSpin){
+  const observer=()=>state.free??state;
   const panel=$('skyPanel'),picker=$('cloudKind');
   const num=(key,def,a,b)=>query.has(key)&&Number.isFinite(+query.get(key))?clamp(+query.get(key),a,b):def;
   const from=Date.UTC(2000,0,2),to=Date.UTC(2050,11,30,23,59);
   const requested=Date.parse(query.get('date')||'');
   const date=Number.isFinite(requested)?requested:Date.now();
-  let utc=clamp(Date.parse(clockDate(date))+(num('hour',16,0,23.99)-state.lon/15)*3600000,from,to);
+  let utc=clamp(Date.parse(clockDate(date))+(num('hour',16,0,23.99)-observer().lon/15)*3600000,from,to);
   let year=periodYear(utc),sample=ephemeris(await bytes('sky/'+year+'.bin')),loading=false;
   let angle=num('sky',10,-15,85),framed=query.has('sky'),track=false,zoom=false;
   let keys={},manual,refresh=0,astro,retryAt=0;
@@ -31,7 +32,7 @@ export async function controls(C,scene,state,query,mobile,setSpin){
         palette.every(c=>c.length===3&&c.every(Number.isFinite)))keys[minute]=palette;
     }
   }catch{}
-  const local=()=>utc+state.lon*240000;
+  const local=()=>utc+observer().lon*240000;
   const minute=()=>Math.floor(local()%day/60000);
   const target=()=>+$('target').value;
   for(const [id,name] of types)picker.add(new Option(name,id));
@@ -74,21 +75,24 @@ export async function controls(C,scene,state,query,mobile,setSpin){
     framed=on;cancel();$('frameSky').textContent=on?'Volver a la maga':'Mirar arriba';
   }
   frame(framed);
-  $('frameSky').onclick=()=>frame(!framed);
+  $('frameSky').onclick=()=>{
+    if(framed&&state.free)$('freeCamera').click();
+    else frame(!framed);
+  };
   $('skyAngle').oninput=()=>{angle=+$('skyAngle').value;frame(true);};
   function change(ms){
     utc=clamp(ms,from,to);$('skySpeed').value='0';manual=null;refresh=0;paint();
   }
   $('hour').oninput=()=>change(utc-local()%day + +$('hour').value*60000);
-  $('skyDate').onchange=()=>{const d=Date.parse($('skyDate').value);if(Number.isFinite(d))change(d+local()%day-state.lon*240000);};
+  $('skyDate').onchange=()=>{const d=Date.parse($('skyDate').value);if(Number.isFinite(d))change(d+local()%day-observer().lon*240000);};
   $('realTime').onclick=()=>{change(Date.now());$('skySpeed').value='1';};
   const eye=()=>C.Cartesian3.pack(scene.camera.positionWC,[]);
-  const direction=(idx,ms,point)=>bearing(heavens(sample,ms,point).apparent[idx].direction,state.lon,state.lat);
+  const direction=(idx,ms,point)=>bearing(heavens(sample,ms,point).apparent[idx].direction,observer().lon,observer().lat);
   function moment(id){
     if(periodYear(utc)!==year)return;
     const zero=utc-local()%day;
     let m=id==='night'?0:720;
-    const point=C.Cartesian3.pack(C.Cartesian3.fromDegrees(state.lon,state.lat),[]);
+    const point=C.Cartesian3.pack(C.Cartesian3.fromDegrees(observer().lon,observer().lat),[]);
     if(id==='rise'||id==='set'){
       let diff=Infinity;
       for(let i=id==='rise'?0:720;i<(id==='rise'?720:1440);i+=3){
@@ -97,7 +101,7 @@ export async function controls(C,scene,state,query,mobile,setSpin){
       }
     }
     change(zero+m*60000);
-    state.heading=direction(id==='night'?9:0,utc,point).heading;
+    observer().heading=direction(id==='night'?9:0,utc,point).heading;
     angle=id==='noon'?23:10;$('skyAngle').value=angle;frame(true);setSpin(false);
   }
   $('skyTimes').onclick=e=>{if(e.target.dataset.moment)moment(e.target.dataset.moment);};
@@ -123,8 +127,8 @@ export async function controls(C,scene,state,query,mobile,setSpin){
         .finally(()=>{loading=false;});
     }
     if(next===year||!astro)astro=heavens(sample,utc,eye());
-    const a=astro.apparent[target()],aim=bearing(a.direction,state.lon,state.lat);
-    if(track)state.heading=aim.heading;
+    const a=astro.apparent[target()],aim=bearing(a.direction,observer().lon,observer().lat);
+    if(track)observer().heading=aim.heading;
     if(!panel.hidden&&t>=refresh){
       refresh=t+140;
       const m=minute();
@@ -141,7 +145,7 @@ export async function controls(C,scene,state,query,mobile,setSpin){
       detail:+$('skyQuality').value||22,lens:zoom&&aim.alt>0?target():-1,
       elevation:framed?(track?Math.max(0,aim.alt):angle*rad):undefined,utc};
   }
-  return {update,cancel,reset:()=>frame(false),rotate(dy){
+  return {update,cancel,reset(){if(framed)frame(false);},rotate(dy){
     if(!framed)return false;
     cancel();angle=clamp(angle+dy*.23,-15,85);$('skyAngle').value=angle;return true;
   }};
