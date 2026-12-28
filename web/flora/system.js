@@ -1,3 +1,4 @@
+import {meshBuffers,viewPlanes} from '../instances.js';
 import {foliageStencil} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
 import {foliage,groveMesh} from './particles.js';
@@ -38,13 +39,13 @@ export function vegetation(C,scene,mobile,shift,inLake){
     visibility:()=>visibility,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
   function batch(vertices,count){
-    const buf=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,typedArray:vertices});
+    const {vertex:buf,indexBuffer}=meshBuffers(C,context,vertices,11);
     const instances=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.DYNAMIC_DRAW,
       sizeInBytes:32*Math.max(32,2**Math.ceil(Math.log2(count)))});
     const attr=(index,vertexBuffer,n,stride,offset,instanceDivisor=0)=>({index,vertexBuffer,
       componentsPerAttribute:n,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:stride,
       offsetInBytes:offset,instanceDivisor});
-    const vertexArray=new C.VertexArray({context,attributes:[
+    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[
       attr(0,buf,3,44,0),attr(1,buf,4,44,12),attr(4,buf,4,44,28),attr(2,instances,4,32,0,1),attr(3,instances,4,32,16,1)]});
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,uniformMap,renderState,pass:C.Pass.OPAQUE,
       primitiveType:C.PrimitiveType.TRIANGLES,count:vertices.length/11});
@@ -55,7 +56,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
     batches.delete(key);
   }
   // Cull whole plants against the four side planes before running leaf shaders.
-  const planes=Array.from({length:4},()=>new C.Cartesian4()),transpose=new C.Matrix4();
+  const view=viewPlanes(C),{planes}=view;
   function compact(b){
     let n=0;
     const src=b.roots,out=b.packed;
@@ -68,8 +69,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
     if(n)b.instances.copyFromArrayView(out.subarray(0,n));
     b.draw.instanceCount=n/8;
   }
-  let current,pending,revision=0,selected;
-  const lastPlanes=planes.map(()=>new C.Cartesian4());
+  let current,pending,revision=0;
   const distance=(a,b)=>111195*Math.hypot(wrap(a.lon-b.lon)*Math.cos(b.lat*rad),a.lat-b.lat);
   function height(x,y){
     pos.longitude=x*rad;pos.latitude=y*rad;
@@ -185,7 +185,6 @@ export function vegetation(C,scene,mobile,shift,inLake){
     info.mapRevision=woods.revision;
     woods.window.w=woods.available&&!uniforms.airOverlay?1:0;
     if(range>72000||uniforms.airOverlay){
-      selected=null;
       light.hide();
       info.detailed=info.groves=info.trees=info.understory=info.fallen=info.bare=0;
       pending=current=null;
@@ -235,16 +234,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
       info.submitted=0;
       if(!enabled)return;
       // Wind is animated in the shader. Reuse uploaded roots for a stationary camera.
-      const side=state.cullingVolume.planes;
-      const changed=current!==selected||lastPlanes.some((p,i)=>!C.Cartesian4.equals(p,side[i]));
-      if(changed){
-        selected=current;
-        C.Matrix4.transpose(current.frame,transpose);
-        for(let i=0;i<4;i++){
-          C.Cartesian4.clone(side[i],lastPlanes[i]);
-          C.Matrix4.multiplyByVector(transpose,side[i],planes[i]);
-        }
-      }
+      const changed=view.update(current.frame,state.cullingVolume.planes);
       for(const b of batches.values()){
         if(changed)compact(b);
         const {draw}=b;

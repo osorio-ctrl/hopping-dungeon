@@ -139,7 +139,7 @@ export function surfaceAir(a,lat,z,water,sx,sy,forest,gust){
 export function patch(data,ground,affect){
   const cells=grid(side*side),mid=(side-1)/2,span=side+2;
   const points=[],heights=new Float32Array(span*span);
-  let longitude,latitude,cosine,last=-Infinity;
+  let longitude,latitude,cosine,last=-Infinity,forecast,forecastTime;
   function offset(lon,lat){
     return [wrap(lon-longitude)*cosine*111195,(lat-latitude)*111195];
   }
@@ -148,7 +148,8 @@ export function patch(data,ground,affect){
   }
   function update(lon,lat,h,t,model,seconds){
     const [east,north]=offset(lon,lat);
-    if(t-last>1600||Math.hypot(east,north)>30||Math.abs(h-cells.z[mid*side+mid])>20&&t-last>300){
+    const rebuild=t-last>1600||Math.hypot(east,north)>30||Math.abs(h-cells.z[mid*side+mid])>20&&t-last>300;
+    if(rebuild){
       last=t;
       const row=Math.round(lat*111195/spacing);
       latitude=row*spacing/111195;
@@ -163,18 +164,33 @@ export function patch(data,ground,affect){
           const value=ground(lng,phi);
           const z=Math.max(0,Number.isFinite(value)?value:land.height);
           heights[(y+1)*span+x+1]=z;
-          if(x>=0&&x<side&&y>=0&&y<side)
-            points[y*side+x]={lng,phi,z,forest:land.id===1,water:z<.2?1:marine(data,lng,phi)};
+          if(x<0||x>=side||y<0||y>=side)continue;
+          const i=y*side+x;
+          let p=points[i];
+          if(!p||p.lng!==lng||p.phi!==phi){
+            p=points[i]={lng,phi,forest:land.id===1,
+              eastPhase:(lng*132200+phi*93115)*rad,northPhase:(phi*100460-lng*63700)*rad};
+          }
+          p.z=z;
+          p.water=z<.2?1:(p.exposure??=marine(data,lng,phi));
         }
       }
     }
+    // Keep only the unmodified forecast between atmospheric steps. Wind
+    // gusts and local spells still update on every tick, on a fresh object.
     const phase=seconds*1.3;
+    const refresh=forecast!==model||model.time==null||forecastTime!==model.time;
+    forecast=model;forecastTime=model.time;
     for(let i=0;i<points.length;i++){
-      const {lng,phi,z,forest,water}=points[i],k=(Math.floor(i/side)+1)*span+i%side+1;
-      const sx=clamp((heights[k+1]-heights[k-1])/(2*spacing),-1,1);
-      const sy=clamp((heights[k+span]-heights[k-span])/(2*spacing),-1,1);
-      const gust=.6*Math.sin((lng*132200+phi*93115)*rad-phase)+.4*Math.cos((phi*100460-lng*63700)*rad+phase*.55);
-      const a=surfaceAir(model.at(lng,phi),phi,z,water,sx,sy,forest,gust);
+      const p=points[i],{lng,phi,z,forest,water}=p;
+      if(rebuild){
+        const k=(Math.floor(i/side)+1)*span+i%side+1;
+        p.sx=clamp((heights[k+1]-heights[k-1])/(2*spacing),-1,1);
+        p.sy=clamp((heights[k+span]-heights[k-span])/(2*spacing),-1,1);
+      }
+      if(refresh||!p.base)p.base=model.at(lng,phi);
+      const gust=.6*Math.sin(p.eastPhase-phase)+.4*Math.cos(p.northPhase+phase*.55);
+      const a=surfaceAir(p.base,phi,z,water,p.sx,p.sy,forest,gust);
       affect?.(a,lng,phi);
       for(const key of keys)cells[key][i]=a[key];
     }

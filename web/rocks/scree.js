@@ -1,3 +1,4 @@
+import {meshBuffers,viewPlanes,visibleStones} from '../instances.js';
 import {shadeMap,shadeHeader,shadeSource} from '../mage/shadows.js';
 import {aperture} from '../mage/visibility.js';
 import {fireSource,lightUniforms} from '../magic/surface.js';
@@ -127,15 +128,16 @@ export function rubble(C,scene,inLake,field,ground){
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
     attributeLocations:{vertex:0,root:1,style:2}});
   const state=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:true}});
-  const info={count:0,smallest:0,largest:0};
+  const info={count:0,smallest:0,largest:0,submitted:0};
+  const view=viewPlanes(C),visible=new Float32Array(8192);
   let groups,origin,job,last=0,changed=true,destroyed=false;
   const off=globe.tileLoadProgressEvent.addEventListener(()=>changed=true);
   const ready=bytes('rocks/scree.bin').then(buffer=>{
     if(destroyed)return;
     groups=decodeScree(buffer).map(mesh=>{
-      const shape=C.Buffer.createVertexBuffer({context,typedArray:mesh,usage:C.BufferUsage.STATIC_DRAW});
+      const {vertex:shape,indexBuffer}=meshBuffers(C,context,mesh,3);
       const instances=C.Buffer.createVertexBuffer({context,sizeInBytes:32*1296,usage:C.BufferUsage.DYNAMIC_DRAW});
-      const vertexArray=new C.VertexArray({context,attributes:[
+      const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[
         {index:0,vertexBuffer:shape,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT},
         ...[1,2].map(index=>({index,vertexBuffer:instances,componentsPerAttribute:4,componentDatatype:C.ComponentDatatype.FLOAT,
           strideInBytes:32,offsetInBytes:(index-1)*16,instanceDivisor:1}))]});
@@ -143,7 +145,7 @@ export function rubble(C,scene,inLake,field,ground){
         primitiveType:C.PrimitiveType.TRIANGLES,count:mesh.length/3,instanceCount:0,
         uniformMap:{...shadeMap(u),mageWindow:()=>u.mageWindow,...lightUniforms(u),spellMap:()=>u.spellMap,spellEye:()=>u.spellEye,spellEast:()=>u.spellEast,spellNorth:()=>u.spellNorth,
           sunWorld:()=>u.sunWorld,detailPhase:()=>u.detailPhase}});
-      return {mesh,command,instances};
+      return {mesh,command,instances,magic:new Float32Array(272*8),extra:0};
     });
   });
   // The jet checks hundreds of positions per step. Index the same rendered
@@ -186,22 +188,21 @@ export function rubble(C,scene,inLake,field,ground){
     }
     const bounds=new C.BoundingSphere(center,1920);
     nearby.clear();
-    groups.forEach(({command,instances},i)=>{
+    groups.forEach(({command},i)=>{
       const a=new Float32Array(positions[i]);
-      if(a.length)instances.copyFromArrayView(a);
       groups[i].data=a;
       for(let j=0;j<a.length;j+=8)if(Math.abs(a[j])<84&&Math.abs(a[j+1])<84)indexRock(nearby,groups[i].mesh,a,j);
       command.modelMatrix=frame;command.boundingVolume=bounds;command.instanceCount=a.length/8;
     });
     Object.assign(info,{count,largest,smallest:count?smallest:0});
-    origin={...focus,inverse};
+    origin={...focus,inverse,frame};
   }
   // Append moving and deposited spell rocks to the existing material pass.
   // Only settled instances participate in collision queries.
   function magicalStones(observer){
     deposited.clear();
     for(const group of groups){
-      group.command.instanceCount=group.data.length/8;
+      group.extra=0;
     }
     function add(q,rock,h,solid){
       const group=groups[rock.mesh];
@@ -209,8 +210,9 @@ export function rubble(C,scene,inLake,field,ground){
       V.fromDegrees(q.lon,q.lat,h,C.Ellipsoid.WGS84,pt);
       M.multiplyByPoint(origin.inverse,pt,pt);
       const row=[pt.x,pt.y,pt.z,rock.radius,Math.cos(rock.angle),Math.sin(rock.angle),h,.09+.14*rock.mesh/10];
-      group.instances.copyFromArrayView(new Float32Array(row),group.command.instanceCount*32);
-      group.command.instanceCount++;
+      if(group.extra>=group.magic.length)return;
+      group.magic.set(row,group.extra);
+      group.extra+=8;
       if(solid)indexRock(deposited,group.mesh,row,0);
     }
     for(const edit of field.edits){
@@ -241,8 +243,20 @@ export function rubble(C,scene,inLake,field,ground){
   scene.primitives.add({
     isDestroyed:()=>destroyed,
     update(frame){
-      if(enabled&&frame.passes.render)for(const {command} of groups)
+      if(!enabled||!frame.passes.render)return;
+      const changed=view.update(origin.frame,frame.cullingVolume.planes);
+      info.submitted=0;
+      for(const group of groups){
+        const {command,instances,magic,extra}=group;
+        if(changed){
+          group.used=visibleStones(group.data,view.planes,visible);
+          if(group.used)instances.copyFromArrayView(visible.subarray(0,group.used));
+        }
+        if(extra)instances.copyFromArrayView(magic.subarray(0,extra),group.used*4);
+        command.instanceCount=(group.used+extra)/8;
+        info.submitted+=command.instanceCount;
         if(command.instanceCount)frame.commandList.push(command);
+      }
     },
     destroy(){
       destroyed=true;off();shader.destroy();

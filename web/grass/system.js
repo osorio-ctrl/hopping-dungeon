@@ -20,7 +20,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
   const material=globe.material,reach=3*(mobile?96:142);
-  let queue=[],lastScan=-Infinity,previousHeading=0;
+  let queue=[],lastScan=-Infinity,previousHeading=0,previousFov=0;
   const lastPlayer=new C.Cartesian3(),lastView=new C.Cartesian3();
   let anchorPoint,frame,inverse,noise,atlas,wind,shader,uniformMap;
   let seconds=0,visibility=0,enabled=false,settled=false,epoch=0;
@@ -128,6 +128,15 @@ export function grassLayer(C,scene,mobile,shift,inLake){
       heights[j*side+i]=h;
       if(Number.isFinite(h)){low=Math.min(low,h);high=Math.max(high,h);}
     }
+    // A global tile-load event need not mean that this patch changed.
+    // Matching samples preserve the existing roots, visibility and GPU data.
+    const old=chunks.get(c.key);
+    if(old&&old.tier===tier&&old.sparse===c.sparse&&
+       heights.every((h,i)=>Object.is(h,old.heights[i]))){
+      old.epoch=c.epoch;
+      return;
+    }
+    c.heights=heights;
     if(high<1.4||low>2950||Math.abs(work.latitude)>rad*71.1)return null;
     c.mid=(low+high)/2;
     const center=C.Matrix4.multiplyByPoint(frame,new C.Cartesian3(x0+S/2,y0+S/2,c.mid),new C.Cartesian3());
@@ -174,7 +183,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
       if(old&&old.tier===tier&&old.epoch===epoch&&old.sparse===sparse)continue;
       queue.push({...c,tier,epoch,sparse});
     }
-    lastScan=t;previousHeading=heading;
+    lastScan=t;previousHeading=heading;previousFov=fov;
     C.Cartesian3.clone(player,lastPlayer);
     C.Cartesian3.clone(view,lastView);
   }
@@ -207,7 +216,10 @@ export function grassLayer(C,scene,mobile,shift,inLake){
       Math.hypot(player.x-lastPlayer.x,player.y-lastPlayer.y)<1;
     const moved=C.Cartesian3.distance(player,lastPlayer)>3||C.Cartesian3.distance(view,lastView)>6;
     const turning=Math.abs(heading-previousHeading)>.08;
-    if(refined||t-lastScan>1200||((heightChanged||moved||turning)&&t-lastScan>100)){
+    const f=scene.camera.frustum;
+    const resized=previousFov!==2*Math.atan(Math.tan(f.fovy/2)*f.aspectRatio);
+    if(lastScan===-Infinity||refined||(!settled&&t-lastScan>1200)||
+       ((heightChanged||moved||turning||resized)&&t-lastScan>100)){
       if(refined||heightChanged)epoch++;
       scan(heading,t);
     }

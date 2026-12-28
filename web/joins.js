@@ -68,35 +68,42 @@ function neighbor(map,t,edge){
 // canonical position. Fine vertices in between lie on the coarse segment.
 export function joinPerimeters(tiles){
   const map=new Map(),corners=new Map();
-  let joined=0;
+  let joined=0,finest=0;
+  for(const t of tiles)finest=Math.max(finest,t.level);
   for(const t of tiles){
     t.data.fill(0,N*stride);
     map.set(key(t.x,t.y,t.level),t);
     t.edges??=Array.from({length:4},()=>new Array(W));
     t.original??=Array.from({length:4},(_,edge)=>Array.from({length:W},(_,i)=>t.point(at(edge,i))));
     const scale=2**(18-t.level);
+    // Only possible tile corners need the global canonical point map.
+    // Interior points of a shared side are already in the neighbour strip.
+    const step=Math.max(1,N/2**(finest-t.level));
     for(let edge=0;edge<4;edge++){
       const other=neighbor(map,t,edge);
       const ratio=other?2**(t.level-other.level):1;
       const start=((edge%2?t.y:t.x)%ratio)*N;
       for(let i=0;i<W;i++){
-        const index=at(edge,i),col=index%W,row=Math.floor(index/W);
-        const px=((t.x*N+col)*scale)%(2**19*N),py=(t.y*N+row)*scale;
-        const id=py*2**25+px;
-        let target=corners.get(id);
+        let id,target;
+        if(i%step===0){
+          const index=at(edge,i),col=index%W,row=Math.floor(index/W);
+          const px=((t.x*N+col)*scale)%(2**19*N),py=(t.y*N+row)*scale;
+          id=py*2**25+px;
+          target=corners.get(id);
+        }
         if(!target&&other){
           const q=(start+i)/ratio,l=Math.floor(q),r=Math.ceil(q),u=q-l;
           const strip=other.edges[opposite[edge]];
           target=l===r?strip[l]:strip[l].map((a,j)=>a+(strip[r][j]-a)*u);
         }
         const p=t.original[edge][i];
-        if(!target){target=p;corners.set(id,p);}
+        if(!target)target=p;
         else{
-          corners.set(id,target);
           const offset=(N+edge)*stride+4*i;
           for(let j=0;j<4;j++)t.data[offset+j]=target[j]-p[j];
           if(Math.abs(target[3]-p[3])>.001)joined++;
         }
+        if(id!==undefined)corners.set(id,target);
         t.edges[edge][i]=target;
       }
     }
@@ -159,14 +166,16 @@ export function installJoins(C,scene,material,rocks=false){
     magnificationFilter:C.TextureMagnificationFilter.NEAREST});
   function record(tile,mesh){
     const {encoding,vertices}=mesh;
-    const h=Float32Array.from({length:W*W},(_,i)=>encoding.decodeHeight(vertices,i));
+    // Distant unmodified tiles only use the perimeter, not all 4225 heights.
+    const h=rocks||tile.level>=16?new Float32Array(W*W):null;
+    if(h)for(let i=0;i<h.length;i++)h[i]=encoding.decodeHeight(vertices,i);
     const data=new Float32Array(rows*stride);
     // Only the legacy bilinear guide needs DEM sample-line repairs.
     const faces=rocks?slopeField(bbox(tile.level,tile.x,tile.y),h,data):
       faceJoins(tile.x,tile.y,tile.level,h,data);
     return {x:tile.x,y:tile.y,level:tile.level,faces,data,point(i){
       const p=encoding.decodePosition(vertices,i,scratch);
-      return [p.x,p.y,p.z,h[i]];
+      return [p.x,p.y,p.z,h?h[i]:Math.fround(encoding.decodeHeight(vertices,i))];
     }};
   }
   provider.endUpdate=function(state){
@@ -197,7 +206,9 @@ export function installJoins(C,scene,material,rocks=false){
       // just the four perimeter rows if the neighbouring LOD changed.
       const rim=t.data.subarray(N*stride);
       if(t.texture){
-        if(rim.some((v,i)=>v!==t.uploaded[i])){
+        let i=0;
+        while(i<rim.length&&rim[i]===t.uploaded[i])i++;
+        if(i<rim.length){
           t.texture.copyFrom({yOffset:N,source:{width:W,height:4,arrayBufferView:rim}});
           t.uploaded.set(rim);
         }
