@@ -1,6 +1,8 @@
 import {bytes} from '../assets.js';
 import {seed,wrap,sample,clamp} from '../world.js';
 
+export const bedFiles = [0,1,2,3,4].map(i=>'rocks/bed'+i+'.bin');
+const massifStep=3400;
 const metre=111195,rad=Math.PI/180;
 const smooth=x=>{const t=clamp(x,0,1);return t*t*(3-2*t);};
 
@@ -20,8 +22,8 @@ export function levels(field){
 }
 
 export async function rockFields(){
-  return Promise.all([0,1,2,3].map(async i=>{
-    const stream=new Blob([await bytes('rocks/bed'+i+'.bin')]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return Promise.all(bedFiles.map(async path=>{
+    const stream=new Blob([await bytes(path)]).stream().pipeThrough(new DecompressionStream('gzip'));
     return levels(new Uint16Array(await new Response(stream).arrayBuffer()));
   }));
 }
@@ -60,7 +62,10 @@ export function* deposits(bounds,base,lake,step){
       const exposure=land.id===4||land.id===3?.94:land.height>740?.74:land.id===1?.14:.29;
       if(rand(4)>exposure||lake(lon,lat,radius/mx,radius/metre))continue;
       const angle=rand(5)*2*Math.PI;
-      const kind=Math.floor(4*rand(6));
+      // Keep all four geographical families and their seeds. Only the
+      // large needle clusters use the stepped silhouette at every zoom.
+      const family=Math.floor(4*rand(6));
+      const kind=family===2&&step===massifStep?4:family;
       const rise=radius*(.19+.25*rand(7))*(.45+.55*smooth(land.height/650));
       yield {lon,lat,cx,mx,radius,angle,kind,rise,aspect:.67+.33*rand(8),flip:rand(9)>.5?1:-1};
     }
@@ -71,7 +76,7 @@ export function uplift(values,bounds,side,base,fields,lake){
   const [w,s,e,n]=bounds,spacing=(n-s)*metre/(side-1);
   if(spacing>=280)return values;
   let out;
-  for(const step of [3400,480]){
+  for(const step of [massifStep,480]){
     if(spacing>=step*.0824)continue;
     for(const rock of deposits(bounds,base,lake,step)){
       const {cx,lat,mx,radius,rise,kind,angle,aspect,flip}=rock;

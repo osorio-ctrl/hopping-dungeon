@@ -2,7 +2,7 @@
 
 Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
 
-En **? → Caldera, Agujas, Desfiladero o Pedregal** puedes recorrer los nuevos macizos y acercarte a las piedras sueltas. [Comparación con el terreno anterior y generador en Python](docs/rocas.md).
+En **? → Caldera, Crestas, Desfiladero o Pedregal** puedes recorrer los nuevos macizos y acercarte a las piedras sueltas. [Comparación con el terreno anterior y generador en Python](docs/rocas.md).
 
 Inspecciona los modelos en [Follaje 3D](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/follaje.html). Puedes cambiar la iluminación, el viento y el nivel de detalle. [Controles, distancias y pruebas de luz](docs/follaje.md).
 

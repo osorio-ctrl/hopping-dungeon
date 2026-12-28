@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {PNG} from 'pngjs';
-import {levels, uplift, lakeIndex, deposits} from '../web/rocks/relief.js';
+import {bedFiles, levels, uplift, lakeIndex, deposits} from '../web/rocks/relief.js';
 import {scatter, decodeScree, stoneTop} from '../web/rocks/scree.js';
 import {bbox,tileAt,SIZE} from '../web/terrain/dem.js';
 
-const fields=Array.from({length:4},(_,i)=>{
-  const b=gunzipSync(readFileSync('web/rocks/bed'+i+'.bin'));
+const fields=bedFiles.map(path=>{
+  const b=gunzipSync(readFileSync('web/'+path));
   return levels(new Uint16Array(b.buffer,b.byteOffset,b.length/2));
 });
 const base=PNG.sync.read(readFileSync('web/maps/terrain.png')).data;
@@ -18,7 +18,7 @@ function tile(i,j,h=1900,lake=dry){
   return uplift(new Float32Array(SIZE*SIZE).fill(h),bbox(14,i,j),SIZE,base,fields,lake);
 }
 
-test('four distinct massifs have continuous margins, high relief and small fractures',()=>{
+test('five distinct relief fields have continuous margins, high relief and small fractures',()=>{
   for(const pyramid of fields){
     const a=pyramid[0];
     assert.equal(pyramid.length,6);
@@ -30,7 +30,7 @@ test('four distinct massifs have continuous margins, high relief and small fract
     }
     assert.ok(peak>23000&&fine>1000);
   }
-  assert.equal(new Set(fields.map(f=>f[0].reduce((a,b)=>a+b,0))).size,4);
+  assert.equal(new Set(fields.map(f=>f[0].reduce((a,b)=>a+b,0))).size,5);
   const range=[...deposits(bbox(14,x,y),base,dry,3400)];
   assert.ok(range.some(d=>d.radius>1400&&d.rise>300));
 });
@@ -83,4 +83,33 @@ test('a steep plane shares the analytic gradient across both triangles',async()=
   assert.equal(slopeField([0,-step/2,step,step/2],a,out),64*64);
   assert.deepEqual([...out.slice(0,3)],[2,3,2]);
   assert.ok(out.subarray(65*64*4).every(v=>v===0));
+});
+
+test('only the large needle family becomes stepped ridges, independent of tile bounds',()=>{
+  const area=[6.76,46.04,6.96,46.17];
+  const large=[...deposits(area,base,dry,3400)];
+  const small=[...deposits(area,base,dry,480)];
+  assert.ok(!large.some(d=>d.kind===2));
+  assert.ok(!small.some(d=>d.kind===4));
+  assert.ok(small.some(d=>d.kind===2));
+  const alpine=large.find(d=>Math.abs(d.lon-6.90133)<.0001&&Math.abs(d.lat-46.12209)<.0001);
+  assert.equal(alpine.kind,4);
+  for(const zoom of [11,14,17]){
+    const bounds=bbox(zoom,...tileAt(alpine.lon,alpine.lat,zoom));
+    assert.ok([...deposits(bounds,base,dry,3400)].some(d=>d.lon===alpine.lon&&d.kind===4));
+  }
+});
+
+test('foreground around the three preserved Alpine views keeps its original heights',()=>{
+  const original=fields.slice();
+  original[4]=fields[2];
+  const values=new Float32Array(257*257).fill(1750);
+  for(const [lon,lat,bearing] of [[6.8511,46.1021,152],[6.8556,46.1082,65],[6.8003,46.0762,257]]){
+    const theta=bearing*Math.PI/180,dy=1000/111195,dx=dy/Math.cos(lat*Math.PI/180);
+    const cx=lon+dx*Math.sin(theta),cy=lat+dy*Math.cos(theta);
+    const bounds=[cx-dx,cy-dy,cx+dx,cy+dy];
+    const before=uplift(values,bounds,257,base,original,dry);
+    assert.ok(before.some(v=>v>1750));
+    assert.deepEqual(uplift(values,bounds,257,base,fields,dry),before);
+  }
 });

@@ -26,7 +26,7 @@ import {clamp,wrap,MIN,MAX,distanceAt,zoomAt,cameraPitch} from './world.js';
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
 const query=new URLSearchParams(location.search);
 const places=[
-  ['Caldera',-109.484805,36.197093,3100,81],['Agujas',109.422563,28.26862,3400,56],
+  ['Caldera',-109.484805,36.197093,3100,81],['Crestas',109.422563,28.26862,3400,56],
   ['Desfiladero',-109.514645,36.887658,4100,112],['Pedregal',-109.48377375,36.19916331,16,32],
   ['Amazonia',-60.21,-2.6,24,18],['Dosel',-60.21,-2.6,112,11],['Cascadas',-121.75,47.6,30,30],['Sabana',35,-2.4,24,0],
   ['Pradera',6.911,45.926,24,-40],['Montenvers',6.911,45.926,850,7],['Aconcagua',-70.011,-32.653,4400,320],
@@ -194,7 +194,7 @@ async function boot(){
     const b=document.createElement('button');b.textContent=name;
     b.onclick=()=>{
       setSpin(false);go(lon,lat);state.heading=heading*rad;
-      state.tilt=({Caldera:31,Agujas:22,Desfiladero:23,Pedregal:14,Dosel:68,Pradera:14,Playa:62,
+      state.tilt=({Caldera:31,Crestas:22,Desfiladero:23,Pedregal:14,Dosel:68,Pradera:14,Playa:62,
         'Córcega':29,'Lago Lemán':29})[name]??24;
       if(name==='Borrasca'){
         $('variable').value='viento';$('layer').value='0';

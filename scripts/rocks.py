@@ -20,7 +20,9 @@ def smooth(t):
 
 
 def relief(kind):
-    rng = np.random.default_rng(173 + 23*kind)
+    # Ridges share the original needles' fault lines and surface noise.
+    family = 2 if kind == 4 else kind
+    rng = np.random.default_rng(173 + 23*family)
     y, x = np.mgrid[-1:1:complex(N), -1:1:complex(N)]
 
     def noise(n):
@@ -83,6 +85,18 @@ def relief(kind):
                 size = .95**i
                 block(cx+rng.normal(0,.108),cy+rng.normal(0,.105),.104*size,.128*size,
                       rng.uniform(.37,1.04),(.98-.141*i)*rng.uniform(.72,1.09),.34,1.8)
+    elif kind==4:
+        # Three broad shoulders, each with a tilted crown and a lower shelf.
+        ridges = [(-.39,-.18,.33,.79,.45), (.19,.21,.43,1.01,.65), (.47,-.29,.26,.56,.56)]
+        for cx,cy,span,top,yaw in ridges:
+            for j in range(3):
+                offset = (j-1)*span*.52
+                bx = cx+np.cos(yaw)*offset
+                by = cy+np.sin(yaw)*offset
+                block(bx,by,span*rng.uniform(.54,.76),span*rng.uniform(.48,.74),
+                      yaw+rng.uniform(-.14,.14),top*(.68,1.,.83)[j],.10,4.3)
+                block(bx+.043,by-.138,span*.62,span*.55,yaw-.18,
+                      top*(.36,.54,.40)[j],.09,4.0)
     else:
         # Exposed slabs on both sides of a sinuous pass.
         for side in (-1,1):
@@ -121,7 +135,7 @@ def boulder(seed):
 
 def main():
     OUT.mkdir(exist_ok=True)
-    for i in range(4):
+    for i in range(5):
         z = relief(i)
         assert z.max()>23000 and not np.any(z[[0,-1]]) and not np.any(z[:,[0,-1]])
         (OUT / f'bed{i}.bin').write_bytes(gzip.compress(z.tobytes(),mtime=0))
