@@ -64,6 +64,7 @@ export function hitAnimal(actors,q,b,dt,utc,ground){
 
 function tumble(a,s,dt,ground,wind){
   const b=a.ragdoll;
+  const bed=g=>s.water&&g.water?g.h-(g.depth||0):g.h;
   const count=Math.ceil(dt*90);
   for(let i=0;i<count;i++){
     const t=dt/count;
@@ -75,13 +76,14 @@ function tumble(a,s,dt,ground,wind){
     }
     const p=shift(a,b.u*t,b.v*t),next=ground(p);
     if(!next)break;
-    const rise=next.h-here.h;
+    const rise=bed(next)-bed(here);
     if(rise>b.height+.45){
       b.u*=-.24;b.v*=-.24;b.spin*=-.42;
     }else{
       Object.assign(a,p);b.height-=rise;a.z=next.h;
     }
-    b.w-=15*t;b.height+=b.w*t;b.roll+=b.spin*t;
+    b.w-=(s.water&&next.water?3:15)*t;b.height+=b.w*t;b.roll+=b.spin*t;
+    if(s.water&&next.water&&b.height>next.depth){b.height=next.depth;b.w=Math.min(0,b.w);}
     if(b.height<=0){
       b.height=0;
       if(b.w< -10&&!a.dead)a.hp=Math.max(0,a.hp-(-b.w-10)*.024);
@@ -101,7 +103,8 @@ function tumble(a,s,dt,ground,wind){
       delete a.ragdoll;a.steady=1.25;a.action='reposo';a.wait=0;a.block=0;
     }
   }
-  a.alt=b.height;
+  const floor=s.water?ground(a):null;
+  a.alt=b.height-(floor?.depth||0);
 }
 
 function separate(body,other,r,share){
@@ -171,6 +174,10 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
     }
     if(a.ragdoll){
       // Wake settled remains when the material under them is excavated.
+      if(s.water&&!a.ragdoll.submerged){
+        a.ragdoll.height=Math.max(0,(g.depth||0)+a.alt);
+        a.ragdoll.submerged=true;
+      }
       if(a.dead&&a.z>g.h+.09){
         a.ragdoll.height+=a.z-g.h;a.ragdoll.rest=0;a.z=g.h;
       }

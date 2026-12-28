@@ -1,3 +1,4 @@
+import {swimTarget} from '../anywater/depth.js';
 import {clamp,seed,wrap} from '../world.js';
 import {catalog,species} from './species.js';
 
@@ -88,7 +89,7 @@ export function seedCell(cell,env,h,depth,lake,utc){
     if(!options.length)return;
     const s=options[Math.floor(random()*options.length)];
     const center=shift(cell,(random()-.5)*span*.76,(random()-.5)*span*.76);
-    const count=Math.max(2,Math.round(s.group*(.66+.48*random())));
+    const count=Math.max(1,Math.round(s.group*(.44+.34*random())));
     const spread=s.small?.6:s.body==='fish'?3:s.size>4?25:10;
     const heading=random()*tau,herd=key+':'+s.id;
     for(let k=0;k<count;k++){
@@ -225,7 +226,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         const b=other.a;
         if(b===a)continue;
         const dx=x-other.x,dy=y-other.y,l=Math.sqrt(dx*dx+dy*dy);
-        if(l>48)continue;
+        if(l>48||s.water&&Math.abs(a.alt-b.alt)>9)continue;
         const t=species[b.kind];
         if(b.dead){
           if(b.mass>.005&&l<meal&&(s.water===t.water||s.air)&&['rot','mixed','decay','carrion','hunt'].includes(s.diet)){
@@ -264,7 +265,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     const fear=s.air?6:s.small?1.1:s.water?4:s.diet==='hunt'?5:player.body?.speed>3?13:player.body?.speed>.1?8:3.8;
     let arrival=Infinity,action='explorar',heading=a.heading,v=pace,alt=s.air?(s.body==='fly'?.65:14+15*a.variation):0;
     const mother=juvenile&&byId.get(a.mother);
-    const flee=distance(a,player)<fear&&Math.abs((a.alt||0))<8;
+    const flee=distance(a,player)<fear&&Math.abs((a.alt||0)+(player.body?.depth||0))<8;
     const reach=b=>Math.max(radius*1.15,(s.size+(species[b.kind]?.size??0))*.52+.095);
     const approach=(b,l,stop,fast=1)=>{
       if(l>stop){
@@ -350,14 +351,30 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       if(!v)alt=0;
       v=Math.max(v,pace*.43);arrival=Math.max(arrival,pace*.43);
     }
-    if(s.water){
-      a.dive=(a.dive??a.phase)+dt*(s.body==='whale'?.48:.91);
-      const wave=Math.sin(a.dive+a.variation*5);
-      alt=s.id==='blue-crab'?-.08:s.body==='whale'?-.08-s.size*(.14-.135*wave):-(.18+.6*a.variation+.16*wave);
-      if(s.body==='whale')alt+=s.size*.066*Math.max(0,wave)**4;
-      if(prey&&action==='caza')alt=prey.alt;
+    // A washed-over walker can paddle towards its last dry home. A dry
+    // walker still treats the waterline as a barrier.
+    const afloat=!s.water&&!s.air&&row.d<90&&ground(a)?.water;
+    if(afloat){
+      action='a flote';v=pace*.59;heading=toward(a,a.home);arrival=Infinity;
+      a.block=0;a.wait=0;
     }
-    a.alt+=clamp(alt-a.alt,-dt*(s.air?5:1.5),dt*(s.air?5:1.5));
+    if(s.water){
+      const floor=ground(a),depth=floor?.depth??12;
+      alt=swimTarget(a,s,depth,dt);
+      if(prey&&action==='caza'&&s.body!=='shore'&&s.body!=='lobster')alt=clamp(prey.alt,-depth+.25,-.15);
+      if(s.body==='shore'&&floor&&!floor.water)alt=0;
+      if(s.body==='shore'||s.body==='lobster')a.alt=alt;
+      if(!a.depthReady){
+        if(!a.herd?.endsWith(':arrival'))a.alt=alt;
+        a.depthReady=true;
+      }
+      a.alt=Math.max(a.alt,-depth+.08);
+      if(s.body==='lobster'||s.body==='shore')v*=.43;
+    }
+    const rate=s.air?5:s.water?clamp(s.size*1.5,1,7):1.5;
+    const dz=clamp(alt-a.alt,-dt*rate,dt*rate);
+    a.alt+=dz;
+    if(s.water)a.pitch=clamp(dz/Math.max(.01,dt*(a.speed+.8)),-.48,.48);
     if(v>0&&arrival===Infinity)heading=Math.atan2(Math.sin(heading)+avoidX,Math.cos(heading)+avoidY);
     if(a.block>0){heading=a.detour;a.block-=dt;v=pace*.48;}
     a.turn=clamp(angleDiff(heading-a.heading),-1,1);
@@ -378,7 +395,8 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       if(here)a.z=here.h;
       cliff=Math.abs(sample.h-a.z)>travel*1.45+.49;
     }
-    if(!dest||!s.air&&(!sample||sample.water!==s.water||cliff)){
+    const traversable=g=>g&&(afloat||(s.body==='shore'?(g.water||g.h<2.3&&!g.lake):g.water===s.water));
+    if(!dest||!s.air&&(!traversable(sample)||cliff)){
       // Probe both sides of an obstacle instead of repeating a fixed turn.
       const side=a.variation>.5?1:-1,here=s.air?null:ground(a);
       dest=null;a.wait=0;
@@ -388,7 +406,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         const cell=cells.get(cellAt(probe.lon,probe.lat).key);
         if(!cell)continue;
         const g=s.air?null:ground(probe);
-        if(!s.air&&(!g||g.water!==s.water||!s.water&&here&&Math.abs(g.h-here.h)>travel*1.45+.49))continue;
+        if(!s.air&&(!traversable(g)||!s.water&&here&&Math.abs(g.h-here.h)>travel*1.45+.49))continue;
         a.detour=dir;a.heading=dir;a.block=.85;dest=cell;sample=g;next=probe;break;
       }
       if(!dest){a.speed=0;continue;}

@@ -1,3 +1,5 @@
+import {visibleGroups,wildlifeLimit} from '../anywater/depth.js';
+import {reefModels} from '../anywater/bed.js';
 import {aperture} from '../mage/visibility.js';
 import {bytes} from '../assets.js';
 import {bones,decode,pose} from './rig.js';
@@ -80,7 +82,7 @@ void main(){
 const stride=12,states=11;
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 export function renderer(C,scene,mobile,info){
-  const {context}=scene,V=C.Cartesian3,M=C.Matrix4,limit=mobile?112:206;
+  const {context}=scene,V=C.Cartesian3,M=C.Matrix4,limit=wildlifeLimit(mobile)+(mobile?62:115);
   const data=new Float32Array(limit*bones*12);
   const palette=new C.Texture({context,width:bones*3,height:limit,flipY:false,
     pixelFormat:C.PixelFormat.RGBA,pixelDatatype:C.PixelDatatype.FLOAT,
@@ -116,7 +118,7 @@ export function renderer(C,scene,mobile,info){
         const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
         buffer=await new Response(stream).arrayBuffer();
       }
-      const model=decode(buffer,species[id]);
+      const model=decode(buffer,species[id]??{id,body:'fixed'});
       const image=await createImageBitmap(new Blob([model.texture],{type:'image/webp'}));
       if(destroyed)image.close();else prepared.push({id,model,image});
     }catch(error){console.warn('Fauna',id,error);info.errors++;loads.delete(id);}
@@ -144,21 +146,25 @@ export function renderer(C,scene,mobile,info){
     const eye=scene.camera.positionWC,dir=scene.camera.directionWC;
     const cutoff=Math.cos(Math.min(1.55,scene.camera.frustum.fov*.59+.16));
     let pending=0;
-    for(const a of actors){
-      const s=species[a.kind],d=distance(a,observer);
-      const max=s.small?(s.body==='fungus'?35:Math.max(5,s.size*135)):s.air?318:s.water?278:288;
+    const garden=[];
+    for(const a of scene.reef?[...actors,...scene.reef]:actors){
+      const s=a.fixed?{id:a.kind,body:'fixed',size:reefModels[a.kind],water:true}:species[a.kind],d=distance(a,observer);
+      const max=a.fixed?49:s.small?(s.body==='fungus'?35:Math.max(5,s.size*135)):s.air?318:s.water?278:288;
       if(d>max+48)continue;
       const model=cache.get(s.id);
       if(!model&&!loads.has(s.id))queue.set(s.id,Math.min(d,queue.get(s.id)??Infinity));
       if(!model&&d<(s.small?max:85))pending++;
       if(!model||d>max)continue;
       model.used=t;
-      const g=ground(a);
-      if(!g||!a.ragdoll&&!s.air&&s.water!==g.water)continue;
-      const size=displaySize(s,model.height)*(.92+.16*a.variation)*(.37+.63*Math.sqrt(maturity(a,utc)))*
+      const g=a.fixed?{h:floor,water:true}:ground(a);
+      if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&s.body!=='shore')continue;
+      const size=a.fixed?s.size*(.63+.91*a.variation):displaySize(s,model.height)*(.92+.16*a.variation)*(.37+.63*Math.sqrt(maturity(a,utc)))*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
       const alt=a.alt;
-      const height=g.h+(s.water?alt-model.height*size*(s.body==='whale'?.62:.65):alt);
+      const rooted=!a.ragdoll&&(s.body==='shore'||s.body==='lobster');
+      const height=g.h+(a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
+        Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.62:.55)):alt);
+      if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
       const ex=pos.x-eye.x,ey=pos.y-eye.y,ez=pos.z-eye.z;
       const length=Math.sqrt(ex*ex+ey*ey+ez*ez);
@@ -167,7 +173,7 @@ export function renderer(C,scene,mobile,info){
       const fade=smooth((max-d)/(max*.23))*(a.fade??1);
       if(fade<=0)continue;
       M.multiplyByPoint(inverse,pos,pos);
-      list.push({a,s,model,x:pos.x,y:pos.y,z:pos.z,depth:g.h-height,length,fade,size,priority:length/(size+.75)});
+      (a.fixed?garden:list).push({a,s,model,x:pos.x,y:pos.y,z:pos.z,depth:g.h-height,length,fade,size,priority:length/(Math.min(size,4)+.75)});
     }
     const work=[...queue].sort((a,b)=>a[1]-b[1]);
     for(const [id] of work){
@@ -179,9 +185,13 @@ export function renderer(C,scene,mobile,info){
     for(const [id,b] of cache)if(cache.size>(mobile?24:38)&&t-b.used>22000){dispose(b);cache.delete(id);}
     list.sort((a,b)=>a.priority-b.priority);
     live.clear();
-    const count=Math.min(limit,list.length);
+    const chosen=visibleGroups(list,mobile);
+    const wildlife=chosen.length;
+    garden.sort((a,b)=>a.length-b.length);
+    chosen.push(...garden.slice(0,limit-wildlife));
+    const count=chosen.length;
     for(let i=0;i<count;i++){
-      const {a,s,model,x,y,z,length,size,fade,depth}=list[i];
+      const {a,s,model,x,y,z,length,size,fade,depth}=chosen[i];
       const level=model.levels[+(length>size*(mobile?15:23)+4)];
       if(!live.has(level)){level.count=0;live.add(level);}
       const freq=s.body==='fly'?10:s.air?1.6:s.water?.65:Math.min(3.5,a.speed/Math.max(.15,model.height*size*.91));
@@ -189,24 +199,24 @@ export function renderer(C,scene,mobile,info){
       a.browse=(a.browse||0)+(+eating-(a.browse||0))*(1-Math.exp(-dt*4));
       if(!a.dead)a.phase=(a.phase+dt*6.283*freq)%6.2831853;
       pose(s,model.rig,a,t/1000,data,i*bones*12,dt);
-      const h=a.heading,cs=Math.cos(h),sn=Math.sin(h);
+      const h=a.heading+(s.body==='shore'?Math.PI/2:0),cs=Math.cos(h),sn=Math.sin(h);
       const tilt=clamp((a.slopeX||0)*cs-(a.slopeY||0)*sn,-.78,.78);
       const pitch=clamp((a.slopeX||0)*sn+(a.slopeY||0)*cs,-.85,.85);
       const hop=s.body==='hop'&&a.speed>.14&&!a.dead?Math.max(0,Math.sin(a.phase))*size*.28:0;
       const l=level.count++*stride,p=level.packed;
       p[l]=x;p[l+1]=y;p[l+2]=z+hop;p[l+3]=size;p[l+4]=h;
-      p[l+5]=s.air?-a.turn*.29:tilt;p[l+6]=s.air?0:pitch;p[l+7]=i;
-      p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water?depth:0;p[l+11]=a.dead?1:-Math.min(1,a.burning||0);
+      p[l+5]=s.air?-a.turn*.29:tilt;p[l+6]=s.air?0:s.water?(a.pitch||0):pitch;p[l+7]=i;
+      p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;p[l+11]=a.dead?1:-Math.min(1,a.burning||0);
     }
-    info.submitted=count;info.models=cache.size;
-    info.nearby=list.slice(0,count).filter(v=>v.length<42&&!v.a.dead).length;
+    info.submitted=wildlife;info.reef=count-wildlife;info.models=cache.size;
+    info.nearby=chosen.slice(0,wildlife).filter(v=>v.length<42&&!v.a.dead).length;
     return info.ready;
   }
   scene.primitives.add({
     isDestroyed:()=>destroyed,
     update(state){
       if(!state.passes.render||!live.size)return;
-      const height=info.submitted;
+      const height=info.submitted+info.reef;
       palette.copyFrom({source:{width:bones*3,height,arrayBufferView:data.subarray(0,height*bones*12)}});
       for(const b of live){
         b.instances.copyFromArrayView(b.packed.subarray(0,b.count*stride));

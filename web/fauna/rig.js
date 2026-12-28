@@ -19,7 +19,7 @@ const landmarks={
  'african-elephant':[.4,.82,.47,.31,.91],'giraffe':[.47,.85,.37,.36,.94],
  'jaguar':[.31,.72,.41,.23,.8],'bengal-tiger':[.32,.7,.45,.24,.77],
  'mountain-lion':[.31,.7,.43,.24,.8],'snow-leopard':[.24,.66,.49,.19,.72],
- 'giant-anteater':[.49,.74,.42,.39,.79],'pangolin':[.32,.57,.32,.23,.62],
+ 'giant-anteater':[.28,.50,.38,.24,.63],'pangolin':[.32,.57,.32,.23,.62],
  'dromedary-camel':[.49,.86,.51,.38,.94],'tapir':[.4,.81,.45,.28,.95],
  'musk-ox':[.4,.85,.29,.3,.94],'wild-yak':[.41,.85,.42,.3,.94],
  'brown-rat':[.23,.46,.32,.22,.62],'marmot':[.22,.47,.29,.2,.62],
@@ -94,6 +94,27 @@ export function skeleton(s,w,l,h){
       if(t>(graft?.63:.32))return [b+1,b+2,ramp(t,graft?.75:.389,.055)];
       if(t>(graft?.3:.18))return [b,b+1,ramp(t,graft?.48:.252,.055)];
       return [0,b,graft?1:ramp(t,.1,.055)];
+    };
+  }else if(s.body==='octopus'){
+    // Soft overlapping sectors let each arm trail the mantle.
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      joint('arm'+i,0,.11*Math.sin(a),.5-.11*Math.cos(a),.47,i%2);
+    }
+    skin=(x,y,z)=>{
+      const a=(8+Math.atan2(x,.5-y)*4/Math.PI)%8,i=Math.floor(a);
+      const tip=ramp(.58-z,0,.26)*ramp(Math.hypot(x,.5-y),.105,.12);
+      if(tip<.98)return [0,1+Math.round(a)%8,tip];
+      return [1+i,1+(i+1)%8,a-i];
+    };
+  }else if(s.body==='shore'||s.body==='lobster'){
+    for(const x of [-1,1]){
+      for(let i=0;i<3;i++)joint('leg'+x+'-'+i,0,x*.16,.4+i*.13,.39,2);
+      joint('claw'+x,0,x*.16,.32,.51,2);
+    }
+    skin=(x,y,z)=>{
+      const leg=y<.32?3:clamp(Math.floor((y-.32)*7),0,2);
+      return [0,1+(x>0?4:0)+leg,ramp(Math.abs(x),.21,.12)*(leg===3?1:ramp(.53-z,0,.27))];
     };
   }else if(s.body==='bug'){
     for(const x of [-1,1])for(let i=0;i<3;i++)joint('leg'+x+'-'+i,0,x*.19,.3+i*.21,.42,2);
@@ -205,6 +226,11 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
     }else if(s.body==='fish'||s.body==='whale'){
       if(i>0&&i<6)theta=(.04+.018*i)*Math.sin(phase-i*.64)+.08*a.turn;
       if(i>=6)theta=(i===6?1:-1)*.16*idle;
+    }else if(s.body==='octopus'){
+      theta=i?.15*Math.sin(phase*1.45+i*1.76)+.07*Math.sin(t*2.2+i):.032*swing;
+      if(!i)scale=1+.016*Math.cos(phase*2);
+    }else if(s.body==='shore'||s.body==='lobster'){
+      theta=!i?.014*swing:i%4===0?.12*Math.sin(phase+i):.23*moving*Math.sin(phase*2+i*2.1);
     }else if(s.body==='bug')theta=i?.33*moving*Math.sin(phase+(i%2)*Math.PI):0;
     else if(s.air||s.body==='fin'){
       if(i===0)theta=s.body==='soar'?-air*(s.id==='common-raven'?.77:.51):.048*swing;
@@ -246,8 +272,9 @@ export function decode(bytes,s){
     for(let i=0;i<n;i++,p+=13){
       const k=i*11;
       for(let j=0;j<3;j++){
-        const x=vertices[k+j]=view.getInt16(p+2*j,true)/16000;
-        vertices[k+3+j]=view.getInt8(p+6+j)/126;
+        const direction=j<2&&['spiny-lobster','giant-anteater'].includes(s.id)?-1:1;
+        const x=vertices[k+j]=direction*view.getInt16(p+2*j,true)/16000;
+        vertices[k+3+j]=direction*view.getInt8(p+6+j)/126;
         mn[j]=Math.min(mn[j],x);mx[j]=Math.max(mx[j],x);
       }
       vertices[k+6]=view.getUint16(p+9,true)/65535;

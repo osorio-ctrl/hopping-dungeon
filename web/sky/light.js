@@ -6,6 +6,7 @@ import {common} from './volume.js';
 // Surface models are evaluated only inside their projected sphere.
 export const lightSource=common+`
 uniform sampler2D colorTexture;
+uniform float diveDepth;
 uniform float magicLight;
 uniform sampler2D vapor;
 uniform sampler2D moonMap;
@@ -104,6 +105,35 @@ void main(){
   vec3 ray=viewingRay(),o=skyEye*scaleEarth,up=normalize(o);
   float alt=length(o)-radius,sun=dot(up,solarDisk.xyz),distanceKm=pathLimit();
   float space=smoothstep(10.,100.,alt);
+  if(diveDepth>.001){
+    float t=clockInfo.x;
+    vec2 uv=v_textureCoordinates;
+    vec2 bend=vec2(sin(uv.y*33.+t*1.73)+.48*cos(uv.x*38.-t),cos(uv.x*25.+t*1.25)+.45*sin(uv.y*47.+t));
+    uv=clamp(uv+.0026*bend*smoothstep(.0,.55,diveDepth),.001,.999);
+    vec3 raw=texture(colorTexture,uv).rgb;
+    float z=texture(depthTexture,uv).r;
+    vec4 q=czm_windowToEyeCoordinates(uv*czm_viewport.zw,z);
+    float metres=z>=.9999999||z<=0.?400.:min(400.,length(q.xyz/q.w));
+    float incidence=dot(ray,up);
+    float daylight=.29+.71*smoothstep(-.16,.3,sun);
+    float energy=daylight*(.16+.84*exp(-diveDepth*.017));
+    vec3 fog=mix(vec3(.018,.105,.213),vec3(.035,.49,.59),smoothstep(-.6,.85,incidence))*energy;
+    vec3 transmission=exp(-metres*vec3(.062,.034,.027));
+    vec3 c=raw*vec3(.91,1.,1.)*(.6+.76*energy)*transmission+fog*(1.-transmission);
+    vec3 direction=normalize(ray+.012*vec3(bend,0.));
+    float rim=smoothstep(.46,.99,incidence)*exp(-.036*diveDepth);
+    float glints=field3(direction*31.+t*.51);
+    c+=rim*energy*vec3(.24,.48,.51)*(.35+glints)*smoothstep(3.,24.,metres);
+    float shafts=pow(max(0.,dot(direction,solarDisk.xyz)),7.);
+    c+=vec3(.12,.32,.32)*energy*shafts*glints*(1.-exp(-.13*metres));
+    // Suspended particles drift at different rates in the local current.
+    vec2 drift=uv*vec2(53.,35.)+vec2(.16,.53)*t;
+    vec2 cell=floor(drift);
+    float rnd=fract(52.982*fract(dot(cell,vec2(.06711,.00584))));
+    float fleck=1.-smoothstep(.008,.055,length(fract(drift)-vec2(rnd,fract(rnd*13.))));
+    c+=vec3(.21,.41,.42)*fleck*smoothstep(.81,.96,rnd)*energy;
+    out_FragColor=vec4(c,1.);return;
+  }
   vec4 layer=texture(colorTexture,v_textureCoordinates);
   vec3 col=layer.rgb;
   // Only the pixels covered by spell particles bypass night grading.

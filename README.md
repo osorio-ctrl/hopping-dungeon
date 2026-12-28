@@ -58,7 +58,7 @@ Capturas de Chromium de la versión anterior a los controles de pasto y giro. Ta
 
 ## Maga de rubí
 
-El visor usa el personaje animado de `web/mage/maga.glb` sobre el terreno. En pantalla táctil, a 120 m o menos aparecen la palanca y los botones de movimiento. El desplazamiento devuelve el selector a **Auto**. Puedes girar la cámara mientras caminas y saltar sin soltar la palanca. En el agua los botones cambian a **Rápido** e **Impulso**. Prueba la [natación en el Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?lon=-70&lat=16&range=11). Si el modelo aún está cargando, aparece el personaje 2D temporalmente.
+El visor usa el personaje animado de `web/mage/maga.glb` sobre el terreno. En pantalla táctil, a 120 m o menos aparecen la palanca y los botones de movimiento. El desplazamiento devuelve el selector a **Auto**. Puedes girar la cámara mientras caminas y saltar sin soltar la palanca. En el agua, mantén **C** o **Bajar** para sumergirte y **Espacio** o **Subir** para ascender. Usa **Mayús** o **Rápido** para acelerar. [Bucear en el arrecife](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?magia=1&hour=14&date=2026-07-03&range=9&block=2&lon=-38.6&lat=-3.5&heading=0&tilt=13&buceo=1). Prueba la [natación en el Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?lon=-70&lat=16&range=11). Si el modelo aún está cargando, aparece el personaje 2D temporalmente.
 
 Abre **Maga 3D** para girarla, comprobar sus huesos y recorrer las 13 acciones fotograma por fotograma. Prueba [Sacar el bastón](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/maga.html?action=Draw) para ver el gesto completo. Al desplazarse y atacar físicamente, la maga tiene las manos libres. Al lanzar magia, gira el torso, busca el mango detrás del hombro derecho y lleva el bastón al frente. Al terminar lo guarda. El selector del mapa permite repetir una acción sin modificar las físicas del terreno. El visor de detalle también está en `/maga.html` y se puede empaquetar por separado con `npm run mage`.
 
@@ -173,7 +173,7 @@ Puedes mover la palanca con un pulgar y girar con el otro. Para encuadrar el Sol
 | Probar la vegetación | **Pasto** muestra u oculta las plantas y la cobertura lejana. **Giro** rota la cámara hasta que vuelvas a pulsarlo o gires a mano |
 | Girar e inclinar | Cerca de la maga usa el botón derecho, dos dedos o un dedo en modo Caminar. Desde lejos usa dos dedos o el botón derecho. También sirven Q/E y las flechas |
 | Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
-| Nadar | La maga nada automáticamente al entrar en un lago o en el mar. **Impulso** o Espacio da una brazada rápida. Sobre el hielo camina |
+| Nadar | La maga nada automáticamente al entrar en un lago o en el mar. Mantén C para bajar o Espacio para subir. En móvil usa **Bajar** o **Subir**. Sobre el hielo camina |
 | Consultar el clima | **Clima** muestra viento, temperatura, humedad, presión, nubes, ascenso y turbulencia. Elige superficie, 700 o 300 hPa |
 | Ajustar la imagen | Cambia el tamaño del píxel entre 1× y 4× |
 | Cielo y luz | Pulsa la nube para controlar el reloj, las nubes, la cámara y el sistema solar |

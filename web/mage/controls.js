@@ -4,6 +4,7 @@ export function controls(begin){
   const el=id=>document.getElementById(id);
   const stick=el('mageStick'),knob=stick.firstElementChild,run=el('sprint');
   const jump=el('jump'),dodge=el('dodge'),panel=el('movement');
+  let dive=false,rise=false;
   let id,x=0,y=0,fast=false,leap=false,roll=false;
   function release(){
     id=undefined;x=y=0;knob.style.transform='';
@@ -30,12 +31,20 @@ export function controls(begin){
     if(key==='jump')leap=true;else roll=true;
   }
   for(const button of [jump,dodge]){
-    button.onpointerdown=e=>{if(!e.button){e.preventDefault();request(button.id)}};
+    button.onpointerdown=e=>{
+      if(e.button)return;
+      e.preventDefault();button.setPointerCapture(e.pointerId);
+      if(button===dodge)dive=true;else rise=true;
+      request(button.id);
+    };
+    button.onpointerup=button.onpointercancel=button.onlostpointercapture=()=>{
+      if(button===dodge)dive=false;else rise=false;
+    };
     button.onclick=e=>{if(!e.detail)request(button.id)};
   }
   run.onclick=()=>{fast=!fast;run.setAttribute('aria-pressed',fast);run.blur()};
   function reset(){
-    release();leap=roll=fast=false;run.setAttribute('aria-pressed','false');
+    release();dive=rise=leap=roll=fast=false;run.setAttribute('aria-pressed','false');
   }
   function display(on,body){
     if(on===panel.hidden){
@@ -45,17 +54,19 @@ export function controls(begin){
     }
     if(!on)return;
     const water=body.swimming;
-    if(water!==dodge.hidden){
-      dodge.hidden=water;
-      jump.lastElementChild.textContent=water?'Impulso':'Saltar';
+    if(water!==panel.classList.contains("swimming")){
+      dodge.lastElementChild.textContent=water?'Bajar':'Esquivar';
+      dodge.title=water?'Mantén para sumergirte (C)':'Esquivar hacia atrás (C)';
+      jump.title=water?'Mantén para subir (Espacio)':'Saltar (Espacio)';
+      jump.lastElementChild.textContent=water?'Subir':'Saltar';
       run.lastElementChild.textContent=water?'Rápido':'Correr';
       panel.classList.toggle('swimming',water);
     }
-    jump.disabled=water?body.cooldown>0:body.roll>0;
-    dodge.disabled=body.cooldown>0||body.lift>0;
+    jump.disabled=!water&&body.roll>0;
+    dodge.disabled=!water&&(body.cooldown>0||body.lift>0);
   }
   function read(){
-    const result={x,y,jump:leap,dodge:roll,run:fast};
+    const result={x,y,dive,rise,jump:leap,dodge:roll,run:fast};
     leap=roll=false;
     return result;
   }

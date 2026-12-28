@@ -10,6 +10,10 @@ function chooseGroup(p,env,ground,depth,r,sky=false,opening=false,nearby=null){
   // and occasional omnivores, using the local habitat even on mixed coastlines.
   const local=possible.filter(s=>s.water===ground.water);
   if(ground.water){
+    if(!opening&&r()<.46){
+      const options=local.filter(s=>s.size<5||depth>90);
+      if(options.length)return options[Math.floor(r()*options.length)];
+    }
     const swimmers=local.filter(s=>s.size>.48&&s.size<=4.5&&
       (s.body==='whale'||s.body==='fin'||s.diet!=='hunt'||s.id==='bluefin-tuna'));
     if(swimmers.length&&(opening||r()<.39)){
@@ -51,10 +55,22 @@ export function populate(c,cell,lookup,ground,depth,utc){
     const center=shift(cell,x,y);
     const g=ground(center);
     if(!g)continue;
+    // Intertidal residents use actual wet neighbours, never a dry inland patch.
+    if(!sky&&!g.water&&g.h<2.2){
+      for(const [dx,dy] of [[8,0],[-8,0],[0,8],[0,-8]]){
+        const wet=ground(shift(center,dx,dy));
+        if(!wet?.water||wet.lake)continue;
+        const s=species[['hermit-crab','fiddler-crab','red-crab'][Math.floor(r()*3)]];
+        const a=place(c,s,center,utc,r,r()*Math.PI*2,g,0);
+        a.herd=c.key+':beach:'+k;a.beach=true;
+        break;
+      }
+    }
+    if(!sky&&g.water&&k%3===1)continue;
     const s=chooseGroup(center,lookup(center.lon,center.lat),g,depth,r,sky);
     if(!s)continue;
     const herd=c.key+':resident:'+k,dir=r()*Math.PI*2;
-    const count=s.size>3.5?2:s.water&&s.size<.6?5:2+Math.floor(r()*2);
+    const count=s.size>3.5?1:s.water&&s.size<.6?3:2;
     const spread=Math.max(5,s.size*3.1);
     for(let m=0;m<count;m++){
       const p=shift(center,(m-(count-1)*.5)*spread*.66,(r()-.5)*spread);
@@ -76,10 +92,13 @@ export function openingGroup(c,player,lookup,ground,utc,score){
   const r=()=>seed(c.serial,Math.floor(player.lat*1e5),++n);
   const env=lookup(player.lon,player.lat);
   const nearby=new Set(c.animals.filter(a=>distance(a,player)<19).map(a=>a.kind));
-  const s=chooseGroup(player,env,g,400,r,false,true,nearby);
+  const diving=player.body?.depth>1;
+  const reefFish=species['pufferfish'];
+  const s=diving&&!g.lake&&suitable(reefFish,habitat(env,g.h,player,false,g.depth),env.realm,player)?
+    reefFish:chooseGroup(player,env,g,g.depth??400,r,false,true,nearby);
   if(!s)return;
   const heading=player.heading,cs=Math.cos(heading),sn=Math.sin(heading);
-  const count=s.size>3||s.body==='whale'?2:4,chosen=[];
+  const count=2,chosen=[];
   for(const side of [-1,1]){
     const candidates=[];
     for(const ahead of s.size>2.5?[8,13,19,26,35]:[4,8,13,19,26,35]){
@@ -94,7 +113,7 @@ export function openingGroup(c,player,lookup,ground,utc,score){
     for(const {p,floor} of candidates){
       if(chosen.some(a=>distance(a,p)<Math.max(4,s.size*2)))continue;
       if(c.animals.some(a=>!a.dead&&!species[a.kind].small&&distance(a,p)<s.size*1.6))continue;
-      const a=place(c,s,p,utc,r,heading+side*(chosen.length%2?.36:1.1),floor,s.water?-.12:null);
+      const a=place(c,s,p,utc,r,heading+side*(chosen.length%2?.36:1.1),floor,s.water?-(player.body?.depth||.12):null);
       a.herd=c.key+':arrival';a.action='explorar';
       if(s.body==='whale')a.dive=1.3-a.variation*5;
       a.target=shift(p,Math.sin(a.heading)*4,Math.cos(a.heading)*4);

@@ -8,7 +8,7 @@ El hábitat, la región, la época y el grupo influyen en la presencia y el comp
 
 Durante la carga inicial se preparan los modelos próximos y un grupo residente en el campo de visión de la cámara. Se priorizan puntos con terreno despejado. El grupo pasa al registro de la zona y puede dispersarse. Al caminar, las celdas se preparan por delante del límite de dibujo. Cada celda se divide en 16 áreas de alimentación y tiene hasta tres grupos aéreos adicionales según el hábitat. Las partidas anteriores reciben la nueva distribución una sola vez por celda y conservan los individuos existentes.
 
-La simulación actualiza con más frecuencia los animales cercanos. Los límites de dibujo son 112 individuos en móvil y 206 en ordenador. El relieve, la vegetación y la dirección de la vista determinan cuántos se ven.
+La simulación actualiza con más frecuencia los animales cercanos. Se dibujan como máximo 18 animales en móvil y 32 en ordenador. A menos de 32 m de la cámara, el límite es de 5 y 8 respectivamente. El relieve, la vegetación y la dirección de la vista determinan cuántos se ven.
 
 ## Modelos y animación
 
@@ -105,3 +105,41 @@ Los modelos originales proceden de colecciones de Mint con licencia CC0. Incluye
 - [Jabalí](https://mint.gg/free-3d-models/wild-boar)
 - [Coyote](https://mint.gg/free-3d-models/wild-coyote)
 - [Yak](https://mint.gg/free-3d-models/wild-yak)
+
+## Vida bajo el agua
+
+El relieve submarino se adapta a la escala del juego con una profundidad máxima de 196 m. La maga y los animales terrestres flotan. Los animales acuáticos eligen su profundidad según la especie y el espacio hasta el fondo. Los cangrejos se desplazan entre la arena y el agua. Los corales y las plantas tienen un límite de dibujo separado.
+
+### Modelos marinos de Mint
+
+- [American lobster](https://mint.gg/free-3d-models/american-lobster)
+- [Blue ringed octopus](https://mint.gg/free-3d-models/blue-ringed-octopus)
+- [Blue shark](https://mint.gg/free-3d-models/blue-shark)
+- [Brain coral](https://mint.gg/free-3d-models/brain-coral)
+- [Bull shark](https://mint.gg/free-3d-models/bull-shark)
+- [Common octopus](https://mint.gg/free-3d-models/common-octopus)
+- [Dungeness crab](https://mint.gg/free-3d-models/dungeness-crab)
+- [Elkhorn coral](https://mint.gg/free-3d-models/elkhorn-coral)
+- [Fiddler crab](https://mint.gg/free-3d-models/fiddler-crab)
+- [Flying fish](https://mint.gg/free-3d-models/flying-fish)
+- [Giant manta ray](https://mint.gg/free-3d-models/giant-manta-ray)
+- [Giant pacific octopus](https://mint.gg/free-3d-models/giant-pacific-octopus)
+- [Giant squid](https://mint.gg/free-3d-models/giant-squid)
+- [Hermit crab](https://mint.gg/free-3d-models/hermit-crab)
+- [Lemon shark](https://mint.gg/free-3d-models/lemon-shark)
+- [Mahi mahi fish](https://mint.gg/free-3d-models/mahi-mahi-fish)
+- [Nurse shark](https://mint.gg/free-3d-models/nurse-shark)
+- [Orange starfish](https://mint.gg/free-3d-models/orange-starfish)
+- [Pufferfish](https://mint.gg/free-3d-models/pufferfish)
+- [Purple sea urchin](https://mint.gg/free-3d-models/purple-sea-urchin)
+- [Red crab](https://mint.gg/free-3d-models/red-crab)
+- [Sea anemone](https://mint.gg/free-3d-models/sea-anemone)
+- [Sea fan coral](https://mint.gg/free-3d-models/sea-fan-coral)
+- [Sea pen coral](https://mint.gg/free-3d-models/sea-pen-coral)
+- [Seaweed](https://mint.gg/free-3d-models/seaweed)
+- [Spiny lobster](https://mint.gg/free-3d-models/spiny-lobster)
+- [Staghorn coral](https://mint.gg/free-3d-models/staghorn-coral)
+- [Swordfish](https://mint.gg/free-3d-models/swordfish)
+- [Table coral](https://mint.gg/free-3d-models/table-coral)
+- [Tiger shark](https://mint.gg/free-3d-models/tiger-shark)
+- [Whale shark](https://mint.gg/free-3d-models/whale-shark)

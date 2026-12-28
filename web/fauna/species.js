@@ -85,13 +85,34 @@ blue-tang-fish|Cirujano azul|fish|graze|.29|*|reef|8|4|2
 clownfish|Pez payaso|fish|mixed|.13|*|reef|5|0|8
 spotted-eagle-ray|Raya águila|fin|mixed|2.45|*|reef coast|3|5|365
 green-sea-turtle|Tortuga verde|fin|graze|1.16|*|reef coast|3|6|59|current
-blue-crab|Cangrejo azul|bug|decay|.22|*|coast reef|3|6|16
+american-lobster|Bogavante americano|lobster|mixed|.54|*|coast|2|7|300
+spiny-lobster|Langosta espinosa|lobster|mixed|.52|*|reef coast|2|4|135
+common-octopus|Pulpo común|octopus|hunt|1.1|*|coast reef|1|4|60
+blue-ringed-octopus|Pulpo de anillos azules|octopus|hunt|.21|*|reef|1|6|50
+giant-pacific-octopus|Pulpo gigante del Pacífico|octopus|hunt|2.5|*|coast|1|5|160
+giant-squid|Calamar gigante|octopus|hunt|6|*|ocean|1|4|150
+giant-manta-ray|Mantarraya gigante|fin|plankton|5.4|*|reef ocean coast|2|4|365|current
+whale-shark|Tiburón ballena|fish|plankton|8.1|*|ocean reef|1|6|450|current
+tiger-shark|Tiburón tigre|fish|hunt|4.4|*|ocean reef|1|6|450
+nurse-shark|Tiburón nodriza|fish|hunt|2.7|*|reef coast|2|6|180
+lemon-shark|Tiburón limón|fish|hunt|2.8|*|reef coast|2|4|330
+bull-shark|Tiburón toro|fish|hunt|2.9|*|coast ocean|1|5|320
+blue-shark|Tiburón azul|fish|hunt|2.5|*|ocean|2|5|320|current
+mahi-mahi-fish|Dorado|fish|hunt|1.15|*|ocean reef|3|6|3|current
+flying-fish|Pez volador|fish|plankton|.34|*|ocean reef|4|7|5
+pufferfish|Pez globo|fish|mixed|.36|*|reef coast|2|4|7
+swordfish|Pez espada|fish|hunt|3.3|*|ocean|1|5|3|current
+red-crab|Cangrejo rojo|shore|decay|.29|*|coast reef|3|5|16
+fiddler-crab|Cangrejo violinista|shore|decay|.16|*|coast reef|3|5|16
+dungeness-crab|Cangrejo de Dungeness|shore|mixed|.33|*|coast|2|5|100
+hermit-crab|Cangrejo ermitaño|shore|decay|.18|*|coast reef|3|6|25
+blue-crab|Cangrejo azul|shore|decay|.22|*|coast reef|3|6|16
 common-carp|Carpa común|fish|mixed|.58|*|lake|7|5|5
 rainbow-trout|Trucha arcoíris|fish|hunt|.43|*|lake|5|4|33
 `;
 export const catalog=table.trim().split('\n').map(line=>{
   const [id,name,body,diet,size,realm,habitats,group,rut,gestation,migration]=line.split('|');
-  const water=['fish','whale','fin'].includes(body)||id==='blue-crab';
+  const water=['fish','whale','fin','shore','octopus','lobster'].includes(body)||id==='blue-crab';
   const air=['soar','wing','fly'].includes(body);
   return {id,name,body,diet,size:+size,realm,habitats:habitats.split(' '),group:+group,rut:+rut,gestation:+gestation,migration,
     water,air,small:body==='fly'||body==='bug'||body==='fungus'};

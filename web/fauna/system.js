@@ -27,7 +27,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     if(!Number.isFinite(h))return;
     if(field.edits.length)h+=field.delta(p);
     const lake=lakes.contains(p.lon,p.lat);
-    return {h,water:lake||h<.2,lake};
+    return {h,water:lake||h<.2,lake,depth:lake||h<.2?scene.waterDepth(p,lake):0};
   }
   function localGround(p){
     const g=ground(p);
@@ -40,7 +40,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     const eye=scene.camera.positionCartographic;
     const origin={lon:eye.longitude*180/Math.PI,lat:eye.latitude*180/Math.PI};
     const {dx,dy,d}=delta(origin,p);
-    const z=g.h+(s.water?0:s.size*1.12);
+    const z=g.h+(s.water?-(scene.diveDepth||0):s.size*1.12);
     const center=C.Cartesian3.fromDegrees(p.lon,p.lat,z);
     const xy=C.SceneTransforms.worldToWindowCoordinates(scene,center);
     if(!xy)return -1000;
@@ -49,7 +49,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     if(x<.07||x>.93||y<.1||y>.88)score-=80;
     for(let i=1;i<9;i++){
       const t=i/9,q=shift(origin,dx*t,dy*t),h=exact(q.lon,q.lat);
-      if(scree.top(q.lon,q.lat,h)>eye.height+(z-eye.height)*t-.18)return score-50;
+      if(!(s.water&&h<.2)&&scree.top(q.lon,q.lat,h)>eye.height+(z-eye.height)*t-.18)return score-50;
     }
     return score;
   }
@@ -162,7 +162,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       else Object.assign(v,shift(v,step.dx*blend,step.dy*blend));
       v.heading+=Math.atan2(Math.sin(a.heading-v.heading),Math.cos(a.heading-v.heading))*blend;
       v.alt+=(a.alt-v.alt)*blend;
-      v.ragdoll=a.ragdoll;v.fade=opacity(a);v.burning=a.burning||0;
+      v.pitch=(v.pitch||0)+((a.pitch||0)-(v.pitch||0))*blend;v.ragdoll=a.ragdoll;v.fade=opacity(a);v.burning=a.burning||0;
       v.action=a.action;v.turn=a.turn;v.speed=a.speed;v.dead=a.dead;v.mass=a.mass;
       if(t>v.next||step.d>(d<50?.12:2.5)){
         v.next=t+(d<36?90:365)+a.variation*50;
@@ -176,6 +176,8 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         }
       }
       if(d<36&&v.g&&!s.small&&!s.air&&!s.water)near.push({v,d,s});
+      if(v.g?.water&&!s.water&&s.body!=='fungus'&&a.alt<.15)
+        v.alt=-Math.min(s.size*.43,.95)+.07*Math.sin(t*.002+a.phase);
       render.push(v);
     }
     near.sort((a,b)=>a.d-b.d);

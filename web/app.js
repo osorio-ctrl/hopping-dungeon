@@ -1,3 +1,5 @@
+import {depthAt,buoyancy} from './anywater/depth.js';
+import {seabed} from './anywater/bed.js';
 import {orbitCamera} from './mage/camera.js';
 import {species,worldScale} from './fauna/species.js';
 import {shift} from './fauna/ecology.js';
@@ -114,6 +116,9 @@ async function boot(){
   const lakes=lakeMap(C,scene,mat,geometry);
   const shore=shoreline(C,scene,mat);
   const water=ocean(C,scene,mat,mobile);
+  const bed=seabed(C,scene,data,mobile,shore);
+  scene.waterDepth=(p,lake)=>depthAt(data,p,lake,shore);
+  let diveStart=query.get('buceo')==='1';
   let storage;
   try{storage=localStorage}catch{}
   const field=landscape(storage,fields);
@@ -205,6 +210,10 @@ async function boot(){
     C.Cartographic.fromCartesian(eyeWorld,C.Ellipsoid.WGS84,eyeGeo);
     const lon=eyeGeo.longitude/rad,lat=eyeGeo.latitude/rad;
     const top=ground(lon,lat),cut=!state.map&&passage(field.cuts,{lon,lat},top,state.walkZ);
+    const lake=lakes.contains(lon,lat);
+    if(state.body.swimming&&(top<.2||lake)){
+      return {height:top-scene.waterDepth({lon,lat},lake),solid:false};
+    }
     const height=cut?.height??scree?.top(lon,lat,top)??top;
     return {height:Number.isFinite(height)?height:z,ceiling:cut?.ceiling,solid:!cut&&height>state.walkZ+1};
   }
@@ -410,6 +419,7 @@ async function boot(){
     if(spells.ui.open)return;
     if(!state.free&&!state.map&&state.range<=playRange&&(e.code==='Space'||e.key.toLowerCase()==='c')){
       e.preventDefault();
+      keys.add(e.key.toLowerCase());
       if(!e.repeat&&!spells.cast)pad.request(e.code==='Space'?'jump':'dodge');
       return;
     }
@@ -444,8 +454,12 @@ async function boot(){
         direction=Math.atan2(east,north);strength=1;
       }
       if(strength||input.jump||input.dodge)$('action').value='';
-      const moved=advance(state.body,state,{...input,direction,strength,remaining,
+      const moved=advance(state.body,state,{...input,jump:input.jump&&(!state.body.swimming||strength>0),direction,strength,remaining,
         run:input.run||keys.has('shift'),factor:spells.speed},dt,support);
+      const body=state.body;
+      const dive=Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' '));
+      if(dive||moved)body.holdDepth=false;
+      buoyancy(body,dive,body.swimming?scene.waterDepth(state,lakes.contains(state.lon,state.lat)):0,dt,input.run||keys.has('shift'));
       if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
       if(moved)left=Math.sin(direction-state.heading)<0;
       return moved;
@@ -503,15 +517,24 @@ async function boot(){
     camera.frustum.near=range<3000?.10:1;
     if(!state.free){
       const supportHeight=state.map?floor:passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
-      if(!state.map)state.walkZ=supportHeight;
-      const target=supportHeight+clamp((32-range)/16,0,1)*(.98+.35*state.body.lift);
+      if(!state.map){
+        if(diveStart&&state.body.swimming&&readyAt(lon,lat,range,t)){
+          state.body.depth=Math.max(0,scene.waterDepth(state,lakes.contains(lon,lat))-6);
+          state.body.holdDepth=true;diveStart=false;
+        }
+        state.walkZ=supportHeight-(state.body.depth||0)+(state.body.bob||0);
+      }
+      const target=(state.map?supportHeight:state.walkZ)+clamp((32-range)/16,0,1)*(.98+.35*state.body.lift);
       // Third person orbits freely. Blend back to an above-ground view on the globe.
       const pitch=cameraPitch(range,state.tilt+Math.max(0,12-state.tilt)*clamp((range-playRange)/120,0,1))*rad;
       let viewPitch=pitch;
       if(range<=3000){
         C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,0),C.Ellipsoid.WGS84,frame);
         const inside=!state.map&&passage(field.cuts,state,surface,state.walkZ);
-        const shot=orbitCamera(rig,dt,target,range,pitch,eyeProbe,!!inside);
+        const immersed=!state.map&&state.body.swimming&&(state.body.depth||0)>0;
+        const span=immersed?range+(Math.min(range,8)-range)*clamp(state.body.depth*.45,0,1):range;
+        const divePitch=immersed?pitch+(Math.min(pitch,Math.max(.03,(state.body.depth-1.85)/span))-pitch)*clamp(state.body.depth*.65,0,1):pitch;
+        const shot=orbitCamera(rig,dt,target,span,divePitch,eyeProbe,!!inside);
         camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,shot.pivot),
           new C.HeadingPitchRange(heading,-shot.angle,shot.range));
         if(shot.look)camera.lookUp(shot.look);
@@ -522,6 +545,10 @@ async function boot(){
       if(!first&&view.elevation!==undefined&&range<26000)
         camera.lookUp((viewPitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
+    const eyeDepth=playing&&state.body.swimming?Math.max(0,surface-camera.positionCartographic.height):0;
+    scene.diveDepth=eyeDepth;
+    mat.uniforms.submerged=eyeDepth;
+    bed.tick(observer,surface,eyeDepth,t,lakes.contains(lon,lat));
     spells.step(dt,observer);
     spells.shake(camera);
     lakes.update(observer);
@@ -573,7 +600,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={fauna,spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={bed,fauna,spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

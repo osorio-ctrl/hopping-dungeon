@@ -71,7 +71,7 @@ export function mage(C,scene,query,widget,inLake){
     const aim=cast?.dir,charging=cast?.action==='Charge';
     if(charging)cast=null;
     if(!actor||failed)return false;
-    const water=!frozen&&(surface<.2||inLake(lon,lat));
+    const water=!frozen&&(state.body.swimming||surface<.2||inLake(lon,lat));
     const body=range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
     const action=charging?'Charge':cast?.action||menu.value||(motion==='Walk'?'Run':motion);

@@ -224,7 +224,8 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 #moves button:disabled{opacity:.48}
 #moves button[aria-pressed=true],#moves button:active{background:#104047e8;color:#99fff2;border-color:#99fff2}
 .swimming #moves #jump{color:var(--cyan);border-color:var(--cyan)}
-.swimming #jump svg{transform:rotate(90deg)}
+.swimming #dodge svg{transform:rotate(-90deg)}
+.swimming #dodge{color:var(--cyan);border-color:var(--cyan)}
 .clean #movement,.flying #movement,.weather-open #movement,body:has(:is(#codex,#skyPanel,#mageView):not([hidden])) #movement{display:none}
 .playing .zoom{bottom:calc(147px + var(--pad));right:calc(var(--pad) + 4px)}
 .playing #stats{bottom:22px}

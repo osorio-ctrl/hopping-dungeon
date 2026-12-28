@@ -159,7 +159,24 @@ export function shoreline(C,scene,material){
     u.coastOffset.y=C.Cartesian3.dot(point,u.coastNorth);
     u.coastStrength=Math.min(1,(650-range)/240);
   }
-  return {tick,info,get fluid(){return fluid;}};
+  // Sample the land channel of the same coast atlas used by the surf.
+  // Distances are tenths of a three-metre grid step.
+  let cachedFrame,lon0,lat0,scale;
+  function shoreDistance(q){
+    if(!frame||!distances)return Infinity;
+    if(cachedFrame!==frame){
+      cachedFrame=frame;
+      const center=C.Cartographic.fromCartesian(C.Matrix4.getTranslation(frame,point));
+      lon0=center.longitude*180/Math.PI;lat0=center.latitude*180/Math.PI;
+      scale=111195*Math.cos(center.latitude)/step;
+    }
+    const x=half+((q.lon-lon0+540)%360-180)*scale,y=half+(q.lat-lat0)*111195/step;
+    if(x<0||y<0||x>=side-1||y>=side-1)return Infinity;
+    const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,k=(i+j*side)*4;
+    const t=(1-b)*((1-a)*distances[k]+a*distances[k+4])+b*((1-a)*distances[k+side*4]+a*distances[k+side*4+4]);
+    return t>=254?Infinity:t*step*.1;
+  }
+  return {tick,info,shoreDistance,get coastFrame(){return frame},get fluid(){return fluid;}};
 }
 
 export const shoreSource=`
