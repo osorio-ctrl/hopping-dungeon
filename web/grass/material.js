@@ -15,6 +15,7 @@ uniform sampler2D localMap;
 uniform float reach;
 uniform float growth;
 uniform vec3 detailPhase;
+uniform vec3 sunWorld;
 ${groundSource}
 ${coverSource}
 in vec3 grassInfo;

@@ -56,6 +56,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
     uniformMap={airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
       grassAtlas:()=>atlas,grassNoise:()=>wind,player:()=>player,viewPos:()=>view,
       detailPhase:()=>material.uniforms.detailPhase,
+      sunWorld:()=>material.uniforms.sunWorld,
       surfaceAtlas:()=>material._textures.atlas??context.defaultTexture,
       seconds:()=>seconds,visibility:()=>visibility,reach:()=>reach};
   });
