@@ -136,7 +136,7 @@ export function surfaceAir(a,lat,z,water,sx,sy,forest,gust){
 
 // The texture is a moving cache of samples on a fixed geographic lattice.
 // A one-cell halo keeps slopes identical at both edges after a recenter.
-export function patch(data,ground){
+export function patch(data,ground,affect){
   const cells=grid(side*side),mid=(side-1)/2,span=side+2;
   const points=[],heights=new Float32Array(span*span);
   let longitude,latitude,cosine,last=-Infinity;
@@ -175,6 +175,7 @@ export function patch(data,ground){
       const sy=clamp((heights[k+span]-heights[k-span])/(2*spacing),-1,1);
       const gust=.6*Math.sin((lng*132200+phi*93115)*rad-phase)+.4*Math.cos((phi*100460-lng*63700)*rad+phase*.55);
       const a=surfaceAir(model.at(lng,phi),phi,z,water,sx,sy,forest,gust);
+      affect?.(a,lng,phi);
       for(const key of keys)cells[key][i]=a[key];
     }
   }

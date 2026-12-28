@@ -177,3 +177,34 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 
 #leaves{color:#beed9e;border-color:#6c9258}
 @media(max-width:390px){#action{max-width:105px}}
+
+/* Grimorio táctil */
+#arcana{position:fixed;bottom:calc(var(--pad) + 75px);left:50%;transform:translateX(-50%);z-index:5;font-size:12px}
+#arcana [hidden],.clean #arcana,.flying #arcana,body:has(#mageView:not([hidden])) #arcana,body:has(#skyPanel:not([hidden])) #arcana{display:none}
+#castbar,#arcana .arow{display:flex;align-items:center;gap:6px;justify-content:space-between}
+#arcana button,#recipes{font:700 13px monospace;border-radius:6px}
+#castbar button{padding:0 13px;display:flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;background:#0b132bf7}
+#castbar #grimoire{border-color:var(--orb);color:var(--orb);max-width:40vw;white-space:normal;line-height:1.02}
+#castbar span{font-size:20px}
+#castbar #throw,#arcana #equip{background:var(--orb);color:#0b1022;border:1px solid white}
+#castbar #aim[aria-pressed=true]{background:#114049;color:white}
+#codex{width:min(375px,94vw);max-height:calc(100dvh - 128px);overflow:auto;overscroll-behavior:contain;background:linear-gradient(155deg,#182744fb,#0a1025fc 70%);padding:13px 16px 16px;border:1px solid #647295;border-radius:12px;box-shadow:0 9px 36px #04091d99}
+#codex strong{font-size:14px;color:#ffdc94}
+#arcana #dismiss{height:30px;min-width:32px;font-size:22px;box-shadow:none}
+#recipes{display:block;width:100%;height:40px;background:#0a1226;color:var(--orb);border:1px solid var(--orb);padding:0 8px;margin-top:10px}
+#ingredients{font-size:11px;letter-spacing:0;min-height:15px;color:#dae2fa}
+#runes{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:10px 0}
+#runes button{min-width:0;height:61px;line-height:1;font-size:10px;padding:4px;box-shadow:none}
+#runes svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#runes button[aria-pressed=true]{border-color:currentColor;background:#253554;box-shadow:inset 0 -2px currentColor}
+#power button{flex:1;height:33px}
+#arcana #renew{font-size:11px;height:31px;color:#ffd8a5}
+#arcana label{display:flex;align-items:center;gap:5px}
+#desc{color:#c6d4ed;line-height:1.4;min-height:32px;margin-bottom:3px}
+#equip{width:100%;margin-top:12px}
+#spellnote{position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);white-space:nowrap;font:12px monospace;background:#0a1226e8;border-radius:4px;padding:6px 9px;color:#ffeaac}
+.aiming #globe canvas{cursor:crosshair}
+@media(max-width:630px){#arcana{bottom:93px}#castbar button{padding:0 8px;font-size:11px}#castbar{gap:4px}#arcana:has(#codex:not([hidden])){bottom:14px}#codex{max-height:94dvh}body:has(#codex:not([hidden])) :is(.travel,.zoom,#stats){visibility:hidden}}
+@media(max-height:555px){#arcana{bottom:83px}#arcana:has(#codex:not([hidden])){bottom:6px}#codex{max-height:95dvh}}
+@media(max-width:850px){body:has(#aim:not([hidden])) #stats{display:none}body:has(#aim:not([hidden])) #arcana{left:calc(50% - 23px)}body:has(#aim:not([hidden])) #arcana:has(#codex:not([hidden])){left:50%}}
+@media(max-width:620px){.aiming :is(#mageTools,header,#inventory){display:none}.aiming #weather{top:var(--pad)}.aiming #climate{top:calc(var(--pad) + 50px)}}

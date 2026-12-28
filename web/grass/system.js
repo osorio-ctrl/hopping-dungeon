@@ -1,3 +1,4 @@
+import {plantUniforms} from '../magic/surface.js';
 import {visibleRoots,reusable} from './visibility.js';
 import {traceHorizon,grassPlan,surfaceHeight} from './horizon.js';
 // Beyond the Last Dawn's nested grass sampling on a read-only Cesium globe.
@@ -53,7 +54,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
     atlas.generateMipmap();
     material.uniforms.tuftAtlas=atlas;
     shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:attributes});
-    uniformMap={airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
+    uniformMap={...plantUniforms(material.uniforms),airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
       grassAtlas:()=>atlas,grassNoise:()=>wind,player:()=>player,viewPos:()=>view,
       detailPhase:()=>material.uniforms.detailPhase,
       sunWorld:()=>material.uniforms.sunWorld,

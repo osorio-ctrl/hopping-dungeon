@@ -1,3 +1,4 @@
+import {uniforms,groundColor} from './magic/surface.js';
 import {wallSource} from './rocks/walls.js';
 import {mineralSource} from './rocks/stone.js';
 import {skySource} from './weather/view.js';
@@ -24,7 +25,7 @@ export function appearance(C,scene,atlas,data,rocks=false,walls=false){
   const material=new C.Material({
     translucent:false,
     fabric:{type:'HoppingSurface',uniforms:{
-      lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
+      ...uniforms(C),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
       airWind:new C.Cartesian2(),airEye:new C.Cartesian2(),airOverlay:0,microWeight:0,
       airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
       coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,sunWorld:new C.Cartesian3(1,0,0),meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
@@ -146,6 +147,7 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   color*=1.-orbit*.41*(1.-facing);
   color=mix(color,vec3(.26,.75,1.),orbit*pow(1.-facing,3.)*.8);
   color=atmosphereColor(color,up,east,north,czm_inverseViewRotation*eye,orbit);
+  ${groundColor}
   m.diffuse=clamp(color,0.,1.);
   m.alpha=1.;
   return m;

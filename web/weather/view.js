@@ -33,8 +33,8 @@ function texture(C,context,w,h,repeat){
     sampler:new C.Sampler({wrapS:repeat?C.TextureWrap.REPEAT:C.TextureWrap.CLAMP_TO_EDGE})});
   return {map,update(...args){fill(pixels,...args);map.copyFrom({source});}};
 }
-export function weather(C,scene,mat,data,buffers,ground,query){
-  const model=atmosphere(buffers),local=patch(data,ground),u=mat.uniforms;
+export function weather(C,scene,mat,data,buffers,ground,query,affect){
+  const model=atmosphere(buffers),local=patch(data,ground,affect),u=mat.uniforms;
   const globalMap=texture(C,scene.context,width,height,true),micro=texture(C,scene.context,side,side,false);
   u.airMap=globalMap.map;u.localMap=micro.map;
   const info={model,local,shift:new C.Cartesian2(),get threaded(){return !!worker;}};

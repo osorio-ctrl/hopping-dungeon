@@ -1,3 +1,4 @@
+import {plants} from '../magic/surface.js';
 import {side,spacing} from '../weather/air.js';
 
 export const vertexShaderSource=`
@@ -7,6 +8,7 @@ in vec4 root;
 in vec4 traits;
 in vec4 spray;
 uniform sampler2D localMap;
+${plants}
 uniform vec2 airShift;
 uniform vec3 focus;
 uniform vec3 eyeLocal;
@@ -23,7 +25,8 @@ void main(){
   bool dry=traits.z>.5,fallen=traits.z>1.5;
   bool grove=traits.z<-.5;
   vec3 p=point;
-  float size=root.w*visibility;
+  vec4 traceGround=traceSpell(root.xy-focus.xy);
+  float size=root.w*visibility*(1.-smoothstep(.18,.77,traceGround.y));
   // Fade only the intervening branches in follow mode. Leave the roof intact.
   vec3 axis=eyeLocal-focus;
   float t=clamp(dot(root.xy-focus.xy,axis.xy)/max(dot(axis.xy,axis.xy),.01),0.,1.);
@@ -63,7 +66,7 @@ void main(){
     }
   }
   vec3 sun=sunWorld*mat3(czm_model);
-  vec3 pos=root.xyz+p*size;
+  vec3 pos=root.xyz+p*size;pos.z+=traceGround.x;
   if(grove)pos.z=root.z+point.z*traits.w*visibility;
   vec4 ec=czm_modelView*vec4(pos,1.);
   vec2 corner=sign(spray.xy);

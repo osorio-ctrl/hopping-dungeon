@@ -1,3 +1,4 @@
+import {plants} from '../magic/surface.js';
 import {side,spacing} from '../weather/air.js';
 import {groundSource,coverSource} from './ground.js';
 // Beyond the Last Dawn · createGrassMaterial.js, TSL translated to GLSL ES 3.
@@ -12,6 +13,7 @@ uniform sampler2D grassAtlas;
 uniform vec2 airWind;
 uniform vec2 airShift;
 uniform sampler2D localMap;
+${plants}
 uniform float reach;
 uniform float growth;
 uniform vec3 detailPhase;
@@ -36,7 +38,8 @@ void main(){
     tier>.5?1.-smoothstep(32.,48.,distanceXZ):1.-smoothstep(.62*reach,reach,distanceXZ);
   // The original zero-area quad has no fragments. Skip wind, terrain
   // shading and all texture reads for these fully faded instances.
-  if(fade<=0.){
+  vec4 traceGround=traceSpell(grassRoot.xy-player.xy);
+  if(fade<=0.||traceGround.y>.26||abs(traceGround.x)>.55){
     gl_Position=vec4(2.,2.,2.,1.);
     atlasUV=vec2(0.);
     bladeColor=vec3(0.);
@@ -74,7 +77,7 @@ void main(){
   vec2 right=vec2(-dir.y,dir.x)/max(length(dir),.001);
   vec2 lateral=right*(corner.x*size.x+sway*size.y*flex);
   vec2 xy=grassRoot.xy+lateral+bend*vec2(1.,-1.)*size.y*flex;
-  float z=grassRoot.z+y*size.y*(1.-compression*flex);
+  float z=grassRoot.z+traceGround.x+y*size.y*(1.-compression*flex);
   gl_Position=czm_modelViewProjection*vec4(xy,z,1.);
   atlasUV=((corner+vec2(.5,0.))*239.+8.5+vec2(variant*256.,0.))/vec2(1024.,256.);
   vec3 tint=hdGround(world,up,normal,surface.rgb,h,dist,localPoint,footprint);

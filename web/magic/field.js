@@ -1,0 +1,162 @@
+import {wrap,clamp} from '../world.js';
+export const N=256,half=N/2;
+const rad=Math.PI/180, M=111195;
+export const offset=(a,b)=>[wrap(b.lon-a.lon)*Math.cos(a.lat*rad)*M,(b.lat-a.lat)*M];
+export const point=(a,x,y)=>({lon:wrap(a.lon+x/(M*Math.max(.00001,Math.cos(a.lat*rad)))),lat:clamp(a.lat+y/M,-89.99999,89.99999)});
+const key='hd:elemental:2';
+const smooth=x=>x*x*(3-2*x);
+// Georeferenced edits stay separate from streamed DEMs. Only rebuild the nearby
+// one-metre field on simulation steps, never on a camera turn.
+export function landscape(storage){
+ let edits=[],sources=[],anchor,dirty=true,elapsed=0,saveIn=0,time=0,revision=0,saved=true;
+ try{edits=JSON.parse(storage?.getItem(key)||'[]').filter(e=>Number.isFinite(e.lon+e.lat+e.r+e.h)).slice(-256)}catch{}
+ const pixels=new Uint8Array(N*N*4);
+ const fires=[];
+ function save(){
+   saveIn=0;
+   try{storage?.setItem(key,JSON.stringify(edits));saved=!!storage}catch{saved=false}
+ }
+ function delta(q){
+   if(!anchor||!edits.length)return 0;
+   const [x,y]=offset(anchor,q),u=x+half,v=y+half;
+   if(u<0||v<0||u>=N-1||v>=N-1)return 0;
+   const i=(Math.floor(v)*N+Math.floor(u))*4,f=u%1,g=v%1;
+   return ((pixels[i]*(1-f)+pixels[i+4]*f)*(1-g)+(pixels[i+4*N]*(1-f)+pixels[i+4*N+4]*f)*g-96)*.125;
+ }
+ function cell(q){
+   if(!anchor||!edits.length)return {};
+   const [x,y]=offset(anchor,q);
+   if(Math.max(Math.abs(x),Math.abs(y))>half-1)return {};
+   const i=((Math.round(y)+half)*N+Math.round(x)+half)*4;
+   return {char:pixels[i+1]/255,wet:pixels[i+2]/255,heat:(pixels[i+3]-128)/127};
+ }
+ function rebuild(){
+   fires.length=0;
+   new Uint32Array(pixels.buffer).fill(0x80000060);
+   for(const e of edits){
+     const [cx,cy]=offset(anchor,e),r=e.r;
+     if(Math.abs(cx)>half+r||Math.abs(cy)>half+r)continue;
+     const a=Math.sin(e.dir),b=Math.cos(e.dir);
+     for(let y=Math.max(-half,Math.floor(cy-r));y<=Math.min(half-1,cy+r);y++)
+     for(let x=Math.max(-half,Math.floor(cx-r));x<=Math.min(half-1,cx+r);x++){
+       const dx=(x-cx)/r,dy=(y-cy)/r;
+       const s=dx*b-dy*a,l=dx*a+dy*b;
+       let d=Math.hypot(dx,dy);
+       if(d>=1)continue;
+       const k=((y+half)*N+x+half)*4;
+       const rough=Math.sin(s*12+e.lon)*Math.sin(l*9+e.lat);
+       d=clamp(d+.065*rough*d,0,1);
+       const m=smooth(1-d),w=Math.min(1,m*3);
+       let shape=m;
+       if(e.shape==='ridge')shape=(1-s*s)*Math.max(0,1-Math.abs(l+.08*Math.sin(7*s))*1.85)*(.85+.15*Math.cos(12*s))*w;
+       if(e.shape==='cone')shape=(m-.78*Math.exp(-d*d*38))*(1+.1*rough);
+       if(e.shape==='pit')shape=m-.38*Math.exp(-((d-.72)**2)*78);
+       if(e.shape==='ring')shape=Math.exp(-((d-.64)**2)*40)*w;
+       if(e.restore){
+         pixels[k]=Math.round(96+(pixels[k]-96)*(1-w));
+         pixels[k+1]*=1-w;pixels[k+2]*=1-w;pixels[k+3]=128;continue;
+       }
+       pixels[k]=clamp(Math.round(pixels[k]+e.h*8*shape*(e.rise??1)),1,255);
+       if(e.wet){
+         pixels[k+2]=Math.max(pixels[k+2],Math.round(255*w*e.wet));
+         if(w>.12)pixels[k+3]=128;
+       }
+       if(e.charred||e.burn){
+         const fuel=1-pixels[k+2]/255;
+         pixels[k+1]=Math.max(pixels[k+1],Math.round(w*fuel*255));
+         pixels[k+2]*=1-w*.7;
+         pixels[k+3]=128+Math.round(127*e.burn*w*fuel);
+       }else if(e.cold)pixels[k+3]=128-Math.round(127*e.cold*w);
+       if(Math.abs(e.h)>.5)pixels[k+1]=Math.max(pixels[k+1],Math.round(w*172));
+     }
+   }
+   for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]>137)fires.push([i/4%N-half,Math.floor(i/4/N)-half,(pixels[i+3]-128)/127]);
+   revision++;dirty=false;
+ }
+ function write(edit){
+   edits.push(edit);if(edits.length>256)edits.shift();
+   dirty=true;if(!saveIn)saveIn=1;
+ }
+ function impact(q,p,level,dir,water=false){
+   const {family:f,op}=p, scale=.6+.2*level;
+   const hot=['fire','light','lava'].includes(f)||['meteor','asteroid','doom','star','comet','shower','inferno','ash','thunder'].includes(op);
+   const wet=['water','mud','mist','ice'].includes(f)||['waterspout','cyclone'].includes(op);
+   const rocky=f==='stone',pit=f==='void',cold=f==='ice';
+   const huge=['ridge','doom','asteroid','volcano','fort','icefield','quake','eruption'].includes(op);
+   let h=(rocky?(huge?12:5):pit?(huge?-7:-3.6):f==='lava'?9:f==='mud'?-1.65:op==='blast'?-2.2:0)*scale;
+   const r=(huge?12:pit||rocky||f==='lava'?8:6)*scale;
+   const shape=op==='ridge'?'ridge':f==='lava'?'cone':op==='fort'||op==='moat'?'ring':pit?'pit':'dome';
+   const frozen=water&&cell(q).heat<-.1;
+   if((hot||wet||h||f==='life')&&(!water||h>0||cold||frozen)){
+     const melt=frozen&&hot;
+     write({...q,dir,r,h,shape,rise:h>0?.04:1,charred:hot&&!water,burn:hot&&!water?1:0,cold:cold?1:0,wet:wet||melt?1:0,restore:f==='life',age:0});
+     if(wet||f==='life'){
+       for(const e of edits)if(e.burn&&Math.hypot(...offset(e,q))<r+.35*e.r)e.burn=0;
+     }
+   }
+   if(wet||f==='life')for(const s of sources){
+     if(Math.hypot(...offset(s,q))<r+3&&s.heat>0){
+       s.heat*=.16;s.humidity=Math.max(0,s.humidity);
+     }
+   }
+   const windy=f==='wind'||f==='twister'||f==='storm';
+   const steam=water&&hot||wet&&cell(q).heat>.1;
+   const rain=['rain','storm','cyclone','snow','boil'].includes(op);
+   sources.push({...q,dir,op,age:0,duration:rain?30:windy?16:24,power:scale,
+     heat:steam?3:hot?13:cold?-16:wet?-4:0,humidity:steam?58:wet?45:hot?-32:0,
+     gust:windy?17:hot?2:0,swirl:f==='twister',rain,steam});
+   if(sources.length>32)sources.shift();
+   if(anchor&&dirty)rebuild();
+   return r;
+ }
+ function tick(dt,focus,air,canBurn){
+   time+=dt;elapsed+=dt;
+   if(saveIn&&(saveIn-=dt)<=0)save();
+   if(!anchor||Math.hypot(...offset(anchor,focus))>32){anchor={lon:focus.lon,lat:focus.lat};if(edits.length)dirty=true}
+   for(const e of edits)if(e.rise<1){e.rise=Math.min(1,e.rise+dt*1.75);dirty=true}
+   if(elapsed>=.33){
+     const t=elapsed;elapsed=0;
+     sources=sources.filter(s=>(s.age+=t)<s.duration);
+     for(const e of edits.slice()){
+       if(!e.burn&&!e.wet&&!e.cold)continue;
+       e.age+=t;
+       const wind=air||{u:0,v:0,rh:50},d=Math.hypot(wind.u,wind.v);
+       if(e.burn){
+         const rain=sources.some(s=>s.rain&&Math.hypot(...offset(s,e))<18);
+         if(!e.spread&&e.age>2.4&&e.r>2.3&&wind.rh<92&&!rain&&Math.hypot(...offset(anchor,e))<80){
+           e.spread=true;
+           const v=d>.3?Math.atan2(wind.u,wind.v):time;
+           const child=point(e,Math.sin(v)*e.r,Math.cos(v)*e.r),c=cell(child);
+           if(c.wet<.25&&c.char<.4&&canBurn(child))
+             write({...child,r:Math.min(4,e.r*.68),h:0,dir:v,age:0,charred:true,burn:1,wet:0,cold:0});
+         }
+         e.burn=Math.max(0,e.burn-t*(rain?.7:.053+wind.rh*.00025));
+       }
+       e.cold=Math.max(0,e.cold-t*(.012+.001*Math.max(0,wind.temp||0)));
+       e.wet=Math.max(0,e.wet-t*.011);
+       dirty=true;
+       if(!saveIn)saveIn=2;
+     }
+   }
+   if(dirty)rebuild();
+ }
+ function affect(a,lon,lat){
+   for(const s of sources){
+     const [x,y]=offset(s,{lon,lat}),d=Math.hypot(x,y);
+     if(d>100)continue;
+     const t=s.power*(1-s.age/s.duration)**2*Math.exp(-d*d/1450);
+     a.u+=s.gust*t*(s.swirl?-y/(d+1):Math.sin(s.dir));
+     a.v+=s.gust*t*(s.swirl?x/(d+1):Math.cos(s.dir));
+     a.w+=t*(s.heat*.07+(s.swirl?3:0));a.pressure-=t*(s.gust*.3+s.heat*.1);
+     a.temp=clamp(a.temp+s.heat*t,-90,95);a.rh=clamp(a.rh+s.humidity*t,0,100);
+     a.cloud=clamp(a.cloud+(s.rain?98:s.humidity*.66)*t,0,100);
+     a.turb=clamp(a.turb+t*s.gust*3,0,100);
+   }
+   const k=Math.min(1,42/(Math.hypot(a.u,a.v)||1));
+   a.u*=k;a.v*=k;a.w=clamp(a.w,-9,12);a.pressure=clamp(a.pressure,250,1100);
+   a.speed=Math.hypot(a.u,a.v);return a;
+ }
+ return {impact,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
+  get edits(){return edits},get sources(){return sources},get saved(){return saved},
+  clear(){edits=[];sources=[];dirty=true;save()}};
+}

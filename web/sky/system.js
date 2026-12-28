@@ -27,7 +27,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const transmission=new C.PostProcessStage({name:'HDTransmission',fragmentShader:transmissionSource,
     textureScale:mobile?.24:.29,uniforms:{...link(shared),...link(cloud)}});
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:lightSource,
-    uniforms:{...link(shared),...link(light),...link(forest),vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
+    uniforms:{...link(shared),...link(light),...link(forest),magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
     stages:[volume,transmission,composite],inputPreviousStageTexture:false}));
   for(const element of [scene.sun,scene.moon,scene.skyAtmosphere])if(element)element.show=false;
@@ -43,6 +43,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   function tick(t,p,observer){
     const {lon,lat,range}=observer,{astro,lens}=p,{apparent}=astro;
     const air=[model.at(lon,lat),model.at(lon,lat,1),model.at(lon,lat,2)];
+    if(observer.enchanted&&observer.air)air[0]=observer.air;
     // Approximate the diurnal heating anomaly at constant dew point.
     // Water and heavy cloud cover damp surface temperature swings.
     const elevation=V.dot(V.normalize(scene.camera.positionWC,new V()),V.fromArray(apparent[0].direction));

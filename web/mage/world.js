@@ -1,3 +1,5 @@
+import {decode} from './skin.js';
+import {pose} from './procedural.js';
 import {bytes} from '../assets.js';
 import {labels} from './clips.js';
 
@@ -14,7 +16,7 @@ export function mage(C,scene,query,widget,inLake){
   for(const [clip,name] of Object.entries(labels))menu.add(new Option(name,clip));
   if(Object.hasOwn(labels,query.get('action')))menu.value=query.get('action');
   document.getElementById('mageTools').hidden=false;
-  let actor,active,failed=false;
+  let actor,active,failed=false,rig,step,debug,clock=0;
   const frame=new C.Matrix4(),turn=new C.Matrix3(),origin=new C.Cartesian3();
   const flyout=document.getElementById('mageView'),child=flyout.querySelector('iframe');
   inspect.onclick=()=>{
@@ -49,36 +51,41 @@ export function mage(C,scene,query,widget,inLake){
     console.error('Maga 3D',e);
   }
   const ready=bytes('mage/maga.glb')
-    .then(buffer=>C.Model.fromGltfAsync({
+    .then(buffer=>{rig=decode(new Uint8Array(buffer));return C.Model.fromGltfAsync({
       gltf:new Uint8Array(buffer),allowPicking:false,scale:2.15,minimumPixelSize:22,maximumScale:36,
       lightColor:new C.Cartesian3(2.25,2.15,2.35),
       imageBasedLighting:new C.ImageBasedLighting({imageBasedLightingFactor:new C.Cartesian2(1,1)})
-    }))
+    })})
     .then(model=>{
       actor=scene.primitives.add(model);
       actor.errorEvent.addEventListener(unavailable);
     }).catch(unavailable);
-  function tick({lon,lat,range,heading,travel,free},surface,moving){
+  function tick(state,surface,moving,dt,sample,air,cast,frozen){
+    const {lon,lat,range,heading,travel,free}=state;
     if(!actor||failed)return false;
-    const water=surface<.2||inLake(lon,lat);
-    const action=menu.value||(water?'Swim':moving?'Run':'Idle');
-    const height=surface+(action==='Swim'&&water?-.78:.15);
+    const water=!frozen&&(surface<.2||inLake(lon,lat));
+    const action=cast?.action||menu.value||(water?'Swim':moving?'Run':'Idle');
+    const height=surface+(action==='Swim'&&water?-.78:.025);
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
     actor.show=(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
     if(!actor.show)return false;
     C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
-    const facing=rotationForTravel(travel,heading,action);
+    const facing=rotationForTravel(cast?.dir??travel,heading,action);
     C.Matrix3.fromRotationZ(facing,turn);
     C.Matrix4.multiplyByMatrix3(frame,turn,actor.modelMatrix);
     if(!actor.ready)return false;
     if(action!==active){
       actor.activeAnimations.removeAll();
       actor.activeAnimations.add({name:action,loop:C.ModelAnimationLoop.REPEAT});
-      active=action;
+      active=action;clock=0;
       menu.dataset.active=action;
     }
+    step??=pose(C,actor,rig);
+    const duration=rig.clips[action].duration;
+    clock=(clock+dt)%duration;
+    debug=step(action,cast?.progress??clock/duration,dt,state,facing,surface,sample,air,cast);
     return true;
   }
-  return {tick,ready,get model(){return actor;}};
+  return {tick,ready,get debug(){return debug},get model(){return actor;}};
 }

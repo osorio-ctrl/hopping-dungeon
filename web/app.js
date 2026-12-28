@@ -1,3 +1,5 @@
+import {landscape} from './magic/field.js';
+import {magic} from './magic/system.js';
 import {rubble} from "./rocks/scree.js";
 import {lakeIndex,rockFields} from './rocks/relief.js';
 import {lakePolygons} from './anywater/lakes.js';
@@ -97,9 +99,13 @@ async function boot(){
   const lakes=lakeMap(C,scene,mat,geometry);
   const shore=shoreline(C,scene,mat);
   const water=ocean(C,scene,mat,mobile);
+  let storage;
+  try{storage=localStorage}catch{}
+  const field=landscape(storage);
+  window.addEventListener('pagehide',field.save);
   const heights=heightSampler(C,globe);
   const character=mage(C,scene,query,widget,lakes.contains);
-  const cast=actors(C,scene,heights.get,lakes.contains,!!rocks);
+  const cast=actors(C,scene,p=>ground(p.longitude/rad,p.latitude/rad),lakes.contains,!!rocks);
   const scree=rocks?rubble(C,scene,lakes.contains):null;
   scree?.ready.catch(failure);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
@@ -111,13 +117,14 @@ async function boot(){
   const work=new C.Cartographic();
   function ground(lon,lat){
     work.longitude=lon*rad;work.latitude=lat*rad;
-    return heights.get(work);
+    const h=heights.get(work);
+    return Number.isFinite(h)?h+field.delta({lon,lat}):h;
   }
   // Avoid hundreds of whole-mesh raycasts for each local weather refresh.
   const climate=weather(C,scene,mat,data,buffers,(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
-    return surfaceHeight(C,globe,work,false);
-  },query);
+    return surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
+  },query,field.affect);
   const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains);
   grass.ready.catch(failure);
   const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains);
@@ -158,6 +165,12 @@ async function boot(){
   function stopControls(){
     keys.clear();pointers.clear();tap=walking=null;setSpin(false);
   }
+  const spells=magic(C,scene,mat,state,field,ground,lakes.contains,()=>{
+    stopControls();dome.ui.reset();state.tilt=39;zoom(Math.log(26));$('action').value='';
+  },(lon,lat)=>{
+    work.longitude=lon*rad;work.latitude=lat*rad;
+    return surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
+  });
   const flight=freeCamera(C,camera,state,axis,stopControls,dome.ui);
   $('spin').onclick=()=>{dome.ui.cancel();setSpin(!rotating);};
   $('meadow').onclick=()=>{
@@ -239,10 +252,15 @@ async function boot(){
   canvas.onpointerup=e=>{
     if(tap&&!state.free){
       const ray=camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY));
-      const point=ray&&globe.pick(ray,scene);
+      let point=ray&&globe.pick(ray,scene);
+      if(point&&field.edits.length&&scene.pickPositionSupported&&state.range<300){
+        const hit=scene.pickPosition(new C.Cartesian2(e.clientX,e.clientY));
+        if(hit)point=hit;
+      }
       if(point){
         const p=C.Cartographic.fromCartesian(point),lon=p.longitude/rad,lat=p.latitude/rad;
-        if(state.range>450)go(lon,lat);else walking={lon,lat};
+        if(spells.ui.aim)spells.start({lon,lat});
+        else if(state.range>450)go(lon,lat);else walking={lon,lat};
       }
     }
     pointers.delete(e.pointerId);tap=null;
@@ -255,6 +273,7 @@ async function boot(){
       return;
     }
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
+    if(!state.free&&spells.ui.key(e)){e.preventDefault();return}
     const k=e.key.toLowerCase();
     if(!e.repeat&&(k==='f'||(k==='escape'&&state.free))){
       e.preventDefault();flight.toggle(!state.free);return;
@@ -274,7 +293,7 @@ async function boot(){
   function move(dt){
     rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowup','arrowdown')*dt*140);
     const x=axis('d','a'),y=axis('w','s');
-    const speed=Math.max(5,state.range*.23)*(keys.has('shift')?3:1)*dt;
+    const speed=spells.speed*Math.max(5,state.range*.23)*(keys.has('shift')?3:1)*dt;
     if(x||y){
       state.travel=state.heading+Math.atan2(x,y);
       shift(state.travel,speed);
@@ -302,7 +321,8 @@ async function boot(){
       if(axis('arrowright','arrowleft')||axis('arrowup','arrowdown'))setSpin(false);
       flight.step(dt,keys.has('shift'));
     }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
-    const moving=!state.free&&move(dt);
+    spells.step(dt,observer);
+    const moving=!state.free&&!spells.cast&&move(dt);
     if(rotating&&!help.open)observer.heading+=dt*.34;
     const view=dome.start(t);
     const {lon,lat,heading}=observer;
@@ -338,6 +358,7 @@ async function boot(){
       if(!first&&view.elevation!==undefined&&range<26000)
         camera.lookUp((pitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
+    spells.shake(camera);
     lakes.update(observer);
     observer.lake=lakes.contains(lon,lat);
     climate.tick(observer,floor,t);
@@ -356,7 +377,9 @@ async function boot(){
       if(Number.isFinite(home))surface=home;
     }
     const standing=scree?.top(state.lon,state.lat,surface)??surface;
-    const hasModel=character.tick(state,standing,moving);
+    const stepHeight=(x,y)=>{const z=ground(x,y);return scree?.top(x,y,z)??z};
+    const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.cast,field.cell(state).heat<-.1);
+    spells.render(observer,floor,character.debug?.ruby);
     const count=cast.tick(observer,floor,t,moving,left,hasModel,!!state.free);
     if(frames++%3===0){
       $('gems').value=String(count);
@@ -381,7 +404,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

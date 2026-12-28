@@ -5,6 +5,7 @@ import {common} from './volume.js';
 // Surface models are evaluated only inside their projected sphere.
 export const lightSource=common+`
 uniform sampler2D colorTexture;
+uniform float magicLight;
 uniform sampler2D vapor;
 uniform sampler2D moonMap;
 uniform vec3 moonAxis;
@@ -102,6 +103,12 @@ void main(){
   float alt=length(o)-radius,sun=dot(up,solarDisk.xyz),distanceKm=pathLimit();
   float space=smoothstep(10.,100.,alt);
   vec3 col=texture(colorTexture,v_textureCoordinates).rgb;
+  vec3 incandescent=vec3(0.);
+  if(magicLight>.5 && distanceKm<.12){
+    float high=max(max(col.r,col.g),col.b);
+    float low=min(min(col.r,col.g),col.b);
+    incandescent=col*smoothstep(.78,1.,high)*smoothstep(.30,.64,high-low);
+  }
   vec3 hit=ray*distanceKm;
   vec3 plane=cross(dFdx(hit),dFdy(hit));
   if(distanceKm>99999.){
@@ -144,5 +151,6 @@ void main(){
   col=aerialLight(col,cloud,ray,distanceKm,alt,direct);
   col=shafts(col,ray,distanceKm*1000.,sun,direct);
   float d=float((int(gl_FragCoord.x)%2)*2+(int(gl_FragCoord.y)%2)-1)*.10;
+  col=max(col,incandescent*.96);
   out_FragColor=vec4(floor(clamp(col,0.,1.)*31.+.5+d)/31.,1.);
 }`;

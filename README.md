@@ -50,6 +50,22 @@ El visor usa el personaje animado de `web/mage/maga.glb` sobre el terreno. En **
 
 Abre **Maga 3D** para girarla, comprobar sus huesos y recorrer las 12 acciones fotograma por fotograma. El selector del mapa permite repetir una acción sin modificar las físicas del terreno. El visor de detalle también está en `/maga.html` y se puede empaquetar por separado con `npm run mage`.
 
+### Magia en el mapa
+
+Pulsa **Magia** o **M**, elige uno o dos símbolos y selecciona una forma. **Equipar** cambia los toques del mapa a lanzamientos. **Lanzar** o **Espacio** apunta hacia delante. Mantén el botón para canalizar Chorro o Rayo de sol hasta cuatro segundos. **Caminar** devuelve el control táctil al desplazamiento. **Impacto y cámara** desactiva el golpe de contraste y la sacudida. Por defecto respeta la preferencia de movimiento reducido.
+
+| Prueba | Resultado |
+|---|---|
+| Meteoro y después Chorro | Crea un cráter, enciende el suelo y apaga las llamas con agua. |
+| Piedra + Temblor III | Eleva tres crestas de roca. Acércate caminando para observar el apoyo de las botas. |
+| Vendaval + Meteoro III | Tres columnas de ceniza y fuego aceleran el viento. Abre Clima para ver la lectura local. |
+| Chorro + Soplo | Enfría el suelo y deja hielo temporal, incluso en el agua. |
+| Cura | Regenera vegetación y suaviza las modificaciones en el punto elegido. |
+
+Los 16 símbolos y las 120 combinaciones de `feature/elemental-combat` tienen una adaptación 3D con tres formas y gestos por familia. Los efectos que en la sala de duelo precisaban adversarios se reinterpretan sobre la maga y el entorno. No se distribuyen el APK, sus recursos ni los scripts de combate. El visor de detalle sigue mostrando los 12 clips originales. El mapa añade movimiento procedural sobre esos clips, con dos cadenas de cuatro huesos para las coletas y apoyo de pies sobre la superficie local.
+
+Los últimos 256 cambios de terreno se guardan en el almacenamiento local del navegador cuando está disponible. Se reconstruye una ventana de 256 m alrededor del observador sobre la malla de Cesium. La resolución visual depende del nivel de detalle del terreno. El fuego se propaga con el viento, pierde fuerza con la humedad y deja carbón. El clima se modifica en las celdas de superficie cercanas hasta 100 m y luego vuelve al modelo meteorológico. **Restaurar** limpia los cambios de magia en el dispositivo tras pedir confirmación.
+
 ## Abrir el juego
 
 Usa Node.js 22 o posterior y un navegador con WebGL 2. Desde la terminal ejecuta
