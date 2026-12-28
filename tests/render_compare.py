@@ -30,6 +30,8 @@ if '--coasts' in sys.argv:
 
 if '--tides' in sys.argv:
     cases = {
+        'corsica': 'lon=9.1394&lat=41.3883&range=135&heading=0&tilt=29&block=2',
+        'leman': 'lon=6.5&lat=46.45&range=135&heading=0&tilt=29&block=2',
         'sumatra': 'lon=95.9381&lat=4.2974&range=78&heading=-40&tilt=46&block=1',
         'nz53': 'lon=178.7381&lat=-37.7478&range=53900&heading=145&tilt=52&block=2',
         'nz18': 'lon=178.7381&lat=-37.7478&range=18700&heading=145&tilt=52&block=2',
@@ -155,17 +157,19 @@ with sync_playwright() as p:
             !grass.info.pending && !hopping.shore?.info.pending;
         }''',arg=any(flag in sys.argv for flag in ('--coasts','--seams','--stripes','--tides')),polling=250,timeout=130000)
         page.wait_for_timeout(1600)
-        if '--tides' in sys.argv and name=='sumatra':
+        if '--tides' in sys.argv and name in ('sumatra','corsica'):
             page.wait_for_function('hopping.shore.fluid?.time>5',timeout=60000)
         record=page.evaluate(measure)
         if '--tides' in sys.argv:
             record['shore']=page.evaluate('hopping.shore.info')
             record['direction']=page.evaluate('hopping.water.info.direction')
-            if name=='sumatra':
+            record['lake']=page.evaluate('hopping.state.lake')
+            if name in ('sumatra','corsica'):
                 assert record['shore']['active'] and record['water']>=8
-                if record['direction']:
-                    assert page.evaluate('''()=>{const [x,y]=hopping.water.info.direction,c=hopping.state.coast;
-                       return hopping.climate.info.threaded && hopping.shore.info.threaded && x*c.east+y*c.north>.97;}''')
+                assert page.evaluate("""()=>hopping.climate.info.threaded && hopping.shore.info.threaded &&
+                    hopping.water.info.direction.reduce((s,v,i)=>s+v*hopping.water.info.wind[i],0)>.95*Math.hypot(...hopping.water.info.wind)""")
+            if name=='leman':
+                assert record['lake'] and record['water']>=8 and record['submitted']==0
 
         if '--seams' in sys.argv:
             record['joins']=page.evaluate('hopping.joins')

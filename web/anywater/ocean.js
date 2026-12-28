@@ -40,19 +40,16 @@ function simulation(C,context,compact){
   // Inverse FFT and positive time phase propagate towards -k.
   // Texture axes are east and south. Let the swell lag behind local gusts.
   let heading,speed,next=-Infinity;
-  function steer(air,t,coast){
+  function steer(air,t){
     if(t<next)return;
-    const [east,north]=onshore(air,coast);
+    const east=air.u,north=air.v;
     const target=Math.atan2(-north,east)+Math.PI;
     const first=heading===undefined||t-next>3;
     const delta=first?0:target-heading;
-    heading=first?target:heading+(.22+.54*(coast?.weight??0))*Math.atan2(Math.sin(delta),Math.cos(delta));
+    heading=first?target:heading+.22*Math.atan2(Math.sin(delta),Math.cos(delta));
     speed=first?air.speed:speed+.16*(air.speed-speed);
     specA[0].y=heading;
-    const k=coast?.weight??0;
-    specA[1].y=heading-.36*(1-k);
-    specA[0].w=.25+1.1*k;
-    specA[1].w=1.+.8*k;
+    specA[1].y=heading-.36;
     const s=jonswap(Math.min(23,5+speed*.87),150);
     specB[0].x=s.alpha;specB[0].y=s.peakOmega;
     specA[0].x=Math.min(1.6,.32+speed*.095);
@@ -95,15 +92,9 @@ function simulation(C,context,compact){
     ripples.getColorTexture(0).generateMipmap();
     parity^=1;
   }
-  return {step,steer,texture:i=>i===6?ripples.getColorTexture(0):fields[i>=3?i-3:i][parity].getColorTexture(i>=3?1:0)};
+  return {step,steer,get direction(){return [-Math.cos(heading),Math.sin(heading)];},texture:i=>i===6?ripples.getColorTexture(0):fields[i>=3?i-3:i][parity].getColorTexture(i>=3?1:0)};
 }
 
-export function onshore(air,coast){
-  if(!coast||!coast.weight)return [air.u,air.v];
-  const wind=Math.atan2(air.v,air.u),delta=Math.atan2(coast.north,coast.east)-wind;
-  const angle=wind+coast.weight*Math.atan2(Math.sin(delta),Math.cos(delta));
-  return [Math.cos(angle),Math.sin(angle)];
-}
 export function ocean(C,scene,material,mobile){
   const context=scene.context,u=material.uniforms;
   let sim,last=-Infinity,origin,key,phase=0;
@@ -116,9 +107,9 @@ export function ocean(C,scene,material,mobile){
     if(!id)throw Error('Missing AnyWater sampler '+name);
     material._uniforms[id]=()=>sim?sim.texture(i):context.defaultTexture;
   }
-  function tick({lon,lat,range,air,coast},height,t){
+  function tick({lon,lat,range,offshore:air,lake},height,t){
     u.awLive=0;
-    if(!info.supported||range>6200||height>Math.max(80,range*1.5))return;
+    if(!info.supported||range>6200||(!lake&&height>Math.max(80,range*1.5)))return;
     const x=Math.round(lon),y=Math.round(lat);
     if(key!==x+'/'+y){
       key=x+'/'+y;
@@ -138,8 +129,8 @@ export function ocean(C,scene,material,mobile){
       const stamp=Math.max(t,last+interval)/1000;
       if(phase===0){
         info.wind=[air.u,air.v];
-        info.direction=onshore(air,coast);
-        sim.steer(air,stamp,coast);
+        sim.steer(air,stamp);
+        info.direction=sim.direction;
       }
       while(phase<due)sim.step(phase++,stamp,Math.min(.1,Math.max(interval,elapsed)/1000));
       if(phase===3){

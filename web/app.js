@@ -3,6 +3,7 @@ import {installJoins} from './joins.js';
 import {shoreline} from './shore.js';
 import {heightSampler} from './heights.js';
 import {grassLayer} from './grass/system.js';
+import {lakeMap} from './anywater/lakes.js';
 import {ocean} from './anywater/ocean.js';
 import {weather} from './weather/view.js';
 import {asset,bytes} from './assets.js';
@@ -19,7 +20,8 @@ const places=[
   ['Pradera',6.911,45.926,24,-40],['Montenvers',6.911,45.926,850,7],['Aconcagua',-70.011,-32.653,4400,320],
   ['Río de Janeiro',-43.25,-22.93,2800,155],['Caribe',-70,16,24,0],
   ['Himalaya',86.93,27.99,23000,315],['Antártida',0,-88,180000,0],
-  ['Borrasca',152,46,3400000,0],['Playa',12.5892,41.4867,138,40]
+  ['Borrasca',152,46,3400000,0],['Playa',12.5892,41.4867,138,40],
+  ['Córcega',9.1394,41.3883,135,0],['Lago Lemán',6.5,46.45,135,0]
 ];
 const number=(key,def,min,max)=>query.has(key)&&Number.isFinite(+query.get(key))?clamp(+query.get(key),min,max):def;
 function picture(name){
@@ -30,8 +32,8 @@ async function boot(){
   if(!C)throw Error('No se pudo abrir Cesium. Recarga la página para reintentar.');
   if(!window.WebGL2RenderingContext)throw Error('Se necesita WebGL 2. Abre el visor con la aceleración gráfica activada.');
   if(query.has('offline'))globalThis.HD_OFFLINE=true;
-  const [atlas,map,buffers]=await Promise.all([picture('surface'),picture('terrain'),
-    Promise.all([0,1,2].map(i=>bytes('weather/gfs'+i+'.bin'))),prepareLocal()]);
+  const [atlas,map,buffers,geometry]=await Promise.all([picture('surface'),picture('terrain'),
+    Promise.all([0,1,2].map(i=>bytes('weather/gfs'+i+'.bin'))),bytes('anywater/lakes.bin'),prepareLocal()]);
   const decode=document.createElement('canvas');
   decode.width=3600;decode.height=1800;
   const ctx=decode.getContext('2d');ctx.drawImage(map,0,0);
@@ -70,10 +72,11 @@ async function boot(){
   globe.baseColor=C.Color.fromCssColorString('#3478a1');
   const mat=appearance(C,scene,atlas,data);
   const joins=installJoins(C,scene,mat);
+  const lakes=lakeMap(C,scene,mat,geometry);
   const shore=shoreline(C,scene,mat);
   const water=ocean(C,scene,mat,mobile);
   const heights=heightSampler(C,globe);
-  const cast=actors(C,scene,data,heights.get);
+  const cast=actors(C,scene,data,heights.get,lakes.contains);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',24,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
@@ -90,7 +93,7 @@ async function boot(){
     work.longitude=lon*rad;work.latitude=lat*rad;
     return surfaceHeight(C,globe,work,false);
   },query);
-  const grass=grassLayer(C,scene,mobile,climate.info.shift);
+  const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains);
   grass.ready.catch(failure);
   function pixelSize(){
     widget.resolutionScale=1/block;
@@ -137,7 +140,7 @@ async function boot(){
     const b=document.createElement('button');b.textContent=name;
     b.onclick=()=>{
       setSpin(false);go(lon,lat);state.heading=heading*rad;
-      state.tilt=name==='Pradera'?14:name==='Playa'?62:24;
+      state.tilt=name==='Pradera'?14:name==='Playa'?62:['Córcega','Lago Lemán'].includes(name)?29:24;
       if(name==='Borrasca'){
         $('variable').value='viento';$('layer').value='0';
         if($('climate').hidden)$('weather').click();
@@ -249,6 +252,8 @@ async function boot(){
     }
     camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,surface),
       new C.HeadingPitchRange(heading,-pitch,range));
+    lakes.update(state);
+    state.lake=lakes.contains(lon,lat);
     climate.tick(state,surface,t);
     shore.tick(state,h,t);
     if(Number.isFinite(h))water.tick(state,surface,t);
@@ -267,7 +272,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

@@ -12,7 +12,7 @@ import {clamp} from '../world.js';
 const smooth=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const attributes={corner:0,grassRoot:1,grassSize:2,groundNormal:3,grassInfo:4};
 const rad=Math.PI/180;
-export function grassLayer(C,scene,mobile,shift){
+export function grassLayer(C,scene,mobile,shift,inLake){
   const {context,globe}=scene;
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
@@ -109,6 +109,7 @@ export function grassLayer(C,scene,mobile,shift){
     C.Cartesian3.fromElements(x,y,0,point);
     C.Matrix4.multiplyByPoint(frame,point,point);
     C.Cartographic.fromCartesian(point,C.Ellipsoid.WGS84,work);
+    if(inLake(work.longitude/rad,work.latitude/rad))return NaN;
     const h=surfaceHeight(C,globe,work);
     // Transform elevation back to tangent height, including Earth's curvature.
     return Number.isFinite(h)?h-work.height:NaN;

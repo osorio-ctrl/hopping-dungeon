@@ -21,7 +21,7 @@ self.onmessage=({data:m})=>{
     return;
   }
   if(m.grid){
-    const next=surf(m.grid,m.distances,m.side,m.step);
+    const next=surf(m.grid,m.distances,m.side,m.step,m.start);
     if(m.shift&&water)next.restore(water,...m.shift);
     water=next;
   }

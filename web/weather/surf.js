@@ -27,20 +27,30 @@ export function coastVector(distances,n,x,y){
   return {east:east/length,north:north/length,distance,weight:t*t*(3-2*t)};
 }
 
-export function surf(heights,distances,n,dx){
+// The same travelling phase is used by the material. Positive distance is
+// offshore, so a crest advances into the beach as the clock increases.
+export function wavePhase(d){
+  return .12*d+.08*Math.min(d,12);
+}
+export function surf(heights,distances,n,dx,start=0){
   const count=n*n,array=()=>new Float32Array(count);
   const bed=array(),depth=array(),east=array(),north=array(),foam=array(),wet=array();
   const volume=array(),bubbles=array(),windX=array(),windY=array();
   const pixels=new Uint8ClampedArray(4*count),nx=array(),ny=array();
-  let time=0;
+  const phaseAt=array(),drive=array(),active=[];
+  let time=start;
   for(let i=0;i<count;i++){
     // The DEM clips the sea. Taper an estimated submerged beach offshore.
     const h=heights[i];
-    bed[i]=!Number.isFinite(h)?100:h<.2?-Math.min(3,.16+distances[4*i]*.024):h-.2;
+    const d=(distances[4*i]-distances[4*i+1])*.3;
+    // Give flat sand bars a gentle grade so water also drains off them.
+    bed[i]=!Number.isFinite(h)?100:h<.2?-Math.min(3,.16+d*.08):Math.max(h-.2,-d*.032);
     depth[i]=Math.max(0,-bed[i]);
-    if(bed[i]<0){
-      const toward=coastVector(distances,n,i%n,Math.floor(i/n));
-      if(toward){nx[i]=toward.east*toward.weight;ny[i]=toward.north*toward.weight;}
+    const toward=coastVector(distances,n,i%n,Math.floor(i/n));
+    if(toward&&toward.weight>0&&bed[i]<2){
+      nx[i]=toward.east*toward.weight;ny[i]=toward.north*toward.weight;
+      phaseAt[i]=wavePhase(Math.max(0,d));
+      active.push(i);
     }
   }
   function restore(old,x,y){
@@ -73,13 +83,18 @@ export function surf(heights,distances,n,dx){
     }
   }
   const dt=.08;
-  function flow(i,j,speed,wind){
+  function flow(i,j,speed,wind,axis){
     const a=bed[i]+depth[i],b=bed[j]+depth[j];
     const sill=Math.max(bed[i],bed[j]);
     if(Math.max(a,b)<=sill+.0001){speed[i]=0;return;}
     const h=Math.max(a,b)-sill;
     const friction=.992-.022*Math.max(0,1-h);
-    const v=clamp(speed[i]*friction+dt*(9.81*(a-b)/dx+.00018*wind[i]*Math.abs(wind[i])),-4,4);
+    // Oscillating orbital velocity projected onto this shared face. On
+    // drawdown the signed flux carries both water and bubbles back to sea.
+    const target=.5*(drive[i]*axis[i]+drive[j]*axis[j]);
+    const drag=Math.min(1,Math.abs(axis[i])+Math.abs(axis[j]));
+    const v=clamp(speed[i]*friction+dt*(9.81*(a-b)/dx+
+      .00018*wind[i]*Math.abs(wind[i])+1.65*(target-drag*speed[i])),-6,6);
     speed[i]=v;
     const from=v>=0?i:j,to=v>=0?j:i;
     const flux=Math.min(depth[from]*.24,Math.abs(v)*dt/dx*Math.max(0,bed[from]+depth[from]-sill));
@@ -88,29 +103,33 @@ export function surf(heights,distances,n,dx){
   }
   function step(ocean=true){
     time+=dt;volume.fill(0);bubbles.fill(0);
+    if(ocean){
+      for(const i of active){
+        const u=windX[i],v=windY[i],speed=Math.sqrt(u*u+v*v);
+        const push=(u*nx[i]+v*ny[i])/Math.max(1,speed);
+        const phase=phaseAt[i]+time*.79;
+        const energy=(.54+Math.min(.48,speed*.043))*(1+.12*push);
+        const wave=Math.sin(phase)+.17*Math.sin(2*phase-.6);
+        const incoming=3.5*wave-.85;
+        drive[i]=energy*incoming*(incoming>0?Math.max(0,1-Math.max(0,bed[i])*1.75):1.6);
+        if(bed[i]<-1.05){
+          // Only the offshore reservoir exchanges volume with the open sea.
+          const level=energy*(wave-.34);
+          depth[i]+=(Math.max(0,level-bed[i])-depth[i])*.29*Math.min(1,-bed[i]-1.05);
+        }
+      }
+    }else drive.fill(0);
     for(let i=0;i<count;i++){
-      if(i%n<n-1)flow(i,i+1,east,windX);
-      if(i<count-n)flow(i,i+n,north,windY);
+      if(i%n<n-1)flow(i,i+1,east,windX,nx);
+      if(i<count-n)flow(i,i+n,north,windY,ny);
     }
     for(let i=0;i<count;i++){
-      if(bed[i]>3)continue;
+      if(bed[i]>3&&volume[i]===0&&depth[i]===0)continue;
       const before=depth[i],water=before+volume[i];
       const surge=Math.max(0,volume[i])/(.06+water);
       const breaking=Math.max(0,1-water*.64)*Math.max(0,surge-.018);
       foam[i]=water>.005?clamp((before*foam[i]+bubbles[i])/water*.956+breaking*1.75,0,1):0;
       depth[i]=water;
-      if(ocean&&bed[i]<-1.05){
-        const u=windX[i],v=windY[i],speed=Math.sqrt(u*u+v*v);
-        // Crests follow equal distance to each bank. With increasing
-        // time the same phase moves toward smaller distances. Wind adds
-        // small variations and energy, never reverses the incoming front.
-        const push=(u*nx[i]+v*ny[i])/Math.max(1,speed);
-        const bend=.19*Math.sin((i%n)*.37+Math.floor(i/n)*.21+time*.2);
-        const amplitude=.51+Math.min(.44,speed*.04);
-        const phase=distances[i*4]*.035+time*.79+bend;
-        const level=amplitude*(1+.12*push)*(Math.sin(phase)+.21*Math.sin(phase*1.7)-.29);
-        depth[i]+=(level-bed[i]-water)*.29*Math.min(1,-bed[i]-1.05);
-      }
       wet[i]=Math.max(wet[i]*.992,Math.min(1,depth[i]*12));
     }
   }

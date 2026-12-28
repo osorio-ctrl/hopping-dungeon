@@ -97,6 +97,9 @@ export function weather(C,scene,mat,data,buffers,ground,query){
     }else nextLocal=0;
     const air=close?local.at(east,north):base;
     state.air=air;
+    // Only the regional wind drives the common offshore spectrum. Local
+    // gusts affect the individual water cells, never the whole viewport.
+    state.offshore=model.at(Math.round(lon*10)/10,Math.round(lat*10)/10);
     state.windAt=close?(x,y)=>local.at(east+x,north+y):()=>air;
     u.airWind.x=air.u;u.airWind.y=air.v;
     info.shift.x=east;info.shift.y=north;

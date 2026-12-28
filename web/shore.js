@@ -1,5 +1,5 @@
 import {simulationThread} from './weather/thread.js';
-import {surf,windSamples,coastVector} from './weather/surf.js';
+import {surf,windSamples} from './weather/surf.js';
 import {surfaceHeight} from './grass/horizon.js';
 
 // Distances in grid steps to land, water and abrupt rocky banks. Only the
@@ -45,6 +45,7 @@ export function shoreline(C,scene,material){
       else u.coastMap=field=new C.Texture({context:scene.context,source,flipY:false});
       display=frame;
     }
+    u.surfTime=fluid.time;
     const source={arrayBufferView:pixels,width:side,height:side};
     if(texture)texture.copyFrom({source});
     else u.coastFluid=texture=new C.Texture({context:scene.context,source,flipY:false});
@@ -65,7 +66,6 @@ export function shoreline(C,scene,material){
   }
   function tick(state,height,t){
     const {lon,lat,range,windAt}=state;
-    state.coast=undefined;
     u.coastStrength=0;
     if(range>=650||height>120||!Number.isFinite(height)){
       anchor=job=frame=display=fluid=null;
@@ -82,8 +82,15 @@ export function shoreline(C,scene,material){
     if(moved)waitingSince??=t;
     if(refined||(moved&&(settled||t-waitingSince>1800))){
       waitingSince=undefined;
-      anchor=center;
-      job={frame:C.Transforms.eastNorthUpToFixedFrame(center),row:0};
+      // Move the window in whole grid steps so a walk across the patch
+      // keeps the phase and transported water on the same ground samples.
+      if(anchor&&frame&&C.Cartesian3.distance(center,anchor)<180){
+        const local=C.Matrix4.multiplyByPoint(C.Matrix4.inverseTransformation(frame,new C.Matrix4()),center,point);
+        local.x=Math.round(local.x/step)*step;local.y=Math.round(local.y/step)*step;
+        local.z=0;
+        anchor=C.Matrix4.multiplyByPoint(frame,local,new C.Cartesian3());
+      }else anchor=center;
+      job={frame:C.Transforms.eastNorthUpToFixedFrame(anchor),row:0};
       // Reject open sea and inland patches before scanning the fine grid.
       let sea=false,land=false;
       for(let y=0;y<side&&!(sea&&land);y+=8)for(let x=0;x<side;x+=8){
@@ -109,10 +116,10 @@ export function shoreline(C,scene,material){
         }
         epoch++;
         if(worker){
-          setup={grid:job.grid,distances,side,step,shift};
+          setup={grid:job.grid,distances,side,step,shift,start:t/1000};
           fluid=null;
         }else{
-          const next=surf(job.grid,distances,side,step);
+          const next=surf(job.grid,distances,side,step,t/1000);
           if(shift)next.restore(fluid,...shift);
           fluid=next;
         }
@@ -129,7 +136,6 @@ export function shoreline(C,scene,material){
     C.Matrix4.getTranslation(frame,point);
     const offset=C.Cartesian3.subtract(point,center,new C.Cartesian3());
     const ox=C.Cartesian3.dot(offset,u.coastEast),oy=C.Cartesian3.dot(offset,u.coastNorth);
-    state.coast=coastVector(distances,side,Math.round(half-ox/step),Math.round(half-oy/step));
     if(!busy&&t-previous>=80){
       const steps=Math.min(3,Math.floor((t-previous)/80));
       previous=t-(t-previous)%80;

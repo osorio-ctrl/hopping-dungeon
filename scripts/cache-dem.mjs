@@ -11,7 +11,7 @@ const stripes=process.argv.includes('--stripes');
 const tides=process.argv.includes('--tides');
 if([coasts,seams,stripes,tides,process.argv.includes('--global')].filter(Boolean).length>1)throw Error('Choose one set of fixtures');
 let locations=[[6.909,45.922],[-70.011,-32.653],[-43.25,-22.93]];
-if(tides)locations=[[95.9381,4.2974],[178.7381,-37.7478],[178.6362,-37.7533]];
+if(tides)locations=[[9.1394,41.3883],[6.5,46.45],[95.9381,4.2974],[178.7381,-37.7478],[178.6362,-37.7533]];
 if(stripes)locations=[[-65.4153,-27.5558],[91.4714,38.5976]];
 if(seams)locations=[[7.5452,45.9951]];
 if(coasts)locations=[[-49.6998,71.0494],[6.5976,44.9034],[6.5813,44.8875],[12.5892,41.4867],[-52.8873,70.8345]];

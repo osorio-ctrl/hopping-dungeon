@@ -23,7 +23,7 @@ vec3 awDisplacement(vec2 p,float level){
          textureLod(uDisp1,p/uLength.y,level).xyz+
          textureLod(uDisp2,p/uLength.z,level).xyz;
 }
-vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north){
+vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
   vec3 toCam=vec3(dot(eye,east),dot(eye,up),-dot(eye,north));
   float dist=length(toCam);
   vec3 V=toCam/dist;
@@ -35,11 +35,15 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north){
   float foam=0.;
   if(awLive>.5 && dist<6000.){
     float level=clamp(log2(dist*float(textureSize(uDisp0,0).x)/38400.),0.,8.);
+    // The lake keeps only short wind ripples. The incoming breaker replaces
+    // offshore displacement close to each bank, even across a narrow channel.
+    float ocean=(1.-lake)*(1.-breaker.z);
+    float ripple=mix(1.,.045+.11*smoothstep(2.,17.,length(airWind)),lake);
     vec2 start=vXZ;
-    vec3 wave=awDisplacement(start,level);
+    vec3 wave=awDisplacement(start,level)*ocean;
     vec2 ray=V.xz/max(.32,V.y);
     vXZ=start+.75*(ray*wave.y-wave.xz);
-    wave=awDisplacement(vXZ,level);
+    wave=awDisplacement(vXZ,level)*ocean;
     vXZ=mix(vXZ,start+ray*wave.y-wave.xz,.4);
     vWorld.y=wave.y;
     vec4 meanSlope=textureLod(uSlope0,vec2(.5),8.)+textureLod(uSlope1,vec2(.5),8.)
@@ -52,19 +56,19 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north){
   float slick = smoothstep( 0.3, 0.7, vnoise( vXZ * 0.006 + uTime * 0.01 ) );
   float sl2 = mix( 0.75, 1.0, slick ), sl3 = mix( 0.4, 1.0, slick );
   s2.xy *= sl2; s2.zw *= sl2 * sl2; s3.xy *= sl3; s3.zw *= sl3 * sl3;
-  vec2 gradient = s0.xy + s1.xy + s2.xy + s3.xy;
+  vec2 gradient=(s0.xy+s1.xy)*ocean+(s2.xy+s3.xy)*ripple*(1.-.58*breaker.z)+breaker.xy;
   vec2 variance = max( s0.zw - s0.xy * s0.xy, 0.0 ) + max( s1.zw - s1.xy * s1.xy, 0.0 ) + max( s2.zw - s2.xy * s2.xy, 0.0 ) + max( s3.zw - s3.xy * s3.xy, 0.0 );
   Nrm = normalize( vec3( - gradient.x, 1.0, - gradient.y ) );
   // a normal that turns a lot across one pixel is more roughness too
   vec3 dndx = dFdx( Nrm ), dndy = dFdy( Nrm );
   float geoVar = min( 0.25 * ( dot( dndx, dndx ) + dot( dndy, dndy ) ), 0.18 );
-  alpha2 = uRough * uRough + vUnresolved * sl3 * sl3 + variance.x + variance.y + geoVar;
+  alpha2 = uRough * uRough + (vUnresolved * sl3 * sl3 + variance.x + variance.y)*ripple*ripple + geoVar;
 
 
 
   // foam where the surface folds over itself
   float t0 = texture( uDisp0, vXZ / uLength.x ).w, t1 = texture( uDisp1, vXZ / uLength.y ).w, t2 = texture( uDisp2, vXZ / uLength.z ).w;
-  foam = clamp( ( uFoam.x - ( t0 + t1 + t2 - 2.0 ) ) * uFoam.y, 0.0, 1.0 );
+  foam = ocean*clamp( ( uFoam.x - ( t0 + t1 + t2 - 2.0 ) ) * uFoam.y, 0.0, 1.0 );
 
   // the body of the water: light scattered back out of it, brighter through the crests against the sun
   }

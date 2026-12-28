@@ -2,7 +2,7 @@ import {sprite} from './sprites.js';
 import {seed,wrap,clamp,sample} from './world.js';
 
 // Sprite canvases only supply textures to the 3D scene. All positions are ECEF.
-export function actors(C,scene,base,getHeight){
+export function actors(C,scene,base,getHeight,inLake){
   const collection=scene.primitives.add(new C.BillboardCollection({scene}));
   const art=new Map(),active=new Map(),found=new Set();
   function image(billboard,id){
@@ -35,7 +35,7 @@ export function actors(C,scene,base,getHeight){
       const h=getHeight(work);
       if(!Number.isFinite(h))continue;
       const id=sample(base,lng,phi).id;
-      const kind=k<.045?'gem':h<3?null:h>2700||(Math.abs(phi)>67&&h>850)?'ice':Math.abs(phi)>67||h>1850||k<.105?'rock':id===3?'cactus':id===6?'dry':h>1000?'pine':'tree';
+      const kind=k<.045?'gem':h<3||inLake(lng,phi)?null:h>2700||(Math.abs(phi)>67&&h>850)?'ice':Math.abs(phi)>67||h>1850||k<.105?'rock':id===3?'cactus':id===6?'dry':h>1000?'pine':'tree';
       if(!kind)continue;
       if(kind==='gem'&&d<3.5){found.add(key);continue;}
       wanted.add(key);
@@ -65,7 +65,7 @@ export function actors(C,scene,base,getHeight){
   function tick({lon,lat,range,heading,windAt},height,t,moving,left){
     collection.show=range<2500;
     if(!collection.show)return found.size;
-    const water=height<.2;
+    const water=height<.2||inLake(lon,lat);
     const id=(water?'boat':'hero')+(left?'L':'R');
     if(playerImage!==id){image(player,id);playerImage=id;}
     player.show=true;

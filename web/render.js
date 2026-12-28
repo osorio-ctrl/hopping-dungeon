@@ -22,6 +22,7 @@ export function appearance(C,scene,atlas,data){
   const material=new C.Material({
     translucent:false,
     fabric:{type:'HoppingSurface',uniforms:{
+      lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
       airWind:new C.Cartesian2(),airEye:new C.Cartesian2(),airOverlay:0,microWeight:0,
       airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
       coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,clouds:1.0,meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
@@ -48,20 +49,34 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   float h=inputData.height;
   vec3 eyeWorld=czm_inverseViewRotation*eye;
   vec2 pos=coastOffset-vec2(dot(eyeWorld,coastEast),dot(eyeWorld,coastNorth));
-  float guard=coastStrength*(1.-smoothstep(127.,187.,length(pos)));
+  float lake=0.;
+  if(lakeWindow.w>0.){
+    vec2 ll=(hdUV(up)-.5)*vec2(360.,180.)-lakeWindow.xy;
+    ll.x-=360.*floor(ll.x/360.+.5);
+    vec2 uv=ll*lakeWindow.z;
+    float edge=max(abs(uv.x),abs(uv.y));
+    if(edge<.49)lake=textureLod(lakeMap,vec2(.5,.25)+uv*vec2(1.,.5),0.).a;
+    if(edge>.39&&lakeWindow.w<lakeWindow.z){
+      vec2 wide=ll*lakeWindow.w;
+      float farEdge=max(abs(wide.x),abs(wide.y));
+      float farLake=farEdge<.49?textureLod(lakeMap,vec2(.5,.75)+wide*vec2(1.,.5),0.).a:0.;
+      lake=mix(lake,farLake*(1.-smoothstep(.4,.49,farEdge)),smoothstep(.39,.49,edge));
+    }
+  }
+  float guard=(1.-lake)*coastStrength*(1.-smoothstep(127.,187.,length(pos)));
   vec2 st=.5+pos/387.;
   vec3 bank=vec3(76.5);
   if(guard>0.&&h<100.)bank=textureLod(coastMap,st,0.).rgb*76.5;
   float strip=guard*(1.-smoothstep(13.,26.,bank.r+bank.g));
-  float original=h<.2?1.:0.;
+  float original=h<.2?1.:lake;
   vec4 fluid=vec4(0.);
   float cover=original;
   if(strip>0.){
     fluid=textureLod(coastFluid,st,0.);
-    // The depth texture continues across the DEM's sea-level contour.
-    // A retreating front reveals exactly the same ground on both sides.
-    float lens=smoothstep(.0,.22,fluid.r);
-    float opacity=lens*(1.-exp(-fluid.r*3.1));
+    // Reconstruct the wet line from the transported column. A thin
+    // remnant darkens the sand without leaving a stationary sheet of sea.
+    float front=smoothstep(.022,.055,fluid.r);
+    float opacity=front*(.46+.54*(1.-exp(-fluid.r*3.6)));
     opacity*=1.-smoothstep(.45,1.6,h-fluid.a*4.+1.);
     cover=mix(original,opacity,strip);
   }
@@ -76,13 +91,38 @@ czm_material czm_getMaterial(czm_materialInput inputData){
     if(strip>0.)color=coastalBed(color,eyeWorld,h,pos,bank,fluid,strip);
   }
   if(cover>.001){
-    vec3 sea=anyWater(eyeWorld,up,east,north);
+    vec3 breaker=vec3(0.);
+    if(guard>0.&&bank.r<72.){
+      // Resolve each fragment against its own bank. d increases seaward.
+      // The material and the water grid share the same moving wavefront.
+      vec2 stepUV=vec2(2./129.,0.);
+      vec2 de=textureLod(coastMap,st+stepUV,0.).rg-textureLod(coastMap,st-stepUV,0.).rg;
+      vec2 dn=textureLod(coastMap,st+stepUV.yx,0.).rg-textureLod(coastMap,st-stepUV.yx,0.).rg;
+      vec2 outward=vec2(de.x-de.y,dn.y-dn.x);
+      float d=bank.r-bank.g;
+      float weight=guard*(1.-smoothstep(30.,72.,bank.r));
+      float phase=.12*d+.08*min(d,12.)+surfTime*.79;
+      float crest=cos(phase)+.34*cos(2.*phase-.6);
+      vec2 tilt=outward/max(.04,length(outward))*(.14*crest);
+      // Inside the swash zone use the moving free surface, including
+      // returning water. Its signed gradient is in east/south coordinates.
+      if(d<12.){
+        vec2 delta=stepUV*.5;
+        vec2 level=vec2(textureLod(coastFluid,st+delta,0.).a-textureLod(coastFluid,st-delta,0.).a,
+          textureLod(coastFluid,st-delta.yx,0.).a-textureLod(coastFluid,st+delta.yx,0.).a);
+        tilt=mix(clamp(level*(4./6.),-.22,.22),tilt,smoothstep(3.,12.,d));
+      }
+      breaker=vec3(tilt*weight,weight);
+    }
+    vec3 sea=anyWater(eyeWorld,up,east,north,lake,breaker);
     color=mix(color,sea,cover);
   }
   if(strip>0.){
-    float broken=hdNoise(pos*.94+vec2(.17,-.21)*uTime);
-    float foam=smoothstep(.055,.77,fluid.g*(.58+.85*broken));
-    color=mix(color,vec3(.87,.9,.91),strip*foam*smoothstep(.005,.12,fluid.r));
+    vec2 worldXZ=awCamera-vec2(dot(eyeWorld,awEast),dot(eyeWorld,awSouth));
+    float broken=hdNoise(worldXZ*.94+vec2(.17,-.21)*surfTime);
+    float lip=1.-smoothstep(.04,.16,fluid.r);
+    float foam=smoothstep(.07,.88,fluid.g*(.22+.8*broken)+lip*min(.24,fluid.g*1.6));
+    color=mix(color,vec3(.87,.9,.91),strip*foam*smoothstep(.018,.06,fluid.r));
   }
   color=mix(color,vec3(.60,.78,.89),smoothstep(2400.,30000.,dist)*.43*(1.-smoothstep(42000.,159000.,dist)));
   vec3 eyeDir=normalize(czm_inverseViewRotation*eye);
