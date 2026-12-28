@@ -16,6 +16,7 @@ async function bundle(file){
 const files={};
 for(let i=0;i<32;i++){const path='flora/woods/'+i+'.bin';files[path]=await url('web/'+path);}
 for(const file of [...(await readdir('web/flora')).filter(n=>n.endsWith('.bin')).map(n=>'flora/'+n),'sky/moon.bin',...Array.from({length:13},(_,i)=>'sky/'+(2000+i*4)+'.bin'),
+  ...['bed0','bed1','bed2','bed3','scree'].map(s=>'rocks/'+s+'.bin'),
   'mage/maga.glb','anywater/lakes.bin','weather/gfs0.bin','weather/gfs1.bin','weather/gfs2.bin','grass/grass-atlas.png','maps/surface.png','maps/terrain.png','terrain/polar-etopo.bin','terrain/local.bin','terrain/global.bin',
   ...['chamonix','regions/aconcagua'].flatMap(dir=>['metadata.json','elevation.bin'].map(name=>'terrain/'+dir+'/'+name))
 ])files[file]=await url('web/'+file);

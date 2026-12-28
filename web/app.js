@@ -1,3 +1,6 @@
+import {rubble} from "./rocks/scree.js";
+import {lakeIndex,rockFields} from './rocks/relief.js';
+import {lakePolygons} from './anywater/lakes.js';
 import {inspector} from './flora/inspector.js';
 import {installGuide} from './flora/guide.js';
 import {vegetation} from './flora/system.js';
@@ -23,6 +26,8 @@ import {clamp,wrap,MIN,MAX,distanceAt,zoomAt,cameraPitch} from './world.js';
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
 const query=new URLSearchParams(location.search);
 const places=[
+  ['Caldera',-109.484805,36.197093,3100,81],['Agujas',109.422563,28.26862,3400,56],
+  ['Desfiladero',-109.514645,36.887658,4100,112],['Pedregal',-109.48377375,36.19916331,16,32],
   ['Amazonia',-60.21,-2.6,24,18],['Dosel',-60.21,-2.6,112,11],['Cascadas',-121.75,47.6,30,30],['Sabana',35,-2.4,24,0],
   ['Pradera',6.911,45.926,24,-40],['Montenvers',6.911,45.926,850,7],['Aconcagua',-70.011,-32.653,4400,320],
   ['Río de Janeiro',-43.25,-22.93,2800,155],['Caribe',-70,16,24,0],
@@ -48,8 +53,8 @@ async function boot(){
   if(!C)throw Error('No se pudo abrir Cesium. Recarga la página para reintentar.');
   if(!window.WebGL2RenderingContext)throw Error('Se necesita WebGL 2. Abre el visor con la aceleración gráfica activada.');
   if(query.has('offline'))globalThis.HD_OFFLINE=true;
-  const [atlas,map,buffers,geometry]=await Promise.all([picture('surface'),picture('terrain'),
-    Promise.all([0,1,2].map(i=>bytes('weather/gfs'+i+'.bin'))),bytes('anywater/lakes.bin'),prepareLocal()]);
+  const [atlas,map,buffers,geometry,fields]=await Promise.all([picture('surface'),picture('terrain'),
+    Promise.all([0,1,2].map(i=>bytes('weather/gfs'+i+'.bin'))),bytes('anywater/lakes.bin'),query.has('original')?null:rockFields(),prepareLocal()]);
   const decode=document.createElement('canvas');
   decode.width=3600;decode.height=1800;
   const ctx=decode.getContext('2d');ctx.drawImage(map,0,0);
@@ -57,7 +62,8 @@ async function boot(){
   decode.width=decode.height=1;
   const mobile=matchMedia('(pointer: coarse)').matches;
   if(globalThis.HD_LOGO)C.CreditDisplay.cesiumCredit=new C.Credit('<a href="https://cesium.com/"><img src="'+globalThis.HD_LOGO+'" title="Cesium ion"/></a>',true);
-  const terrain=terrainProvider(C,data,mobile);
+  const rocks=fields?{fields,lake:lakeIndex(lakePolygons(geometry))}:null;
+  const terrain=terrainProvider(C,data,mobile,rocks);
   let widget;
   try{
     widget=new C.CesiumWidget('globe',{
@@ -86,14 +92,16 @@ async function boot(){
   globe.tileCacheSize=mobile?240:420;
   globe.loadingDescendantLimit=mobile?8:14;
   globe.baseColor=C.Color.fromCssColorString('#3478a1');
-  const mat=appearance(C,scene,atlas,data);
-  const joins=installJoins(C,scene,mat);
+  const mat=appearance(C,scene,atlas,data,!!rocks);
+  const joins=installJoins(C,scene,mat,!!rocks);
   const lakes=lakeMap(C,scene,mat,geometry);
   const shore=shoreline(C,scene,mat);
   const water=ocean(C,scene,mat,mobile);
   const heights=heightSampler(C,globe);
   const character=mage(C,scene,query,widget,lakes.contains);
-  const cast=actors(C,scene,heights.get,lakes.contains);
+  const cast=actors(C,scene,heights.get,lakes.contains,!!rocks);
+  const scree=rocks?rubble(C,scene,lakes.contains):null;
+  scree?.ready.catch(failure);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',24,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
@@ -186,7 +194,8 @@ async function boot(){
     const b=document.createElement('button');b.textContent=name;
     b.onclick=()=>{
       setSpin(false);go(lon,lat);state.heading=heading*rad;
-      state.tilt=name==='Dosel'?68:name==='Pradera'?14:name==='Playa'?62:['Córcega','Lago Lemán'].includes(name)?29:24;
+      state.tilt=({Caldera:31,Agujas:22,Desfiladero:23,Pedregal:14,Dosel:68,Pradera:14,Playa:62,
+        'Córcega':29,'Lago Lemán':29})[name]??24;
       if(name==='Borrasca'){
         $('variable').value='viento';$('layer').value='0';
         if($('climate').hidden)$('weather').click();
@@ -298,7 +307,7 @@ async function boot(){
     const view=dome.start(t);
     const {lon,lat,heading}=observer;
     const h=ground(lon,lat);
-    if(state.free)flight.place(h,view.elevation);
+    if(state.free)flight.place(scree?.top(lon,lat,h)??h,view.elevation);
     else if(Number.isFinite(h))surface=h;
     const floor=state.free?.floor??surface,range=observer.range;
     scene.backgroundColor=C.Color.lerp(sky,space,clamp(Math.log(range/35000)/Math.log(8),0,1),background);
@@ -314,16 +323,17 @@ async function boot(){
     }
     terrain.stream.tick();
     if(!state.free){
+      const target=scree?.top(lon,lat,surface)??surface;
       let pitch=cameraPitch(range,state.tilt)*rad;
       // Keep the camera on the visible side of local ridges on steep ground.
       if(range<50000){
-        for(const f of [1,.6,.25]){
+        for(const f of (rocks&&range<6000?[1,.87,.72,.58,.44,.3,.16,.07]:[1,.6,.25])){
           const [x,y]=destination(lon,lat,heading+Math.PI,range*f*Math.cos(pitch));
           const floor=ground(x,y);
-          if(Number.isFinite(floor))pitch=Math.max(pitch,Math.min(1.53,Math.atan2(floor-surface+1,range*f*Math.cos(pitch))));
+          if(Number.isFinite(floor))pitch=Math.max(pitch,Math.min(1.53,Math.atan2(floor-target+1,range*f*Math.cos(pitch))));
         }
       }
-      camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,surface),
+      camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,target),
         new C.HeadingPitchRange(heading,-pitch,range));
       if(!first&&view.elevation!==undefined&&range<26000)
         camera.lookUp((pitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
@@ -336,6 +346,7 @@ async function boot(){
     if(Number.isFinite(h))water.tick(observer,floor,t);
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
+    scree?.tick(observer,floor,t);
     grass.tick(observer,floor,t);
     flora.tick(observer,floor,t,dome.info.shared.beam);
     // The camera can visit a different tile while the mage stays at home.
@@ -344,12 +355,13 @@ async function boot(){
       const home=ground(state.lon,state.lat);
       if(Number.isFinite(home))surface=home;
     }
-    const hasModel=character.tick(state,surface,moving);
+    const standing=scree?.top(state.lon,state.lat,surface)??surface;
+    const hasModel=character.tick(state,standing,moving);
     const count=cast.tick(observer,floor,t,moving,left,hasModel,!!state.free);
     if(frames++%3===0){
       $('gems').value=String(count);
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
-      $('elevation').textContent='COTA '+Math.round(surface)+' m';
+      $('elevation').textContent='COTA '+Math.round(standing)+' m';
       $('site').textContent=lat.toFixed(4)+'°  '+lon.toFixed(4)+'°';
       if(!$('distance').matches(':active'))$('distance').value=Math.round(1000*zoomAt(range));
       if(first&&Number.isFinite(h)){
@@ -361,7 +373,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

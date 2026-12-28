@@ -1,3 +1,4 @@
+import {uplift} from '../rocks/relief.js';
 import {SIZE,MAX_Z,MAX_LITHIC_Z,bbox,measuredGrid,diagnostics,tileAt} from './dem.js';
 import {matchingRegions,regionalGuide,regionalTile} from './regional-terrain.js';
 import {modelTile} from './procedural-client.js';
@@ -5,7 +6,7 @@ import {createTileStream,terrainKey,terrainPlan} from './terrain-stream.js';
 
 // The measured grid, regional guide, calibrated model and final LiDAR blend
 // run in the same order and at the same vertical scale as the original globe.
-export function terrainProvider(C,base,mobile){
+export function terrainProvider(C,base,mobile,rocks){
   const options={bathy:false,calibrated:true,strength:.65};
   const available=(x,y,z)=>z<=MAX_Z||
     (z<=MAX_LITHIC_Z&&Math.abs(90-(y+.5)*180/2**z)<80)||
@@ -14,7 +15,8 @@ export function terrainProvider(C,base,mobile){
     const grid=await measuredGrid(z,x,y,{model:true,base});
     const guide=await regionalGuide(grid,z);
     const modeled=await modelTile(guide,options);
-    return regionalTile(modeled,x,y,z,true);
+    const original=await regionalTile(modeled,x,y,z,true);
+    return rocks?uplift(original,grid.bounds,SIZE,base,rocks.fields,rocks.lake):original;
   },{concurrency:mobile?6:10,speculative:2,budget:mobile?220:480});
   C.TerrainProvider.heightmapTerrainQuality=.58;
   const provider=new C.CustomHeightmapTerrainProvider({

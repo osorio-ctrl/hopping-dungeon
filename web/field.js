@@ -2,7 +2,7 @@ import {sprite} from './sprites.js';
 import {seed,wrap,clamp} from './world.js';
 
 // Sprite canvases only supply textures to the 3D scene. All positions are ECEF.
-export function actors(C,scene,getHeight,inLake){
+export function actors(C,scene,getHeight,inLake,stones=false){
   const collection=scene.primitives.add(new C.BillboardCollection({scene}));
   const art=new Map(),active=new Map(),found=new Set();
   function image(billboard,id){
@@ -34,7 +34,7 @@ export function actors(C,scene,getHeight,inLake){
       work.longitude=lng*rad;work.latitude=phi*rad;
       const h=getHeight(work);
       if(!Number.isFinite(h))continue;
-      const kind=k<.045?'gem':h<3||inLake(lng,phi)?null:h>2700||(Math.abs(phi)>67&&h>850)?'ice':Math.abs(phi)>67||h>1850||k<.105?'rock':null;
+      const kind=k<.045?'gem':h<3||inLake(lng,phi)?null:h>2700||(Math.abs(phi)>67&&h>850)?'ice':stones?null:Math.abs(phi)>67||h>1850||k<.105?'rock':null;
       if(!kind)continue;
       if(!detached&&kind==='gem'&&d<3.5){found.add(key);continue;}
       wanted.add(key);

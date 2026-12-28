@@ -1,0 +1,203 @@
+import {bytes} from '../assets.js';
+import {surfaceHeight} from '../grass/horizon.js';
+import {seed,wrap,clamp} from '../world.js';
+import {groundSource} from '../grass/ground.js';
+import {mineralSource} from './stone.js';
+
+const rad=Math.PI/180;
+const vertexShaderSource=`
+in vec3 vertex;
+in vec4 root;
+in vec4 style;
+out vec3 local;
+out vec3 rock;
+out vec3 traits;
+void main(){
+  vec3 p=vertex;
+  p.xy=mat2(style.x,style.y,-style.y,style.x)*p.xy;
+  local=p;
+  vec4 eye=czm_modelView*vec4(root.xyz+p*root.w,1.);
+  rock=czm_inverseViewRotation*eye.xyz;
+  traits=vec3(style.zw,root.w);
+  gl_Position=czm_projection*eye;
+}`;
+const fragmentShaderSource=`
+in vec3 local;
+in vec3 rock;
+in vec3 traits;
+uniform vec3 sunWorld;
+uniform vec3 detailPhase;
+${groundSource}
+${mineralSource}
+void main(){
+  vec3 up=czm_model[2].xyz;
+  vec3 n=normalize(cross(dFdx(rock),dFdy(rock)));
+  vec3 dome=normalize(mat3(czm_model)*local);
+  n=normalize(mix(n,dome,.20));
+  float px=max(length(dFdx(rock)),length(dFdy(rock)));
+  vec3 c=hdStone(detailPhase+rock,n,up,traits.x,px,normalize(-rock),traits.y);
+  c*=.58+.42*smoothstep(-.27,.46,local.z);
+  out_FragColor=vec4(c,1.);
+}`;
+
+export function decodeScree(buffer){
+  const view=new DataView(buffer),meshes=[];
+  for(let pos=0;pos<buffer.byteLength;){
+    const count=view.getUint32(pos,true);pos+=4;
+    if(count%3||!count)throw Error('Malla de piedras incompleta');
+    meshes.push(new Float32Array(buffer,pos,count*3));pos+=12*count;
+  }
+  return meshes;
+}
+
+// Parent stones shed increasingly small fragments in fans. Add finer
+// clusters only at close range, keeping anchors on fixed geographic cells.
+export function* scatter(lon,lat,range){
+  for(const [spacing,radius,height] of [[32,235,500],[9,82,175],[3,29,60]]){
+    if(range>=height)continue;
+    const mid=Math.round(lat*111195/spacing),span=Math.ceil(radius/spacing)+1;
+    for(let j=mid-span;j<=mid+span;j++){
+      const y=j*spacing/111195;
+      const cols=Math.round(360*111195*Math.cos(y*rad)/spacing);
+      const column=Math.round((lon+180)*cols/360);
+      for(let k=column-span;k<=column+span;k++){
+        const i=(k+cols)%cols,r=q=>seed(i,j,q+spacing*57);
+        const chance=r(0);
+        if(chance>.39)continue;
+        const u=(k+r(1)-.5)*360/cols-180,v=(j+r(2)-.5)*spacing/111195;
+        const d=Math.hypot(wrap(u-lon)*cols*spacing/360,(v-lat)*111195);
+        if(d>=radius)continue;
+        const size=(.024+.106*r(3)**2)*spacing*clamp((radius-d)/(.23*radius),0,1)*clamp((height-range)/(.29*height),0,1);
+        const angle=r(4)*Math.PI*2;
+        for(let m=0;m<2+6*r(5);m++){
+          const a=angle+(r(6+m)-.5)*3.5,reach=m?size*(1+.36*m):0;
+          const radius=m?size*(.31+.5*r(15+m))/Math.sqrt(m+1):size;
+          if(radius<.047)continue;
+          yield {lon:wrap(u+reach*Math.cos(a)*360/(cols*spacing)),lat:v+reach*Math.sin(a)/111195,
+            radius,angle:a,mesh:Math.floor(10*r(25+m)),chance};
+        }
+      }
+    }
+  }
+}
+
+// In the stone's unrotated local frame, intersect a vertical line with
+// upward-facing triangles. Keep the topmost intersection at shared edges.
+export function stoneTop(mesh,x,y){
+  let z=-Infinity;
+  for(let i=0;i<mesh.length;i+=9){
+    const dx=x-mesh[i],dy=y-mesh[i+1];
+    const ax=mesh[i+3]-mesh[i],ay=mesh[i+4]-mesh[i+1];
+    const bx=mesh[i+6]-mesh[i],by=mesh[i+7]-mesh[i+1];
+    const det=ax*by-ay*bx;
+    if(det<1e-9)continue;
+    const a=(dx*by-dy*bx)/det,b=(ax*dy-ay*dx)/det;
+    if(a>=-1e-6&&b>=-1e-6&&a+b<=1.000001)
+      z=Math.max(z,mesh[i+2]*(1-a-b)+mesh[i+5]*a+mesh[i+8]*b);
+  }
+  return z;
+}
+
+export function rubble(C,scene,inLake){
+  const {context,globe}=scene,u=globe.material.uniforms;
+  const V=C.Cartesian3,M=C.Matrix4,work=new C.Cartographic(),pt=new V();
+  const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
+    attributeLocations:{vertex:0,root:1,style:2}});
+  const state=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:true}});
+  const info={count:0,smallest:0,largest:0};
+  let groups,origin,job,last=0,changed=true,destroyed=false;
+  const off=globe.tileLoadProgressEvent.addEventListener(()=>changed=true);
+  const ready=bytes('rocks/scree.bin').then(buffer=>{
+    if(destroyed)return;
+    groups=decodeScree(buffer).map(mesh=>{
+      const shape=C.Buffer.createVertexBuffer({context,typedArray:mesh,usage:C.BufferUsage.STATIC_DRAW});
+      const instances=C.Buffer.createVertexBuffer({context,sizeInBytes:32*1024,usage:C.BufferUsage.DYNAMIC_DRAW});
+      const vertexArray=new C.VertexArray({context,attributes:[
+        {index:0,vertexBuffer:shape,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT},
+        ...[1,2].map(index=>({index,vertexBuffer:instances,componentsPerAttribute:4,componentDatatype:C.ComponentDatatype.FLOAT,
+          strideInBytes:32,offsetInBytes:(index-1)*16,instanceDivisor:1}))]});
+      const command=new C.DrawCommand({vertexArray,shaderProgram:shader,renderState:state,pass:C.Pass.OPAQUE,
+        primitiveType:C.PrimitiveType.TRIANGLES,count:mesh.length/3,instanceCount:0,
+        uniformMap:{sunWorld:()=>u.sunWorld,detailPhase:()=>u.detailPhase}});
+      return {mesh,command,instances};
+    });
+  });
+  function* prepare(focus){
+    const {lon,lat,range,floor}=focus;
+    const center=V.fromDegrees(lon,lat,floor);
+    const frame=C.Transforms.eastNorthUpToFixedFrame(center),inverse=M.inverseTransformation(frame,new M());
+    const positions=groups.map(()=>[]);
+    let largest=0,smallest=Infinity,count=0,k=0;
+    for(const c of scatter(lon,lat,range)){
+      if(++k%40===0)yield;
+      work.longitude=c.lon*rad;work.latitude=c.lat*rad;
+      const h=surfaceHeight(C,globe,work,false);
+      if(!Number.isFinite(h)||h<.18||inLake(c.lon,c.lat))continue;
+      work.longitude+=2.1/6371000/Math.cos(work.latitude);
+      const right=surfaceHeight(C,globe,work,false)??h;
+      work.longitude=c.lon*rad;work.latitude+=2.1/6371000;
+      const above=surfaceHeight(C,globe,work,false)??h;
+      const grade=Math.hypot(right-h,above-h)/2.1;
+      if(grade>1.3||c.chance>.11+.37*grade+.18*clamp((h-1100)/950,0,1))continue;
+      const a=positions[c.mesh];
+      if(a.length>=8192)continue;
+      V.fromDegrees(c.lon,c.lat,h-c.radius*.19,C.Ellipsoid.WGS84,pt);
+      M.multiplyByPoint(inverse,pt,pt);
+      a.push(pt.x,pt.y,pt.z,c.radius,Math.cos(c.angle),Math.sin(c.angle),h,.09+.14*c.mesh/10);
+      count++;largest=Math.max(largest,c.radius);smallest=Math.min(smallest,c.radius);
+    }
+    const bounds=new C.BoundingSphere(center,640);
+    groups.forEach(({command,instances},i)=>{
+      const a=new Float32Array(positions[i]);
+      if(a.length)instances.copyFromArrayView(a);
+      groups[i].data=a;
+      command.modelMatrix=frame;command.boundingVolume=bounds;command.instanceCount=a.length/8;
+    });
+    Object.assign(info,{count,largest,smallest:count?smallest:0});
+    origin={...focus,inverse};
+  }
+  const distance=(p,q)=>111195*Math.hypot(wrap(p.lon-q.lon)*Math.cos(p.lat*rad),p.lat-q.lat);
+  let enabled=false;
+  function tick(observer,floor,t){
+    const {lon,lat,range}=observer;
+    enabled=groups&&range<500&&Math.abs(lat)<78&&!u.airOverlay;
+    if(!enabled){job=null;origin=null;info.count=0;return;}
+    if(job&&distance(job,observer)>30)job=null;
+    if(!job&&(!origin||distance(origin,observer)>3||Math.abs(range-origin.range)>Math.max(2,range*.07)||
+        (changed||Math.abs(floor-origin.floor)>.35)&&t-last>450)){
+      changed=false;last=t;
+      job={lon,lat,range,floor};job.tasks=prepare(job);
+    }
+    if(job){
+      const end=performance.now()+1.35;
+      do{if(job.tasks.next().done){job=null;break;}}while(performance.now()<end);
+    }
+    enabled=origin&&distance(origin,observer)<48;
+  }
+  scene.primitives.add({
+    isDestroyed:()=>destroyed,
+    update(frame){
+      if(enabled&&frame.passes.render)for(const {command} of groups)
+        if(command.instanceCount)frame.commandList.push(command);
+    },
+    destroy(){
+      destroyed=true;off();shader.destroy();
+      for(const g of groups??[])g.command.vertexArray.destroy();
+    }
+  });
+  function top(lon,lat,h){
+    if(!enabled||!origin||!Number.isFinite(h))return h;
+    V.fromDegrees(lon,lat,h,C.Ellipsoid.WGS84,pt);
+    M.multiplyByPoint(origin.inverse,pt,pt);
+    let z=pt.z;
+    for(const {mesh,data} of groups)for(let i=0;i<data.length;i+=8){
+      const r=data[i+3],dx=pt.x-data[i],dy=pt.y-data[i+1];
+      if(dx*dx+dy*dy>r*r*12)continue;
+      const c=data[i+4],s=data[i+5];
+      const v=stoneTop(mesh,(c*dx+s*dy)/r,(c*dy-s*dx)/r);
+      z=Math.max(z,data[i+2]+r*v);
+    }
+    return h+(z-pt.z);
+  }
+  return {tick,info,ready,top};
+}

@@ -2,6 +2,8 @@
 
 Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
 
+En **? → Caldera, Agujas, Desfiladero o Pedregal** puedes recorrer los nuevos macizos y acercarte a las piedras sueltas. [Comparación con el terreno anterior y generador en Python](docs/rocas.md).
+
 Inspecciona los modelos en [Follaje 3D](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/follaje.html). Puedes cambiar la iluminación, el viento y el nivel de detalle. [Controles, distancias y pruebas de luz](docs/follaje.md).
 
 Abre **? → Amazonia** para recorrer la selva, **? → Dosel** para verla desde arriba y **? → Herbario** para consultar la ecorregión, la cobertura vegetal y la fauna característica. En el [herbario ilustrado](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/herbario.html) puedes girar los 70 árboles y las 70 plantas. [Catálogo, capturas y datos de origen](docs/flora.md).

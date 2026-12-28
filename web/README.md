@@ -2,6 +2,8 @@
 
 [Volver al juego y los controles](../README.md) · [Atlas](maps/atlas.json) · [Proveedor de terreno](terrain/provider.js)
 
+[Rocas y macizos](../docs/rocas.md) · [Generador en Python](../scripts/rocks.py) · [Distribución geográfica](rocks/relief.js) · [Material mineral](rocks/stone.js)
+
 ![Vista a media altura sobre el relieve de los Alpes](../docs/media/montenvers.png)
 
 ## Vegetación por ecorregión

@@ -1,3 +1,4 @@
+import {mineralSource} from './rocks/stone.js';
 import {skySource} from './weather/view.js';
 import {joinSource} from './joins.js';
 import {shoreSource} from './shore.js';
@@ -6,7 +7,7 @@ import {groundSource,coverSource} from './grass/ground.js';
 import {waterSource} from './anywater/surface.js';
 import {seaUniforms} from './anywater/ocean.js';
 // The base terrain stays intact. Only shared edges use a draw-time correction.
-export function appearance(C,scene,atlas,data){
+export function appearance(C,scene,atlas,data,rocks=false){
   const canvas=document.createElement('canvas');
   canvas.width=3600;canvas.height=1800;
   const ctx=canvas.getContext('2d');
@@ -29,6 +30,7 @@ export function appearance(C,scene,atlas,data){
       coastOffset:new C.Cartesian2(),coastEast:new C.Cartesian3(),coastNorth:new C.Cartesian3(),...seaUniforms(C)},source:`
 ${waterSource}
 ${groundSource}
+${rocks?mineralSource:''}
 ${coverSource}
 ${skySource}
 ${shoreSource}
@@ -88,6 +90,16 @@ czm_material czm_getMaterial(czm_materialInput inputData){
     if(meadows>.5&&dist<50000.&&h>1.4&&h<2950.){
       color*=mix(1.,hdCover(localPoint,up,normal,h,dist,grassTime,tuftAtlas,footprint),surface.a);
     }
+    ${rocks?`float steep=1.-abs(dot(up,normal));
+    if(steep>.069&&dist<65000.&&h>2.){
+      float belt=smoothstep(.49,.58,abs(up.z))*(1.-smoothstep(.64,.82,abs(up.z)));
+      float oxide=belt*smoothstep(380.,1300.,h)*(1.-smoothstep(2250.,3050.,h));
+      float rust=.84*max(oxide,smoothstep(-.02,.116,surface.r-surface.g));
+      vec3 pigment=hdStone(localPoint,normal,up,h,footprint,normalize(eyeWorld),rust);
+      color=mix(color,pigment,smoothstep(.069,.198,steep)*(1.-smoothstep(35000.,65000.,dist)));
+    }
+    float haze=(1.-exp(-dist*.000153))*(1.-smoothstep(9000.,29000.,dist));
+    color=mix(color,vec3(.41,.63,.85),haze*.85*smoothstep(380.,980.,h));`:''}
     if(strip>0.)color=coastalBed(color,eyeWorld,h,pos,bank,fluid,strip);
   }
   if(cover>.001){

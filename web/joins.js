@@ -1,3 +1,4 @@
+import {slopeField} from './rocks/relief.js';
 // Draw-time joins for Cesium 1.127 regular 65 x 65 heightmaps. Never write
 // into terrain data, decoded positions, indices, or the TerraGenesis cache.
 import {bbox,mercator} from './terrain/dem.js';
@@ -109,6 +110,14 @@ vec3 hdJoined(vec3 original,vec3 east,vec3 north,vec3 up,vec2 st){
   ivec2 face=ivec2(clamp(floor(vec2(st.x,1.-st.y)*64.),vec2(0.),vec2(63.)));
   vec3 g=texelFetch(joinGrid,face,0).xyz;
   if(g.b==0.)return original;
+  if(g.b>1.5){
+    vec2 p=clamp(vec2(st.x,1.-st.y)*64.-.5,vec2(0.),vec2(62.9999));
+    ivec2 at=ivec2(p);
+    vec2 f=fract(p);
+    vec2 a=texelFetch(joinGrid,at,0).xy,b=texelFetch(joinGrid,at+ivec2(1,0),0).xy;
+    vec2 c=texelFetch(joinGrid,at+ivec2(0,1),0).xy,d=texelFetch(joinGrid,at+ivec2(1),0).xy;
+    g.xy=mix(g.xy,mix(mix(a,b,f.x),mix(c,d,f.x),f.y),.88);
+  }
   return normalize(up-east*g.x-north*g.y);
 }`;
 
@@ -139,7 +148,7 @@ function attachVertexJoin(globe,sampler){
   return true;
 }
 
-export function installJoins(C,scene,material){
+export function installJoins(C,scene,material,rocks=false){
   const globe=scene.globe,provider=globe._surface._tileProvider,context=scene.context;
   const sampler=Object.keys(material._uniforms).find(k=>k.startsWith('joinGrid_'));
   const info={active:false,faces:0,joined:0,updates:0};
@@ -152,7 +161,8 @@ export function installJoins(C,scene,material){
     const {encoding,vertices}=mesh;
     const h=Float32Array.from({length:W*W},(_,i)=>encoding.decodeHeight(vertices,i));
     const data=new Float32Array(rows*stride);
-    const faces=faceJoins(tile.x,tile.y,tile.level,h,data);
+    let faces=faceJoins(tile.x,tile.y,tile.level,h,data);
+    if(rocks)faces+=slopeField(bbox(tile.level,tile.x,tile.y),h,data);
     return {x:tile.x,y:tile.y,level:tile.level,faces,data,point(i){
       const p=encoding.decodePosition(vertices,i,scratch);
       return [p.x,p.y,p.z,h[i]];
