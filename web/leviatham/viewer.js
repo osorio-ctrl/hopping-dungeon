@@ -5,6 +5,8 @@ import {leviatham} from './motion.js';
 import {renderer} from './render.js';
 
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
+if(parent!==window)$('live').onclick=e=>{e.preventDefault();parent.postMessage({trackLeviatham:true},'*')};
+else if(location.protocol==='file:')$('live').hidden=true;
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let lift, tissueY=95,playing=true,yaw=-.56,elev=.215,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;
 const names={Drift:'Vuelo libre',Left:'Viraje a la izquierda',Right:'Viraje a la derecha',Side:'De lado',Back:'Boca arriba',Space:'Ascenso orbital',Peaks:'Entre cumbres',dive:'Inmersión',rise:'Salto entre nubes',invert:'Giro dorsal',plunge:'Descenso invertido',right:'Recuperación'};

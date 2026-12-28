@@ -53,6 +53,9 @@ export function mage(C,scene,query,widget,inLake){
   };
   window.addEventListener('message',e=>{
     if(flyout.hidden||e.source!==child.contentWindow)return;
+    if(e.data?.trackLeviatham&&close.hidden){
+      close.click();document.getElementById('trackBoss').click();return;
+    }
     if(e.data?.closeMage){document.getElementById('closeMage').click();return;}
     if(!Object.hasOwn(labels,e.data?.mageClip))return;
     menu.value=e.data.mageClip;

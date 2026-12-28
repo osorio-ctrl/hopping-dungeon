@@ -54,17 +54,24 @@ uniform vec2 bedOffset;
 float speck(vec2 p){return fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));}
 void main(){
   vec2 p=local.xy+bedOffset;
-  float grit=speck(p*35.);
-  float ripple=sin(p.x*4.+p.y*2.+sin(p.y*1.7)+sin(p.x*.43));
+  // Filter out details smaller than a pixel, especially at grazing angles.
+  float footprint=length(fwidth(p));
+  float grit=mix(speck(p*35.),.5,smoothstep(.016,.052,footprint));
+  float drift=sin(dot(p,vec2(.21,.49)))+.54*sin(dot(p,vec2(-.83,.17)));
+  float ripple=sin(p.x*4.+p.y*2.+drift*2.)*(1.-smoothstep(.18,.78,footprint));
   vec3 n=normalize(cross(dFdx(local),dFdy(local)));
   float slope=1.-abs(n.z);
   vec3 sand=vec3(.69,.61,.44)*(.88+.10*grit+.08*ripple);
   vec3 col=mix(sand,vec3(.19,.31,.24)*(.76+.38*grit),smoothstep(.035,.19,slope));
   if(leaf.y>0.)col=mix(vec3(.022,.115,.085),mix(vec3(.16,.55,.25),vec3(.49,.58,.13),leaf.z),.22+.78*leaf.x);
-  float caustic=abs(sin(p.x*1.7+sin(p.y*1.6+.52*seconds))+cos(p.y*1.92+sin(p.x+seconds*.6)));
+  vec2 q=p+.5*vec2(drift,cos(.72*p.y-.42*p.x+.37*seconds));
+  float wave=sin(dot(q,vec2(1.7,.41))+.67*seconds)+cos(dot(q,vec2(-.58,1.92))-.53*seconds)
+    +.66*sin(dot(q,vec2(1.24,-1.71))+.47*seconds);
+  float blur=.17+fwidth(wave)*.6;
+  float caustic=exp(-abs(wave)/blur)*.17/blur;
   float deep=smoothstep(25.,92.,-local.z);
   col=mix(col,col*vec3(.51,.64,.79),deep);
-  col*=.89+.47*(1.-deep)*exp(-6.*caustic)+.11*abs(dot(n,normalize(vec3(.52,.46,1.))));
+  col*=.89+.36*(1.-deep)*caustic+.11*abs(dot(n,normalize(vec3(.52,.46,1.))));
   out_FragColor=vec4(col,1.);
 }`;
 export function seabed(C,scene,data,mobile,shore){

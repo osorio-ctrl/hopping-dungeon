@@ -1,3 +1,4 @@
+import {wakePath} from '../leviatham/migration.js';
 import {localLights} from '../magic/radiance.js';
 import {bytes} from '../assets.js';
 import {clamp} from '../world.js';
@@ -16,7 +17,8 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const shared={beam:new D(),band:new D(),weather:new D(),turbulence:texture(noiseTable(),256,256),skyEye:new V(),solarDisk:new D(),lunarDisk:new D(),
     upperTint:new V(),horizonTint:new V(),towardTint:new V(),awayTint:new V(),
     litTint:new V(),shadeTint:new V(),rimTint:new V()};
-  const cloud={band:shared.band,weather:shared.weather,driftLow:new V(),driftMiddle:new V(),driftHigh:new V(),
+  const wake=Array.from({length:5},()=>new V());
+  const cloud={wakeOn:0,wake0:wake[0],wake1:wake[1],wake2:wake[2],wake3:wake[3],wake4:wake[4],band:shared.band,weather:shared.weather,driftLow:new V(),driftMiddle:new V(),driftHigh:new V(),
     detail:22,cloudField:mat.uniforms.airMap};
   const light={moonMap:texture(new Uint8Array(moon),512,256),moonAxis:new V(),sunAxis:new V(),
     selectedBody:new D(),selectedLight:new V(),clockInfo:new D()};
@@ -29,7 +31,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     textureScale:mobile?.24:.29,uniforms:{...link(shared),...link(cloud)}});
   scene.localLights=localLights(C,scene);
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:lightSource,
-    uniforms:{...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),diveDepth:()=>scene.diveDepth||0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
+    uniforms:{...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),diveDepth:()=>scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
     stages:[volume,transmission,composite],inputPreviousStageTexture:false}));
   for(const element of [scene.sun,scene.moon,scene.skyAtmosphere])if(element)element.show=false;
@@ -57,6 +59,15 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     transport.advance(dt*p.rate);
     const flow={offset:transport.sample(lon,lat),bottom:band.bottom,thickness:band.depth};
     info.profile=band;
+    cloud.wakeOn=scene.boss?.visible?(scene.boss.tracking?2:1):0;
+    if(cloud.wakeOn){
+      const trace=wakePath(scene.boss.utc);
+      for(let i=0;i<trace.length;i++){
+        const q=trace[i],v=wake[i];
+        V.fromDegrees(q.lon,q.lat,q.z,C.Ellipsoid.WGS84,v);
+        V.multiplyByScalar(v,.001,v);v.z*=1.00336409;
+      }
+    }
     V.multiplyByScalar(scene.camera.positionWC,.001,shared.skyEye);
     V.fromArray(apparent[0].direction,0,mat.uniforms.sunWorld);
     D.fromElements(...apparent[0].direction,apparent[0].angle,shared.solarDisk);

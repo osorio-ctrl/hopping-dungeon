@@ -60,10 +60,36 @@ uniform vec3 driftMiddle;
 uniform vec3 driftHigh;
 uniform sampler2D cloudField;
 uniform float detail;
+uniform float wakeOn;
+uniform vec3 wake0,wake1,wake2,wake3,wake4;
+void nearestWake(vec3 p,vec3 a,vec3 b,float fromAge,float toAge,inout vec4 best){
+  vec3 axis=b-a;
+  float u=clamp(dot(p-a,axis)/max(.00001,dot(axis,axis)),0.,1.);
+  vec3 radial=p-(a+axis*u);
+  if(dot(radial,radial)<dot(best.xyz,best.xyz))best=vec4(radial,mix(fromAge,toAge,u));
+}
 float density(vec3 p,float h,float k,float cover){
   float z=sat(h);
   vec3 adv=k<3.5?driftLow:k<6.5?driftMiddle:driftHigh;
   if(k>9.5)adv=mix(driftLow,driftHigh,z*z);
+  // Evaluated before noise advection so the passage remains anchored
+  // to the real flight path. Both the volume and its shadow use this field.
+  float cavity=0.,lip=0.;
+  if(wakeOn>.5&&dot(p-wake1,p-wake1)<1900.){
+    vec4 trail=vec4(60.,0.,0.,1.);
+    nearestWake(p,wake0,wake1,0.,.08,trail);
+    nearestWake(p,wake1,wake2,.08,.32,trail);
+    nearestWake(p,wake2,wake3,.32,.58,trail);
+    nearestWake(p,wake3,wake4,.58,1.,trail);
+    float age=trail.w;
+    float radiusKm=1.76+age*1.4;
+    float r=length(trail.xyz)/radiusKm;
+    float fade=1.-smoothstep(.13,1.,age);
+    cavity=(1.-smoothstep(.55,1.15,r))*fade;
+    lip=smoothstep(.69,1.,r)*(1.-smoothstep(1.,1.53,r))*fade;
+    vec3 swirl=cross(normalize(wake0-wake1),trail.xyz);
+    p-=trail.xyz*(.36*cavity+.12*lip)+swirl*lip*.22;
+  }
   p-=adv;
   // Rotate the noise lattice so there is no privileged geographic axis.
   vec3 a=mat3(.0,.8,.6,-.8,.36,-.48,-.6,-.48,.64)*p*.51;
@@ -94,7 +120,7 @@ float density(vec3 p,float h,float k,float cover){
   // A moist core and thinner wisps sampled in the same advected frame.
   float liquid=.35+1.21*smoothstep(.18,.84,.64*macro+.36*field3(a*1.33+8.));
   float f=q-.518+(cover-.5)*.6-envelope*(1.-shape);
-  return smoothstep(-.045,.142,f)*smoothstep(.0,.10,z)*(1.-smoothstep(.91,1.,z))*optical*liquid;
+  return (1.-.985*cavity)*smoothstep(-.045,.142,f+.23*lip)*smoothstep(.0,.10,z)*(1.-smoothstep(.91,1.,z))*optical*liquid;
 }
 `;
 export const volumeSource=cloudMedium+`
@@ -156,6 +182,9 @@ void main(){
     }
     if(rho<.002)continue;
     float optical=rho*min(ds,1.4)*2.1;
+    // Keep the foreground translucent only in the follow camera.
+    // The bank behind the animal and the light transport are unchanged.
+    if(wakeOn>1.5)optical*=mix(.032,1.,smoothstep(.86,1.06,t/max(.1,length(o-(wake0+wake1)*.5))));
     float opacity=1.-exp(-optical);
     float shadow=farView<1.?density(p+beam.xyz*.31,z+dot(up,beam.xyz)*.31/width,kind,cover):.08;
     float direct=exp(-2.48*shadow-.98*rho);

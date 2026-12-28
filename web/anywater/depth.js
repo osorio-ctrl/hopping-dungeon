@@ -1,3 +1,4 @@
+import {basinDistance,basinWeight} from '../leviatham/migration.js';
 import {clamp,wrap} from '../world.js';
 
 // Bilinear samples of the world elevation map. Compress the abyssal depths
@@ -15,7 +16,10 @@ export function depthAt(data,p,lake=false,shore){
   const basin=lake?8:9+Math.sqrt(Math.max(0,metres))*2.05;
   const shelf=clamp((basin-48)/52,0,1);
   const ledge=Math.sin(.059*east-.043*north)+.57*Math.cos(.092*north+.035*east);
-  const open=clamp(basin+ridge*(lake?1.2:2.2)-shelf*4.8*Math.max(0,ledge)**2,5,196);
+  const compressed=clamp(basin+ridge*(lake?1.2:2.2)-shelf*4.8*Math.max(0,ledge)**2,5,196);
+  // Retain the scale of the abyssal passages under the 14.4 km boss.
+  const weight=lake||metres<500?0:basinWeight(basinDistance(p.lon,p.lat))*clamp((metres-500)/500,0,1);
+  const open=compressed+weight*(Math.max(5300,metres)+ridge*2.2-compressed);
   const metresToLand=shore?.shoreDistance(p)??Infinity;
   if(metresToLand>74)return open;
   const t=clamp((metresToLand-30)/44,0,1);

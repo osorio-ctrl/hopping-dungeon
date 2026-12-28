@@ -1,3 +1,4 @@
+import {worldBoss,followPose} from './leviatham/world.js';
 import {depthAt,buoyancy} from './anywater/depth.js';
 import {seabed} from './anywater/bed.js';
 import {orbitCamera} from './mage/camera.js';
@@ -195,6 +196,7 @@ async function boot(){
     $('spin').setAttribute('aria-pressed',String(on));
     $('spin').title=on?'Detener el giro':'Girar la cámara';
   }
+  const boss=scene.boss=worldBoss(C,scene);
   const dome=await installSky(C,scene,mat,state,climate,query,mobile,setSpin,flora.lighting);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   let tap=null;
@@ -283,15 +285,29 @@ async function boot(){
     }
     menu.toggle();
   },ground);
+  function trackBoss(){
+    flight.toggle(true);
+    if(!state.free)return;
+    delete state.free.initialAGL;
+    watching={boss:true};setSpin(false);dome.ui.reset();
+  }
+  $('trackBoss').onclick=()=>{trackBoss();if(menu.open)menu.toggle()};
   // Observe a real member of the population. The first camera input releases
   // tracking, and returning to the mage leaves her exactly where she was.
   function observe(){
     if(!watching)return;
-    const p=state.free,a=fauna.actors.find(v=>v.id===watching.id);
+    const p=state.free;
     const last=watching.pose;
-    if(!p||!a||a.dead||last&&Object.keys(last).some(k=>p[k]!==last[k])){
+    if(!p||last&&Object.keys(last).some(k=>p[k]!==last[k])){
       watching=null;return;
     }
+    if(watching.boss){
+      watching.pose=followPose(boss.pose,camera.frustum.aspectRatio);
+      Object.assign(p,watching.pose);boss.tracking=true;
+      return;
+    }
+    const a=fauna.actors.find(v=>v.id===watching.id);
+    if(!a||a.dead){watching=null;return;}
     const s=species[a.kind],r=Math.max(s.small?.64:2.4,s.size*worldScale*(s.air?3.4:2.45));
     const heading=watching.azimuth;
     const offset=shift(a,-Math.sin(heading)*r,-Math.cos(heading)*r);
@@ -505,7 +521,12 @@ async function boot(){
       if(playing)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
     const moving=!menu.open&&!state.free&&!spells.ui.open&&!help.open&&move(dt);
+    boss.locate(Date.now());boss.tracking=false;
     observe();
+    const status=$('bossStatus'),p=boss.pose;
+    if((menu.open||boss.tracking)&&frames%12===0){
+      status.textContent=p.stage+' · '+p.lat.toFixed(3)+'°, '+p.lon.toFixed(3)+'° · hacia '+p.next;
+    }
     const observer=state.free??state.map??state;
     $('travelHere').hidden=!state.map||!!state.free;
     pad.display(playing&&!first,state.body);
@@ -516,7 +537,12 @@ async function boot(){
     if(state.free){
       const lake=lakes.contains(lon,lat);
       const wet=Number.isFinite(h)&&(h<.2||lake)&&!(field.cell(observer).heat<-.1);
-      flight.place(wet?h:scree?.top(lon,lat,h)??h,view.elevation,wet?scene.waterDepth(observer,lake):0);
+      if(boss.tracking&&boss.pose.z<1600){
+        // During a long camera jump the globe may still resolve a coarse
+        // inland tile. A dive is confined to the charted ocean basins.
+        flight.place(0,undefined,scene.waterDepth(observer,false));
+      }else flight.place(wet?h:scree?.top(lon,lat,h)??h,view.elevation,wet?scene.waterDepth(observer,lake):0);
+      if(boss.tracking)watching.pose.altitude=observer.altitude;
     }
     else if(state.map){if(Number.isFinite(h))observer.floor=h}
     else if(Number.isFinite(h))surface=h;
@@ -568,6 +594,7 @@ async function boot(){
     }
     const eyeDepth=state.free?state.free.immersion:
       playing&&state.body.swimming?Math.max(0,surface-camera.positionCartographic.height):0;
+    boss.draw();
     scene.diveDepth=eyeDepth;
     mat.uniforms.submerged=eyeDepth;
     bed.tick(observer,floor,eyeDepth,t,lakes.contains(lon,lat));
@@ -612,7 +639,8 @@ async function boot(){
         if(query.get('magia')==='1'&&!query.has('free')&&!spells.ui.aim&&!spells.ui.open){
           $('aim').click();$('spellnote').hidden=true;
         }
-        if(query.has('free'))requestAnimationFrame(()=>{
+        if(query.get('leviatham')==='1')requestAnimationFrame(trackBoss);
+        else if(query.has('free'))requestAnimationFrame(()=>{
           if(state.free)return;
           flight.toggle(true);
           // Reproducible viewpoint while Cesium refines the floor under the camera.
@@ -626,7 +654,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={bed,fauna,spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={boss,bed,fauna,spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

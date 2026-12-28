@@ -108,7 +108,7 @@ Los modelos originales proceden de colecciones de Mint con licencia CC0. Incluye
 
 ## Vida bajo el agua
 
-El relieve submarino se adapta a la escala del juego con una profundidad máxima de 196 m. La maga y los animales terrestres flotan. Los animales acuáticos eligen su profundidad según la especie y el espacio hasta el fondo. Los cangrejos se desplazan entre la arena y el agua. Los corales y las plantas tienen un límite de dibujo separado.
+El relieve submarino se adapta a la escala del juego con una profundidad máxima habitual de 196 m. Ocho cuencas permanentes en mar abierto permiten las inmersiones de Leviatham y alcanzan unos 5.300 m o más en su zona central. La maga y los animales terrestres flotan. Los animales acuáticos eligen su profundidad según la especie y el espacio hasta el fondo. Los cangrejos se desplazan entre la arena y el agua. Los corales y las plantas tienen un límite de dibujo separado.
 
 ### Modelos marinos de Mint
 

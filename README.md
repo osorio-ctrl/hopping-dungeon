@@ -8,11 +8,17 @@ Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corr
 
 ## Leviatham · La ballena fantasma
 
-[Explorar la ballena y Londres](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html) o abre **☰ → Personaje y entorno → Bestiario · Leviatham**. El visor muestra la maqueta 3D del primer jefe y su nivel dorsal. Puedes volver a la partida con la flecha. Requiere WebGL 2.
+[**Seguir a Leviatham en vivo**](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?leviatham=1) o abre **☰ → Leviatham → Seguir en vivo**. Mueve la cámara para soltar el seguimiento. Pulsa **F** o **Maga** para regresar al personaje.
+
+El jefe recorre el planeta una vez por año según el reloj UTC del dispositivo. Sigue su curso aunque cierres el juego. La hora del cielo y los controles del bestiario no alteran su posición. Pasa por la Antártida a principios de enero, por el Caribe hacia el 21 de mayo, sobre Londres hacia el 4 de julio y por Hawái hacia el 16 de septiembre. Vuelve al sur por el Pacífico. Es una ruta fantástica que reúne zonas de distintas [poblaciones de jorobadas](https://www.fisheries.noaa.gov/species/humpback-whale).
+
+En ocho tramos de mar abierto se sumerge hasta unos 2,6 km. Al atravesar una nube abre un surco, desplaza vapor hacia los bordes y modifica la sombra. La estela se reconstruye con las últimas dos horas de trayectoria y se disipa gradualmente.
+
+[Explorar la ballena y Londres](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html) o abre **☰ → Leviatham → Bestiario**. El visor muestra la maqueta 3D del primer jefe y su nivel dorsal. Puedes volver a la partida con la flecha. Requiere WebGL 2.
 
 - Arrastra para orbitar. Usa la rueda, el pellizco o **+ / −** para acercarte. Elige un barrio en **Cuerpo completo** o desliza de la cabeza a la cola. En Londres, desplaza el foco con dos dedos, botón derecho o WASD. **H** oculta los controles.
 - **Izquierda** y **Derecha** gobiernan la cabeza. **De lado** y **Invertir** inclinan el lomo. **Salto** enlaza inmersión, ascenso invertido y recuperación según la altura. **Cumbres** y **Espacio** buscan 3,6 y 83,5 km. **Libre** devuelve el control al vuelo automático.
-- La columna mide 14,4 km. Sus 72 tramos de 200 m siguen la trayectoria y transmiten la inclinación con retraso. La piel se deforma por vértice. Cada edificio conserva su propia base rígida. El visor usa una escala de tiempo acelerada y un paisaje de referencia. El encuentro en el mapa, las colisiones, la destrucción del relieve y el recorrido jugable por las calles quedan para la fase de juego.
+- La columna mide 14,4 km. Sus 72 tramos de 200 m siguen la trayectoria y transmiten la inclinación con retraso. La piel se deforma por vértice. Cada edificio conserva su propia base rígida. El visor usa una escala de tiempo acelerada y un paisaje de referencia. En el mapa puedes observar su migración. Las colisiones con el jefe, la destrucción del relieve y el recorrido jugable por las calles quedan pendientes.
 - La ciudad incluye 497 construcciones urbanas de geometría individual, 38 de ellas panaderías, además de 17 templos, Westminster, 24 puentes y 657 árboles. Son exteriores modulares generados con una semilla fija. El diseño se inspira en Londres y no intenta reproducir su plano urbano.
 
 ### Piel, agua y jardines

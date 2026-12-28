@@ -7,6 +7,7 @@ import {common} from './volume.js';
 export const lightSource=common+`
 uniform sampler2D colorTexture;
 uniform float diveDepth;
+uniform float deepView;
 uniform float magicLight;
 uniform sampler2D vapor;
 uniform sampler2D moonMap;
@@ -113,31 +114,34 @@ void main(){
     vec3 raw=texture(colorTexture,uv).rgb;
     float z=texture(depthTexture,uv).r;
     vec4 q=czm_windowToEyeCoordinates(uv*czm_viewport.zw,z);
-    float metres=z>=.9999999||z<=0.?400.:min(400.,length(q.xyz/q.w));
+    float distanceEye=z>=.9999999||z<=0.?1.e6:length(q.xyz/q.w);
+    float metres=min(400.,distanceEye*mix(1.,.00125,deepView));
     float incidence=dot(ray,up);
     float daylight=.29+.71*smoothstep(-.16,.3,sun);
-    float energy=daylight*(.16+.84*exp(-diveDepth*.017));
+    float energy=daylight*(.16+.84*exp(-diveDepth*.017))+.31*deepView;
     vec3 fog=mix(vec3(.018,.105,.213),vec3(.035,.49,.59),smoothstep(-.6,.85,incidence))*energy;
     vec3 transmission=exp(-metres*vec3(.062,.034,.027));
     float deep=smoothstep(32.,98.,diveDepth);
     float nearLight=deep*(1.-smoothstep(4.,28.,metres));
     vec3 c=raw*vec3(.91,1.,1.)*(.6+.76*energy+.57*nearLight)*transmission+fog*(1.-transmission);
     vec3 direction=normalize(ray+.012*vec3(bend,0.));
-    float rim=smoothstep(.46,.99,incidence)*exp(-.036*diveDepth);
+    float rim=smoothstep(.65,.99,incidence)*exp(-.036*diveDepth);
     float glints=field3(direction*31.+t*.51);
-    c+=rim*energy*vec3(.24,.48,.51)*(.35+glints)*smoothstep(3.,24.,metres);
+    c+=rim*energy*vec3(.10,.20,.23)*(.78+.22*glints)*smoothstep(3.,24.,metres);
     // Light entering through the moving surface forms a Snell window.
     // Only use it for rays that reach the surface before hitting an object.
-    if(incidence>.33&&diveDepth<incidence*metres){
+    if(incidence>.45&&diveDepth<incidence*distanceEye){
       float path=diveDepth/incidence;
-      vec3 wave=direction*min(50.,path)*1.65;
-      float swell=field3(wave+vec3(.27,-.18,.39)*t)+.37*field3(wave*2.6-t*.52);
-      float windowLight=smoothstep(.62,.71,incidence+.12*(swell-.68));
-      vec3 through=mix(vec3(.018,.21,.26),vec3(.45,.86,.91),windowLight);
-      c=mix(c,through*daylight*(.75+.34*swell),exp(-path*.055)*smoothstep(.33,.57,incidence));
+      vec3 east=normalize(vec3(-up.y,up.x,0.)),north=cross(up,east);
+      vec2 st=vec2(dot(ray,east),dot(ray,north))*path;
+      float ripple=.55*sin(dot(st,vec2(5.,8.))+1.7*t)+.28*sin(dot(st,vec2(12.,-7.))-2.3*t)
+         +.17*cos(dot(st,vec2(8.,22.))+2.9*t);
+      float windowLight=smoothstep(.54,.81,incidence+.028*ripple);
+      vec3 through=mix(vec3(.025,.25,.34),vec3(.43,.81,.90),windowLight);
+      c=mix(c,through*daylight*(.96+.04*ripple),exp(-path*.055)*smoothstep(.45,.65,incidence));
     }
     float shafts=pow(max(0.,dot(direction,solarDisk.xyz)),7.);
-    c+=vec3(.12,.32,.32)*energy*shafts*glints*(1.-exp(-.13*metres));
+    c+=vec3(.06,.16,.16)*energy*shafts*(.80+.20*glints)*(1.-exp(-.13*metres));
     // Suspended particles drift at different rates in the local current.
     vec2 drift=uv*vec2(53.,35.)+vec2(.16,.53)*t;
     vec2 cell=floor(drift);
