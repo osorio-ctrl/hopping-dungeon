@@ -6,6 +6,17 @@
 
 Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. Abre el menú con **Esc** en ordenador o **☰** en celular. Allí encontrarás los controles de cámara, el grimorio, los destinos, la hora, el clima y los créditos de Cesium.
 
+## Leviatham · La ballena fantasma
+
+[Explorar la ballena y Londres](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html) o abre **☰ → Personaje y entorno → Bestiario · Leviatham**. El visor muestra la maqueta 3D del primer jefe y su nivel dorsal. Puedes volver a la partida con la flecha. Requiere WebGL 2.
+
+- Arrastra para orbitar. Usa la rueda, el pellizco o **+ / −** para acercarte. Elige un barrio en **Cuerpo completo** o desliza de la cabeza a la cola. En Londres, desplaza el foco con dos dedos, botón derecho o WASD. **H** oculta los controles.
+- **Izquierda** y **Derecha** gobiernan la cabeza. **De lado** y **Invertir** inclinan el lomo. **Salto** enlaza inmersión, ascenso invertido y recuperación según la altura. **Cumbres** y **Espacio** buscan 3,6 y 83,5 km. **Libre** devuelve el control al vuelo automático.
+- La columna mide 14,4 km. Sus 72 tramos de 200 m siguen la trayectoria y transmiten la inclinación con retraso. La piel se deforma por vértice. Cada edificio conserva su propia base rígida. El visor usa una escala de tiempo acelerada y un paisaje de referencia. El encuentro en el mapa, las colisiones, la destrucción del relieve y el recorrido jugable por las calles quedan para la fase de juego.
+- La ciudad incluye 497 construcciones urbanas de geometría individual, 38 de ellas panaderías, además de 17 templos, Westminster, 24 puentes y 646 árboles. Son exteriores modulares generados con una semilla fija. El diseño se inspira en Londres y no intenta reproducir su plano urbano.
+
+Para generar el visor autónomo ejecuta `node scripts/leviatham.mjs`. También se incluye en `npm run standalone`. Para crear la escena editable desde la raíz del proyecto, ejecuta `node tools/leviatham/model.mjs` y después `blender -b --factory-startup -P tools/leviatham/blender.py`. El resultado es `outputs/Leviatham.blend`. La armadura incluye controles de onda, viraje y balanceo. El seguimiento dinámico y la navegación se calculan en JavaScript.
+
 La versión predeterminada recupera el relieve de [TerraGenesis anterior a las formaciones añadidas](https://github.com/osorio-ctrl/hopping-dungeon/tree/backup/terreno-antes-de-rocas-ad48da6). Conserva las piedras 3D, sus colisiones y las modificaciones locales de magia. Puedes comparar con [terreno Genshin](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?magia=1&terreno=genshin).
 
 Al alejarte más de 120 m, mueve el mapa con WASD o arrastrando. La maga se queda en su posición. Vuelve a ella con **Inicio** o **Maga**. Para trasladarla al punto que estás mirando, elige **Viajar al centro del mapa**.

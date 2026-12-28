@@ -20,7 +20,17 @@ export function mage(C,scene,query,widget,inLake){
   let equipment,actor,active,failed=false,rig,step,debug,clock=0,orientation,recovery=0;
   const frame=new C.Matrix4(),turn=new C.Matrix3(),origin=new C.Cartesian3();
   const flyout=document.getElementById('mageView'),child=flyout.querySelector('iframe');
+  const boss=document.getElementById('bossView'),close=document.getElementById('closeMage');
+  boss.onclick=()=>{
+    widget.useDefaultRenderLoop=false;
+    flyout.hidden=false;close.hidden=true;
+    child.title='Leviatham';
+    if(window.HD_WHALE)child.srcdoc=window.HD_WHALE;
+    else child.src='./leviatham.html';
+    child.focus();
+  };
   inspect.onclick=()=>{
+    close.hidden=false;child.title='Maga de rubí';
     const name=menu.value||active||'Idle';
     widget.useDefaultRenderLoop=false;
     flyout.hidden=false;
@@ -37,7 +47,9 @@ export function mage(C,scene,query,widget,inLake){
     if(window.HD_MAGE)child.srcdoc='';
     else child.src='about:blank';
     widget.useDefaultRenderLoop=true;
-    inspect.focus();
+    if(close.hidden)document.getElementById('menuButton').focus();
+    else inspect.focus();
+    close.hidden=false;
   };
   window.addEventListener('message',e=>{
     if(flyout.hidden||e.source!==child.contentWindow)return;

@@ -1,0 +1,59 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {build,sub,dot,cross} from '../web/leviatham/geometry.js';
+import {leviatham,spacing,count,length} from '../web/leviatham/motion.js';
+import {deck} from '../web/leviatham/body.js';
+
+test('Cada edificio tiene su propia malla y las calles recorren la espalda',()=>{
+ const city=build();
+ const {plots,batches}=city;
+ assert(plots.length>450&&city.churches>=15&&city.bridges>=20&&city.bakeries>30&&city.trees>=600);
+ assert.equal(new Set(plots.map(p=>[p.w,p.d,p.h].join('/'))).size,plots.length);
+ const blocks=new Set();
+ for(const b of batches){
+   assert.equal(b.values.length,18*b.indices.length);
+   assert(b.values.every(Number.isFinite));
+   for(let i=0;i<b.values.length;i+=18){
+     const v=b.values.slice(i,i+18);
+     assert(dot(cross(v.slice(3,6),v.slice(6,9)),v.slice(9,12))>0);
+     if(v[1]>deck(v[0])-10&&Math.abs(v[2])<35)blocks.add(Math.floor(v[0]/250));
+   }
+ }
+ for(let i=2;i<49;i++)assert(blocks.has(i));
+});
+test('El cambio de rumbo se propaga a la cola, sin estirar los eslabones',()=>{
+ const a=leviatham(),b=leviatham();
+ a.command('Left');b.command('Right');
+ a.step(.5);b.step(.5);
+ assert(Math.abs(a.at(0).p[2]-b.at(0).p[2])>10);
+ assert(Math.abs(a.at(length).p[2]-b.at(length).p[2])<10);
+ for(const mode of ['Left','Right','Side','Back','Breach','Space','Peaks']){
+   a.command(mode);
+   for(let j=0;j<58;j++){
+     a.step(.25);
+     assert(a.spine.every(Number.isFinite));
+     for(let k=1;k<count;k++){
+       const p=a.at(k*spacing),q=a.at(k*spacing-spacing);
+       assert(Math.abs(Math.hypot(...sub(p.p,q.p))-spacing)<.035);
+       assert(dot(p.X,q.X)>.95);
+       assert(dot(cross(p.X,p.Y),p.Z)>.999);
+     }
+   }
+ }
+});
+test('El nivel sigue la inversión y el salto regresa al mar de nubes',()=>{
+ const a=leviatham();
+ a.command('Side');a.step(10);
+ assert(Math.abs(a.at(6000).Y[1])<.16);
+ a.command('Back');a.step(10);
+ assert(a.at(6000).Y[1]<-.95);
+ a.command('Breach');
+ let high=false,low=false;
+ for(let i=0;i<130;i++){
+   a.step(.2);if(a.height<4500)low=true;
+   if(a.height>14000&&a.at(4000).Y[1]<-.5)high=true;
+ }
+ assert(low&&high);assert.equal(a.mode,'Drift');
+ a.command('Space');a.step(42);assert(a.height>80000);
+ a.command('Peaks');a.step(42);assert(a.height>2800&&a.height<4500);
+});
