@@ -83,7 +83,7 @@ export function effects(C,scene,field,height,simulation){
      if(Math.hypot(x,y)>100)continue;
      if(e.rain)for(let i=0;i<185;i++){
        const v=(hash(i)+time*1.55)%1;
-       dot(x+hash(i+521)*25-12+v*flow.u*.25,y+hash(i+992)*25-12+v*flow.v*.25,z+v*11,.16,blue,k);
+       dot(x+(hash(i+521)*25-12)*e.area+v*flow.u*.25,y+(hash(i+992)*25-12)*e.area+v*flow.v*.25,z+v*11,.16,blue,k);
      }
      if(t<4&&(e.steam||['fog','steam','boil','geyser','spring'].includes(e.op)))for(let i=0;i<105;i++){
        const p=(hash(i)+time*.51)%1;
@@ -104,8 +104,16 @@ export function effects(C,scene,field,height,simulation){
      }
      if(spell.a%4===0||spell.b%4===0)lamp={q,rgb:col,strength:.32*k,size:7};
      if(aim){
-       const end=xyz(aim);end[2]+=.28;
-       ring(end,1.05,col,.91,time,60,0,true);
+       const end=xyz(aim.target);end[2]+=.28;
+       ring(end,.48,white,.96,time,36,0,true);
+       // Sample the perimeter on the terrain, including hills and craters.
+       const n=Math.min(128,Math.ceil(40+aim.radius*3));
+       for(let i=0;i<n;i++){
+         const a=tau*i/n;
+         const q=point(aim.target,aim.radius*sin(a),aim.radius*cos(a));
+         const [x,y,z]=xyz(q);
+         dot(x,y,Number.isFinite(z)?z+.22:end[2],.36+aim.radius*.033,i%4?col:white,.97);
+       }
        for(let i=0;i<=24;i++){
          const u=i/24,p=lerp(center,end,u);
          dot(p[0],p[1],p[2]+1.3*sin(PI*u),.34,i%3?col:white,.95);
@@ -113,11 +121,11 @@ export function effects(C,scene,field,height,simulation){
      }
    }
    if(shield){
-     const {level,op,color,spell}=shield;
-     for(let i=0;i<=level;i++)ring([0,0,1.8],2.3,color,.54,time+i*.22,84,i*.88);
+     const {level,op,color,spell,area}=shield;
+     for(let i=0;i<=level;i++)ring([0,0,1.8],2.3*area,color,.54,time+i*.22,84,i*.88);
      for(let i=0;i<level*3;i++){
        const a=time*(1.7+spell.a*.067)+i*tau/(level*3);
-       const x=2.23*sin(a),y=2.23*cos(a),z=1.8+sin(a*3)*.64;
+       const x=2.23*area*sin(a),y=2.23*area*cos(a),z=1.8+sin(a*3)*.64;
        dot(x,y,z,.91,color,.92);
        if(['blades','veil','glide','aurora'].includes(op))line([x,y,z],[x+.6*cos(a),y-.6*sin(a),z+.43],color,.055,time);
      }
@@ -168,9 +176,9 @@ export function effects(C,scene,field,height,simulation){
      if(k>0){
        lamp={q:target,rgb:col,strength:1.58*k*k,size:12+level*10};
        dot(x,y,z,5.4*k,col,k*.91);
-       ring(to,(1-k*k)*(3+level*2),col,k,time,114,0,true);
+       ring(to,(1-k*k)*(3+level*2)*e.area,col,k,time,114,0,true);
        for(let i=0;i<138;i++){
-         const a=i*2.4,r=(.5+hash(i)*7)*(1-k*k),v=hash(i+127)*(heavy?15:9);
+         const a=i*2.4,r=(.5+hash(i)*7)*(1-k*k)*e.area,v=hash(i+127)*(heavy?15:9);
          const dz=delay*(v-9.81*delay);
          if(dz>0)dot(x+r*sin(a),y+r*cos(a),z+dz,.16+hash(i+93)*.68,i%4?col:white,k);
        }

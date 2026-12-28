@@ -5,6 +5,11 @@ export const N=256,half=N/2;
 const rad=Math.PI/180, M=111195;
 export const offset=(a,b)=>[wrap(b.lon-a.lon)*Math.cos(a.lat*rad)*M,(b.lat-a.lat)*M];
 export const point=(a,x,y)=>({lon:wrap(a.lon+x/(M*Math.max(.00001,Math.cos(a.lat*rad)))),lat:clamp(a.lat+y/M,-89.99999,89.99999)});
+const large=op=>['ridge','doom','asteroid','volcano','fort','icefield','quake','eruption'].includes(op);
+export function impactRadius({family,op},level,jet=false,area=1){
+ const r=jet?1.45:family==='lava'?15:large(op)?12:family==='void'||family==='stone'?8:6;
+ return r*(.6+.2*level)*area;
+}
 const key='hd:elemental:2';
 const smooth=x=>x*x*(3-2*x);
 // Georeferenced edits stay separate from streamed DEMs. Only rebuild the nearby
@@ -38,9 +43,16 @@ export function landscape(storage,fields){
  }
  // The same rock index, scale and strike angle survive travel and reload.
  function quarry(q,rock){
-   write({...q,dir:rock.angle,r:rock.radius*2.1,h:-rock.radius*.81,
-     shape:'cut',kind:rock.mesh%5,rise:1,age:0});
-   if(anchor)rebuild();
+   const cut={...q,dir:rock.angle,r:rock.radius*2.1,h:-rock.radius*.81,
+     shape:'cut',kind:rock.mesh%5,rise:1,age:0};
+   const evicted=edits.length===256?edits[0]:null;
+   write(cut);if(anchor)rebuild();
+   return ()=>{
+     const i=edits.indexOf(cut);
+     if(i<0)return;
+     edits.splice(i,1);if(evicted)edits.unshift(evicted);
+     dirty=true;if(anchor)rebuild();save();
+   };
  }
  function settle(q,rock){
    write({...q,dir:rock.angle,r:rock.radius*2.6,h:rock.radius*.28,
@@ -71,11 +83,11 @@ export function landscape(storage,fields){
    }
    anchor=next;dirty=true;
  }
- function wake(from,to,p,dir,level,previous){
+ function wake(from,to,p,dir,level,previous,area=1){
    const {heat,swirl}=traits(p);
    let s=previous;
    if(!s||!sources.includes(s)){
-     s={...from,dir,op:p.op,duration:2.2,power:.64+.17*level,heat,humidity:0,
+     s={...from,dir,area,op:p.op,duration:2.2,power:.64+.17*level,heat,humidity:0,
        gust:swirl?20:17,swirl,trail:true};
      sources.push(s);if(sources.length>32)sources.shift();
    }
@@ -141,14 +153,14 @@ export function landscape(storage,fields){
    edits.push(edit);if(edits.length>256)edits.shift();
    dirty=true;if(!saveIn)saveIn=1;
  }
- function impact(q,p,level,dir,water=false,jet=false){
+ function impact(q,p,level,dir,water=false,jet=false,area=1){
    const {family:f,op}=p, scale=.6+.2*level;
    const hot=['fire','light','lava'].includes(f)||['meteor','asteroid','doom','star','comet','shower','inferno','ash','thunder'].includes(op);
    const wet=['water','mud','mist','ice'].includes(f)||['waterspout','cyclone'].includes(op);
    const rocky=f==='stone',pit=f==='void',cold=f==='ice';
-   const huge=['ridge','doom','asteroid','volcano','fort','icefield','quake','eruption'].includes(op);
+   const huge=large(op);
    let h=(rocky?(huge?12:5):pit?(huge?-7:-3.6):f==='lava'?9:f==='mud'?-1.65:op==='blast'?-2.2:0)*scale;
-   const r=(jet?1.45:f==='lava'?15:huge?12:pit||rocky?8:6)*scale;
+   const r=impactRadius(p,level,jet,area);
    const shape=op==='ridge'?'ridge':f==='lava'?'cone':op==='fort'||op==='moat'?'ring':pit?'pit':rocky?'bench':'dome';
    const {wind,swirl,heat}=traits(p);
    const frozen=water&&cell(q).heat<-.1;
@@ -172,7 +184,7 @@ export function landscape(storage,fields){
    const windy=wind;
    const steam=water&&hot||wet&&cell(q).heat>.1;
    const rain=['rain','storm','cyclone','snow','boil'].includes(op);
-   sources.push({...q,dir,op,age:0,duration:rain?30:windy?16:24,power:scale,
+   sources.push({...q,dir,op,area,age:0,duration:rain?30:windy?16:24,power:scale,
      heat:steam?3:cold?-16:hot?13:heat,humidity:steam?58:wet?45:hot?-32:0,
      gust:windy?(swirl?26:op==='breeze'?10:21):hot?2:0,swirl,rain,steam});
    if(sources.length>32)sources.shift();
@@ -199,7 +211,7 @@ export function landscape(storage,fields){
        const wind=air||{u:0,v:0,rh:50},d=Math.hypot(wind.u,wind.v);
        if(e.burn){
          if(cell(e).wet>.58){e.burn=0;dirty=true;continue}
-         const rain=sources.some(s=>s.rain&&Math.hypot(...offset(s,e))<18);
+         const rain=sources.some(s=>s.rain&&Math.hypot(...offset(s,e))<18*s.area);
          if(!e.spread&&e.age>2.4&&e.r>2.3&&wind.rh<92&&!rain&&Math.hypot(...offset(anchor,e))<80){
            e.spread=true;
            const v=d>.3?Math.atan2(wind.u,wind.v):time;
@@ -226,7 +238,7 @@ export function landscape(storage,fields){
      }
      const d=Math.hypot(x,y);
      if(d>100)continue;
-     const t=s.power*(1-s.age/s.duration)**2*Math.exp(-d*d/(s.trail?37:s.gust?285:520));
+     const t=s.power*(1-s.age/s.duration)**2*Math.exp(-d*d/(s.area*s.area*(s.trail?37:s.gust?285:520)));
      a.u+=s.gust*t*(s.swirl?-y/(d+1):Math.sin(s.dir));
      a.v+=s.gust*t*(s.swirl?x/(d+1):Math.cos(s.dir));
      a.w+=t*(s.heat*.07+(s.swirl?3:0));a.pressure-=t*(s.gust*.3+s.heat*.1);

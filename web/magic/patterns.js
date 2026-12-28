@@ -2,11 +2,11 @@
 // can split the discharge, change material, or leave a moving source.
 import {point} from './field.js';
 import {recipe} from './book.js';
-export function formation(p,l,dir,q){
+export function formation(p,l,dir,q,area=1){
  const shots=[],op=p.op;
  function at(x,y,spell=p,level=l){
    const s=Math.sin(dir),c=Math.cos(dir);
-   shots.push({q:point(q,x*c+y*s,y*c-x*s),spell,level});
+   shots.push({q:point(q,(x*c+y*s)*area,(y*c-x*s)*area),spell,level,area});
  }
  const arc=(count,r,spell)=>{for(let i=0;i<count;i++){
    const a=i*2*Math.PI/count;at(Math.cos(a)*r,Math.sin(a)*r,spell,1);

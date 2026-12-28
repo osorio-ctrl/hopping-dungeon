@@ -16,10 +16,10 @@ const make=()=>{
 export function wizardVolume(){
   let layers=[],ox,oy,oz,life=0;
   const visible=[],emissions=[];
-  function emit(p,spell,dir,impact=false,amount=1){
+  function emit(p,spell,dir,impact=false,amount=1,area=1){
     if(!Number.isFinite(p.x+p.y+p.z)||emissions.length>=96)return;
     emissions.push({x:p.x,y:p.y,z:p.z,u:p.u??Math.sin(dir)*13,
-      v:p.v??Math.cos(dir)*13,spell,impact,amount});
+      v:p.v??Math.cos(dir)*13,spell,impact,amount,area});
     life=105;
   }
   function clear(){
@@ -64,11 +64,11 @@ export function wizardVolume(){
       if(!w)continue;
       // Radii use the same proportions as proj/estoura in nucleo.js.
       for(const [i,on] of [m.fire,m.water,m.wind,m.earth].entries())if(on){
-        const r=(hit?(i===2?11:9.5):radius[i])*.56;
+        const r=(hit?(i===2?11:9.5):radius[i])*.56*p.area;
         f.sopra(x,y,r,p.u*v,p.v*v,i,(hit?burst:density)[i]*p.amount*w,hit?.25:.7);
-        if(hit)f.empurra(x,y,9.52,push[i]*w*.55);
+        if(hit)f.empurra(x,y,9.52*p.area,push[i]*w*.55);
       }
-      if(m.swirl)f.gira(x,y,7,1.2*w,.12);
+      if(m.swirl)f.gira(x,y,7*p.area,1.2*w,.12);
     }
   }
   function step(sample,ground){

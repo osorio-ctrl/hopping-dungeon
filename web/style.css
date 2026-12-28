@@ -278,3 +278,11 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
   .playing #castbar #grimoire span{display:none}
   .playing .travel button{padding:0 3px;font-size:10px}
 }
+
+/* Keep both thumbs available while measuring a throw. */
+#targeting{display:flex;align-items:center;gap:4px;padding:4px;background:#0a1226ed;border:1px solid var(--orb);border-radius:9px;touch-action:none}
+#targeting button{width:42px;height:42px;padding:0;font-size:22px;color:#a4fff0}
+#targeting #cancelAim{color:#ffb8a2}
+#measurement{width:154px;text-align:center;color:white;white-space:nowrap;font:700 11px monospace;font-variant-numeric:tabular-nums}
+#arcana:has(#targeting:not([hidden])) :is(#castbar,#spellnote){display:none}
+@media(pointer:fine) and (hover:hover){.playing #castbar #aim{display:none}}

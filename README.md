@@ -68,10 +68,12 @@ Los gestos se calculan en tiempo real. El botón **Descargar GLB** del visor de 
 
 ### Escribir y lanzar magia
 
-Pulsa **Dibujar** cerca de la maga. Traza **∧** para fuego, una **onda** para agua, un **círculo** para aire o **V** para tierra. En **Magia** puedes consultar los 16 trazos. El signo toma el color del elemento y vuela al bastón mientras la maga usa la animación **Cargar**. La magia queda en órbita hasta que la lances, la cambies o la guardes.
+En ordenador, mantén el botón izquierdo para dibujar cerca de la maga, incluso con Mayús pulsado. En celular, activa **Dibujar** y usa la palanca con el otro pulgar. Traza **∧** para fuego, una **onda** para agua, un **círculo** para aire o **V** para tierra. En **Magia** puedes consultar los 16 trazos. El signo toma el color del elemento y vuela al bastón mientras la maga usa la animación **Cargar**. La magia queda en órbita hasta que la lances, la cambies o la guardes.
 
 - **Combinar**. Dibuja otro símbolo distinto antes de lanzar. Por ejemplo, ∧ seguido de V crea Lava. La combinación usa el nivel que hayas seleccionado en el grimorio.
-- **Apuntar**. Mantén el dedo quieto unos 130 ms, arrastra y suelta. También puedes detenerte al terminar el símbolo y, cuando aparezca la flecha, arrastrar desde ese punto. Si levantas el dedo sin arrastrar al terminar el símbolo, queda en órbita.
+- **Apuntar**. Con magia en órbita, mantén pulsado unos 130 ms y arrastra. La dirección se mide desde el frente de la maga al iniciar el gesto. Cuanto más lejos arrastres, mayor será el alcance, entre 2 y 40 m. Puedes caminar, correr o nadar mientras apuntas y lanzas. Los escudos y las curaciones personales permanecen centrados en ti.
+- **Regular el área**. Usa la rueda mientras mantienes el botón izquierdo o pulsa − y + con otro dedo. El radio va del 50 % al 200 %. El círculo marca la zona prevista. El viento y los obstáculos pueden desviar el proyectil.
+- **Lanzar o cancelar**. Suelta para lanzar. El botón derecho o × cancelan antes de la salida del proyectil y conservan el hechizo en órbita. Arrastra con el botón derecho para girar la cámara. Al terminar un símbolo puedes esperar la flecha y arrastrar directamente. Si sueltas sin arrastrar, la magia queda en órbita.
 - **Lanzar rápido**. Desliza en línea recta con una magia en órbita. Arriba es el frente de la maga, derecha es su derecha. La cámara y el zoom no modifican el alcance. Con la onda de agua, un deslizamiento lanza una bola y la puntería mantenida prepara un chorro.
 - **Explorar**. Gira la cámara con dos dedos o el botón derecho. **Caminar** recupera el control normal y conserva la magia. La vegetación mantiene su tamaño cuando te acercas y puede ocultar a la maga.
 
@@ -160,7 +162,7 @@ Puedes mover la palanca con un pulgar y girar con el otro. Para encuadrar el Sol
 | Esquivar hacia atrás | **Esquivar** o C |
 | Elegir un punto | De lejos, toca el planeta para centrarlo. A menos de 450 m, toca el suelo para caminar |
 | Probar la vegetación | **Pasto** muestra u oculta las plantas y la cobertura lejana. **Giro** rota la cámara hasta que vuelvas a pulsarlo o gires a mano |
-| Girar e inclinar | Cerca de la maga arrastra con un dedo. Desde lejos usa dos dedos o el botón derecho. También sirven Q/E y las flechas |
+| Girar e inclinar | Cerca de la maga usa el botón derecho, dos dedos o un dedo en modo Caminar. Desde lejos usa dos dedos o el botón derecho. También sirven Q/E y las flechas |
 | Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
 | Nadar | La maga nada automáticamente al entrar en un lago o en el mar. **Impulso** o Espacio da una brazada rápida. Sobre el hielo camina |
 | Consultar el clima | **Clima** muestra viento, temperatura, humedad, presión, nubes, ascenso y turbulencia. Elige superficie, 700 o 300 hPa |

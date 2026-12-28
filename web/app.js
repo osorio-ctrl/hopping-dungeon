@@ -178,8 +178,9 @@ async function boot(){
     spells.ink.cancel();keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
   }
   const spells=magic(C,scene,mat,state,field,ground,lakes.contains,(writing)=>{
-    stopControls();dome.ui.reset();
-    if(writing&&state.range<100){$('action').value='';return}
+    dome.ui.reset();
+    if(writing&&state.range<=playRange){$('action').value='';return}
+    if(state.range>playRange)stopControls();
     state.tilt=spells.ui.spell.ball?24:39;zoom(Math.log(spells.ui.spell.ball?15:26));$('action').value='';
   },(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
@@ -243,6 +244,7 @@ async function boot(){
   canvas.oncontextmenu=e=>e.preventDefault();
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
+    if(e.deltaY&&spells.ink.adjustArea(-Math.sign(e.deltaY)))return;
     const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
     if(state.free)flight.dolly(-delta);else zoom(goal+delta);
   },{passive:false});
@@ -250,17 +252,30 @@ async function boot(){
     const [a,b=a]=pointers.values();
     return [(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y)];
   };
+  const inGame=()=>!state.free&&state.range<=playRange&&!spells.ui.open;
+  // Pressing a second mouse button produces no second pointerdown.
+  canvas.onmousedown=e=>{
+    if(e.button===2&&inGame()){tap=null;spells.cancelLaunch()}
+  };
   canvas.onpointerdown=e=>{
     canvas.setPointerCapture(e.pointerId);
     if(pointers.size)spells.ink.cancel();
-    else if(!state.free&&state.range<=playRange&&spells.ui.aim&&e.button===0&&!e.shiftKey){
-      spells.ink.down(e);walking=null;
+    else if(inGame()&&e.button===0&&(e.pointerType==='mouse'||spells.ui.aim)){
+      spells.ink.down(e);
     }
     tap=!spells.ink.active&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
-    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});walking=null;
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   };
   canvas.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;
+    if(e.pointerType==='mouse'&&inGame()){
+      if(e.buttons&2){
+        if(spells.ink.active)spells.cancelLaunch();
+      }else if(!spells.ink.active&&(e.buttons&1)){
+        // Right was released first. Ignore the cancelled left drag until up.
+        pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});return;
+      }
+    }
     if(spells.ink.move(e)){
       pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
       return;
@@ -275,7 +290,7 @@ async function boot(){
       return;
     }
     if(d>1&&l>1){zoom(goal+Math.log(d/l)*1.45);if(Math.abs(l-d)<3)rotate(dx,dy);}
-    else if(e.buttons===2||e.shiftKey||(!tap&&state.range<=playRange))rotate(dx,dy);
+    else if((e.buttons&2)||e.shiftKey||(!tap&&state.range<=playRange))rotate(dx,dy);
     else if(!tap)shift(state.heading+Math.atan2(-dx,dy),Math.hypot(dx,dy)*state.range/Math.max(innerWidth,innerHeight)*1.15);
   };
   canvas.onpointerup=e=>{
@@ -379,15 +394,14 @@ async function boot(){
       if(axis('arrowright','arrowleft')||axis('arrowup','arrowdown'))setSpin(false);
       flight.step(dt,keys.has('shift'));
     }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
-    spells.step(dt,observer);
     const playing=!state.free&&state.range<=playRange;
-    if(spells.ui.open||spells.cast||help.open){
+    if(spells.ui.open||help.open){
       pad.read();
       if(playing)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
-    const moving=!state.free&&!spells.cast&&!spells.ui.open&&!help.open&&move(dt);
-    // Preserve strafing while aiming. Locomotion updates travel on each step.
-    if(spells.ink.direction!=null)state.travel=spells.ink.direction;
+    const moving=!state.free&&!spells.ui.open&&!help.open&&move(dt);
+    // Aim follows the current position without changing the movement vector.
+    spells.step(dt,observer);
     pad.display(playing&&!first,state.body);
     if(rotating&&!help.open)observer.heading+=dt*.34;
     const view=dome.start(t);

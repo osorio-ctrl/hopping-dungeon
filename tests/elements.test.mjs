@@ -20,8 +20,8 @@ function setup(heights=land,lake=dry,fields){
   const floor=(x,y)=>heights(x,y)+field.delta({lon:x,lat:y});
   const sim=elements(field,floor,floor,lake,random);
   field.tick(0,focus,focus.air,()=>true);
-  function cast(i){
-    const e={spell:balls[i],level:2,dir:0,target:point(focus,0,14),age:0};
+  function cast(i,distance=14){
+    const e={spell:balls[i],level:2,dir:0,target:point(focus,0,distance),age:0};
     if(!sim.begin(e,focus))return;
     casts.push(e);return e;
   }
@@ -125,4 +125,42 @@ test('Fixed-step impact is repeatable across display frame rates',()=>{
     return [e.ball.x,e.ball.y,e.ball.z];
   });
   assert.deepEqual(positions[0],positions[1]);assert.deepEqual(positions[1],positions[2]);
+});
+
+test('Cancelling before release restores the cut and removes confined water',()=>{
+  const {field,sim,cast}=setup();
+  field.impact(point(focus,22,0),recipe(0),1,0);
+  const original=field.edits[0],rock=cast(2);
+  assert.equal(field.edits.length,2);
+  sim.cancel(rock);
+  assert.deepEqual(field.edits,[original]);
+  const water=cast(1);
+  assert.ok(sim.particles.some(p=>p.owner===water.ball));
+  sim.cancel(water);
+  assert.ok(!sim.particles.some(p=>p.owner===water.ball));
+});
+
+test('Area modifies the actual impact, spray and wind footprint at fixed level',()=>{
+  const {field,sim}=setup();
+  for(const area of [.5,1,2]){
+    const r=field.impact(focus,recipe(0),2,0,false,false,area);
+    assert.equal(r,6*area);
+    assert.equal(field.edits.at(-1).r,r);
+    assert.equal(field.impact(focus,recipe(1),2,0,false,true,area),1.45*area);
+    const e={spell:balls[2],level:2,dir:0,target:point(focus,0,14),age:0,area};
+    assert.ok(sim.begin(e,focus));
+    assert.ok(Math.abs(e.ball.radius-1.04*1.03*area)<1e-6);
+    sim.cancel(e);
+    sim.wind(focus,'vortex',0,2,area);
+    assert.equal(sim.sources.at(-1).r,(1.7+2*.57)*area);
+  }
+});
+
+test('A fireball reaches both ends of the drag range in calm air',()=>{
+  for(const distance of [2,40]){
+    const {cast,run}=setup(),e=cast(0,distance);
+    run(208);
+    assert.ok(e.struck);
+    assert.ok(Math.abs(offset(focus,e.target)[1]-distance)<.5);
+  }
 });

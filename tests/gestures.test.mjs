@@ -86,3 +86,21 @@ test('Cada hechizo del grimorio tiene una pose de lanzamiento válida en sus tre
    for(let i=0;i<=32;i++)assert(bone(i).every(Number.isFinite),spell.name);
  }
 });
+
+test('The legs keep walking, running and swimming during charge and release',()=>{
+  for(const action of ['Walk','Run','Swim']){
+    const rig=decode(data),step=pose(null,null,rig);
+    const body={action,swimming:action==='Swim',speed:3,rate:1};
+    for(const cast of [null,spellAt(10)]){
+      const samples=[];
+      for(let i=0;i<24;i++){
+        if(cast)cast.progress=i/24;
+        step(cast?'Spell':'Charge',i/24,1/48,focus,0,0,()=>0,air,cast,body);
+        rig.palette();
+        samples.push(Array.from(rig.bones[9].global));
+      }
+      assert(samples.flat().every(Number.isFinite));
+      assert.notDeepEqual(samples[11],samples[22]);
+    }
+  }
+});

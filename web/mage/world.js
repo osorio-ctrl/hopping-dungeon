@@ -70,7 +70,7 @@ export function mage(C,scene,query,widget,inLake){
     if(charging)cast=null;
     if(!actor||failed)return false;
     const water=!frozen&&(surface<.2||inLake(lon,lat));
-    const body=range<=playRange&&!free&&!menu.value&&!cast?state.body:null;
+    const body=range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
     const action=charging?'Charge':cast?.action||menu.value||(motion==='Walk'?'Run':motion);
     const base=surface+(body?.lift??0);
@@ -80,7 +80,7 @@ export function mage(C,scene,query,widget,inLake){
     if(!actor.show)return false;
     C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
-    const goal=rotationForTravel(cast?.dir??travel,heading,action);
+    const goal=rotationForTravel(moving?travel:cast?.dir??travel,heading,action);
     if(orientation==null||!cast)orientation=goal;
     else orientation+=Math.atan2(Math.sin(goal-orientation),Math.cos(goal-orientation))*(1-Math.exp(-dt*15));
     const facing=orientation;
@@ -93,7 +93,7 @@ export function mage(C,scene,query,widget,inLake){
       actor.activeAnimations.add({name:action==='Draw'?'Idle':action,loop:C.ModelAnimationLoop.REPEAT});
       active=action;clock=0;
     }
-    menu.dataset.active=charging?'Charge':body?motion:action;
+    menu.dataset.active=charging?'Charge':cast||!body?action:motion;
     step??=pose(C,actor,rig);
     const duration=actionDuration(rig,action);
     clock=charging?Math.min(duration-.56,clock+dt*1.8):(clock+dt*(body?.rate??1))%duration;

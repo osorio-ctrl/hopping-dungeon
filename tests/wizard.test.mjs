@@ -35,10 +35,10 @@ test('Drawing, holding, cancellation, instant swipes and the same-finger release
   Object.assign(globalThis,{window:{addEventListener(){}},innerWidth:360,innerHeight:720,
     document:{createElement:()=>canvas,body:{append(){}}}});
   let t=0,loaded=false;
-  const launches=[],created=[];
+  const launches=[],created=[],targets=[];
   const pen=writing({face:()=>.5,ready:()=>loaded,now:()=>t,notify(){},hand:()=>[150,250],
     create(id){created.push(id);loaded=true},
-    launch(dir,held){launches.push([dir,held]);loaded=false}});
+    launch(dir,held,distance,area){targets.push({distance,area});launches.push([dir,held]);loaded=false}});
   const pt=(clientX,clientY)=>({clientX,clientY,pointerId:2});
   const sign=()=>{
     pen.down(pt(40,250));pen.move(pt(140,100));pen.move(pt(240,250));
@@ -57,6 +57,23 @@ test('Drawing, holding, cancellation, instant swipes and the same-finger release
   assert.deepEqual(launches[1],[.5-Math.PI/2,true]);
   sign();t+=300;pen.tick(.04);pen.up(pt(240,130));
   assert.deepEqual(launches[2],[.5,true]);assert.equal(created.length,3);
+  // Even without a rendered frame, the hold must precede the first drag.
+  sign();pen.up(pt(240,250));
+  pen.down(pt(90,300));t+=151;pen.move(pt(90,240));
+  assert.equal(pen.direction,.5);
+  assert.ok(Math.abs(pen.distance-14.4)<1e-6);
+  pen.move(pt(270,300));
+  assert.equal(pen.distance,40);
+  assert.equal(pen.direction,.5+Math.PI/2);
+  assert.equal(pen.adjustArea(1),true);
+  assert.equal(pen.area,1.1);
+  pen.adjustArea(50);assert.equal(pen.area,2);
+  pen.adjustArea(-50);assert.equal(pen.area,.5);
+  pen.move(pt(90,300));assert.equal(pen.distance,2);
+  pen.up(pt(90,150));
+  assert.deepEqual(targets.at(-1),{distance:36,area:.5});
+  assert.equal(pen.adjustArea(1),false);
+  assert.equal(pen.area,1);
 });
 
 test('Six original material pairs react on contact',()=>{

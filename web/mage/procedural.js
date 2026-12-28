@@ -56,15 +56,16 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    // once and retain the authored tuck, arm swing and staff motion.
    let staff=true;
    if(cast)gesture.prepare();
+   const legs=[1,7,8,9,10,19,20,21,22];
+   let gait;
+   if((cast||action==='Charge')&&(body?.speed||body?.swimming)){
+     const clip=body.swimming?'Swim':'Run';
+     rig.sample(clip,time*body.rate/rig.clips[clip].duration%1);
+     gait=legs.map(i=>m[i].slice());
+   }
    if(cast)rig.sample('Idle',time/rig.clips.Idle.duration%1);
-   else if(action==='Charge'&&body?.speed){
-     // Keep the gait on the hips and legs while the upper body charges.
-     const legs=[1,7,8,9,10,19,20,21,22];
-     rig.sample(body.swimming?'Swim':'Run',time*body.rate%1);
-     const gait=legs.map(i=>m[i].slice());
-     staff=sampleAction(rig,m,action,phase,twist);
-     legs.forEach((i,j)=>m[i].set(gait[j]));
-   }else staff=sampleAction(rig,m,action,phase,twist,body?.action==='Walk');
+   else staff=sampleAction(rig,m,action,phase,twist,body?.action==='Walk');
+   if(gait)legs.forEach((i,j)=>m[i].set(gait[j]));
    const state=cast?'magic':action==='Charge'?'Charge':body?.action||action;
    if(state!==prior){
      if(prior&&(cast||prior==='magic'||prior==='Charge'||state==='Charge')){
@@ -136,7 +137,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    const kick=motion?.kick||0;
    hair(m,head,dt,action,s*u-c*v+kick*3,c*u+s*v-kick*8,body,facing);
    contacts.length=0;
-   const grounded=['Idle','Run','Shield','Attack','Spell','Draw','Charge'].includes(action)&&focus.range<190;
+   const grounded=!body?.swimming&&['Idle','Run','Shield','Attack','Spell','Draw','Charge'].includes(action)&&focus.range<190;
    if(grounded)for(const i of [7,19]){
      let [x,y,z]=pos(world(i+2));
      if(motion){

@@ -6,10 +6,16 @@ const shapes=[
 'M2 8H16C23 8 21 1 17 4M2 12H20M5 16H15Q21 17 16 21',
 'M2 20L9 6L13 12L16 8L22 20ZM6 13L10 15L13 12',
 ];
-export function menu(start,reset,activate,prepare,cancel){
+export function menu(start,reset,activate,prepare,cancel,adjustArea,cancelLaunch){
  const $=id=>document.getElementById(id);
  const el=document.createElement('section');el.id='arcana';
  el.innerHTML=`<div id="castbar"><button id="grimoire" aria-expanded="false"><span>✦</span> Magia</button><button id="aim">Dibujar</button><button id="throw" hidden>Lanzar</button></div>
+ <div id="targeting" hidden>
+ <button id="narrow" aria-label="Reducir radio">−</button>
+ <output id="measurement"></output>
+ <button id="widen" aria-label="Ampliar radio">+</button>
+ <button id="cancelAim" aria-label="Cancelar lanzamiento">×</button>
+ </div>
  <section hidden id="codex" aria-label="Grimorio">
  <div class="arow"><strong>GRIMORIO</strong><button id="dismiss" aria-label="Cerrar">×</button></div>
  <div id="elements" aria-label="Bolas elementales"></div>
@@ -22,6 +28,18 @@ export function menu(start,reset,activate,prepare,cancel){
  </section><output id="spellnote" hidden></output>`;
  document.body.append(el);
  const panel=$('codex'),select=$('recipes'),pick=$('grimoire'),aim=$('aim'),fire=$('throw');
+ for(const [id,fn] of [['narrow',()=>adjustArea(-1)],['widen',()=>adjustArea(1)],['cancelAim',cancelLaunch]]){
+   const b=$(id);
+   b.onpointerdown=e=>{e.preventDefault();fn()};
+   b.onclick=e=>{if(!e.detail)fn()};
+ }
+ function measure(aim){
+   const bar=$('targeting');
+   if(bar.hidden===!!aim)bar.hidden=!aim;
+   if(!aim)return;
+   const label=(aim.self?'Sobre ti':aim.distance.toFixed(1)+' m')+' · Radio '+aim.radius.toFixed(1)+' m';
+   if($('measurement').textContent!==label)$('measurement').textContent=label;
+ }
  let holding=false,spell=balls[0],level=2,first=null,armed=false,targeting=false,timer;
  const notify=msg=>{const n=$('spellnote');n.textContent=msg;n.hidden=false;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,2400)};
  $('punch').checked=!matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -100,8 +118,8 @@ export function menu(start,reset,activate,prepare,cancel){
  window.addEventListener('blur',()=>holding=false);
  window.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='r')holding=false});
  update();
- return {drawn(p){spell=p;drawn=armed=true;first=null;update()},
-   consume(){if(drawn){drawn=armed=false;update()}},
+ return {measure,drawn(p){spell=p;drawn=armed=true;first=null;update()},
+   consume(){if(drawn){drawn=armed=false;update();return true}},
    get holding(){return holding},get spell(){return spell},get level(){return level},get shake(){return $('punch').checked},
    get aim(){return targeting&&panel.hidden},get open(){return !panel.hidden},notify,
    key(e){
