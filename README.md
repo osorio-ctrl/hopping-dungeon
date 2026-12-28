@@ -46,13 +46,13 @@ Capturas de Chromium de la versión anterior a los controles de pasto y giro. Ta
 
 ## Maga de rubí
 
-El visor usa el personaje animado de `web/mage/maga.glb` sobre el terreno. En **Auto** corre en dirección al movimiento con WASD o un destino táctil. Nada en lagos y mar. Si el modelo aún está cargando, aparece el personaje 2D temporalmente.
+El visor usa el personaje animado de `web/mage/maga.glb` sobre el terreno. A 120 m o menos aparecen la palanca y los botones de movimiento. El desplazamiento devuelve el selector a **Auto**. Puedes girar la cámara mientras caminas y saltar sin soltar la palanca. En el agua los botones cambian a **Rápido** e **Impulso**. Prueba la [natación en el Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?lon=-70&lat=16&range=11). Si el modelo aún está cargando, aparece el personaje 2D temporalmente.
 
 Abre **Maga 3D** para girarla, comprobar sus huesos y recorrer las 12 acciones fotograma por fotograma. El selector del mapa permite repetir una acción sin modificar las físicas del terreno. El visor de detalle también está en `/maga.html` y se puede empaquetar por separado con `npm run mage`.
 
 ### Magia en el mapa
 
-Pulsa **Magia** o **M**, elige uno o dos símbolos y selecciona una forma. **Equipar** cambia los toques del mapa a lanzamientos. **Lanzar** o **Espacio** apunta hacia delante. Mantén el botón para canalizar Chorro o Rayo de sol hasta cuatro segundos. **Caminar** devuelve el control táctil al desplazamiento. **Impacto y cámara** desactiva el golpe de contraste y la sacudida. Por defecto respeta la preferencia de movimiento reducido.
+Pulsa **Magia** o **M**, elige uno o dos símbolos y selecciona una forma. **Equipar** cambia los toques del mapa a lanzamientos. **Lanzar** o **R** apunta hacia delante. Mantén el botón para canalizar Chorro o Rayo de sol hasta cuatro segundos. **Caminar** devuelve el control táctil al desplazamiento. Para desequipar el hechizo y recuperar la barra de zoom en el móvil, abre el grimorio y pulsa **Guardar**. **Impacto y cámara** desactiva el golpe de contraste y la sacudida. Por defecto respeta la preferencia de movimiento reducido.
 
 | Prueba | Resultado |
 |---|---|
@@ -77,7 +77,7 @@ npm ci
 npm start
 ```
 
-Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m de la maga en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Maga** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
+Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 11 m de la maga en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Maga** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
 
 ## Cámara libre
 
@@ -99,12 +99,15 @@ Puedes mover la palanca con un pulgar y girar con el otro. Para encuadrar el Sol
 | Acción | Controles |
 | --- | --- |
 | Acercar y alejar | Rueda, pellizco, barra inferior o + y − |
-| Desplazarte | Arrastra el terreno o usa WASD. Mayús acelera el movimiento |
+| Caminar | Palanca izquierda o WASD. Desde lejos puedes arrastrar el terreno |
+| Correr | Pulsa **Correr** para alternar o mantén Mayús |
+| Saltar | **Saltar** o Espacio. Puedes dirigir el salto en el aire |
+| Esquivar hacia atrás | **Esquivar** o C |
 | Elegir un punto | De lejos, toca el planeta para centrarlo. A menos de 450 m, toca el suelo para caminar |
 | Probar la vegetación | **Pasto** muestra u oculta las plantas y la cobertura lejana. **Giro** rota la cámara hasta que vuelvas a pulsarlo o gires a mano |
-| Girar e inclinar | Arrastra con dos dedos o con el botón derecho. También sirven Q/E y las flechas |
+| Girar e inclinar | Cerca de la maga arrastra con un dedo. Desde lejos usa dos dedos o el botón derecho. También sirven Q/E y las flechas |
 | Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
-| Nadar | La maga nada automáticamente al entrar en un lago o en el mar |
+| Nadar | La maga nada automáticamente al entrar en un lago o en el mar. **Impulso** o Espacio da una brazada rápida. Sobre el hielo camina |
 | Consultar el clima | **Clima** muestra viento, temperatura, humedad, presión, nubes, ascenso y turbulencia. Elige superficie, 700 o 300 hPa |
 | Ajustar la imagen | Cambia el tamaño del píxel entre 1× y 4× |
 | Cielo y luz | Pulsa la nube para controlar el reloj, las nubes, la cámara y el sistema solar |

@@ -61,7 +61,7 @@ export function actors(C,scene,getHeight,inLake,stones=false){
   }
   let playerImage;
   let last=-Infinity;
-  function tick({lon,lat,range},height,t,moving,left,hasModel=false,detached=false){
+  function tick({lon,lat,range},height,t,moving,left,hasModel=false,detached=false,lift=0){
     collection.show=range<2500;
     if(!collection.show)return found.size;
     const water=height<.2||inLake(lon,lat);
@@ -71,8 +71,8 @@ export function actors(C,scene,getHeight,inLake,stones=false){
     const pixels=clamp(3200/range,18,140)*clamp((2400-range)/1600,0,1);
     player.width=player.height=pixels;
     player.pixelOffset=new C.Cartesian2(0,pixels*(.13-(moving?.07*Math.abs(Math.sin(t/110)):0)));
-    player.position=C.Cartesian3.fromDegrees(lon,lat,height+.1);
-    if(t-last>120){refresh(lon,lat,range,t,detached);last=t;}
+    player.position=C.Cartesian3.fromDegrees(lon,lat,height+.1+lift);
+    if(t-last>120){refresh(lon,lat,range,t,detached||lift>1.5);last=t;}
     return found.size;
   }
   return {tick};

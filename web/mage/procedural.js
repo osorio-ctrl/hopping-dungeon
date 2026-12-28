@@ -67,12 +67,24 @@ const gestures={
 };
 export function pose(C,actor,rig){
  const nodes=rig.bones.map(b=>actor.getNode(b.name)),hair=locks(),contacts=[];
- const m=rig.bones.map(b=>b.local);
+ const m=rig.bones.map(b=>b.local),restHip=rig.data.nodes[rig.data.skins[0].joints[1]].translation[1];
  let time=0,sink=0;
  const world=i=>rig.bones[i].parent?mul(world(rig.bones.indexOf(rig.bones[i].parent)),m[i]):m[i];
- return function step(action,phase,dt,focus,facing,base,sample,air,cast){
+ return function step(action,phase,dt,focus,facing,base,sample,air,cast,body){
    time+=dt;
+   // The glTF jump contains its own rise. Let physics carry the body
+   // once and retain the authored tuck, arm swing and staff motion.
    rig.sample(action,phase);
+   if(body?.action==='Walk'){
+     for(const i of [1,3,7,8,9,19,20,21]){
+       const rotation=rig.bones[i].rotation;
+       const angle=2*Math.atan2(rotation[0],rotation[3]);
+       twist(m[i],0,-angle*.43);
+     }
+     m[1][13]=restHip*.55+m[1][13]*.45;
+   }
+   if(body&&(action==='Jump'||action==='Fall'))m[1][13]=restHip;
+   if(body&&action==='Dodge')m[0][14]=0;
    const scale=2.15,c=cos(facing),s=sin(facing);
    const at=(x,z)=>point(focus,(s*x+c*z)*scale,(-c*x+s*z)*scale);
    const ground=(x,z)=>{

@@ -28,7 +28,7 @@ export function menu(start,reset,activate){
  <div class="arow" id="power">Forma <button>I</button><button>II</button><button>III</button></div>
  <p id="desc"></p>
  <div class="arow"><label><input id="punch" type="checkbox"> Impacto y cámara</label><button id="renew">Restaurar</button></div>
- <button id="equip">Equipar</button>
+ <div class="arow gear"><button id="equip">Equipar</button><button id="unequip" hidden>Guardar</button></div>
  </section><output id="spellnote" hidden></output>`;
  document.body.append(el);
  const panel=$('codex'),select=$('recipes'),pick=$('grimoire'),aim=$('aim'),fire=$('throw');
@@ -53,7 +53,7 @@ export function menu(start,reset,activate){
    [...$('power').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===level-1));
    $('equip').textContent='Equipar '+spell.name;
    pick.innerHTML=armed?'<span>✦</span> '+spell.name+' '+['I','II','III'][level-1]:'<span>✦</span> Magia';
-   aim.hidden=fire.hidden=!armed;
+   aim.hidden=fire.hidden=$('unequip').hidden=!armed;
    aim.setAttribute('aria-pressed',targeting);
    aim.textContent=targeting?'Caminar':'Apuntar';
    document.body.classList.toggle('aiming',targeting);
@@ -71,6 +71,7 @@ export function menu(start,reset,activate){
  pick.onclick=()=>show(true);
  $('dismiss').onclick=()=>show(false);
  $('equip').onclick=()=>{armed=targeting=true;activate();show(false);notify('Toca el terreno o pulsa Lanzar')};
+ $('unequip').onclick=()=>{armed=targeting=holding=false;show(false)};
  $('renew').onclick=()=>{if(!reset())return;show(false);notify('Relieve y clima restaurados')};
  aim.onclick=()=>{targeting=!targeting;update()};
  fire.style.touchAction='none';
@@ -81,7 +82,7 @@ export function menu(start,reset,activate){
  fire.onpointerup=fire.onpointercancel=fire.onlostpointercapture=()=>{holding=false};
  fire.onclick=e=>{if(e.detail===0)start()};
  window.addEventListener('blur',()=>holding=false);
- window.addEventListener('keyup',e=>{if(e.code==='Space')holding=false});
+ window.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='r')holding=false});
  update();
  return {get holding(){return holding},get spell(){return spell},get level(){return level},get shake(){return $('punch').checked},
    get aim(){return targeting&&panel.hidden},get open(){return !panel.hidden},notify,
@@ -89,7 +90,7 @@ export function menu(start,reset,activate){
      if(e.repeat)return false;
      if(e.key==='Escape'&&(!panel.hidden||targeting)){targeting=false;show(false);return true}
      if(e.key.toLowerCase()==='m'){show(panel.hidden);return true}
-     if(e.code==='Space'&&panel.hidden&&armed){holding=true;start();return true}
+     if(e.key.toLowerCase()==='r'&&panel.hidden&&armed){holding=true;start();return true}
      return false;
    }};
 }

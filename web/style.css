@@ -201,10 +201,58 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 #arcana #renew{font-size:11px;height:31px;color:#ffd8a5}
 #arcana label{display:flex;align-items:center;gap:5px}
 #desc{color:#c6d4ed;line-height:1.4;min-height:32px;margin-bottom:3px}
-#equip{width:100%;margin-top:12px}
+#codex .gear{margin-top:12px}
+#equip{flex:1}
 #spellnote{position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);white-space:nowrap;font:12px monospace;background:#0a1226e8;border-radius:4px;padding:6px 9px;color:#ffeaac}
 .aiming #globe canvas{cursor:crosshair}
 @media(max-width:630px){#arcana{bottom:93px}#castbar button{padding:0 8px;font-size:11px}#castbar{gap:4px}#arcana:has(#codex:not([hidden])){bottom:14px}#codex{max-height:94dvh}body:has(#codex:not([hidden])) :is(.travel,.zoom,#stats){visibility:hidden}}
 @media(max-height:555px){#arcana{bottom:83px}#arcana:has(#codex:not([hidden])){bottom:6px}#codex{max-height:95dvh}}
 @media(max-width:850px){body:has(#aim:not([hidden])) #stats{display:none}body:has(#aim:not([hidden])) #arcana{left:calc(50% - 23px)}body:has(#aim:not([hidden])) #arcana:has(#codex:not([hidden])){left:50%}}
 @media(max-width:620px){.aiming :is(#mageTools,header,#inventory){display:none}.aiming #weather{top:var(--pad)}.aiming #climate{top:calc(var(--pad) + 50px)}}
+
+/* Near the mage, reserve each thumb its own pointer surface. */
+#movement{--base:max(91px,calc(71px + env(safe-area-inset-bottom)));--diam:clamp(94px,28vw,126px)}
+#mageStick,#moves{position:fixed;bottom:var(--base);touch-action:none;user-select:none;-webkit-touch-callout:none}
+#mageStick{left:var(--pad);display:grid;place-items:center;width:var(--diam);aspect-ratio:1;cursor:move;border:1px solid #c3e3ff99;border-radius:50%;background:radial-gradient(circle,#192a424d 47%,#07163299 48%);box-shadow:0 3px 9px #04182d33}
+#mageStick i{width:35%;aspect-ratio:1;background:#9aede0dc;box-shadow:0 2px 6px #02091c66;border:2px solid #e0fff5;border-radius:50%;pointer-events:none}
+#moves{right:var(--pad);width:132px;height:124px;pointer-events:none}
+#moves button{position:absolute;pointer-events:auto;touch-action:none;background:#0b1932d9;border-radius:50%;color:#f0f9ff;border-color:#b2dbeca6;box-shadow:0 2px 6px #0713246b;align-content:center;font-size:10px;gap:3px;padding:0}
+#moves svg{width:22px;height:22px;stroke-linejoin:round;stroke-linecap:round}
+#moves #jump{bottom:0;right:0;width:70px;height:70px;color:#ffdf94;border:2px solid #ffdc92;font-size:12px}
+#moves #sprint{right:67px;bottom:69px;width:50px;height:50px}
+#moves #dodge{right:80px;bottom:3px;width:58px;height:58px}
+#moves button:disabled{opacity:.48}
+#moves button[aria-pressed=true],#moves button:active{background:#104047e8;color:#99fff2;border-color:#99fff2}
+.swimming #moves #jump{color:var(--cyan);border-color:var(--cyan)}
+.swimming #jump svg{transform:rotate(90deg)}
+.clean #movement,.flying #movement,.weather-open #movement,body:has(:is(#codex,#skyPanel,#mageView):not([hidden])) #movement{display:none}
+.playing .zoom{bottom:calc(147px + var(--pad));right:calc(var(--pad) + 4px)}
+.playing #stats{bottom:22px}
+@media(max-width:850px){
+  .playing #stats{display:none}
+  .playing .zoom{bottom:calc(158px + var(--pad))}
+  .playing #arcana:has(#aim:not([hidden])):not(:has(#codex:not([hidden]))){left:50%;bottom:25px}
+  .playing:has(#aim:not([hidden])) .travel{display:none}
+  .playing #arcana:not(:has(#aim:not([hidden]),#codex:not([hidden]))){bottom:24px;left:var(--pad);transform:none}
+  .playing .travel{left:auto;right:var(--pad);transform:none;gap:4px;padding:4px}
+  .playing .travel button{font-size:12px;padding:0 6px}
+  .playing #distance{width:min(29vw,200px)}
+}
+@media(max-width:365px){
+  .playing #distance{width:22vw}
+  .playing #castbar button{padding:0 5px}
+  .playing .travel button{font-size:11px;padding:0 4px}
+}
+@media(max-height:565px) and (min-width:510px){
+  #movement{--base:27px;--diam:92px}
+  .playing .zoom{bottom:102px;right:12px;gap:5px}
+  .playing .zoom button{height:34px;min-width:41px}
+  .playing #stats{display:none}
+  .playing .travel{left:49%;right:auto;transform:translateX(-50%);bottom:21px}
+  .playing #distance{width:16vw}
+  .playing #arcana:not(:has(#codex:not([hidden]))){left:49%;bottom:84px;transform:translateX(-50%)}
+  .playing #arcana:has(#aim:not([hidden])):not(:has(#codex:not([hidden]))){bottom:24px}
+}
+@media(max-height:350px) and (min-width:510px){
+  .playing .zoom #tilt{display:none}
+}

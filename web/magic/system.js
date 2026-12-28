@@ -14,7 +14,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight)
    field.clear();casts=[];cast=shield=null;shock=0;return true;
  }
  function start(q){
-   if(cast||state.free)return;
+   if(cast||state.free||state.body?.lift||state.body?.roll)return;
    if(state.range>105){activate();ui.notify('Acercando la cámara. Vuelve a lanzar.');return}
    const {spell,level}=ui;
    const self=spell.family==='ward'||['renew','rebirth','sanctuary'].includes(spell.op)||(!q&&spell.op==='life');

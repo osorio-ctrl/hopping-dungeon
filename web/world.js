@@ -1,6 +1,6 @@
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 export const wrap=x=>((x+180)%360+360)%360-180;
-export const MIN=16,MAX=20500000;
+export const MIN=7,MAX=20500000;
 export const distanceAt=t=>MIN*Math.pow(MAX/MIN,clamp(t,0,1));
 export const zoomAt=distance=>Math.log(clamp(distance,MIN,MAX)/MIN)/Math.log(MAX/MIN);
 export function cameraPitch(distance,tilt){

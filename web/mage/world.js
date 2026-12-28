@@ -1,6 +1,7 @@
 import {decode} from './skin.js';
 import {pose} from './procedural.js';
 import {bytes} from '../assets.js';
+import {playRange} from './motion.js';
 import {labels} from './clips.js';
 
 // Geographic bearing is clockwise from north. East is zero in the local ENU frame.
@@ -64,8 +65,11 @@ export function mage(C,scene,query,widget,inLake){
     const {lon,lat,range,heading,travel,free}=state;
     if(!actor||failed)return false;
     const water=!frozen&&(surface<.2||inLake(lon,lat));
-    const action=cast?.action||menu.value||(water?'Swim':moving?'Run':'Idle');
-    const height=surface+(action==='Swim'&&water?-.78:.025);
+    const body=range<=playRange&&!free&&!menu.value&&!cast?state.body:null;
+    const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
+    const action=cast?.action||menu.value||(motion==='Walk'?'Run':motion);
+    const base=surface+(body?.lift??0);
+    const height=base+(action==='Swim'&&water?-.78:.025);
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
     actor.show=(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
     if(!actor.show)return false;
@@ -79,12 +83,12 @@ export function mage(C,scene,query,widget,inLake){
       actor.activeAnimations.removeAll();
       actor.activeAnimations.add({name:action,loop:C.ModelAnimationLoop.REPEAT});
       active=action;clock=0;
-      menu.dataset.active=action;
     }
+    menu.dataset.active=body?motion:action;
     step??=pose(C,actor,rig);
     const duration=rig.clips[action].duration;
-    clock=(clock+dt)%duration;
-    debug=step(action,cast?.progress??clock/duration,dt,state,facing,surface,sample,air,cast);
+    clock=(clock+dt*(body?.rate??1))%duration;
+    debug=step(action,cast?.progress??body?.phase??clock/duration,dt,state,facing,base,sample,air,cast,body);
     return true;
   }
   return {tick,ready,get debug(){return debug},get model(){return actor;}};

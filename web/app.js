@@ -8,6 +8,8 @@ import {installGuide} from './flora/guide.js';
 import {vegetation} from './flora/system.js';
 import {freeCamera} from './free-camera.js';
 import {installSky} from './sky/system.js';
+import {advance,locomotion,playRange} from './mage/motion.js';
+import {controls} from './mage/controls.js';
 import {mage} from './mage/world.js';
 import {surfaceHeight} from './grass/horizon.js';
 import {installJoins} from './joins.js';
@@ -109,7 +111,7 @@ async function boot(){
   const scree=rocks?rubble(C,scene,lakes.contains):null;
   scree?.ready.catch(failure);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
-    range:number('range',24,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
+    range:number('range',11,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
   let last=0,lastPlan=-Infinity,first=true,frames=0;
   let planKey;
@@ -162,8 +164,18 @@ async function boot(){
   const dome=await installSky(C,scene,mat,state,climate,query,mobile,setSpin,flora.lighting);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   let tap=null;
+  state.body=locomotion();
+  const pad=controls(()=>{
+    walking=null;tap=null;setSpin(false);dome.ui.reset();$('action').value='';
+  });
+  const stepHeight=(x,y)=>{const z=ground(x,y);return scree?.top(x,y,z)??z};
+  function support(lon,lat){
+    const height=stepHeight(lon,lat);
+    const water=(height<.2||lakes.contains(lon,lat))&&!(field.cell({lon,lat}).heat<-.1);
+    return {height,water};
+  }
   function stopControls(){
-    keys.clear();pointers.clear();tap=walking=null;setSpin(false);
+    keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
   }
   const spells=magic(C,scene,mat,state,field,ground,lakes.contains,()=>{
     stopControls();dome.ui.reset();state.tilt=39;zoom(Math.log(26));$('action').value='';
@@ -171,7 +183,9 @@ async function boot(){
     work.longitude=lon*rad;work.latitude=lat*rad;
     return surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
   });
-  const flight=freeCamera(C,camera,state,axis,stopControls,dome.ui);
+  const flight=freeCamera(C,camera,state,axis,()=>{
+    stopControls();state.body=locomotion();
+  },dome.ui);
   $('spin').onclick=()=>{dome.ui.cancel();setSpin(!rotating);};
   $('meadow').onclick=()=>{
     mat.uniforms.meadows=1-mat.uniforms.meadows;
@@ -191,17 +205,18 @@ async function boot(){
   function go(lon,lat){
     flight.toggle(false);
     dome.ui.reset();
+    stopControls();state.body=locomotion();delete state.travel;
     state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   $('plus').onclick=()=>zoom(goal-.95);
   $('minus').onclick=()=>zoom(goal+.95);
-  $('near').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(24));};
+  $('near').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(11));};
   $('far').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(MAX));};
   $('distance').oninput=()=>zoom(Math.log(distanceAt(+$('distance').value/1000)));
   $('grid').onclick=()=>{block=block%4+1;pixelSize();};
   $('tilt').onclick=()=>{dome.ui.reset();state.tilt=state.tilt<28?43:state.tilt<60?72:21;};
   $('action').onchange=()=>{flight.toggle(false);dome.ui.reset();if($('action').value)zoom(Math.log(16));$('action').blur();};
-  $('inspect').addEventListener('click',()=>{dome.ui.reset();keys.clear();walking=null;});
+  $('inspect').addEventListener('click',()=>{dome.ui.reset();stopControls();});
   $('help').onclick=()=>{stopControls();flight.stopInput();help.showModal();};
   for(const [name,lon,lat,range,heading] of places){
     const b=document.createElement('button');b.textContent=name;
@@ -246,7 +261,7 @@ async function boot(){
       return;
     }
     if(d>1&&l>1){zoom(goal+Math.log(d/l)*1.45);if(Math.abs(l-d)<3)rotate(dx,dy);}
-    else if(e.buttons===2||e.shiftKey)rotate(dx,dy);
+    else if(e.buttons===2||e.shiftKey||(!tap&&state.range<=playRange))rotate(dx,dy);
     else if(!tap)shift(state.heading+Math.atan2(-dx,dy),Math.hypot(dx,dy)*state.range/Math.max(innerWidth,innerHeight)*1.15);
   };
   canvas.onpointerup=e=>{
@@ -260,7 +275,8 @@ async function boot(){
       if(point){
         const p=C.Cartographic.fromCartesian(point),lon=p.longitude/rad,lat=p.latitude/rad;
         if(spells.ui.aim)spells.start({lon,lat});
-        else if(state.range>450)go(lon,lat);else walking={lon,lat};
+        else if(state.range>450)go(lon,lat);
+        else{$('action').value='';walking={lon,lat};}
       }
     }
     pointers.delete(e.pointerId);tap=null;
@@ -273,7 +289,16 @@ async function boot(){
       return;
     }
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
-    if(!state.free&&spells.ui.key(e)){e.preventDefault();return}
+    if(!state.free&&spells.ui.key(e)){
+      if(spells.ui.open)stopControls();
+      e.preventDefault();return;
+    }
+    if(spells.ui.open)return;
+    if(!state.free&&state.range<=playRange&&(e.code==='Space'||e.key.toLowerCase()==='c')){
+      e.preventDefault();
+      if(!e.repeat&&!spells.cast)pad.request(e.code==='Space'?'jump':'dodge');
+      return;
+    }
     const k=e.key.toLowerCase();
     if(!e.repeat&&(k==='f'||(k==='escape'&&state.free))){
       e.preventDefault();flight.toggle(!state.free);return;
@@ -289,10 +314,29 @@ async function boot(){
     }
   });
   window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-  window.addEventListener('blur',()=>{stopControls();flight.stopInput();});
+  function pauseInput(){stopControls();flight.stopInput();}
+  window.addEventListener('blur',pauseInput);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseInput()});
+  $('grimoire').addEventListener('click',stopControls);
   function move(dt){
     rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowup','arrowdown')*dt*140);
-    const x=axis('d','a'),y=axis('w','s');
+    const input=pad.read(),x=axis('d','a')+input.x,y=axis('w','s')+input.y;
+    if(state.range<=playRange){
+      let strength=Math.hypot(x,y),direction=state.heading+Math.atan2(x,y),remaining;
+      if(strength)walking=null;
+      if(walking){
+        const east=wrap(walking.lon-state.lon)*Math.cos(state.lat*rad),north=walking.lat-state.lat;
+        remaining=Math.hypot(east,north)*111195;
+        direction=Math.atan2(east,north);strength=1;
+      }
+      if(strength||input.jump||input.dodge)$('action').value='';
+      const moved=advance(state.body,state,{...input,direction,strength,remaining,
+        run:input.run||keys.has('shift'),factor:spells.speed},dt,support);
+      if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
+      if(moved)left=Math.sin(direction-state.heading)<0;
+      return moved;
+    }
+    if(state.body.action!=='Idle'||state.body.buffer)state.body=locomotion();
     const speed=spells.speed*Math.max(5,state.range*.23)*(keys.has('shift')?3:1)*dt;
     if(x||y){
       state.travel=state.heading+Math.atan2(x,y);
@@ -322,7 +366,13 @@ async function boot(){
       flight.step(dt,keys.has('shift'));
     }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
     spells.step(dt,observer);
-    const moving=!state.free&&!spells.cast&&move(dt);
+    const playing=!state.free&&state.range<=playRange;
+    if(spells.ui.open||spells.cast||help.open){
+      pad.read();
+      if(playing)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
+    }
+    const moving=!state.free&&!spells.cast&&!spells.ui.open&&!help.open&&move(dt);
+    pad.display(playing&&!first,state.body);
     if(rotating&&!help.open)observer.heading+=dt*.34;
     const view=dome.start(t);
     const {lon,lat,heading}=observer;
@@ -343,7 +393,8 @@ async function boot(){
     }
     terrain.stream.tick();
     if(!state.free){
-      const target=scree?.top(lon,lat,surface)??surface;
+      const supportHeight=scree?.top(lon,lat,surface)??surface;
+      const target=supportHeight+clamp((32-range)/16,0,1)*(.98+.35*state.body.lift);
       let pitch=cameraPitch(range,state.tilt)*rad;
       // Keep the camera on the visible side of local ridges on steep ground.
       if(range<50000){
@@ -377,10 +428,9 @@ async function boot(){
       if(Number.isFinite(home))surface=home;
     }
     const standing=scree?.top(state.lon,state.lat,surface)??surface;
-    const stepHeight=(x,y)=>{const z=ground(x,y);return scree?.top(x,y,z)??z};
     const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.cast,field.cell(state).heat<-.1);
     spells.render(observer,floor,character.debug?.ruby);
-    const count=cast.tick(observer,floor,t,moving,left,hasModel,!!state.free);
+    const count=cast.tick(observer,floor,t,moving,left,hasModel,!!state.free,state.body.lift);
     if(frames++%3===0){
       $('gems').value=String(count);
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
