@@ -62,7 +62,7 @@ async function boot(){
   decode.width=decode.height=1;
   const mobile=matchMedia('(pointer: coarse)').matches;
   if(globalThis.HD_LOGO)C.CreditDisplay.cesiumCredit=new C.Credit('<a href="https://cesium.com/"><img src="'+globalThis.HD_LOGO+'" title="Cesium ion"/></a>',true);
-  const rocks=fields?{fields,lake:lakeIndex(lakePolygons(geometry))}:null;
+  const rocks=fields?{fields,lake:lakeIndex(lakePolygons(geometry)),walls:query.get('paredes')==='1'}:null;
   const terrain=terrainProvider(C,data,mobile,rocks);
   let widget;
   try{
@@ -92,7 +92,7 @@ async function boot(){
   globe.tileCacheSize=mobile?240:420;
   globe.loadingDescendantLimit=mobile?8:14;
   globe.baseColor=C.Color.fromCssColorString('#3478a1');
-  const mat=appearance(C,scene,atlas,data,!!rocks);
+  const mat=appearance(C,scene,atlas,data,!!rocks,rocks?.walls);
   const joins=installJoins(C,scene,mat,!!rocks);
   const lakes=lakeMap(C,scene,mat,geometry);
   const shore=shoreline(C,scene,mat);
@@ -367,7 +367,15 @@ async function boot(){
       if(first&&Number.isFinite(h)){
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
-        if(query.has('free'))requestAnimationFrame(()=>{if(!state.free)flight.toggle(true);});
+        if(query.has('free'))requestAnimationFrame(()=>{
+          if(state.free)return;
+          flight.toggle(true);
+          // Reproducible viewpoint while Cesium refines the floor under the camera.
+          if(state.free&&query.has('altura'))Object.assign(state.free,{
+            lon:state.lon,lat:state.lat,heading:state.heading,pitch:number('pitch',0,-89,89)*rad,
+            initialAGL:number('altura',state.range,1.65,MAX)
+          });
+        });
       }
     }
   }

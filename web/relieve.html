@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relieve alpino · Hopping Dungeon</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080f20;color:#e8f1fc;font:16px system-ui,sans-serif}
+main{display:grid;justify-items:center;gap:9px;padding:12px 8px;margin:auto;max-width:540px}
+header,nav,footer{width:100%;display:flex;gap:6px;align-items:center;justify-content:space-between}
+h1{font-size:18px;margin:0}small{color:#87d5ca;font:13px monospace}
+button,a{color:inherit;background:#152440;border:1px solid #394c6c;border-radius:7px;padding:10px 4px;font:600 14px system-ui;cursor:pointer;flex:1;text-align:center;text-decoration:none}
+button[aria-pressed=true]{background:#234451;border-color:#8bdad1;color:#b6f8ed}
+a{background:#f6d487;color:#182437;border-color:transparent;padding:12px}
+figure{width:min(100%,385px,calc((100svh - 250px)*385/680));min-width:220px;aspect-ratio:385/680;position:relative;margin:0;overflow:hidden;border-radius:9px;touch-action:pan-y;cursor:ew-resize;user-select:none}
+img{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+#newView{clip-path:inset(0 0 0 var(--split))}
+i{position:absolute;top:0;bottom:0;left:var(--split);width:2px;background:white;box-shadow:0 1px 6px #0018;pointer-events:none}
+i:after{content:'‹  ›';position:absolute;top:49%;left:1px;transform:translate(-50%,-50%);background:#10203cde;border:1px solid white;border-radius:50%;width:36px;text-align:center;font:22px/36px system-ui}
+label{display:flex;gap:8px;width:100%;align-items:center;font-size:14px;font-weight:600}
+input{flex:1;min-width:40px;margin:0;accent-color:#8bdad1}
+p{color:#b9c9e0;font:14px/1.5 system-ui;margin:0;width:100%}
+</style>
+<main>
+<header><h1>Relieve alpino</h1><small>HOPPING DUNGEON</small></header>
+<nav aria-label="Encuadre">
+<button>Pared</button><button>Ladera</button><button>Nieve</button><button>Valle</button>
+</nav>
+<figure style="--split:50%">
+<img id="oldView" alt="Captura anterior"><img id="newView" alt="Captura nueva"><i></i>
+</figure>
+<label><span id="left"></span><input type="range" value="50" aria-label="División entre capturas"><span id="right"></span></label>
+<p id="detail" aria-live="polite"></p>
+<footer><a href="./">Abrir en 3D</a></footer>
+</main>
+<script>
+const shots=[
+  ['pared',6.9933,45.8800,12,23,34,'Los salientes y las fracturas están en prueba. Desliza la línea para comparar la misma pared a 12 m del suelo.'],
+  ['ladera',6.9933,45.8804,232,92,-70,'La guía de elevación suaviza los saltos entre muestras que formaban la cuadrícula.'],
+  ['nieve',7.0631,45.8104,214,333,-28,'La misma corrección en la cresta nevada, con las sombras y la roca expuesta.'],
+  ['valle',7.0636,45.7789,42,187,6,'La capa de bosque respeta el color y la pendiente de las montañas lejanas.']
+];
+const $=s=>document.querySelector(s),buttons=[...document.querySelectorAll('button')];
+const range=$('input'),frame=$('figure');
+function select(index){
+  const [file,lon,lat,altura,heading,pitch,detail]=shots[index];
+  buttons.forEach((button,i)=>button.setAttribute('aria-pressed',index===i));
+  $('#oldView').src='comparacion/'+file+'-a.png';
+  $('#newView').src='comparacion/'+file+'-b.png';
+  $('#left').textContent=index?'Antes':'Actual';
+  $('#right').textContent=index?'Corregido':'Prueba';
+  $('#detail').textContent=detail;
+  $('a').textContent=index?'Ver la corrección en 3D':'Probar la pared en 3D';
+  $('a').href='./?'+new URLSearchParams({free:1,lon,lat,altura,range:altura,heading,pitch,
+    hour:15,date:'2026-12-28',cover:15,block:1,paredes:index?0:1});
+  range.value=50;range.oninput();
+}
+range.oninput=()=>frame.style.setProperty('--split',range.value+'%');
+function drag(e){
+  const box=frame.getBoundingClientRect();
+  range.value=(e.clientX-box.left)*100/box.width;
+  range.oninput();
+}
+frame.onpointerdown=e=>{frame.setPointerCapture(e.pointerId);drag(e);};
+frame.onpointermove=e=>{if(frame.hasPointerCapture(e.pointerId))drag(e);};
+buttons.forEach((b,i)=>b.onclick=()=>select(i));
+select(0);
+</script>
+</html>

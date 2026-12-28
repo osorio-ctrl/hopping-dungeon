@@ -1,7 +1,7 @@
 // Reuse the globe's periodic Earth-fixed noise. Filter joints and grain
 // independently so they dissolve before the pixel footprint exceeds their width.
 export const mineralSource=`
-vec3 hdStone(vec3 p,vec3 n,vec3 up,float h,float px,vec3 eye,float iron){
+vec3 hdStone(vec3 p,vec3 n,vec3 up,float h,float px,vec3 eye,float iron,float wall){
   float coarse=hdDetail(p,32u,px),chips=hdDetail(p,512u,px);
   float chips2=hdDetail(p,4096u,px);
   float fleck=hdDetail(p,32768u,px);
@@ -18,7 +18,7 @@ vec3 hdStone(vec3 p,vec3 n,vec3 up,float h,float px,vec3 eye,float iron){
   vec3 base=mix(vec3(.635,.591,.54),vec3(.74,.394,.282),iron);
   float dark=layers*(.24+.73*planes)*(1.-smoothstep(3.,21.,px));
   base*=.77+.26*coarse+.21*chips-.13*dark+.095*planes;
-  base+=vec3(.11,.082,.036)*smoothstep(.48,.69,chips2);
+  base+=vec3(.11,.082,.036)*(1.-.68*wall)*smoothstep(.48,.69,chips2);
   base*=1.-.32*crack-.22*small-.17*dust+.13*(silt-.5);
   // Reconstruct a perturbed surface gradient from fine mineral relief.
   float relief=.024*chips2+.006*fleck+.0018*silt+.00056*grain-.046*crack-.009*small;

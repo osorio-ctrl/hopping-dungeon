@@ -1,3 +1,4 @@
+import {carveWalls} from '../rocks/walls.js';
 import {uplift} from '../rocks/relief.js';
 import {SIZE,MAX_Z,MAX_LITHIC_Z,bbox,measuredGrid,diagnostics,tileAt} from './dem.js';
 import {matchingRegions,regionalGuide,regionalTile} from './regional-terrain.js';
@@ -12,11 +13,15 @@ export function terrainProvider(C,base,mobile,rocks){
     (z<=MAX_LITHIC_Z&&Math.abs(90-(y+.5)*180/2**z)<80)||
     matchingRegions(bbox(z,x,y),z).length>0;
   const stream=createTileStream(async(x,y,z)=>{
-    const grid=await measuredGrid(z,x,y,{model:true,base});
+    const border=!!rocks?.walls&&z>=14;
+    const grid=await measuredGrid(z,x,y,{model:true,base,smoothGuide:!!rocks,border});
     const guide=await regionalGuide(grid,z);
     const modeled=await modelTile(guide,options);
-    const original=await regionalTile(modeled,x,y,z,true);
-    return rocks?uplift(original,grid.bounds,SIZE,base,rocks.fields,rocks.lake):original;
+    const {bounds,side}=grid;
+    const original=await regionalTile(modeled,x,y,z,true,bounds,side);
+    if(!rocks)return original;
+    const ground=uplift(original,bounds,side,base,rocks.fields,rocks.lake);
+    return border?carveWalls(ground,bounds,side):ground;
   },{concurrency:mobile?6:10,speculative:2,budget:mobile?220:480});
   C.TerrainProvider.heightmapTerrainQuality=.58;
   const provider=new C.CustomHeightmapTerrainProvider({

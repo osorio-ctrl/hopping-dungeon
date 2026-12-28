@@ -113,7 +113,7 @@ vec3 shafts(vec3 col,vec3 ray,float depth,float sun,float direct){
 }
 // Crown-scale noise and landscape-scale stands on the original terrain.
 // Geographic UVs use a packed local IGBP window, never the camera heading.
-vec3 forestHills(vec3 col,vec3 world,float dist,float sun){
+vec3 forestHills(vec3 col,vec3 world,float dist,float grade){
   if(woodWindow.w<.5||dist<92.||dist>165000.)return col;
   vec3 up=normalize(world*vec3(1.,1.,1.0067395));
   float h=dot(world,up)-6378137.*sqrt(1.-.00669438*up.z*up.z);
@@ -132,12 +132,11 @@ vec3 forestHills(vec3 col,vec3 world,float dist,float sun){
   forest*=(1.-smoothstep(.37,.49,extent))*smoothstep(110.,215.,dist)*(1.-smoothstep(78000.,165000.,dist));
   forest*=smoothstep(1.5,6.,h)*(1.-smoothstep(limit-230.,limit+90.,h));
   if(forest<.01)return col;
-  float rough=field3(p*19.);
-  float tops=mix(field3(p*81.),rough,smoothstep(1200.,6000.,dist));
-  float detail=mix(tops,field3(p*255.),.32*(1.-smoothstep(450.,2600.,dist)));
-  float value=mix(detail,.68*d+.32*rough,smoothstep(4100.,26500.,dist));
-  vec3 green=mix(vec3(.035,.164,.139),vec3(.26,.54,.18),smoothstep(.16,.84,value));
-  green+=vec3(.13,.11,.016)*smoothstep(.57,.83,tops)*(1.-smoothstep(700.,3700.,dist));
-  green*=.57+.44*max(0.,sun)+.52*(d-.5);
-  return mix(col,green*mix(vec3(1.),col*2.,.38),forest*mix(.49,.87,smoothstep(950.,2650.,dist)));
+  // Modulate the lit ground. Never repaint snow, stone or the sky green.
+  forest*=smoothstep(.008,.07,col.g-max(col.b,col.r))*smoothstep(.70,.91,grade);
+  if(forest<.01)return col;
+  float crowns=(field3(p*46.)-.5)*(1.-smoothstep(450.,2000.,dist));
+  float stand=(field3(p*8.)-.5)*(1.-smoothstep(1600.,6500.,dist));
+  float shade=.86+.22*crowns+.15*stand+.11*(d-.5);
+  return mix(col,col*vec3(.97,.99,1.06)*shade,forest);
 }`;

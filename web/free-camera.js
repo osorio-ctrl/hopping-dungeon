@@ -15,6 +15,7 @@ export function fly(pose,forward,right,up,dt,boost,dolly=0){
   const advance=forward*step+dolly*Math.max(8,pose.clearance);
   const along=advance*Math.cos(pose.pitch),across=right*step;
   const distance=Math.hypot(along,across);
+  if(distance||up||dolly)delete pose.initialAGL;
   if(distance){
     const heading=pose.heading+Math.atan2(across,along);
     [pose.lon,pose.lat]=destination(pose.lon,pose.lat,heading,distance);
@@ -98,7 +99,10 @@ export function freeCamera(C,camera,state,axis,stop,sky){
   for(const [id,dir] of [['rise',1],['descend',-1]]){
     const el=$(id);
     function nudge(){
-      if(state.free)state.free.altitude+=dir*Math.max(1,state.free.clearance*.12);
+      if(state.free){
+        delete state.free.initialAGL;
+        state.free.altitude+=dir*Math.max(1,state.free.clearance*.12);
+      }
     }
     el.onpointerdown=e=>{
       el.setPointerCapture(e.pointerId);
@@ -124,6 +128,7 @@ export function freeCamera(C,camera,state,axis,stop,sky){
   function place(height,elevation){
     const p=state.free;
     if(elevation!==undefined)p.pitch=clamp(elevation,-limit,limit);
+    if(p.initialAGL!==undefined&&Number.isFinite(height))p.altitude=height+p.initialAGL;
     constrain(p,height);
     C.Cartesian3.fromDegrees(p.lon,p.lat,p.altitude,C.Ellipsoid.WGS84,point);
     camera.setView({destination:point,orientation:{heading:p.heading,pitch:p.pitch,roll:0}});

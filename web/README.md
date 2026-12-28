@@ -33,7 +33,13 @@ La integración parte de la revisión `3f653c2` de `atmosphere-seamless-preview`
 
 ## Uniones de la malla
 
-[joins.js](joins.js) trata las uniones al dibujar el terreno con Cesium 1.127. El ajuste de posición se limita al perímetro de las teselas regulares de nivel 12 o superior. Desde el nivel 16, las caras junto a las líneas de muestras del modelo de elevación pueden compartir una orientación de iluminación. Consulta las [capturas y las verificaciones de los dos rumbos](../docs/uniones.md).
+[joins.js](joins.js) trata las uniones al dibujar el terreno con Cesium 1.127. El ajuste de posición se limita al perímetro de las teselas regulares de nivel 12 o superior. El modo `?original` conserva la [corrección visual anterior](../docs/uniones.md). Con los macizos activos, a partir del nivel 13 se interpola el modelo de elevación mediante un B-spline cúbico antes de calcular las pendientes. El peso aumenta gradualmente entre 20 y 120 m de cota. Esto cambia las alturas interpoladas de la malla, incluidas las que se usan al desplazarse. La capa de bosque distante modula el color de la vegetación según la pendiente y conserva los tonos de roca y nieve.
+
+### Prueba de pared rocosa
+
+El [comparador](relieve.html) usa capturas WebGL 2 en Chromium con pantalla móvil emulada de 385 × 680. Para las vistas de nieve y valle se cargaron mosaicos Terrarium adicionales en la prueba. El visor en línea los solicita a AWS. El botón de cada vista abre el mismo rumbo e inclinación. Con `free=1`, `altura` indica metros sobre el suelo y `pitch` la inclinación en grados. El primer desplazamiento devuelve el control completo al usuario.
+
+Solo `paredes=1` activa el [tallado experimental](rocks/walls.js) en las teselas de nivel 14 en adelante. Se modela un anillo adicional alrededor de la malla, se estima la pendiente tras integrar los macizos y se recorta a 65 × 65. En pendientes superiores a 0,73 m/m aparecen salientes y hendiduras. El material añade juntas y estratos filtrados según el tamaño del píxel. Quita el parámetro para volver a la pared normal.
 
 ## Color del suelo y línea de costa
 

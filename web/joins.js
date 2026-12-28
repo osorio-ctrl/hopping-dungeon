@@ -161,8 +161,9 @@ export function installJoins(C,scene,material,rocks=false){
     const {encoding,vertices}=mesh;
     const h=Float32Array.from({length:W*W},(_,i)=>encoding.decodeHeight(vertices,i));
     const data=new Float32Array(rows*stride);
-    let faces=faceJoins(tile.x,tile.y,tile.level,h,data);
-    if(rocks)faces+=slopeField(bbox(tile.level,tile.x,tile.y),h,data);
+    // Only the legacy bilinear guide needs DEM sample-line repairs.
+    const faces=rocks?slopeField(bbox(tile.level,tile.x,tile.y),h,data):
+      faceJoins(tile.x,tile.y,tile.level,h,data);
     return {x:tile.x,y:tile.y,level:tile.level,faces,data,point(i){
       const p=encoding.decodePosition(vertices,i,scratch);
       return [p.x,p.y,p.z,h[i]];

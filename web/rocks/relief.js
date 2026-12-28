@@ -118,9 +118,10 @@ export function slopeField(bounds,h,out){
     if(h[k]<7)continue;
     const a=(h[k+1]+h[k+66]-h[k]-h[k+65])/(2*dx);
     const b=(h[k]+h[k+1]-h[k+65]-h[k+66])/(2*dy);
+    // Adjacent steep faces interpolate these gradients even on gentle ground.
+    out[4*k]=a;out[4*k+1]=b;
     if(a*a+b*b<.12)continue;
-    if(!out[4*k+2])count++;
-    out[4*k]=a;out[4*k+1]=b;out[4*k+2]=2;
+    count++;out[4*k+2]=2;
   }
   return count;
 }

@@ -52,13 +52,13 @@ export function regionsForMesh(bounds,level,guided){
   return regionalPatches.filter(p=>p.id==='montenvers'&&intersects(bounds,p.extent));
 }
 
-export async function regionalTile(values,x,y,z,guided=false) {
+export async function regionalTile(values,x,y,z,guided=false,bounds=bbox(z,x,y),side=SIZE) {
   if(z<8)return values;
-  const bounds=bbox(z,x,y), patches=regionsForMesh(bounds,z,guided);
+  const patches=regionsForMesh(bounds,z,guided);
   if(!patches.length)return values;
   const out=values.slice();
   for(const patch of patches){
-    try{blendPatch(out,bounds,SIZE,await data(patch))}
+    try{blendPatch(out,bounds,side,await data(patch))}
     catch(error){if(z>13)throw error;console.warn('Detalle regional no disponible',patch.id,error);}
   }
   return out;

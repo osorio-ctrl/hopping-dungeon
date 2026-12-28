@@ -75,7 +75,7 @@ export function filterTaps(spacing) {
   return [[-offset, 0.25], [0, 0.5], [offset, 0.25]];
 }
 
-export async function readGrid(bounds, z, side=SIZE, getPixels=pixels) {
+export async function readGrid(bounds, z, side=SIZE, getPixels=pixels, cubic=false) {
   const [w,s,e,n]=bounds,worldPixels=256*2**z;
   const dx=(e-w)/(side-1),dy=(n-s)/(side-1);
   const horizontal=filterTaps(dx*worldPixels/360);
@@ -86,11 +86,21 @@ export async function readGrid(bounds, z, side=SIZE, getPixels=pixels) {
   // Mercator is separable. Project and prepare the taps once per axis instead
   // of allocating four source references per tap at every output vertex.
   function taps(position,filter,bound){
-    return filter.map(([offset,weight])=>{
-      const coordinate=position+offset,first=Math.floor(coordinate);
-      const a=bound(first),b=bound(first+1);
-      return {tile0:a>>8,tile1:b>>8,p0:a&255,p1:b&255,f:coordinate-first,weight};
-    });
+    const list=[];
+    function pair(i,f,weight){
+      const a=bound(i),b=bound(i+1);
+      list.push({tile0:a>>8,tile1:b>>8,p0:a&255,p1:b&255,f,weight});
+    }
+    for(const [offset,weight] of filter){
+      const coordinate=position+offset,first=Math.floor(coordinate),t=coordinate-first;
+      if(!cubic){pair(first,t,weight);continue;}
+      // Cubic B-spline in source pixels. Two linear taps per axis yield
+      // continuous derivatives even across Terrarium PNG boundaries.
+      const q=1-t,a=q**3/6,b=2/3-t*t+.5*t**3,c=2/3-q*q+.5*q**3,d=t**3/6;
+      pair(first-1,b/(a+b),weight*(a+b));
+      pair(first+1,d/(c+d),weight*(c+d));
+    }
+    return list;
   }
   const xTiles=new Set(),yTiles=new Set();
   for(let i=0;i<side;i++){
@@ -132,18 +142,34 @@ export async function readGrid(bounds, z, side=SIZE, getPixels=pixels) {
   return grid;
 }
 
-export async function measuredGrid(z,x,y,{inspection=false,model=false,base=null}={}) {
-  const bounds=bbox(z,x,y);
+// The coastline mask depends on the original elevation, even on a cliff.
+export function blendGuide(raw,smooth){
+  for(let i=0;i<raw.length;i++){
+    const t=Math.max(0,Math.min(1,(raw[i]-20)/100));
+    raw[i]+=(smooth[i]-raw[i])*t*t*(3-2*t);
+  }
+}
+
+export async function measuredGrid(z,x,y,{inspection=false,model=false,base=null,smoothGuide=false,border=false}={}) {
+  const tile=bbox(z,x,y),d=(tile[2]-tile[0])/(SIZE-1);
+  const bounds=border?tile.map((p,i)=>p+(i<2?-d:d)):tile;
+  const width=border?SIZE+2:SIZE;
   const sourceZoom=inspection?Math.min(14,z+1):sourceZoomForLevel(z);
   // Use the same padded sampling grid for the signed ETOPO fallback.
   const padded=model&&z>=8;
-  const d=(bounds[2]-bounds[0])/(SIZE-1);
   const b=padded?bounds.map((p,i)=>p+(i<2?-d:d)):bounds;
-  const side=padded?SIZE+2:SIZE;
+  const side=padded?width+2:width;
   const fullyPolar=b[1]>=85||b[3]<=-85;
   let raw=null;
   if(!fullyPolar){
-    try{raw=await readGrid(b,sourceZoom,side);}
+    try{
+      raw=await readGrid(b,sourceZoom,side);
+      if(smoothGuide&&padded&&z>=13&&raw.some(h=>h>20)){
+        // Keep the ordinary footprint if the wider stencil lacks a neighbour.
+        const smooth=await readGrid(b,sourceZoom,side,pixels,true).catch(()=>null);
+        if(smooth)blendGuide(raw,smooth);
+      }
+    }
     catch(e){
       if(!base)throw e;
       diagnostics.fallback++;
@@ -151,10 +177,10 @@ export async function measuredGrid(z,x,y,{inspection=false,model=false,base=null
     }
   }
   const samples=await mergePolar(b,side,raw);
-  const values=padded?Float32Array.from({length:SIZE*SIZE},(_,i)=>
-    samples[(Math.floor(i/SIZE)+1)*side+(i%SIZE)+1]):samples;
+  const values=padded?Float32Array.from({length:width*width},(_,i)=>
+    samples[(Math.floor(i/width)+1)*side+(i%width)+1]):samples;
   diagnostics.sourceZoom=sourceZoom;
-  return {values,bounds,side:SIZE,halo:padded?samples:null,sourceZoom,requestedZoom:sourceZoom};
+  return {values,bounds,side:width,halo:padded?samples:null,sourceZoom,requestedZoom:sourceZoom};
 }
 
 export function globeGrid(grid,bathy=false) {

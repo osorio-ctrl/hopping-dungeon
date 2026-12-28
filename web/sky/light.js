@@ -102,6 +102,8 @@ void main(){
   float alt=length(o)-radius,sun=dot(up,solarDisk.xyz),distanceKm=pathLimit();
   float space=smoothstep(10.,100.,alt);
   vec3 col=texture(colorTexture,v_textureCoordinates).rgb;
+  vec3 hit=ray*distanceKm;
+  vec3 plane=cross(dFdx(hit),dFdy(hit));
   if(distanceKm>99999.){
     float px=max(.00001,2./(czm_projection[1][1]*czm_viewport.w));
     float visibility=mix(1.-smoothstep(-.16,-.035,sun),1.,space);
@@ -124,7 +126,7 @@ void main(){
     vec3 here=normalize(o+ray*distanceKm*scaleEarth);
     float elevation=dot(here,solarDisk.xyz);
     if(weather.w<.5)col*=ambientVisibility(distanceKm,ray);
-    col=forestHills(col,(skyEye+ray*distanceKm)*1000.,distanceKm*1000.,elevation);
+    col=forestHills(col,(skyEye+ray*distanceKm)*1000.,distanceKm*1000.,abs(dot(plane,here))/max(1.e-14,length(plane)));
     float day=smoothstep(-.16,.14,elevation);
     float gold=exp(-abs(elevation-.044)*8.)*day;
     float moon=max(0.,dot(here,lunarDisk.xyz))*(.5-.5*dot(lunarDisk.xyz,solarDisk.xyz));

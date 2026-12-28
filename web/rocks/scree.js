@@ -35,7 +35,7 @@ void main(){
   vec3 dome=normalize(mat3(czm_model)*local);
   n=normalize(mix(n,dome,.20));
   float px=max(length(dFdx(rock)),length(dFdy(rock)));
-  vec3 c=hdStone(detailPhase+rock,n,up,traits.x,px,normalize(-rock),traits.y);
+  vec3 c=hdStone(detailPhase+rock,n,up,traits.x,px,normalize(-rock),traits.y,0.);
   c*=.58+.42*smoothstep(-.27,.46,local.z);
   out_FragColor=vec4(c,1.);
 }`;

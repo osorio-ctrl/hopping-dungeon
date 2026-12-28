@@ -13,7 +13,7 @@ function hash(x,y,z,seed) {
   h=Math.imul(h^(h>>>16),2246822507);
   return ((h^(h>>>13))>>>0)/4294967295;
 }
-function noise(x,y,z,scale,seed) {
+export function noise(x,y,z,scale,seed) {
   x/=scale;y/=scale;z/=scale;
   const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z);
   const f=smooth(0,1,x-i),g=smooth(0,1,y-j),h=smooth(0,1,z-k);
