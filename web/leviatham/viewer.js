@@ -6,7 +6,7 @@ import {renderer} from './render.js';
 
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-let playing=true,yaw=-.56,elev=.215,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;
+let lift, tissueY=95,playing=true,yaw=-.56,elev=.215,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;
 const names={Drift:'Vuelo libre',Left:'Viraje a la izquierda',Right:'Viraje a la derecha',Side:'De lado',Back:'Boca arriba',Space:'Ascenso orbital',Peaks:'Entre cumbres',dive:'Inmersión',rise:'Salto entre nubes',invert:'Giro dorsal',plunge:'Descenso invertido',right:'Recuperación'};
 function camera(){
  const aspect=canvas.width/canvas.height,zoom=.39;
@@ -18,27 +18,45 @@ function camera(){
  let radius=distance*scale;
  if(city||eyeView){
    a=X;b=Z;vertical=Y;
-   aim=add(add(p,Y,eyeView?95:deck(station)+Math.min(347,distance*.145)),Z,across);
+   aim=add(add(p,Y,eyeView?tissueY:deck(station)+(lift??Math.min(347,distance*.145))),Z,across);
  }else radius=distance*Math.max(17600+Math.abs(sim.at(14400).p[1]-sim.at(0).p[1])*.77,20300/aspect);
  const dir=add(mul(add(mul(a,sin(yaw)),b,cos(yaw)),cos(elev)),vertical,sin(elev));
  // Lift the subject slightly in portrait to clear the controls.
  aim=add(aim,vertical,-radius*zoom*(aspect<.85?.124:.096));
- return {eye:add(aim,dir,radius),aim,vertical,zoom,station};
+ const skin=Number($('skin').value);
+ return {opacity:Math.max(0,skin),cut:skin<0?-skin:0,eye:add(aim,dir,radius),aim,vertical,zoom,station};
 }
 function focus(i){
- city=i>=0;eyeView=i===-2;
- if(city){
+ city=i>=0;eyeView=i===-2||i<=-4;
+ $('skin').value=(i===-4||i===-5)?'-1':city||eyeView?'.84':'.46';
+ tissueY=95;lift=undefined;
+ if(i===8||i===9){
+   station=i===8?5540:5300;across=width(station)+120;distance=99;yaw=i===8?1.1:-1.16;elev=.14;lift=-6;
+ }else if(i===10){
+   station=6910;across=-120;distance=258;yaw=-.77;elev=.32;lift=56;
+ }else if(i===11){
+   station=8150;across=-116;distance=173;yaw=-.13;elev=.23;lift=42;
+ }else if(city){
    [,station,across,distance]=landmarks[i];yaw=i===3?-.98:.28;elev=i===2?.19:i===1?.29:.46;
- }else if(eyeView){station=2150;distance=1770;across=1550;yaw=-.55;elev=.02}
+ }else if(i===-4){station=4560;tissueY=-36;distance=3640;across=0;yaw=-.23;elev=-.19}
+ else if(i===-5){station=7670;tissueY=-36;distance=4130;across=0;yaw=.16;elev=-.27}
+ else if(i===-6){station=2920;tissueY=-107;distance=7420;across=0;yaw=-.61;elev=-.72}
+ else if(eyeView){station=2580;distance=1590;across=1450;yaw=-.55;elev=.02}
  else{station=6870;yaw=-.56;elev=.215;distance=1;across=0}
  $('along').value=station;$('place').value=i;dirty=true;
 }
+$('skin').onchange=()=>{
+ const value=$('skin').value;
+ if(Number(value)<0&&(city||eyeView&&station===2580)){focus(-1);$('skin').value=value}
+ dirty=true;
+};
 landmarks.forEach(([name],i)=>$('place').add(new Option(name,i)));
+['Cascada oriental','Cascada occidental','Fuente de Whitechapel','Fauna del lago'].forEach((name,i)=>$('place').add(new Option(name,8+i)));
 $('place').add(new Option('Recorrido por Londres',-3));
 $('place').onchange=()=>{const i=+$('place').value;if(i===-3)$('along').oninput();else focus(i)};
 $('along').oninput=()=>{
- if(!city){elev=.58;yaw=.32;distance=1500}
- station=+$('along').value;across=0;city=true;eyeView=false;dirty=true;$('place').value=-3;
+ if(!city){$('skin').value='.84';elev=.58;yaw=.32;distance=1500}
+ lift=undefined;station=+$('along').value;across=0;city=true;eyeView=false;dirty=true;$('place').value=-3;
 };
 function zoom(k){distance=clamp(distance*k,city||eyeView?55:.22,city||eyeView?6500:2.3);dirty=true}
 $('near').onclick=()=>zoom(.73);$('away').onclick=()=>zoom(1.37);
@@ -100,5 +118,7 @@ try{
    }
    requestAnimationFrame(frame);
  }
+ const view=new URLSearchParams(location.search).get('view');
+ if(view&&[...$('place').options].some(o=>o.value===view)&&view!=='-3')focus(Number(view));
  frame(0);$('error').hidden=true;
 }catch(e){$('error').textContent=e.message;console.error(e)}

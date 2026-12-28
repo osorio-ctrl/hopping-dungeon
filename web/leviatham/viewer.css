@@ -47,3 +47,6 @@ nav button{padding:0 7px;background:#152735}
  footer{bottom:6px;width:96%}nav{grid-template-columns:repeat(8,1fr)}
  nav button,select{font-size:11px;min-height:31px;padding:0 3px}.status{padding:0 0 4px}
 }
+
+#skin{display:block;min-height:34px;width:auto;height:34px;font:600 12px system-ui;padding:0 6px;color:var(--ice)}
+@media(max-width:540px){#stage{display:none}#skin{max-width:105px}}

@@ -57,3 +57,30 @@ test('El nivel sigue la inversión y el salto regresa al mar de nubes',()=>{
  a.command('Space');a.step(42);assert(a.height>80000);
  a.command('Peaks');a.step(42);assert(a.height>2800&&a.height<4500);
 });
+
+test('La envolvente contiene las vísceras y los huesos axiales, con las aletas articuladas aparte',async()=>{
+ const {section}=await import('../web/leviatham/body.js');
+ const city=build();
+ const n=Array(12).fill(0);
+ for(const {layer,values} of city.batches){
+   n[layer]+=values.length/18;
+   if(layer<2||layer>5)continue;
+   for(let i=0;i<values.length;i+=18){
+     if(values[i+17]!==0)continue;
+     for(let corner=0;corner<8;corner++){
+       const [x,y,z]=[0,1,2].map(j=>{
+         let p=values[i+j];
+         for(let k=0;k<3;k++)p+=values[i+j+3+3*k]*((corner>>k&1)-.5);
+         return p;
+       });
+       const [w,h,c]=section(x);
+       assert(Math.hypot(z/w,(y-c)/h)<1,'Fuera de la piel en '+x);
+     }
+   }
+ }
+ assert(n.slice(1).every(v=>v>0));
+ assert.equal(city.groups.filter(o=>o.name.startsWith('05 · Pulmón')).length,2);
+ assert.equal(city.groups.filter(o=>o.name.startsWith('Cascada')).length,2);
+ assert.deepEqual([city.plots.length,city.bakeries,city.bridges,city.churches],[497,38,24,17]);
+ for(const animal of ['Zorro rojo','Corzo','Ciervo rojo'])assert(city.groups.some(o=>o.name.startsWith(animal)));
+});

@@ -9,7 +9,7 @@ export const cross=([x,y,z],[i,j,k])=>[y*k-z*j,z*i-x*k,x*j-y*i];
 export function build(){
  const groups=[],batches=new Map();
  let group,base=0,roof=0;
- const g={fin:0,pin:-1,detail:0,
+ const g={layer:0,fin:0,pin:-1,detail:0,
   group(name,x=-1){
    group={name,start:base,end:base};groups.push(group);g.pin=x;
   },
@@ -23,8 +23,8 @@ export function build(){
   }
  };
  function block(p,x,y,z,c,e){
-   const slice=Math.floor(p[0]/520),key=g.detail*100+slice;
-   if(!batches.has(key))batches.set(key,{slice,lod:g.detail,values:[],indices:[]});
+   const slice=Math.floor(p[0]/520),key=g.layer*1000+g.detail*100+slice;
+   if(!batches.has(key))batches.set(key,{layer:g.layer,slice,lod:g.detail,values:[],indices:[]});
    const b=batches.get(key);
    b.values.push(...p,...x,...y,...z,(c>>16)/255,((c>>8)&255)/255,(c&255)/255,e,g.pin,g.fin);
    b.indices.push(base++);group.end=base;

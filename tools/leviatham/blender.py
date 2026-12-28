@@ -4,6 +4,8 @@ from pathlib import Path
 from mathutils import Vector
 root=Path('outputs')
 records=np.fromfile(root/'leviatham.f32',dtype='<f4').reshape((-1,18))
+layers=np.fromfile(root/'leviatham.layers',dtype='u1')
+outlets=[]
 groups=json.loads((root/'leviatham.json').read_text())
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
@@ -32,7 +34,7 @@ for i in range(72):
     bones.append(b)
 for sign in [-1,1]:
     b=arm.edit_bones.new('Pectoral.'+('R' if sign==1 else 'L'))
-    b.head=(3550,sign*1160,-240);b.tail=(6020,sign*3700,-1280)
+    b.head=(3550,sign*1160,-240);b.tail=(6380,sign*4710,-1280)
     b.parent=bones[17];bones.append(b)
 bpy.ops.object.mode_set(mode='OBJECT')
 arm.display_type='STICK'
@@ -65,6 +67,12 @@ def material(key):
     if key[3]:
         bs.inputs['Emission Color'].default_value=color
         bs.inputs['Emission Strength'].default_value=key[3]/20
+    if key[4]:
+        bs.inputs['Alpha'].default_value=key[4]
+        m.diffuse_color=(*color[:3],key[4])
+        m.surface_render_method='BLENDED'
+        m.use_backface_culling=True
+        m.use_transparency_overlap=False
     mats[key]=m
     return m
 corners=np.array([[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]],dtype='f')*.5
@@ -72,6 +80,14 @@ faces=np.array([[3,2,1,0],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],dty
 for item in groups:
     name=item['name']
     a=records[item['start']:item['end']]
+    ids=layers[item['start']:item['end']]
+    if name.startswith('Cascada'):
+        x=a[0,16]
+        outlets.append((int(x),-a[0,2]-.35,float(a[:,1].mean())))
+    if name=='Whitechapel':
+        q=a[ids==6][0]
+        fountain_base=(q[0],-q[2],q[1]-25)
+    a=a[(ids!=6)&(ids!=7)]
     n=len(a)
     if n==0:continue
     center=a[:,:3]
@@ -83,12 +99,20 @@ for item in groups:
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata((vs-origin).tolist(),[],fs.tolist());mesh.update()
     obj=bpy.data.objects.new(name,mesh)
-    owner=animal if name.startswith(('01','Ánimas')) else land if name.startswith(('Estrato','Viaducto','Jardín')) else city
+    owner=animal if name.startswith(('01','02','03','04','05','Ánimas')) else land if name.startswith(('Estrato','Viaducto','Jardín')) else city
     owner.objects.link(obj)
     obj.parent=rig;obj.location=origin
     keys=np.rint(a[:,12:16]*[255,255,255,20]).astype(int)
     palette,idx=np.unique(keys,axis=0,return_inverse=True)
-    for k in palette:mesh.materials.append(material(tuple(k)))
+    alpha=.44 if name.startswith(('01 · Manto','01 · Epibiontes')) else 0
+    for k in palette:mesh.materials.append(material((*k,alpha)))
+    if name.startswith(('04 ·','05 ·')):
+        for axis in range(3):
+            curve=obj.driver_add('scale',axis)
+            if name.startswith('04 ·'):
+                curve.driver.expression='1.038-.118*exp(-(((frame*.02875)%1-.18)*14)**2)-.054*exp(-(((frame*.02875)%1-.36)*19)**2)'
+            else:
+                curve.driver.expression=f'1+{[.014,.044,.093][axis]}*sin(frame*1.13/24)'
     mesh.polygons.foreach_set('material_index',np.repeat(idx.astype('i'),6))
     weights=np.clip(np.where(a[:,16]<0,a[:,0],a[:,16])//200,0,71).astype(int)
     weights[a[:,17]==1]=72;weights[a[:,17]==-1]=73
@@ -96,6 +120,124 @@ for item in groups:
         ids=np.nonzero(np.repeat(weights==i,8))[0]
         obj.vertex_groups.new(name=arm.bones[int(i)].name).add(ids.tolist(),1.,'REPLACE')
     obj.modifiers.new('Columna','ARMATURE').object=rig
+# The actual river, lake, fountain basin and outfalls share one spectrum.
+# Subdivide their original boxes in rest space before deforming by the spine.
+water=collection('05 / Agua y bruma')
+water_data=records[layers==6]
+a=water_data
+verts=(corners@a[:,3:12].reshape((-1,3,3))+a[:,None,:3]).reshape(-1,3)[:,[0,2,1]].copy()
+verts[:,1]*=-1
+# Build horizontal surfaces using the original upper faces (Y is up in WebGL).
+tops=verts.reshape((-1,8,3))[:,[3,7,6,2],:].reshape(-1,3)
+wm=bpy.data.meshes.new('Agua del Támesis')
+wm.from_pydata(tops.tolist(),[],np.arange(len(tops)).reshape((-1,4)).tolist())
+wm.update()
+waves=bpy.data.objects.new('Támesis, lago y estanque',wm);water.objects.link(waves)
+waves.parent=rig
+m=material((44,153,169,2,0))
+bs=m.node_tree.nodes.get('Principled BSDF')
+bs.inputs['Roughness'].default_value=.17
+bs.inputs['IOR'].default_value=1.333
+bs.inputs['Metallic'].default_value=.14
+bs.inputs['Transmission Weight'].default_value=.21
+wm.materials.append(m)
+indices=np.where(a[:,16]<0,a[:,0],a[:,16])//200
+for ix in np.unique(indices):
+    waves.vertex_groups.new(name=arm.bones[int(ix)].name).add(np.where(np.repeat(indices==ix,4))[0].tolist(),1.,'REPLACE')
+sub=waves.modifiers.new('Resolución','SUBSURF')
+sub.subdivision_type='SIMPLE';sub.levels=3;sub.render_levels=4
+ocean=waves.modifiers.new('Oleaje','OCEAN')
+ocean.geometry_mode='DISPLACE'
+ocean.resolution=8;ocean.viewport_resolution=8
+ocean.spatial_size=48;ocean.wind_velocity=7;ocean.choppiness=.18
+ocean.wave_scale=1.4
+ocean.driver_add('time').driver.expression='1.6+frame/24'
+waves.modifiers.new('Columna','ARMATURE').object=rig
+def drop(name,color,alpha,size):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=size,location=(0,0,-180000))
+    obj=bpy.context.object
+    obj.name=name
+    for c in list(obj.users_collection):c.objects.unlink(obj)
+    water.objects.link(obj)
+    obj.data.materials.append(material((*color,4,alpha)))
+    return obj
+liquid=drop('Gota',(123,203,224),0,1)
+mist=drop('Niebla',(200,229,242),.085,1)
+def emitter(name,location,width,depth,prototype,count,life,size,velocity,gravity=1,spread=.6):
+    # Seconds and launch velocity are expressed in the same frame as the
+    # outlet. Avoid imparting the acceleration of a 14 km rig to the spray.
+    rng=np.random.default_rng(172+len(water.objects))
+    n=round(count*life/scene.frame_end)
+    mesh=bpy.data.meshes.new(name)
+    starts=(rng.random((n,3))-.5)*[width,depth,.32]
+    mesh.from_pydata(starts.tolist(),[],[])
+    def attr(key,values):
+        a=mesh.attributes.new(key,'FLOAT','POINT')
+        a.data.foreach_set('value',np.float32(values))
+    attr('phase',rng.random(n));attr('radius',size*(.52+.6*rng.random(n)))
+    speeds=velocity+(rng.random((n,3))-.5)*spread
+    for j in range(3):attr('speed'+str(j),speeds[:,j])
+    obj=bpy.data.objects.new(name,mesh);water.objects.link(obj)
+    i=int(location[0]//200)
+    obj.parent=rig;obj.parent_type='BONE';obj.parent_bone=arm.bones[i].name
+    tail=arm.bones[i].matrix_local.copy()
+    tail.translation=arm.bones[i].tail_local
+    obj.matrix_parent_inverse=tail.inverted()
+    obj.location=location
+    ng=bpy.data.node_groups.new(name,'GeometryNodeTree')
+    ng.interface.new_socket(name='Geometry',in_out='INPUT',socket_type='NodeSocketGeometry')
+    ng.interface.new_socket(name='Geometry',in_out='OUTPUT',socket_type='NodeSocketGeometry')
+    def node(typ,x,y,label=''):
+        b=ng.nodes.new(typ);b.location=(x,y);b.label=label
+        return b
+    link=ng.links.new
+    def read(k,x,y):
+        a=node('GeometryNodeInputNamedAttribute',x,y,k)
+        a.data_type='FLOAT';a.inputs['Name'].default_value=k
+        return a.outputs['Attribute']
+    def op(fn,a,b,x,y):
+        q=node('ShaderNodeMath',x,y);q.operation=fn
+        for k,v in enumerate((a,b)):
+            if isinstance(v,(float,int)):q.inputs[k].default_value=v
+            else:link(v,q.inputs[k])
+        return q.outputs[0]
+    clock=node('GeometryNodeInputSceneTime',-1600,350).outputs['Seconds']
+    rate=op('MULTIPLY',clock,24/life,-1410,350)
+    seed=read('phase',-1410,130)
+    phase=op('FRACT',op('ADD',rate,seed,-1220,350),0,-1040,350)
+    t=op('MULTIPLY',phase,life/24,-850,350)
+    speed=[read('speed'+str(j),-850,100-240*j) for j in range(3)]
+    displ=[op('MULTIPLY',speed[j],t,-630,100-240*j) for j in range(3)]
+    g=op('MULTIPLY',op('MULTIPLY',t,t,-630,-620),-4.905*gravity,-440,-620)
+    displ[2]=op('ADD',displ[2],g,-230,-380)
+    off=node('ShaderNodeCombineXYZ',0,80,'Trayectoria')
+    for j in range(3):link(displ[j],off.inputs[j])
+    pos=node('GeometryNodeSetPosition',235,320)
+    link(node('NodeGroupInput',0,340).outputs[0],pos.inputs[0]);link(off.outputs[0],pos.inputs['Offset'])
+    source=node('GeometryNodeObjectInfo',230,40)
+    source.inputs['Object'].default_value=prototype
+    source.transform_space='ORIGINAL'
+    fade=op('MINIMUM',op('MULTIPLY',op('SUBTRACT',1,phase,-210,-800),4,0,-800),1,220,-800)
+    if prototype==mist:
+        fade=op('MULTIPLY',fade,op('SQRT',phase,0,5,-1040),410,-840)
+    scale=op('MULTIPLY',fade,read('radius',195,-400),615,-400)
+    out=node('GeometryNodeInstanceOnPoints',820,310,'Partículas')
+    link(pos.outputs[0],out.inputs['Points']);link(source.outputs['Geometry'],out.inputs['Instance'])
+    link(scale,out.inputs['Scale'])
+    link(out.outputs[0],node('NodeGroupOutput',1060,310).inputs[0])
+    obj.modifiers.new('Partículas balísticas','NODES').node_group=ng
+for x,y,z in outlets:
+    emitter('Caída '+str(x),(x,y,z),31,.76,liquid,13800,34,.49,(0,-6,0))
+    # The spray starts at the ballistic endpoint of the liquid stream.
+    emitter('Vapor '+str(x),(x-1,y-7.5,z-7.7),32,3,mist,5200,26,1.93,(-3,-3,-5),.08,3.1)
+for i in range(12):
+    angle=math.pi*i/6
+    c,s=math.cos(angle),math.sin(angle)
+    # Match the rim and basin in Whitechapel with a ballistic jet.
+    x,y,z=fountain_base
+    T=math.sqrt(240/9.81)
+    emitter('Surtidor %02d'%i,(x+11*c,y-9.46*s,z+67),.7,.7,liquid,1350,119,.68,(24*c/T,-20.64*s/T,83/T),1,.23)
+
 for name,rot,energy,color in [('Luna',(.42,-.53,.3),2.8,(.75,.87,1)),('Espectro',(-1.1,.4,-.55),1.8,(.32,.93,1))]:
     light=bpy.data.lights.new(name,'SUN');light.energy=energy;light.color=color
     ob=bpy.data.objects.new(name,light);stage.objects.link(ob);ob.rotation_euler=rot
@@ -112,5 +254,9 @@ for scr in bpy.data.screens:
             sp.region_3d.view_rotation=ob.rotation_euler.to_quaternion()
             sp.shading.color_type='MATERIAL';sp.overlay.show_overlays=False
 scene.frame_set(1)
+# In Solid mode Blender ignores material opacity. Use a transparent display
+# for the hull so that the chambers stay visible while editing.
+for o in animal.objects:
+    if o.name.startswith(('01 · Manto','01 · Epibiontes')):o.show_transparent=True
 print('Rig:',len(arm.bones),'Mesh objects:',len(city.objects),len(land.objects),len(animal.objects))
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(root/'Leviatham.blend'),compress=True)

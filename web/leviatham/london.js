@@ -1,3 +1,5 @@
+import {park,treeModel} from './parks.js';
+import {spillway,fountain} from './water.js';
 import {random,deck,section} from './body.js';
 const {sin,cos,PI,abs,min,max,floor,round}=Math;
 const ash=0x526071,black=0x182031,slate=0x24273b,gold=0xcf965c,glass=0xffa14e,light=0x65ebdd;
@@ -117,14 +119,8 @@ export function london(g){
    box(x,y+h*1.29,front+8,h*.12,4,4,gold);
    churches++;
  }
- function tree(x,y,z,d){
-   trees++;
-   box(x,y+d*.28,z,d*.1,d*.56,d*.1,0x342d35);
-   const c=pick([0x1b4545,0x165457,0x1f4242,0x386155,0x245245]);
-   for(let j=0;j<4;j++){
-     const a=(1-j*.19)*d*.57;
-     box(x,y+d*(.43+.165*j),z,a,d*.243,a,c,0,j*.25);
-   }
+ function tree(x,y,z,d,id=40+floor(r()*5)){
+   trees++;treeModel(g,x,y,z,d,id);
  }
  function lamp(x,y,z,signal){
    g.detail=1;
@@ -220,9 +216,10 @@ export function london(g){
    box(x,y+1,-28,54,3,5,0xaea28c);
    box(x,y+1,28,54,3,5,0xaea28c);
    box(x,y+1,0,22,1,1.3,0xd9b886);
-   box(x,y-4,q,56,3,a,0x1e5866,.08);
+   g.layer=6;box(x,y-4,q,56,4,a,0x1e5866,.08);g.layer=0;
    for(const s of [-1,1]){
-     box(x,y,q+s*a*.5,56,13,8,ash);
+     const outlet=s>0&&[5300,5540].some(u=>abs(x-u)<41);
+     if(!outlet)box(x,y,q+s*a*.5,56,13,8,ash);
      for(let k=0;k<3;k++)box(x+12*k,y-36,s*(w+r()*31),32,40+r()*62,61,pick(stone));
    }
    g.detail=1;
@@ -309,7 +306,7 @@ export function london(g){
      abbey(x,y+5,z,a,d, i===2?344:i===0?206:142,i===2);
    }else if(i===4){
      box(x,y+12,z,220,13,154,0x71687a);
-     box(x,y+24,z,99,14,76,0x57b5b9,.6);
+     fountain(g,x,y,z);
      spire(x,y+32,z,36,108,0xa5886b);
      for(let k=0;k<12;k++)lamp(x-110+k*20,y+17,z-61,false);
      for(let j=-5;j<=5;j++)for(let k=-3;k<=3;k++)box(x+j*19,y+19,z+k*20,18,2,19,(j+k)%2?0x675a63:0x786f71);
@@ -323,15 +320,10 @@ export function london(g){
        box(x+s*88,y+31,z+j*26,3,13,20,0x402c30);
      }
    }else{
-     for(let j=-10;j<=10;j++){
-       const a=Math.sqrt(112-j*j);
-       box(x+j*17,y+9,z,18,7,a*29,0x285148);
-       if(i===5)box(x+j*13,y+14,z,16,7,a*19,0x25848b,.35);
-     }
-     for(let k=0;k<(i===5?43:126);k++){
-       const theta=r()*PI*2,rad=i===5?128+r()*27:r()*143;
-       tree(x+cos(theta)*rad,y+13,z+sin(theta)*rad,53+r()*118);
-     }
+     park(g,x,y,z,177,i,tree);
+     // The original layout consumed four seed draws per tree. Keep all
+     // London building footprints identical when the woodland changes.
+     for(let k=0;k<(i===5?43:126)*4;k++)r();
    }
  }
  for(let col=0;col<96;col++){
@@ -345,8 +337,8 @@ export function london(g){
      if(z>0&&abs(x-5420)<190)continue;
      if(r()<.16){
        g.group('Jardín '+col+' '+z,x);
-       box(x,deck(x),z,97,8,91,0x295147);
-       for(let j=0;j<7;j++)tree(x+(r()-.5)*81,deck(x),z+(r()-.5)*82,42+54*r());
+       park(g,x,deck(x),z,48,0,tree);
+       for(let j=0;j<28;j++)r();
      }else if(r()<.051){
        g.group('Capilla '+churches,x);
        abbey(x,deck(x),z,91,92,79+r()*67,false);
@@ -358,5 +350,6 @@ export function london(g){
      }
    }
  }
+ for(const x of [5300,5540])spillway(g,x,river(x),width(x)+119);
  return {plots,trees,bridges,churches,bakeries};
 }
