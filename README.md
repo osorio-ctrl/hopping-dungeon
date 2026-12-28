@@ -2,6 +2,8 @@
 
 Elige un punto del planeta y acerca la cámara hasta ver al mago caminando por la ladera. Recoge cristales a pie, navega en bote o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
 
+Prueba **? → Borrasca** para seguir el viento a tres alturas y **? → Playa** para observar las olas. [Cómo funcionan las celdas de aire y agua, con capturas](docs/clima.md).
+
 ![Relieve de Montenvers con el mago en la cresta](docs/media/montenvers.png)
 
 | Desde la órbita | A 24 metros del mago |
@@ -46,6 +48,7 @@ Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m de
 | Girar e inclinar | Arrastra con dos dedos o con el botón derecho. También sirven Q/E y las flechas |
 | Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
 | Navegar | El mago usa el bote automáticamente al llegar al agua |
+| Consultar el clima | **Clima** muestra viento, temperatura, humedad, presión, nubes, ascenso y turbulencia. Elige superficie, 700 o 300 hPa |
 | Ajustar la imagen | Cambia el tamaño del píxel entre 1× y 4× o pulsa la nube para alternar las nubes orbitales |
 | Destinos y ayuda | Pulsa ? para volver a Pradera o ir a Montenvers, Aconcagua, Río, el Caribe, el Himalaya o la Antártida. H oculta los controles |
 

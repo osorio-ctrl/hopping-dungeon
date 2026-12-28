@@ -27,7 +27,11 @@ La integración parte de la revisión `3f653c2` de `atmosphere-seamless-preview`
 
 El [atlas de color](land.js) se interpola entre celdas. El [material compartido por la tierra y las briznas](grass/ground.js) varía la mezcla con la posición en el planeta, la altura y la orientación de la ladera. El tamaño del píxel sigue siendo un control independiente.
 
-La [costa](shore.js) usa una cuadrícula auxiliar de 129 × 129 muestras a intervalos de tres metros. Solo se calcula cerca del nivel del mar, con una exploración inicial para descartar el océano abierto y el interior. La distancia al agua y a los desniveles controla la roca y la espuma. La cuadrícula se actualiza por partes y se desvanece al alejarse. Las alturas, las colisiones y los triángulos siguen siendo los originales. Consulta la [comparación visual y las pruebas de malla](../docs/costas.md).
+La [costa](shore.js) usa una cuadrícula auxiliar de 129 × 129 muestras a intervalos de tres metros. Solo se calcula cerca del nivel del mar, con una exploración inicial para descartar el océano abierto y el interior. La distancia al agua y a los desniveles controla la roca y el lecho estimado. El [flujo entre celdas](weather/surf.js) genera espuma y moja la playa al avanzar y retroceder. La cuadrícula se actualiza por partes y se desvanece al alejarse. Las alturas, las colisiones y los triángulos siguen siendo los originales. Consulta la [comparación visual y las pruebas de malla](../docs/costas.md).
+
+## Atmósfera
+
+El [modelo de aire](weather/air.js) interpola tres niveles de NOAA GFS y refina el viento sobre la topografía local. La [vista de clima](weather/view.js) muestra las variables sobre la misma cámara. Consulta la [guía de datos, simulación y pruebas](../docs/clima.md).
 
 ## Verificación del relieve
 

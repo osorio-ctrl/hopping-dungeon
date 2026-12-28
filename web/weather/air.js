@@ -1,0 +1,154 @@
+import {clamp,wrap,sample} from '../world.js';
+
+export const width=360,height=181,side=17,spacing=26;
+const size=width*height,rad=Math.PI/180;
+const keys=['u','v','w','temp','rh','pressure','cloud','z','turb'];
+function grid(n){
+  return Object.fromEntries(keys.map(key=>[key,new Float32Array(n)]));
+}
+function interpolate(a,i,j,k,l,x,y){
+  return (a[i]*(1-x)+a[j]*x)*(1-y)+(a[k]*(1-x)+a[l]*x)*y;
+}
+function read(g,x,y,n,rows,repeat){
+  const a=Math.floor(x),b=Math.floor(y),i=b*n+a,j=repeat&&a===n-1?i-n+1:Math.min(i+1,b*n+n-1);
+  const d=b===rows-1?0:n;
+  const o={};
+  for(const key of keys)o[key]=interpolate(g[key],i,j,i+d,j+d,x-a,y-b);
+  o.speed=Math.hypot(o.u,o.v);
+  return o;
+}
+function level(data,layer){
+  const raw=new Uint8Array(data);
+  if(raw.length!==size*8)throw Error('Datos GFS incompletos');
+  const g=grid(size);
+  for(let i=0;i<size;i++){
+    const p=8*i;
+    g.u[i]=raw[p]-128;g.v[i]=raw[p+1]-128;
+    g.z[i]=raw[p+6]+256*raw[p+7]-1000;
+    g.temp[i]=raw[p+2]-128;g.rh[i]=raw[p+3];g.cloud[i]=raw[p+4];
+    g.pressure[i]=layer===0?(raw[p+5]+900)*Math.exp(-g.z[i]/8434):layer===1?700:300;
+    g.w[i]=layer?(raw[p+5]-128)/64:0;
+  }
+  for(let i=0;i<size;i++){
+    const j=i%width===359?i-359:i+1,k=i+width<size?i+width:i;
+    if(!layer){
+      const metres=111195*Math.max(.08,Math.sin(Math.floor(i/width)*rad));
+      g.w[i]=clamp(g.u[i]*(g.z[j]-g.z[i])/metres+g.v[i]*(g.z[i]-g.z[k])/111195,-1,1);
+    }
+    const shear=Math.abs(g.u[k]-g.u[i])+Math.abs(g.v[j]-g.v[i]);
+    g.turb[i]=clamp(3*shear+Math.abs(g.w[i])*90,0,100);
+  }
+  return {...g,baseU:g.u.slice(),baseV:g.v.slice(),baseRH:g.rh.slice(),baseCloud:g.cloud.slice(),
+    nextRH:new Float32Array(size),nextCloud:new Float32Array(size),
+    nextU:new Float32Array(size),nextV:new Float32Array(size)};
+}
+
+// Backtrace on the sphere. Reseed from the forecast so numerical diffusion
+// doesn't erase fronts when the game runs for hours.
+function transport(g,carrier,dt,clock,start,end){
+  const relax=1-Math.exp(-dt/10400);
+  for(let y=start;y<end;y++){
+    const dx=dt/(111195*Math.max(.08,Math.sin(y*rad)));
+    const phase=clock/4200+.16*y;
+    for(let x=0;x<width;x++){
+      const i=y*width+x;
+      const wave=Math.sin(phase+x*rad*11),cross=Math.cos(.18*y-x*rad*7-clock/5100);
+      const a=.06*wave+.0012*g.turb[i]*cross,b=1+.09*cross;
+      g.nextU[i]=g.baseU[i]*b-g.baseV[i]*a;
+      g.nextV[i]=g.baseV[i]*b+g.baseU[i]*a;
+      const sx=(x+width-carrier.u[i]*dx)%width;
+      const sy=clamp(y+carrier.v[i]*dt/111195,0,180);
+      const col=Math.floor(sx),row=Math.floor(sy),j=row*width+col,k=col===359?j-359:j+1,d=row===180?0:width;
+      const c=interpolate(g.cloud,j,k,j+d,k+d,sx-col,sy-row);
+      const r=interpolate(g.rh,j,k,j+d,k+d,sx-col,sy-row);
+      g.nextRH[i]=r+relax*(g.baseRH[i]-r);
+      g.nextCloud[i]=clamp(c+relax*(g.baseCloud[i]-c+Math.max(0,r-85)*.45),0,100);
+    }
+  }
+}
+function swap(g){
+  [g.u,g.nextU]=[g.nextU,g.u];
+  [g.v,g.nextV]=[g.nextV,g.v];
+  [g.rh,g.nextRH]=[g.nextRH,g.rh];
+  [g.cloud,g.nextCloud]=[g.nextCloud,g.cloud];
+}
+export function atmosphere(buffers){
+  const layers=buffers.map(level);
+  let time=0;
+  function at(lon,lat,index=0){
+    return read(layers[index],wrap(lon)+180,clamp(90-lat,0,180),width,height,true);
+  }
+  // Slice the work over frames. Publish all three levels together.
+  function* integrate(dt){
+    for(let y=0;y<height;y+=15){
+      // Total column cover travels with the cloud-bearing flow at 700 hPa.
+      for(const i of [2,1,0])transport(layers[i],layers[i||1],dt,time+dt,y,Math.min(height,y+15));
+      if(y+15<height)yield;
+    }
+    for(const g of layers)swap(g);
+    time+=dt;
+  }
+  function advance(dt){for(const _ of integrate(dt)){}}
+  return {layers,at,advance,integrate,get time(){return time;}};
+}
+
+// Sample ocean exposure in concentric rings on the existing biome map.
+export function marine(data,lon,lat){
+  if(sample(data,lon,lat).id===0)return 1;
+  const scale=1/Math.max(.06,Math.cos(lat*rad));
+  let amount=0;
+  for(const r of [.12,.4,1.2])for(let i=0;i<8;i++){
+    if(sample(data,lon+r*scale*Math.sin(i*Math.PI/4),lat+r*Math.cos(i*Math.PI/4)).id===0)
+      amount+=.16/(1+3*r);
+  }
+  return Math.min(.92,amount);
+}
+export function surfaceAir(a,lat,z,water,sx,sy,forest,gust){
+  // The forecast already contains the latitude/season signal. Apply only
+  // a small polar correction and the difference from the forecast terrain.
+  const dz=z-a.z,polar=Math.pow(Math.sin(lat*rad),6);
+  const lift=clamp(a.u*sx+a.v*sy,-5,5);
+  const drag=(forest?.79:1)*clamp(1+.04*lift-.12*Math.hypot(sx,sy),.48,1.18);
+  const u=(a.u-.48*lift*sx-a.v*gust*.16)*drag*(1+gust*.19);
+  const v=(a.v-.48*lift*sy+a.u*gust*.16)*drag*(1+gust*.19);
+  const temp=a.temp-.0065*dz-1.7*polar;
+  const rh=clamp(a.rh+water*(100-a.rh)*.32+lift*1.7+(forest?2:0),1,100);
+  return {z,u,v,speed:Math.hypot(u,v),w:lift*.45,temp,rh,cloud:a.cloud,
+    pressure:a.pressure*Math.exp(-dz/8434),turb:clamp(a.turb+Math.abs(lift)*6+Math.abs(gust)*10,0,100)};
+}
+
+export function patch(data,ground){
+  const cells=grid(side*side),mid=(side-1)/2;
+  const forest=new Uint8Array(side*side);
+  let longitude,latitude,cosine,water,last=-Infinity;
+  function offset(lon,lat){
+    return [wrap(lon-longitude)*cosine*111195,(lat-latitude)*111195];
+  }
+  function at(x,y){
+    return read(cells,clamp(mid+x/spacing,0,side-1),clamp(mid+y/spacing,0,side-1),side,side,false);
+  }
+  function update(lon,lat,h,t,base,seconds){
+    const [east,north]=offset(lon,lat);
+    if(t-last>1600||Math.hypot(east,north)>30||Math.abs(h-cells.z[mid*side+mid])>20&&t-last>300){
+      last=t;longitude=lon;latitude=lat;cosine=Math.max(.001,Math.cos(lat*rad));
+      water=marine(data,lon,lat);
+      for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+        const i=y*side+x,lng=wrap(lon+(x-mid)*spacing/(111195*cosine)),phi=clamp(lat+(y-mid)*spacing/111195,-89.99999,89.99999);
+        const z=ground(lng,phi);
+        cells.z[i]=Number.isFinite(z)?z:h;
+        forest[i]=+(sample(data,lng,phi).id===1);
+      }
+    }
+    const z=cells.z,phase=seconds*1.3;
+    for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+      const i=y*side+x;
+      const sx=clamp((z[x===side-1?i:i+1]-z[x===0?i:i-1])/(2*spacing),-1,1);
+      const sy=clamp((z[y===side-1?i:i+side]-z[y===0?i:i-side])/(2*spacing),-1,1);
+      const dx=x-mid,dy=y-mid;
+      const gust=.6*Math.sin(longitude*1800+dx*.54+dy*.38-phase)+.4*Math.cos(latitude*2000+dy*.41-dx*.26+phase*.55);
+      const a=surfaceAir(base,lat,z[i],z[i]<.2?1:water,sx,sy,forest[i],gust);
+      for(const key of keys)cells[key][i]=a[key];
+    }
+  }
+  return {cells,update,at,offset};
+}

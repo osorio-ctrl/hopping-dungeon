@@ -34,7 +34,23 @@ function simulation(C,context){
   const specB=[wind,swell].map(s=>new C.Cartesian4(s.alpha,s.peakOmega,3.3,.04));
   const cut=new C.Cartesian4(...LENGTHS.slice(1).map(l=>12*Math.PI/l),0);
   const init=pass(INIT_FRAG,{uSpecA:()=>specA,uSpecB:()=>specB,uLength:()=>lengths,uCut:()=>cut,uCapFade:()=>.08});
-  draw(init,h0);
+  // Inverse FFT and positive time phase propagate towards -k.
+  // Texture axes are east and south. Let the swell lag behind local gusts.
+  let heading,speed,next=-Infinity;
+  function steer(air,t){
+    if(t<next)return;
+    const target=Math.atan2(-air.v,air.u)+Math.PI;
+    const first=heading===undefined||t-next>3;
+    const delta=first?0:target-heading;
+    heading=first?target:heading+.22*Math.atan2(Math.sin(delta),Math.cos(delta));
+    speed=first?air.speed:speed+.16*(air.speed-speed);
+    specA[0].y=heading;
+    specA[1].y=heading-.36;
+    const s=jonswap(Math.min(23,5+speed*.87),150);
+    specB[0].x=s.alpha;specB[0].y=s.peakOmega;
+    specA[0].x=Math.min(1.6,.32+speed*.095);
+    draw(init,h0);next=t+.55;
+  }
   let time=0,src=ping,dst=pong,sub,dir,dt,layer,parity=0;
   const inputs={uIn0:()=>src.getColorTexture(0),uIn1:()=>src.getColorTexture(1)};
   const evolve=pass(EVOLVE_FRAG,{uH0:()=>h0.getColorTexture(0),uTime:()=>time,uLength:()=>lengths});
@@ -66,7 +82,7 @@ function simulation(C,context){
     ripples.getColorTexture(0).generateMipmap();
     parity^=1;
   }
-  return {step,texture:i=>i===6?ripples.getColorTexture(0):fields[i>=3?i-3:i][parity].getColorTexture(i>=3?1:0)};
+  return {step,steer,texture:i=>i===6?ripples.getColorTexture(0):fields[i>=3?i-3:i][parity].getColorTexture(i>=3?1:0)};
 }
 
 export function ocean(C,scene,material,mobile){
@@ -80,7 +96,7 @@ export function ocean(C,scene,material,mobile){
     if(!id)throw Error('Missing AnyWater sampler '+name);
     material._uniforms[id]=()=>sim?sim.texture(i):context.defaultTexture;
   }
-  function tick({lon,lat,range},height,t){
+  function tick({lon,lat,range,air},height,t){
     u.awLive=0;
     if(!info.supported||range>6200||height>Math.max(80,range*1.5))return;
     const x=Math.round(lon),y=Math.round(lat);
@@ -97,6 +113,8 @@ export function ocean(C,scene,material,mobile){
     if(t-last>=1000/(mobile?20:30)){
       sim??=simulation(C,context);
       u.uTime=t/1000;
+      info.wind=[air.u,air.v];
+      sim.steer(air,t/1000);
       sim.step(u.uTime,Math.min((t-last)/1000,.1));
       last=t;info.frames++;
     }

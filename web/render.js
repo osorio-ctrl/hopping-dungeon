@@ -1,3 +1,4 @@
+import {skySource} from './weather/view.js';
 import {joinSource} from './joins.js';
 import {shoreSource} from './shore.js';
 import {landPixels} from './land.js';
@@ -20,11 +21,15 @@ export function appearance(C,scene,atlas,data){
   palette.generateMipmap();
   const material=new C.Material({
     translucent:false,
-    fabric:{type:'HoppingSurface',uniforms:{joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,clouds:1.0,meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
+    fabric:{type:'HoppingSurface',uniforms:{
+      airWind:new C.Cartesian2(),airEye:new C.Cartesian2(),airOverlay:0,microWeight:0,
+      airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
+      coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,clouds:1.0,meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
       coastOffset:new C.Cartesian2(),coastEast:new C.Cartesian3(),coastNorth:new C.Cartesian3(),...seaUniforms(C)},source:`
 ${waterSource}
 ${groundSource}
 ${coverSource}
+${skySource}
 ${shoreSource}
 ${joinSource}
 czm_material czm_getMaterial(czm_materialInput inputData){
@@ -52,20 +57,15 @@ czm_material czm_getMaterial(czm_materialInput inputData){
       color*=mix(1.,hdCover(localPoint,up,normal,h,dist,grassTime,tuftAtlas,footprint),surface.a);
     }
   }
-  color=coastalDetail(color,czm_inverseViewRotation*eye,h,dist);
+  color=coastalDetail(color,czm_inverseViewRotation*eye,h,dist,up,east,north);
   color=mix(color,vec3(.60,.78,.89),smoothstep(2400.,30000.,dist)*.43*(1.-smoothstep(42000.,159000.,dist)));
   vec3 eyeDir=normalize(czm_inverseViewRotation*eye);
   float facing=max(0.,dot(eyeDir,up));
   float orbit=smoothstep(800000.,8000000.,dist);
-  if(clouds>.5&&orbit>0.){
-    vec2 p=vec2(up.x-.53*up.y,up.z+.16*up.y)*vec2(6.,14.);
-    p.x+=.45*sin(p.y*.75);
-    float f=.57*hdNoise(p)+.28*hdNoise(p*2.5)+.15*hdNoise(p*6.);
-    color=mix(color,vec3(.94,.97,1.),orbit*smoothstep(.65,.8,f)*.8);
-  }
   color*=1.-orbit*.41*(1.-facing);
   color*=1.-orbit*.55*smoothstep(.15,.95,dot(up,normalize(czm_inverseViewRotation*vec3(1.,-.45,0.))));
   color=mix(color,vec3(.26,.75,1.),orbit*pow(1.-facing,3.)*.8);
+  color=atmosphereColor(color,up,east,north,czm_inverseViewRotation*eye,orbit);
   m.diffuse=clamp(color,0.,1.);
   m.alpha=1.;
   return m;

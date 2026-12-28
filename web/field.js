@@ -40,7 +40,7 @@ export function actors(C,scene,base,getHeight){
       if(kind==='gem'&&d<3.5){found.add(key);continue;}
       wanted.add(key);
       let entry=active.get(key);
-      if(!entry){entry={sprite:make()};active.set(key,entry);}
+      if(!entry){entry={sprite:make(),lng,phi};active.set(key,entry);}
       const b=entry.sprite;
       b.show=d>3;
       const size=kind==='gem'?4.5:kind==='rock'||kind==='ice'?6:11;
@@ -62,7 +62,7 @@ export function actors(C,scene,base,getHeight){
   }
   let playerImage;
   let last=-Infinity;
-  function tick({lon,lat,range},height,t,moving,left){
+  function tick({lon,lat,range,heading,windAt},height,t,moving,left){
     collection.show=range<2500;
     if(!collection.show)return found.size;
     const water=height<.2;
@@ -74,6 +74,12 @@ export function actors(C,scene,base,getHeight){
     player.pixelOffset=new C.Cartesian2(0,pixels*(.13-(moving?.07*Math.abs(Math.sin(t/110)):0)));
     player.position=C.Cartesian3.fromDegrees(lon,lat,height+.1);
     if(t-last>120){refresh(lon,lat,range,t);last=t;}
+    for(const {sprite,kind,lng,phi} of active.values()){
+      if(!['tree','dry','pine','cactus'].includes(kind))continue;
+      const wind=windAt(wrap(lng-lon)*111195*Math.cos(lat*rad),(phi-lat)*111195);
+      const across=wind.u*Math.cos(heading)-wind.v*Math.sin(heading);
+      sprite.rotation=-clamp(across*.009,-.14,.14)*(kind==='cactus'?.25:1);
+    }
     return found.size;
   }
   return {tick};

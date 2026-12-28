@@ -1,3 +1,4 @@
+import {side,spacing} from '../weather/air.js';
 import {groundSource,coverSource} from './ground.js';
 // Beyond the Last Dawn · createGrassMaterial.js, TSL translated to GLSL ES 3.
 // Local frame has east, north and height axes. Beyond uses east, up and south.
@@ -8,6 +9,9 @@ in vec2 grassSize;
 in vec3 groundNormal;
 uniform sampler2D surfaceAtlas;
 uniform sampler2D grassAtlas;
+uniform vec2 airWind;
+uniform vec2 airShift;
+uniform sampler2D localMap;
 uniform float reach;
 uniform float growth;
 uniform vec3 detailPhase;
@@ -23,8 +27,8 @@ out vec2 atlasUV;
 out vec3 bladeColor;
 
 float cloudShade(vec2 p){
-  float a=textureLod(grassNoise,p*.012+seconds*vec2(.008,.004),0.).g;
-  float b=textureLod(grassNoise,p*.0096+seconds*vec2(.005,.007),0.).g;
+  float a=textureLod(grassNoise,(p-seconds*airWind*vec2(.14,-.14))*.012,0.).g;
+  float b=textureLod(grassNoise,(p-seconds*airWind*vec2(.11,-.11))*.0096,0.).g;
   return mix(.78,1.,smoothstep(.16,.42,a*b));
 }
 
@@ -53,14 +57,17 @@ void main(){
   fade*=smoothstep(.0,.65,surface.a)*smoothstep(1.4,6.,h)
     *(1.-smoothstep(.85,.945,abs(up.z)));
   float t=(floor(seconds*5.+seed)-seed)/5.;
-  float a=textureLod(grassNoise,root*.071+t*.025*vec2(.25,1.),0.).r;
-  float b=textureLod(grassNoise,root*.0568+t*.025*vec2(-.2,.89),0.).r;
+  vec2 localUV=.5+(grassRoot.xy-player.xy+airShift)/${(side*spacing).toFixed(1)};
+  vec2 flow=(textureLod(localMap,localUV,0.).rg*255.-128.)*vec2(1.,-1.)/3.;
+  vec2 drift=root-t*flow*.22;
+  float a=textureLod(grassNoise,drift*.071,0.).r;
+  float b=textureLod(grassNoise,drift*.0568,0.).r;
   float wind=(clamp(a*b+.365,0.,1.)-.5)*1.3;
   float sway=sin(t*.7+seed*6.283185)*.12;
 
   float push=.85*(1.-smoothstep(0.,1.25,distanceXZ))*
     (1.-smoothstep(.5,1.5,abs(grassRoot.z-player.z)));
-  vec2 bend=vec2(.35,.94)*wind+push*offset/max(distanceXZ,.001);
+  vec2 bend=flow/max(14.,length(flow))*(.48+.65*wind)+push*offset/max(distanceXZ,.001);
   float compression=clamp(length(bend)*.65,0.,.65);
   float farScale=smoothstep(24.,reach*.78,distanceXZ);
   float r=fract(seed*17.371);

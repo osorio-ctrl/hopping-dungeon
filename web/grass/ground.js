@@ -134,13 +134,15 @@ float hdCover(vec3 p,vec3 up,vec3 normal,float height,float dist,float time,samp
     *smoothstep(.673,.84,dot(normal,up))*(1.-smoothstep(.85,.945,abs(up.z)));
   if(habitat<=0.)return 1.;
   float broad=hdDetail(p,128u,footprint),patches=hdDetail(p,512u,footprint);
-  float sway=sin(dot(p,vec3(150.,111.,-89.))*(6.2831853/4096.)+time*1.2+3.*patches);
-  float blade=hdDetail(p+.12*sway,4096u,footprint);
+  vec3 east=hdEast(up);
+  vec3 breeze=(east*airWind.x+cross(up,east)*airWind.y)/max(4.,length(airWind));
+  float sway=sin(dot(p,breeze)*.23-time*(.55+.11*length(airWind))+3.*patches)*min(1.,length(airWind)*.22);
+  float blade=hdDetail(p+.12*sway*breeze,4096u,footprint);
   float tufts=(blade-.5)*.44*(1.-smoothstep(80.,430.,dist));
   // Blend the original Beyond silhouettes across the three orthogonal
   // planes. Edge-on planes contribute zero, including on steep hillsides.
   if(dist>45.&&dist<1600.&&footprint<1.){
-    vec3 q=p*(1720./4096.)+vec3(.055*sway+patches,1.3*broad,.67*patches-.47*broad);
+    vec3 q=p*(1720./4096.)+breeze*.055*sway+vec3(patches,1.3*broad,.67*patches-.47*broad);
     vec3 w=normal*normal;
     w*=w;
     w/=w.x+w.y+w.z;

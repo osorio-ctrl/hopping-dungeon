@@ -12,7 +12,7 @@ import {clamp} from '../world.js';
 const smooth=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const attributes={corner:0,grassRoot:1,grassSize:2,groundNormal:3,grassInfo:4};
 const rad=Math.PI/180;
-export function grassLayer(C,scene,mobile){
+export function grassLayer(C,scene,mobile,shift){
   const {context,globe}=scene;
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
@@ -53,7 +53,8 @@ export function grassLayer(C,scene,mobile){
     atlas.generateMipmap();
     material.uniforms.tuftAtlas=atlas;
     shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:attributes});
-    uniformMap={grassAtlas:()=>atlas,grassNoise:()=>wind,player:()=>player,viewPos:()=>view,
+    uniformMap={airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
+      grassAtlas:()=>atlas,grassNoise:()=>wind,player:()=>player,viewPos:()=>view,
       detailPhase:()=>material.uniforms.detailPhase,
       surfaceAtlas:()=>material._textures.atlas??context.defaultTexture,
       seconds:()=>seconds,visibility:()=>visibility,reach:()=>reach};

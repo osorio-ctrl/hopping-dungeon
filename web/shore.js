@@ -1,3 +1,4 @@
+import {surf} from './weather/surf.js';
 import {surfaceHeight} from './grass/horizon.js';
 
 // Distances in grid steps to land, water and abrupt rocky banks. Only the
@@ -34,6 +35,7 @@ export function coastDistances(heights,n){
 export function shoreline(C,scene,material){
   const globe=scene.globe,u=material.uniforms,point=new C.Cartesian3(),p=new C.Cartographic();
   const info={pending:false,active:false};
+  let fluid,texture,previous=0,stress=0;
   let job,anchor,frame,field,settled=false,waitingSince;
   function sample(x,y){
     C.Cartesian3.fromElements((x-half)*step,(y-half)*step,0,point);
@@ -41,10 +43,10 @@ export function shoreline(C,scene,material){
     C.Cartographic.fromCartesian(point,C.Ellipsoid.WGS84,p);
     return surfaceHeight(C,globe,p);
   }
-  function tick({lon,lat,range},height,t){
+  function tick({lon,lat,range,windAt},height,t){
     u.coastStrength=0;
     if(range>=650||height>120||!Number.isFinite(height)){
-      anchor=job=frame=null;
+      anchor=job=frame=fluid=null;
       waitingSince=undefined;
       info.active=info.pending=settled=false;
       return;
@@ -67,7 +69,7 @@ export function shoreline(C,scene,material){
         sea||=h<.2;land||=h>=.2;
       }
       if(sea&&land)job.grid=new Float32Array(side*side);
-      else frame=job=null;
+      else frame=job=fluid=null;
     }
     if(job){
       const deadline=performance.now()+1.5;
@@ -78,6 +80,14 @@ export function shoreline(C,scene,material){
         const source={arrayBufferView:coastDistances(job.grid,side),width:side,height:side};
         if(field)field.copyFrom({source});
         else u.coastMap=field=new C.Texture({context:scene.context,source,flipY:false});
+        const next=surf(job.grid,source.arrayBufferView,side,step);
+        if(frame&&fluid){
+          const delta=C.Matrix4.getTranslation(job.frame,point);
+          C.Cartesian3.subtract(delta,C.Matrix4.getTranslation(frame,new C.Cartesian3()),delta);
+          next.restore(fluid,Math.round(C.Cartesian3.dot(delta,u.coastEast)/step),
+            Math.round(C.Cartesian3.dot(delta,u.coastNorth)/step));
+        }
+        fluid=next;previous=t-90;stress=0;
         frame=job.frame;
         C.Cartesian3.fromElements(frame[0],frame[1],frame[2],u.coastEast);
         C.Cartesian3.fromElements(frame[4],frame[5],frame[6],u.coastNorth);
@@ -88,16 +98,30 @@ export function shoreline(C,scene,material){
     info.active=!!frame;
     if(!frame)return;
     C.Matrix4.getTranslation(frame,point);
+    if(t>=stress){
+      const offset=C.Cartesian3.subtract(point,center,new C.Cartesian3());
+      fluid.setWind(windAt,C.Cartesian3.dot(offset,u.coastEast),C.Cartesian3.dot(offset,u.coastNorth));
+      stress=t+360;
+    }
+    if(t-previous>=fluid.dt*1000){
+      previous=Math.max(previous,t-240);
+      while(t-previous>=fluid.dt*1000){
+        fluid.step();previous+=fluid.dt*1000;
+      }
+      const source={arrayBufferView:fluid.encode(),width:side,height:side};
+      if(texture)texture.copyFrom({source});
+      else u.coastFluid=texture=new C.Texture({context:scene.context,source,flipY:false});
+    }
     C.Cartesian3.subtract(scene.camera.positionWC,point,point);
     u.coastOffset.x=C.Cartesian3.dot(point,u.coastEast);
     u.coastOffset.y=C.Cartesian3.dot(point,u.coastNorth);
     u.coastStrength=Math.min(1,(650-range)/240);
   }
-  return {tick,info};
+  return {tick,info,get fluid(){return fluid;}};
 }
 
 export const shoreSource=`
-vec3 coastalDetail(vec3 color,vec3 eye,float h,float dist){
+vec3 coastalDetail(vec3 color,vec3 eye,float h,float dist,vec3 up,vec3 east,vec3 north){
   if(coastStrength<=0.||dist>1100.||h>100.)return color;
   vec2 pos=coastOffset-vec2(dot(eye,coastEast),dot(eye,coastNorth));
   float guard=1.-smoothstep(122.,188.,length(pos));
@@ -110,14 +134,14 @@ vec3 coastalDetail(vec3 color,vec3 eye,float h,float dist){
   float broken=.67*rough+.33*small;
   float cliff=1.-smoothstep(2.,7.+20.*broken,depths.b);
   float front=1.-smoothstep(.25,2.+7.*broken,edge);
-  float wave=sin(.84*edge+5.*rough-uTime*1.35);
-  float surf=1.-smoothstep(.1,1.+3.1*broken+.61*wave,edge);
-  float lather=smoothstep(.18,.83,hdNoise(p*1.3+uTime*.09)+.15*wave);
-  vec3 foam=vec3(.77,.9,.91);
+  vec4 fluid=textureLod(coastFluid,.5+pos/${(side*step).toFixed(1)},0.);
+  float crest=fluid.a*255./64.-1.;
+  float flood=smoothstep(.002,.14,fluid.r*.5)*smoothstep(-.08,.04,crest+.2-h);
+  vec3 foam=vec3(.86,.96,.99);
   vec3 result=color;
   if(h<.2){
     result=mix(result,vec3(.24,.66,.64),front*(.57-.35*cliff));
-    result=mix(result,foam,surf*(.26+.71*lather));
+    result=mix(vec3(.33,.34,.30),result,smoothstep(0.,.1,fluid.r));
   }else{
     // Work in the local tangent frame to resolve cracks even on vertical
     // faces. Break up both lips of the cliff with the same rock strata.
@@ -130,12 +154,10 @@ vec3 coastalDetail(vec3 color,vec3 eye,float h,float dist){
     rock*=clamp(.54+dot(color,vec3(.38,.56,.17)),.62,1.19);
     float rim=1.-smoothstep(2.,8.+19.*broken,edge);
     result=mix(result,rock,.92*rim*cliff);
-    result=mix(result,foam,surf*lather*(1.-smoothstep(.2,.75+small,h))*.68);
+    result*=1.-.28*fluid.b;
+    if(flood>.001)result=mix(result,anyWater(eye,up,east,north),flood);
   }
-  // A common wet band crosses the water classification on both sides.
-  float lip=1.-smoothstep(.18,1.1+2.*small+.8*wave,edge);
-  vec3 shallows=mix(vec3(.23,.52,.54),vec3(.22,.26,.28),cliff);
-  vec3 wash=mix(shallows,foam,.15+.82*lather);
-  result=mix(result,wash,.88*lip*(1.-smoothstep(.2,.65+small,h)));
+  float bubbles=fluid.g*(h<.2?1.:flood);
+  result=mix(result,foam,smoothstep(.025,.68,bubbles));
   return mix(color,result,coastStrength*guard);
 }`;

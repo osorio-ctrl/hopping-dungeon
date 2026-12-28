@@ -3,7 +3,8 @@ import {shoreline} from './shore.js';
 import {heightSampler} from './heights.js';
 import {grassLayer} from './grass/system.js';
 import {ocean} from './anywater/ocean.js';
-import {asset} from './assets.js';
+import {weather} from './weather/view.js';
+import {asset,bytes} from './assets.js';
 import {terrainProvider} from './terrain/provider.js';
 import {prepareLocal} from './terrain/local.js';
 import {destination} from './terrain/terrain-stream.js';
@@ -16,7 +17,8 @@ const query=new URLSearchParams(location.search);
 const places=[
   ['Pradera',6.911,45.926,24,-40],['Montenvers',6.911,45.926,850,7],['Aconcagua',-70.011,-32.653,4400,320],
   ['Río de Janeiro',-43.25,-22.93,2800,155],['Caribe',-70,16,24,0],
-  ['Himalaya',86.93,27.99,23000,315],['Antártida',0,-88,180000,0]
+  ['Himalaya',86.93,27.99,23000,315],['Antártida',0,-88,180000,0],
+  ['Borrasca',152,46,3400000,0],['Playa',12.5892,41.4867,138,40]
 ];
 const number=(key,def,min,max)=>query.has(key)&&Number.isFinite(+query.get(key))?clamp(+query.get(key),min,max):def;
 function picture(name){
@@ -27,7 +29,8 @@ async function boot(){
   if(!C)throw Error('No se pudo abrir Cesium. Recarga la página para reintentar.');
   if(!window.WebGL2RenderingContext)throw Error('Se necesita WebGL 2. Abre el visor con la aceleración gráfica activada.');
   if(query.has('offline'))globalThis.HD_OFFLINE=true;
-  const [atlas,map]=await Promise.all([picture('surface'),picture('terrain'),prepareLocal()]);
+  const [atlas,map,buffers]=await Promise.all([picture('surface'),picture('terrain'),
+    Promise.all([0,1,2].map(i=>bytes('weather/gfs'+i+'.bin'))),prepareLocal()]);
   const decode=document.createElement('canvas');
   decode.width=3600;decode.height=1800;
   const ctx=decode.getContext('2d');ctx.drawImage(map,0,0);
@@ -68,8 +71,6 @@ async function boot(){
   const joins=installJoins(C,scene,mat);
   const shore=shoreline(C,scene,mat);
   const water=ocean(C,scene,mat,mobile);
-  const grass=grassLayer(C,scene,mobile);
-  grass.ready.catch(failure);
   const heights=heightSampler(C,globe);
   const cast=actors(C,scene,data,heights.get);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
@@ -83,6 +84,9 @@ async function boot(){
     work.longitude=lon*rad;work.latitude=lat*rad;
     return heights.get(work);
   }
+  const climate=weather(C,scene,mat,data,buffers,ground,query);
+  const grass=grassLayer(C,scene,mobile,climate.info.shift);
+  grass.ready.catch(failure);
   function pixelSize(){
     widget.resolutionScale=1/block;
     $('grid').textContent=block+'×';
@@ -126,7 +130,17 @@ async function boot(){
   $('help').onclick=()=>{keys.clear();walking=null;help.showModal();};
   for(const [name,lon,lat,range,heading] of places){
     const b=document.createElement('button');b.textContent=name;
-    b.onclick=()=>{setSpin(false);go(lon,lat);state.heading=heading*rad;state.tilt=name==='Pradera'?14:24;zoom(Math.log(range));help.close();};
+    b.onclick=()=>{
+      setSpin(false);go(lon,lat);state.heading=heading*rad;
+      state.tilt=name==='Pradera'?14:name==='Playa'?62:24;
+      if(name==='Borrasca'){
+        $('variable').value='viento';$('layer').value='0';
+        if($('climate').hidden)$('weather').click();
+        else $('variable').onchange();
+      }
+      if(name==='Playa'&&!$('climate').hidden)$('weather').click();
+      zoom(Math.log(range));help.close();
+    };
     $('places').append(b);
   }
   canvas.oncontextmenu=e=>e.preventDefault();
@@ -230,6 +244,7 @@ async function boot(){
     }
     camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,surface),
       new C.HeadingPitchRange(heading,-pitch,range));
+    climate.tick(state,surface,t);
     if(Number.isFinite(h))water.tick(state,surface,t);
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
@@ -247,7 +262,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

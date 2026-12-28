@@ -70,3 +70,22 @@ header small,#stats small{font-size:12px}
   header small{font-size:10px;letter-spacing:0}
 }
 @media(max-height:440px){.zoom{bottom:28px;gap:4px}.zoom button{height:36px}}
+#weather{position:fixed;left:calc(var(--pad) + 94px);top:calc(var(--pad) + 74px);display:flex;align-items:center;gap:6px;font-size:14px;padding:0 10px}
+#weather[aria-expanded=true]{color:var(--cyan);border-color:var(--cyan);background:#133243}
+#climate{position:fixed;left:var(--pad);top:calc(var(--pad) + 127px);width:min(372px,100vw - 2 * var(--pad));background:#08162bef;border:1px solid #587895;border-radius:7px;padding:11px 13px;font-size:12px;box-shadow:0 4px 0 #050d1b66}
+#climate>div{display:flex;justify-content:space-between;align-items:center;gap:6px}
+#climate>div+div{margin-top:10px}
+#climate select{flex:1;min-width:0;background:#152c46;border:1px solid #47647d;border-radius:4px;color:#edf7ff;font:700 13px monospace;padding:8px 4px}
+#scale i{flex:1;height:7px;border-radius:4px;background:linear-gradient(90deg,#19296b,#0f7ab3,#1fbd96,#ffc23b,#e33659)}
+#stamp{color:#afc3da;font-size:10px}
+#bearing{display:inline-block;font-size:17px;color:#ffe08b}
+#currents{position:fixed;inset:0;pointer-events:none;width:100%;height:100%;stroke:white;stroke-width:1.45;stroke-linecap:round;fill:none;opacity:.87}
+#currents path{stroke-dasharray:12 50;animation:flow 2s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-62}}
+.clean :is(#weather,#currents,#climate){display:none!important}
+@media(max-width:850px){
+  #weather{left:calc(var(--pad) + 65px);top:calc(var(--pad) + 58px);height:34px;font-size:12px;padding:0 6px}
+  #climate{top:calc(var(--pad) + 108px);font-size:11px;padding:10px}
+}
+@media(max-width:370px){#climate{font-size:10px}#stamp{font-size:9px}#weather svg{display:none}}
+@media(max-height:520px){#climate{top:var(--pad);left:50%;transform:translateX(-50%);width:min(340px,62vw);font-size:10px}.weather-open .tools button:not(#help){display:none}.weather-open header{max-width:16vw;overflow:hidden}.weather-open #weather{left:var(--pad);top:100px}.weather-open #inventory{display:none}}
