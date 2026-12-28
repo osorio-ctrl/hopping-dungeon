@@ -1,6 +1,6 @@
 # Hopping Dungeon · Tierra 3D
 
-Elige un punto del planeta y acerca la cámara hasta ver al mago caminando por la ladera. Recoge cristales a pie, navega en bote o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
+Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
 
 Prueba **? → Borrasca** para seguir el viento a tres alturas y **? → Playa** para observar las olas. En **? → Córcega** puedes ver cómo vuelve el agua al mar y en **? → Lago Lemán** puedes comparar las ondulaciones del lago. [Ver la secuencia de la resaca](docs/resaca.md). [Cómo funcionan las celdas de aire y agua, con capturas](docs/clima.md). [Comparación de la costa, el zoom y el rendimiento](docs/mareas.md).
 
@@ -24,6 +24,12 @@ Capturas de Chromium de la versión anterior a los controles de pasto y giro. Ta
 
 [Comparación de rendimiento y capturas antes y después](docs/renderizado.md) · [Mediciones por fotograma](docs/mediciones.json)
 
+## Maga de rubí
+
+El visor usa el personaje animado de `web/mage/maga.glb` sobre el terreno. En **Auto** corre en dirección al movimiento con WASD o un destino táctil. Nada en lagos y mar. Si el modelo aún está cargando, aparece el personaje 2D temporalmente.
+
+Abre **Maga 3D** para girarla, comprobar sus huesos y recorrer las 12 acciones fotograma por fotograma. El selector del mapa permite repetir una acción sin modificar las físicas del terreno. El visor de detalle también está en `/maga.html` y se puede empaquetar por separado con `npm run mage`.
+
 ## Abrir el juego
 
 Usa Node.js 22 o posterior y un navegador con WebGL 2. Desde la terminal ejecuta
@@ -35,7 +41,7 @@ npm ci
 npm start
 ```
 
-Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m del mago en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Mago** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
+Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m de la maga en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Maga** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
 
 ## Cómo jugar
 
@@ -47,7 +53,7 @@ Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m de
 | Probar la vegetación | **Pasto** muestra u oculta las plantas y la cobertura lejana. **Giro** rota la cámara hasta que vuelvas a pulsarlo o gires a mano |
 | Girar e inclinar | Arrastra con dos dedos o con el botón derecho. También sirven Q/E y las flechas |
 | Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
-| Navegar | El mago usa el bote automáticamente al llegar al agua |
+| Nadar | La maga nada automáticamente al entrar en un lago o en el mar |
 | Consultar el clima | **Clima** muestra viento, temperatura, humedad, presión, nubes, ascenso y turbulencia. Elige superficie, 700 o 300 hPa |
 | Ajustar la imagen | Cambia el tamaño del píxel entre 1× y 4× o pulsa la nube para alternar las nubes orbitales |
 | Destinos y ayuda | Pulsa ? para volver a Pradera o ir a Montenvers, Aconcagua, Río, el Caribe, el Himalaya o la Antártida. H oculta los controles |
@@ -64,7 +70,7 @@ El relieve usa elevaciones geográficas a escala vertical 1:1. El motor conserva
 
 Toda la Tierra está disponible sin conexión. Montenvers, Aconcagua y Río de Janeiro tienen mosaicos adicionales incluidos. En otras zonas, el juego solicita los datos de mayor resolución a medida que avanzas. Si faltan datos utiliza el atlas ETOPO. La [guía de geografía y materiales](web/README.md) detalla la resolución y las fuentes.
 
-El mago y los objetos son sprites pixel art orientados hacia la cámara y colocados en coordenadas 3D. Las rocas y plantas son decorativas. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
+La maga es una malla 3D animada. Los objetos son sprites pixel art orientados hacia la cámara y colocados en coordenadas 3D. Las rocas y plantas son decorativas. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
 
 ## Vegetación y agua
 

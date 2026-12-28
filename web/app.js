@@ -1,3 +1,4 @@
+import {mage} from './mage/world.js';
 import {surfaceHeight} from './grass/horizon.js';
 import {installJoins} from './joins.js';
 import {shoreline} from './shore.js';
@@ -27,7 +28,16 @@ const number=(key,def,min,max)=>query.has(key)&&Number.isFinite(+query.get(key))
 function picture(name){
   const img=new Image();img.src=asset('maps/'+name+'.png');return img.decode().then(()=>img);
 }
-function failure(e){console.error(String(e),e.stack);$('message').hidden=false;$('message').textContent='Error del visor 3D. '+e.message;}
+function failure(e){
+  console.error(String(e),e.stack);
+  $('message').hidden=false;
+  $('message').textContent='Error del visor 3D. '+e.message;
+  if(!globalThis.HD_FILES){
+    const link=document.createElement('a');
+    link.href='./maga.html';link.textContent='Abrir solo la maga';
+    $('message').append(document.createElement('br'),link);
+  }
+}
 async function boot(){
   if(!C)throw Error('No se pudo abrir Cesium. Recarga la página para reintentar.');
   if(!window.WebGL2RenderingContext)throw Error('Se necesita WebGL 2. Abre el visor con la aceleración gráfica activada.');
@@ -76,6 +86,7 @@ async function boot(){
   const shore=shoreline(C,scene,mat);
   const water=ocean(C,scene,mat,mobile);
   const heights=heightSampler(C,globe);
+  const character=mage(C,scene,query,widget,lakes.contains);
   const cast=actors(C,scene,data,heights.get,lakes.contains);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',24,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
@@ -135,6 +146,8 @@ async function boot(){
     mat.uniforms.clouds=1-mat.uniforms.clouds;
     $('cloud').setAttribute('aria-pressed',String(!!mat.uniforms.clouds));
   };
+  $('action').onchange=()=>{if($('action').value)zoom(Math.log(16));$('action').blur();};
+  $('inspect').addEventListener('click',()=>{keys.clear();walking=null;});
   $('help').onclick=()=>{keys.clear();walking=null;help.showModal();};
   for(const [name,lon,lat,range,heading] of places){
     const b=document.createElement('button');b.textContent=name;
@@ -189,7 +202,11 @@ async function boot(){
   };
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);tap=null;};
   window.addEventListener('keydown',e=>{
-    if(help.open||e.ctrlKey||e.altKey||e.metaKey)return;
+    if(!$('mageView').hidden){
+      if(e.key==='Escape')$('closeMage').click();
+      return;
+    }
+    if(help.open||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
     const k=e.key.toLowerCase();
     if(k==='h')document.body.classList.toggle('clean');
     if(k==='?'&&!e.repeat)$('help').click();
@@ -206,11 +223,17 @@ async function boot(){
     rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowup','arrowdown')*dt*140);
     const x=axis('d','a'),y=axis('w','s');
     const speed=Math.max(5,state.range*.23)*(keys.has('shift')?3:1)*dt;
-    if(x||y){shift(state.heading+Math.atan2(x,y),speed);if(x)left=x<0;return true;}
+    if(x||y){
+      state.travel=state.heading+Math.atan2(x,y);
+      shift(state.travel,speed);
+      if(x)left=x<0;
+      return true;
+    }
     if(walking){
       const east=wrap(walking.lon-state.lon)*Math.cos(state.lat*rad),north=walking.lat-state.lat;
       const dist=Math.hypot(east,north)*111195;
       const dir=Math.atan2(east,north);
+      state.travel=dir;
       left=Math.sin(dir-state.heading)<0;
       if(dist<=Math.max(speed,.12))go(walking.lon,walking.lat);else shift(dir,speed);
       return true;
@@ -260,7 +283,8 @@ async function boot(){
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     grass.tick(state,surface,t);
-    const count=cast.tick(state,surface,t,moving,left);
+    const hasModel=character.tick(state,surface,moving);
+    const count=cast.tick(state,surface,t,moving,left,hasModel);
     if(frames++%3===0){
       $('gems').value=String(count);
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
@@ -272,7 +296,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

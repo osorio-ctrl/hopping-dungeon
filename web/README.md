@@ -8,7 +8,7 @@
 
 [app.js](app.js) crea un único `CesiumWidget` en modo 3D. La cámara sigue un punto geográfico con longitud, latitud y cota interpolada en la malla visible. El zoom varía la distancia al punto entre 16 m y 20.500 km en escala logarítmica. La inclinación se aproxima gradualmente a la vertical al alejarse. Al acercarse, se muestrea el terreno entre el personaje y la cámara para evitar que una ladera tape la vista.
 
-Los controles **Mago** y **Órbita** fijan distancias objetivo. El movimiento continúa mientras el [gestor de teselas](terrain/terrain-stream.js) anticipa el descenso, comparte solicitudes y mantiene en memoria el terreno cercano. La resolución de malla se ajusta durante el movimiento y vuelve a aumentar al detenerse. El límite de teselas es menor en pantallas táctiles.
+Los controles **Maga** y **Órbita** fijan distancias objetivo. El movimiento continúa mientras el [gestor de teselas](terrain/terrain-stream.js) anticipa el descenso, comparte solicitudes y mantiene en memoria el terreno cercano. La resolución de malla se ajusta durante el movimiento y vuelve a aumentar al detenerse. El límite de teselas es menor en pantallas táctiles.
 
 ## Relieve de TerraGenesis
 
@@ -17,7 +17,7 @@ La integración parte de la revisión `3f653c2` de `atmosphere-seamless-preview`
 1. [dem.js](terrain/dem.js) toma elevaciones Terrarium y las interpola en mallas geográficas de 65 × 65 sobre WGS84. La calidad de altura de Cesium es 0,58. La elevación se representa a escala 1:1 y el agua queda al nivel del mar.
 2. [regional-terrain.js](terrain/regional-terrain.js) integra la guía Copernicus del Aconcagua. El algoritmo calibrado añade relieve de pequeña escala con intensidad 0,65. En Montenvers se mezclan al final las cotas del LiDAR, incluso en las mallas más finas. Los polos usan [ETOPO](terrain/polar-terrain.js).
 3. [render.js](render.js) aplica las texturas y el sombreado de hierba, roca, nieve y agua según la posición y la pendiente. El posprocesado usa 32 niveles por canal y tramado. El botón de píxel ajusta la resolución de salida y mantiene intactos los vértices.
-4. [field.js](field.js) coloca los sprites en posiciones cartesianas 3D sobre el globo. Se reutilizan los objetos cercanos y la semilla depende de sus coordenadas. Los cristales recogidos permanecen ausentes hasta recargar la página.
+4. [mage/world.js](mage/world.js) orienta el modelo GLB según el rumbo geográfico. [field.js](field.js) coloca los sprites en posiciones cartesianas 3D sobre el globo. Se reutilizan los objetos cercanos y la semilla depende de sus coordenadas. Los cristales recogidos permanecen ausentes hasta recargar la página.
 
 ## Uniones de la malla
 
@@ -68,7 +68,7 @@ Cada raíz toma la muestra de [surface.png](maps/surface.png) en sus coordenadas
 
 El visor abre en **Pradera**. Con **Giro** se recorre la vista alrededor del personaje. **Pasto** alterna tanto las plantas como la cobertura distante. Con `?debug`, `window.hopping.grass.info` informa de las muestras de altura, las parcelas previstas y las instancias residentes. Ejecuta `npm test` para comprobar la oclusión, el margen angular y la planificación de un giro de 45°.
 
-[OceanSim](anywater/ocean.js) ejecuta en la GPU los [shaders de AnyWater](anywater/fft.js) de espectro JONSWAP, evolución, transformada inversa y cálculo de pendientes. Las cuatro bandas abarcan 600, 85, 12 y 2,1 metros. Las texturas de desplazamiento alimentan el paralaje, el brillo de crestas y la espuma del [material de agua](anywater/surface.js). La simulación cercana se limita a 30 actualizaciones por segundo en escritorio y 20 en pantallas táctiles. La vista lejana y los equipos sin `EXT_color_buffer_float` usan el mismo material en reposo. Las olas son visuales y el bote sigue la cota del mar. El posprocesado de [render.js](render.js) se aplica al fotograma completo.
+[OceanSim](anywater/ocean.js) ejecuta en la GPU los [shaders de AnyWater](anywater/fft.js) de espectro JONSWAP, evolución, transformada inversa y cálculo de pendientes. Las cuatro bandas abarcan 600, 85, 12 y 2,1 metros. Las texturas de desplazamiento alimentan el paralaje, el brillo de crestas y la espuma del [material de agua](anywater/surface.js). La simulación cercana se limita a 30 actualizaciones por segundo en escritorio y 20 en pantallas táctiles. La vista lejana y los equipos sin `EXT_color_buffer_float` usan el mismo material en reposo. Las olas son visuales y la maga sigue la cota del agua al nadar. El posprocesado de [render.js](render.js) se aplica al fotograma completo.
 
 ## Rendimiento del visor
 

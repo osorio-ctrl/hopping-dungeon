@@ -62,13 +62,13 @@ export function actors(C,scene,base,getHeight,inLake){
   }
   let playerImage;
   let last=-Infinity;
-  function tick({lon,lat,range,heading,windAt},height,t,moving,left){
+  function tick({lon,lat,range,heading,windAt},height,t,moving,left,hasModel=false){
     collection.show=range<2500;
     if(!collection.show)return found.size;
     const water=height<.2||inLake(lon,lat);
     const id=(water?'boat':'hero')+(left?'L':'R');
     if(playerImage!==id){image(player,id);playerImage=id;}
-    player.show=true;
+    player.show=!hasModel;
     const pixels=clamp(3200/range,18,140)*clamp((2400-range)/1600,0,1);
     player.width=player.height=pixels;
     player.pixelOffset=new C.Cartesian2(0,pixels*(.13-(moving?.07*Math.abs(Math.sin(t/110)):0)));
