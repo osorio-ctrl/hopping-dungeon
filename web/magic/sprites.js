@@ -112,7 +112,8 @@ export function sprites(C,scene,simulation){
   const u=scene.globe.material.uniforms;
   const cmd=new C.DrawCommand({uniformMap:{...lightUniforms(u),sunWorld:()=>u.sunWorld,spellFocus:()=>u.spellFocus},vertexArray:va,shaderProgram:program,primitiveType:C.PrimitiveType.POINTS,
     pass:C.Pass.OPAQUE,cull:false,modelMatrix:new C.Matrix4(),renderState:C.RenderState.fromCache({
-      depthTest:{enabled:true},depthMask:false,blending:C.BlendingState.PRE_MULTIPLIED_ALPHA_BLEND})});
+      depthTest:{enabled:true},depthMask:false,blending:{...C.BlendingState.PRE_MULTIPLIED_ALPHA_BLEND,
+        functionSourceAlpha:C.BlendFunction.ZERO}})});
   let count=0;
   scene.primitives.add({isDestroyed:()=>va.isDestroyed(),update(frame){
     if(count&&frame.passes.render){

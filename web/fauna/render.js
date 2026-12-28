@@ -71,7 +71,8 @@ void main(){
   float lit=clamp(lightDir.w,.13,1.);
   col*=vec3(.4,.48,.62)*(.59+.64*lit)+vec3(.65,.57,.45)*sun*lit;
   col*=tone.y;
-  col=mix(col,vec3(.23,.14,.092),tone.w*.61);
+  col=mix(col,vec3(.23,.14,.092),max(0.,tone.w)*.61);
+  col+=vec3(.33,.067,.005)*max(0.,-tone.w);
   float submerged=1.-exp(-tone.z*.83);
   col=mix(col,col*vec3(.28,.8,.92)+vec3(.015,.18,.21),submerged);
   out_FragColor=vec4(col,1.);
@@ -153,17 +154,17 @@ export function renderer(C,scene,mobile,info){
       if(!model||d>max)continue;
       model.used=t;
       const g=ground(a);
-      if(!g||!s.air&&s.water!==g.water)continue;
+      if(!g||!a.ragdoll&&!s.air&&s.water!==g.water)continue;
       const size=displaySize(s,model.height)*(.92+.16*a.variation)*(.37+.63*Math.sqrt(maturity(a,utc)))*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
-      const alt=a.dead?0:a.alt;
+      const alt=a.alt;
       const height=g.h+(s.water?alt-model.height*size*(s.body==='whale'?.62:.65):alt);
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
       const ex=pos.x-eye.x,ey=pos.y-eye.y,ez=pos.z-eye.z;
       const length=Math.sqrt(ex*ex+ey*ey+ez*ez);
       const facing=ex*dir.x+ey*dir.y+ez*dir.z;
       if(facing+size*1.55<length*cutoff)continue;
-      const fade=smooth((max-d)/(max*.23));
+      const fade=smooth((max-d)/(max*.23))*(a.fade??1);
       if(fade<=0)continue;
       M.multiplyByPoint(inverse,pos,pos);
       list.push({a,s,model,x:pos.x,y:pos.y,z:pos.z,depth:g.h-height,length,fade,size,priority:length/(size+.75)});
@@ -187,7 +188,7 @@ export function renderer(C,scene,mobile,info){
       const eating=['carroñeo','alimentación','caza'].includes(a.action)&&a.speed<.16;
       a.browse=(a.browse||0)+(+eating-(a.browse||0))*(1-Math.exp(-dt*4));
       if(!a.dead)a.phase=(a.phase+dt*6.283*freq)%6.2831853;
-      pose(s,model.rig,a,t/1000,data,i*bones*12);
+      pose(s,model.rig,a,t/1000,data,i*bones*12,dt);
       const h=a.heading,cs=Math.cos(h),sn=Math.sin(h);
       const tilt=clamp((a.slopeX||0)*cs-(a.slopeY||0)*sn,-.78,.78);
       const pitch=clamp((a.slopeX||0)*sn+(a.slopeY||0)*cs,-.85,.85);
@@ -195,7 +196,7 @@ export function renderer(C,scene,mobile,info){
       const l=level.count++*stride,p=level.packed;
       p[l]=x;p[l+1]=y;p[l+2]=z+hop;p[l+3]=size;p[l+4]=h;
       p[l+5]=s.air?-a.turn*.29:tilt;p[l+6]=s.air?0:pitch;p[l+7]=i;
-      p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water?depth:0;p[l+11]=a.dead?1:0;
+      p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water?depth:0;p[l+11]=a.dead?1:-Math.min(1,a.burning||0);
     }
     info.submitted=count;info.models=cache.size;
     info.nearby=list.slice(0,count).filter(v=>v.length<42&&!v.a.dead).length;

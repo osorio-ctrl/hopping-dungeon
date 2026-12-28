@@ -247,8 +247,12 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     const wet=lake(q.lon,q.lat)||h<=.2;
     if(wet)e.splash=clamp(.4+Math.abs(b.w)*b.scale*.07,.4,1.45);
     const p={x:b.x,y:b.y,z:(Number.isFinite(h)?h:b.z)+.15};
+    if(b.rock||b.op==='wind')field.hitStones?.(q,b);
     if(b.rock){
-      if(!wet&&!e.wall)field.settle(q,{...b.rock,angle:b.rock.angle+b.age*3});
+      const angle=b.rock.angle+b.age*3;
+      if(!wet&&!e.wall)field.settle(q,{...b.rock,angle,motion:{
+        lon:q.lon,lat:q.lat,z:b.z,u:b.u*.22,v:b.v*.22,w:Math.max(0,-b.w*.2),
+        r:b.rock.radius,angle,sleep:0,moved:true}});
       spray(p,wet?'drop':'dust',145,6*b.scale,.51);
       if(!wet)spray(p,'chip',67,7,.16);
       pulse(p,3,0,1,7,.55);
@@ -301,6 +305,9 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
       trail(e,b);
       const q=geo(b),top=field.cuts?.length?solid(q.lon,q.lat):floor(q.lon,q.lat);
       const z=tunnelFloor(q,top,b.z);
+      if(field.hitAnimal?.(q,b,dt)){
+        e.wall=null;impactBall(e,b,impact);return;
+      }
       if(e.wall&&((b.target.x-b.x)*sin(e.dir)+(b.target.y-b.y)*cos(e.dir))<=.03){
         impactBall(e,b,impact);return;
       }

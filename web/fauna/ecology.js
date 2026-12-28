@@ -159,7 +159,7 @@ export function advanceCell(c,utc){
 }
 export function die(a,utc){
   if(a.dead)return;
-  a.dead=utc;a.action='restos';a.speed=0;a.mass=clamp(species[a.kind].size**2*.48,.025,9);a.due=0;
+  a.dead=utc||1;a.hp=0;a.corpseAge=0;a.action='restos';a.speed=0;a.mass=clamp(species[a.kind].size**2*.48,.025,9);a.due=0;
 }
 function canHunt(s,b){
   const t=species[b.kind];
@@ -196,7 +196,11 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
   const transfers=[];
   for(const row of active){
     const {a,c,k,x,y}=row,s=species[a.kind];
-    if(a.dead)continue;
+    if(a.dead||a.ragdoll){
+      const dest=cells.get(cellAt(a.lon,a.lat).key);
+      if(dest&&dest!==c)transfers.push([c,dest,a]);
+      continue;
+    }
     // Stagger far-away agents. Their elapsed time is carried into the
     // next update, while close interactions always run at the full rate.
     const period=batch==null||row.d<90?1:row.d<230?3:8;
@@ -229,6 +233,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
           }
           continue;
         }
+        if(b.ragdoll)continue;
         if(t===s){
           if(l<mateD&&a.sex!==b.sex&&rut&&!juvenile&&maturity(b,utc)>=1&&!a.due&&!b.due&&
              a.cooldown<utc&&b.cooldown<utc&&a.energy>.48&&b.energy>.48&&a.mother!==b.id&&b.mother!==a.id&&
@@ -260,6 +265,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     let arrival=Infinity,action='explorar',heading=a.heading,v=pace,alt=s.air?(s.body==='fly'?.65:14+15*a.variation):0;
     const mother=juvenile&&byId.get(a.mother);
     const flee=distance(a,player)<fear&&Math.abs((a.alt||0))<8;
+    const reach=b=>Math.max(radius*1.15,(s.size+(species[b.kind]?.size??0))*.52+.095);
     const approach=(b,l,stop,fast=1)=>{
       if(l>stop){
         heading=toward(a,b);
@@ -270,22 +276,24 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       }else v=arrival=0;
       if(s.air)alt=Math.min(alt,Math.max(0,l-stop)*.48+Math.max(0,b.alt||0));
     };
-    if(flee||danger){
+    if(a.panic>0){
+      a.panic-=dt;action='huida';heading=a.escape;v=pace*2.8;if(s.air)alt+=4;
+    }else if(flee||danger){
       action='huida';heading=flee?toward(player,a):toward(a,danger)+Math.PI;
       v=pace*(s.air?1.7:s.water?2.1:3.35);alt+=s.air?4:0;
     }else if(mother&&!mother.dead&&distance(a,mother)>radius*3+1){
       action='seguir madre';approach(mother,distance(a,mother),radius*2,1.42);
     }else if(food&&(s.diet==='decay'||s.diet==='carrion'||a.energy<.67)){
-      action='carroñeo';approach(food,meal,radius);
+      action='carroñeo';approach(food,meal,reach(food));
       if(!v&&a.alt<.65)feed(a,c,food,dt);
     }else if(prey&&a.energy<.59&&!juvenile){
-      action='caza';approach(prey,nearest,radius*1.25,3.6);
+      action='caza';approach(prey,nearest,reach(prey),3.6);
       if(!v&&Math.abs(a.alt-prey.alt)<1.5+radius){
         prey.hp-=dt*.9;
         if(prey.hp<=0){die(prey,utc);feed(a,c,prey,dt);}
       }
     }else if(mate){
-      action='cortejo';approach(mate,mateD,radius*1.15);
+      action='cortejo';approach(mate,mateD,reach(mate));
       if(!v&&a.sex===0&&Math.abs(a.alt-mate.alt)<1){
         a.court=(a.courting===mate.id?a.court:0)+dt;a.courting=mate.id;
         if(a.court>3){
@@ -317,7 +325,11 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       action='reposo';v=0;alt=0;
     }else{
       a.wait=(a.wait||0)-dt;
-      if(!a.target||a.wait<0||distance(a,a.target)<radius+.4){
+      const remaining=a.target?distance(a,a.target):0;
+      a.stalled=remaining>=a.remaining-.01&&a.speed>.05?(a.stalled||0)+dt:0;
+      a.remaining=remaining;
+      if(!a.target||a.wait<0||remaining<Math.max(radius+.4,pace*.72)||a.stalled>1.35){
+        a.stalled=0;
         a.choice++;a.wait=5+13*choose(a,1);
         const bearing=a.heading+3.6*(choose(a,2)-.5),range=(7+choose(a,3)*13)*pace;
         a.target=shift(a,Math.sin(bearing)*range,Math.cos(bearing)*range);
@@ -325,7 +337,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         a.pause=choose(a,4)<.27&&!s.water&&!s.air;
       }
       heading=toward(a,a.target);
-      if(friend&&buddy>Math.max(3,s.size*3))heading+=angleDiff(toward(a,friend)-heading)*.46;
+      if(friend&&buddy>Math.max(5,s.size*3))heading+=angleDiff(toward(a,friend)-heading)*.23;
       if(a.pause){v=0;action='reposo';}
     }
     if(action!=='cortejo')a.court=0;
@@ -333,7 +345,11 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     // and maintain personal space without orbiting a fixed waypoint.
     if(friend&&action==='migración')heading+=angleDiff(toward(a,friend)-heading)*clamp((buddy-s.size*3)/42,0,.28);
     if(friend&&action==='explorar'&&(s.water||s.air))heading+=angleDiff(friend.heading-heading)*.38;
-    if(s.body==='wing'&&v===0&&action!=='cortejo'&&s.id!=='hovering-hummingbird'){v=pace*.64;alt=Math.max(alt,2);}
+    // Land to rest or feed. Keep moving while turning or descending.
+    if(s.air&&!s.small&&a.alt>.25){
+      if(!v)alt=0;
+      v=Math.max(v,pace*.43);arrival=Math.max(arrival,pace*.43);
+    }
     if(s.water){
       a.dive=(a.dive??a.phase)+dt*(s.body==='whale'?.48:.91);
       const wave=Math.sin(a.dive+a.variation*5);
@@ -351,9 +367,9 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     a.action=action;
     const travel=a.speed*dt;
     if(travel<.0001)continue;
-    const next=shift(a,Math.sin(a.heading)*travel,Math.cos(a.heading)*travel);
-    const dest=cells.get(cellAt(next.lon,next.lat).key);
-    const sample=s.air?null:ground(next);
+    let next=shift(a,Math.sin(a.heading)*travel,Math.cos(a.heading)*travel);
+    let dest=cells.get(cellAt(next.lon,next.lat).key);
+    let sample=s.air?null:ground(next);
     // A tile may have refined by metres since the last step or save.
     // Compare both feet on the same mesh before declaring a cliff.
     let cliff=false;
@@ -363,8 +379,19 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       cliff=Math.abs(sample.h-a.z)>travel*1.45+.49;
     }
     if(!dest||!s.air&&(!sample||sample.water!==s.water||cliff)){
-      if(!(a.block>0)){a.detour=a.heading+(a.variation>.5?2.4:-2.4);a.block=1.7;a.wait=0;}
-      a.speed=0;continue;
+      // Probe both sides of an obstacle instead of repeating a fixed turn.
+      const side=a.variation>.5?1:-1,here=s.air?null:ground(a);
+      dest=null;a.wait=0;
+      for(const angle of [.58,-.58,1.23,-1.23,1.86,-1.86,2.56,-2.56,Math.PI]){
+        const dir=a.heading+angle*side;
+        const probe=shift(a,Math.sin(dir)*travel,Math.cos(dir)*travel);
+        const cell=cells.get(cellAt(probe.lon,probe.lat).key);
+        if(!cell)continue;
+        const g=s.air?null:ground(probe);
+        if(!s.air&&(!g||g.water!==s.water||!s.water&&here&&Math.abs(g.h-here.h)>travel*1.45+.49))continue;
+        a.detour=dir;a.heading=dir;a.block=.85;dest=cell;sample=g;next=probe;break;
+      }
+      if(!dest){a.speed=0;continue;}
     }
     if(sample)a.z=sample.h;
     a.lon=next.lon;a.lat=next.lat;

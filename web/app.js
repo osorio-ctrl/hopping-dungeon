@@ -159,9 +159,9 @@ async function boot(){
     work.longitude=lon*rad;work.latitude=lat*rad;
     return surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
   },query,field.affect);
-  const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains);
+  const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains,field);
   grass.ready.catch(failure);
-  const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains);
+  const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains,field);
   const shadows=characterShadow(C,scene,mat.uniforms,flora.lighting);
   flora.ready.catch(e=>console.warn('Atlas botánico',e));
   installGuide(help,flora.info);
@@ -534,11 +534,11 @@ async function boot(){
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     const ready=!first||Number.isFinite(h)&&readyAt(lon,lat,range,t);
     if(ready){
-      scree.tick(observer,floor,t);
+      scree.tick(observer,floor,t,state,dt);
       grass.tick(observer,floor,t);
       flora.tick(observer,floor,t,dome.info.shared.beam);
     }
-    const animalsReady=ready&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first);
+    const animalsReady=ready&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
     // A detached view can evict the player's terrain tile. Retain her floor.
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);

@@ -15,7 +15,7 @@ import {clamp} from '../world.js';
 const smooth=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const attributes={corner:0,grassRoot:1,grassSize:2,groundNormal:3,grassInfo:4};
 const rad=Math.PI/180;
-export function grassLayer(C,scene,mobile,shift,inLake){
+export function grassLayer(C,scene,mobile,shift,inLake,field){
   const {context,globe}=scene;
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
@@ -244,9 +244,22 @@ export function grassLayer(C,scene,mobile,shift,inLake){
   }
   const localPlanes=[],transpose=new C.Matrix4();
   const packed=new Float32Array(CELLS*CELLS*11);
+  // Project portals into the same tangent frame as the stored grass roots.
+  let portals=[],portalKey='',portalFrame;
+  function syncPortals(){
+    const key=field.cuts.map(e=>[e.lon,e.lat,e.z,e.dir,e.r,e.length].join('/')).join(',');
+    if(portalKey===key&&portalFrame===frame)return;
+    portalKey=key;portalFrame=frame;
+    portals=field.cuts.map(e=>{
+      const world=C.Cartesian3.fromDegrees(e.lon,e.lat,e.z);
+      const p=C.Matrix4.multiplyByPoint(inverse,world,new C.Cartesian3());
+      return {x:p.x,y:p.y,z:p.z,r:e.r,length:e.length,s:Math.sin(e.dir),c:Math.cos(e.dir)};
+    });
+  }
   function compact(c){
-    if(reusable(c,player,localPlanes))return;
-    const length=visibleRoots(c.roots,player,reach,localPlanes,packed,3);
+    if(c.portals===portals&&reusable(c,player,localPlanes))return;
+    c.portals=portals;
+    const length=visibleRoots(c.roots,player,reach,localPlanes,packed,3,portals);
     c.selection??=[];
     for(let i=0;i<localPlanes.length;i++)
       c.selection[i]=C.Cartesian4.clone(localPlanes[i],c.selection[i]);
@@ -268,6 +281,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
         localPlanes[i]??=new C.Cartesian4();
         C.Matrix4.multiplyByVector(transpose,planes[i],localPlanes[i]);
       }
+      syncPortals();
       for(const c of chunks.values()){
         if(!c.draw||Math.hypot(c.x-player.x,c.y-player.y)>reach+S*.71)continue;
         if(state.cullingVolume.computeVisibility(c.bounds)===C.Intersect.OUTSIDE)continue;

@@ -41,7 +41,7 @@ export function foliageStencil(C){
     frontOperation:op,backOperation:op}};
 }
 
-// Replay the model's actual skinned vertices in flat gold only behind leaves.
+// Replay the model's actual skinned vertices in muted ochre only behind leaves.
 // The regular opaque draw follows, so every exposed part retains its shading.
 export function silhouette(C,scene,actor){
   const shaders=new Map(),copies=new WeakMap();
@@ -61,7 +61,7 @@ export function silhouette(C,scene,actor){
         if(!shader){
           shader=C.ShaderProgram.fromCache({context:scene.context,vertexShaderSource:program.vertexShaderSource,
             attributeLocations:program._attributeLocations,
-            fragmentShaderSource:'void main(){out_FragColor=vec4(1.,.78,.32,1.);}'});
+            fragmentShaderSource:'void main(){out_FragColor=vec4(.56,.43,.28,1.);}'});
           shaders.set(program,shader);
         }
         let copy=copies.get(cmd);

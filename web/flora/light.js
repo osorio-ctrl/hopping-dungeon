@@ -48,6 +48,7 @@ export function forestLight(C,context,woods,mobile){
       const species=biomes[Math.floor(key/20)].species[key%10];
       const tree=key%10<5,roots=b.roots;
       for(let i=0;i<roots.length;i+=8){
+        if(b.gone?.has(i))continue;
         const [u,v,z,h,a,,dry]=roots.subarray(i,i+7);
         const r=h*species.width*.5;
         const px=u-z*x,py=v-z*y;

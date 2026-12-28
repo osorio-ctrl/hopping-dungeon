@@ -2,6 +2,8 @@ import {meshBuffers,viewPlanes} from '../instances.js';
 import {foliageStencil} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
 import {foliage,groveMesh} from './particles.js';
+import {point as pointAt} from '../magic/coordinates.js';
+import {uprooted} from './roots.js';
 import {biomes} from './catalog.js';
 import {leafPixels} from './leaves.js';
 import {forestLight,leafCards} from './light.js';
@@ -12,7 +14,7 @@ import {loadMaps,candidates,density,models} from './habitat.js';
 import {vertexShaderSource,fragmentShaderSource} from './material.js';
 
 const rad=Math.PI/180;
-export function vegetation(C,scene,mobile,shift,inLake){
+export function vegetation(C,scene,mobile,shift,inLake,field){
   const {context,globe}=scene;
   const info={trees:0,understory:0,submitted:0,fallen:0,bare:0,site:null};
   let lookup,enabled=false,destroyed=false,seconds=0,visibility=0;
@@ -61,6 +63,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
     let n=0;
     const src=b.roots,out=b.packed;
     next:for(let i=0;i<src.length;i+=8){
+      if(b.gone?.has(i))continue;
       const x=src[i],y=src[i+1],size=src[i+3],z=src[i+2]+.5*size;
       const radius=size*(src[i+6]===0?1.25:1.65)+2;
       for(const p of planes)if(x*p.x+y*p.y+z*p.z+p.w < -radius)continue next;
@@ -69,7 +72,31 @@ export function vegetation(C,scene,mobile,shift,inLake){
     if(n)b.instances.copyFromArrayView(out.subarray(0,n));
     b.draw.instanceCount=n/8;
   }
-  let current,pending,revision=0;
+  let current,pending,revision=0,terrainRevision=-1,dirtyRoots=false;
+  const trunks=[];
+  function refreshRoots(){
+    if(current.rootsReady&&terrainRevision===field.revision)return;
+    current.rootsReady=true;
+    terrainRevision=field.revision;
+    trunks.length=0;
+    const center={lon:current.lon,lat:current.lat};
+    for(const [key,b] of batches){
+      const roots=b.roots,old=b.gone,tree=key>=0&&key%10<5;
+      const gone=new Set();
+      for(let i=0;i<roots.length;i+=8){
+        const x=roots[i],y=roots[i+1];
+        if(Math.abs(x)>175||Math.abs(y)>175)continue;
+        const q=pointAt(center,x,y),h=current.floor+roots[i+2]+.015;
+        if(uprooted(field,q,h)){gone.add(i);continue;}
+        if(tree&&roots[i+6]<1.5&&Math.hypot(x,y)<100){
+          trunks.push({...q,z:h+field.delta(q),height:roots[i+3],radius:clamp(roots[i+3]*.044,.08,1.8)});
+        }
+      }
+      if(!old||gone.size!==old.size||[...gone].some(i=>!old.has(i)))dirtyRoots=true;
+      b.gone=gone;
+    }
+    if(dirtyRoots)light.hide();
+  }
   const distance=(a,b)=>111195*Math.hypot(wrap(a.lon-b.lon)*Math.cos(b.lat*rad),a.lat-b.lat);
   function height(x,y){
     pos.longitude=x*rad;pos.latitude=y*rad;
@@ -219,11 +246,13 @@ export function vegetation(C,scene,mobile,shift,inLake){
     if(!current||distance(current,observer)>slack*2||distance(current,observer)<1&&Math.abs(current.floor-floor)>4){light.hide();return;}
     info.floor=current.floor;
     enabled=true;
+    refreshRoots();
     C.Cartesian3.fromDegrees(lon,lat,floor,C.Ellipsoid.WGS84,point);
     C.Matrix4.multiplyByPoint(current.inverse,point,focus);
     C.Matrix4.multiplyByPoint(current.inverse,scene.camera.positionWC,eye);
     if(range<345&&current.counts.trees+current.counts.understory){
       C.Cartesian3.clone(eye,light.uniforms.canopyEye);
+      if(dirtyRoots)light.hide();
       light.project(current,beam,batches);
     }else light.hide();
   }
@@ -236,14 +265,15 @@ export function vegetation(C,scene,mobile,shift,inLake){
       // Wind is animated in the shader. Reuse uploaded roots for a stationary camera.
       const changed=view.update(current.frame,state.cullingVolume.planes);
       for(const b of batches.values()){
-        if(changed)compact(b);
+        if(changed||dirtyRoots)compact(b);
         const {draw}=b;
         if(!draw.instanceCount)continue;
         state.commandList.push(draw);
         info.submitted+=draw.instanceCount;
       }
+      dirtyRoots=false;
     },
     destroy(){destroyed=true;off();light.destroy();woods.destroy();sheet.destroy();for(const key of batches.keys())release(key);shader.destroy();}
   });
-  return {ready,tick,info,lighting:light.uniforms,get lookup(){return lookup;}};
+  return {ready,tick,info,trunks,lighting:light.uniforms,get lookup(){return lookup;}};
 }

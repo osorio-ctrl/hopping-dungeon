@@ -104,13 +104,10 @@ void main(){
   vec3 ray=viewingRay(),o=skyEye*scaleEarth,up=normalize(o);
   float alt=length(o)-radius,sun=dot(up,solarDisk.xyz),distanceKm=pathLimit();
   float space=smoothstep(10.,100.,alt);
-  vec3 col=texture(colorTexture,v_textureCoordinates).rgb;
-  vec3 incandescent=vec3(0.);
-  if(magicLight>.5 && distanceKm<.12){
-    float high=max(max(col.r,col.g),col.b);
-    float low=min(min(col.r,col.g),col.b);
-    incandescent=col*smoothstep(.78,1.,high)*smoothstep(.30,.64,high-low);
-  }
+  vec4 layer=texture(colorTexture,v_textureCoordinates);
+  vec3 col=layer.rgb;
+  // Only the pixels covered by spell particles bypass night grading.
+  vec3 incandescent=col*magicLight*smoothstep(.02,.65,1.-layer.a);
   vec3 hit=ray*distanceKm;
   vec3 plane=cross(dFdx(hit),dFdy(hit));
   if(distanceKm>99999.){

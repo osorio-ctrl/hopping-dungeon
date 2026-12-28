@@ -137,7 +137,48 @@ function fitLegs(rig,vertices,height){
     }
   }
 }
-export function pose(s,rig,a,t,buf,base){
+// Sample the extremities of each rigid segment once, in bind space.
+// These points define the support plane and the gravitational lever arm.
+function fitSegments(rig,vertices){
+  for(const joint of rig.joints)joint.ends=[];
+  for(let k=0;k<vertices.length;k+=11){
+    const j=rig.joints[vertices[k+(vertices[k+10]>.5?9:8)]];
+    const x=vertices[k],y=vertices[k+1],z=vertices[k+2];
+    const d=(x-j.x)**2+(y-j.y)**2+(z-j.z)**2;
+    if(!j.tip||j.tip.d<d)j.tip={x:x-j.x,y:y-j.y,z:z-j.z,d};
+    for(let i=0;i<6;i++){
+      const v=vertices[k+(i>>1)]*(i%2?1:-1);
+      if(!j.ends[i]||j.ends[i].v<v)j.ends[i]={x,y,z,v};
+    }
+  }
+}
+function looseAngle(j,i,a,theta,buf,base,dt){
+  const b=a.ragdoll;
+  const state=a.loose[i]??={angle:theta,rate:b.spin*Math.sin(i*2.4)*.77,w:b.w};
+  const tip=j.tip??{x:0,y:0,z:-.1,d:.01};
+  const axis=j.axis,idx=[1,2,0][axis],other=(idx+1)%3;
+  const lever=[tip.x,tip.y,tip.z],k=base+j.parent*12+8;
+  const limit=j.name.includes('Knee')?1.18:j.name==='neck'?.66:.89;
+  const steps=Math.ceil(dt*90);
+  state.rate+=clamp(state.w-b.w,-9,9)*Math.sin(i*1.8)*.35;state.w=b.w;
+  for(let n=0;n<steps;n++){
+    const c=Math.cos(state.angle),s=Math.sin(state.angle);
+    const x=c*lever[idx]-s*lever[other],y=s*lever[idx]+c*lever[other];
+    const torque=(buf[k+idx]*y-buf[k+other]*x)/Math.max(.07,Math.sqrt(tip.d));
+    const h=dt/steps;
+    state.rate+=(torque*22-state.angle*14-state.rate*(b.height>.03?2.8:9))*h;
+    state.angle+=state.rate*h;
+    if(Math.abs(state.angle)>limit){state.angle=clamp(state.angle,-limit,limit);state.rate*=-.2;}
+  }
+  return theta+(state.angle-theta)*b.blend;
+}
+
+export function pose(s,rig,a,t,buf,base,dt=1/60){
+  const body=a.ragdoll;
+  if(body){if(a.lastBody!==body)a.loose=[];}
+  else a.loose=null;
+  a.lastBody=body;
+  let bottom=Infinity;
   const phase=a.phase,swing=Math.sin(phase),moving=sat(a.speed/Math.max(.1,s.size*.59));
   const air=sat(a.alt*3),idle=Math.sin(t*1.56+a.variation*21);
   const grazing=['carroñeo','alimentación','caza'].includes(a.action)&&a.speed<.16;
@@ -145,7 +186,7 @@ export function pose(s,rig,a,t,buf,base){
   const scan=Math.sin(t*.82+a.variation*41)*Math.sin(t*.37+a.variation*7);
   for(let i=0;i<rig.joints.length;i++){
     let theta=0,scale=1;
-    if(a.dead){theta=i===0?1.36:0;}
+    if(a.dead&&!body){theta=i===0?1.36:0;}
     else if(['paw','hoof','hop'].includes(s.body)){
       const hop=s.body==='hop',stride=hop?.36:.53;
       if(!i)theta=.014*idle+.021*swing*moving;
@@ -175,7 +216,20 @@ export function pose(s,rig,a,t,buf,base){
       }else if(i===7)theta=.17*idle-.31*a.turn;
       else if(i===8)theta=.13*swing;
     }
-    rotate(buf,base,rig.joints[i],i,theta,scale);
+    const j=rig.joints[i];
+    if(body){
+      if(i)theta=looseAngle(j,i,a,theta,buf,base,dt);
+      else theta=Math.atan2(Math.sin(body.roll),Math.cos(body.roll))*body.blend;
+      scale+=(1-scale)*body.blend;
+    }
+    rotate(buf,base,body&&!i?{...j,axis:1}:j,i,theta,scale);
+    if(body&&j.ends){
+      const k=base+i*12+8;
+      for(const p of j.ends)bottom=Math.min(bottom,buf[k]*p.x+buf[k+1]*p.y+buf[k+2]*p.z+buf[k+3]);
+    }
+  }
+  if(body&&Number.isFinite(bottom)){
+    for(let i=0;i<rig.joints.length;i++)buf[base+i*12+11]-=bottom*body.blend;
   }
 }
 
@@ -211,7 +265,7 @@ export function decode(bytes,s){
         vertices[k+2]/(high[2]-low[2]),vertices[k+7]);
       vertices[k+8]=a;vertices[k+9]=b;vertices[k+10]=w;
     }
-    if(!level)fitLegs(rig,vertices,high[2]-low[2]);
+    if(!level){fitLegs(rig,vertices,high[2]-low[2]);fitSegments(rig,vertices);}
     levels.push({vertices,indices});
   }
   return {levels,rig,height:high[2]-low[2],texture:new Uint8Array(bytes,p)};

@@ -31,11 +31,14 @@ function batch(C,scene){
   if(r>1.)discard;
   float core=1.-smoothstep(.022,.062,r);
   vec3 bloom=glow.rgb*(.48*exp(-13.*r)+.14*exp(-4.6*r));
-  out_FragColor=vec4((bloom+core*(glow.rgb+.22))*glow.w,1.);
+  vec3 energy=(bloom+core*(glow.rgb+.22))*glow.w;
+  out_FragColor=vec4(energy,clamp(max(energy.r,max(energy.g,energy.b)),0.,1.));
  }`});
  const command=new C.DrawCommand({vertexArray:va,shaderProgram:shader,primitiveType:C.PrimitiveType.POINTS,
   pass:C.Pass.OPAQUE,cull:false,modelMatrix:new C.Matrix4(),renderState:C.RenderState.fromCache({
-   depthTest:{enabled:true},depthMask:false,blending:C.BlendingState.ADDITIVE_BLEND})});
+   depthTest:{enabled:true},depthMask:false,blending:{...C.BlendingState.ADDITIVE_BLEND,
+     functionSourceRgb:C.BlendFunction.ONE,functionSourceAlpha:C.BlendFunction.ZERO,
+     functionDestinationAlpha:C.BlendFunction.ONE_MINUS_SOURCE_ALPHA}})});
  let count=0;
  scene.primitives.add({isDestroyed(){return va.isDestroyed()},update(frame){
    if(!count||!frame.passes.render)return;

@@ -1,3 +1,4 @@
+import {contacts,hitAnimal,opacity} from './physics.js';
 import {populate,openingGroup} from './population.js';
 import {archive} from './archive.js';
 import {cellAt,vicinity,shift,delta,distance,seedCell,simulate,maturity} from './ecology.js';
@@ -15,6 +16,8 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
   const active=new Map(),point=new C.Cartographic(),visual=new Map();
   const journal=document.getElementById('wildlife'),log=document.getElementById('wildlifeLog');
   let anchor,waiting,sequence=0,loadTime=0,last=0,lastSaved=0,nextList=0,actors=[],cells=[],utc;
+  field.hitAnimal=(q,b,dt)=>hitAnimal(actors,q,b,dt,utc,ground);
+  field.hitStones=(q,b)=>scree.hit(q,b.z,b.radius,b.u,b.v,b.w);
   const save=()=>ledger.save(cells);
   window.addEventListener('pagehide',save);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
@@ -121,7 +124,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     if(!ordered.length)fragment.append('Acércate a la superficie para buscar rastros.');
     log.replaceChildren(fragment);
   }
-  function tick(observer,floor,t,date,beam,player,first){
+  function tick(observer,floor,t,date,beam,player,first,dt=.016){
     utc=date;
     for(const v of tracks)v.w=0;
     if(observer.range>740||!Number.isFinite(floor)){
@@ -142,10 +145,11 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       info.cells=cells.length;info.population=actors.length;
       if(t-lastSaved>12000){save();lastSaved=t;}
     }
+    if(!first)contacts(actors,observer,player,dt,utc,ground,field,scree.bodies,flora.trunks);
     const render=[],near=[];
     for(const a of actors){
       const s=species[a.kind],d=distance(observer,a);
-      if(d>332||s.small&&d>55)continue;
+      if(!opacity(a)||d>332||s.small&&d>55)continue;
       let v=visual.get(a.id);
       if(!v){
         v={...a,stamp:t,next:0,angle:a.heading};
@@ -157,7 +161,8 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       if(step.d>13){v.lon=a.lon;v.lat=a.lat;}
       else Object.assign(v,shift(v,step.dx*blend,step.dy*blend));
       v.heading+=Math.atan2(Math.sin(a.heading-v.heading),Math.cos(a.heading-v.heading))*blend;
-      v.alt+=((a.dead?0:a.alt)-v.alt)*blend;
+      v.alt+=(a.alt-v.alt)*blend;
+      v.ragdoll=a.ragdoll;v.fade=opacity(a);v.burning=a.burning||0;
       v.action=a.action;v.turn=a.turn;v.speed=a.speed;v.dead=a.dead;v.mass=a.mass;
       if(t>v.next||step.d>(d<50?.12:2.5)){
         v.next=t+(d<36?90:365)+a.variation*50;
@@ -167,7 +172,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         if(!s.air&&!s.water&&!s.small&&d<67){
           const r=Math.min(1.1,s.size*.52),probe=d<42?localGround:ground,east=probe(shift(v,r,0)),north=probe(shift(v,0,r));
           v.slopeX=east?(east.h-g.h)/r:0;v.slopeY=north?(north.h-g.h)/r:0;
-          if(d<22)g.h=scree.top(v.lon,v.lat,g.h);
+          if(d<22&&!v.ragdoll)g.h=scree.top(v.lon,v.lat,g.h);
         }
       }
       if(d<36&&v.g&&!s.small&&!s.air&&!s.water)near.push({v,d,s});

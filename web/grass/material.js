@@ -48,7 +48,7 @@ void main(){
   // The original zero-area quad has no fragments. Skip wind, terrain
   // shading and all texture reads for these fully faded instances.
   vec4 traceGround=traceSpell(grassRoot.xy-player.xy);
-  if(fade<=0.||traceGround.y>.26||abs(traceGround.x)>.55){
+  if(fade<=0.||traceGround.y>.26||traceGround.x<-.09||traceGround.x>.55){
     gl_Position=vec4(2.,2.,2.,1.);
     atlasUV=vec2(0.);
     bladeColor=vec3(0.);

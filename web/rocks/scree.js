@@ -1,3 +1,5 @@
+import {stoneBody,moveStone,rockFloor,shove} from './dynamics.js';
+import {offset} from '../magic/coordinates.js';
 import {meshBuffers,viewPlanes,visibleStones} from '../instances.js';
 import {shadeMap,shadeHeader,shadeSource} from '../mage/shadows.js';
 import {aperture} from '../mage/visibility.js';
@@ -97,7 +99,7 @@ export function* scatter(lon,lat,range,scale=1){
           const a=angle+(r(6+m)-.5)*3.5,reach=m?size*(1+.36*m):0;
           const radius=m?size*(.31+.5*r(15+m))/Math.sqrt(m+1):size;
           if(radius<.047)continue;
-          yield {lon:wrap(u+reach*Math.cos(a)*360/(cols*spacing)),lat:v+reach*Math.sin(a)/111195,
+          yield {id:spacing+"/"+i+"/"+j+"/"+m,lon:wrap(u+reach*Math.cos(a)*360/(cols*spacing)),lat:v+reach*Math.sin(a)/111195,
             radius,angle:a,mesh:Math.floor(10*r(25+m)),chance};
         }
       }
@@ -150,7 +152,47 @@ export function rubble(C,scene,inLake,field,ground){
   });
   // The jet checks hundreds of positions per step. Index the same rendered
   // triangles used by the feet in 4 m cells, including overlapping stones.
-  const nearby=new Map(),deposited=new Map();
+  const nearby=new Map(),deposited=new Map(),motions=new Map(),bodies=[];
+  let dynamic=[],changedStones=false;
+  const floorAt=p=>rockFloor(field,p,ground(p.lon,p.lat));
+  function coarseFloor(p){
+    work.longitude=p.lon*rad;work.latitude=p.lat*rad;
+    return rockFloor(field,p,surfaceHeight(C,globe,work,false)+field.delta(p));
+  }
+  function airAt(p){
+    if(!field.sources.length)return;
+    return field.affect({u:0,v:0,w:0,temp:16,rh:40,pressure:1010,cloud:0,turb:0},p.lon,p.lat);
+  }
+  function advanceStones(observer,player,dt,t){
+    bodies.length=0;
+    for(const entry of dynamic){
+      const {body:b,group,i}=entry;
+      const d=distance(observer,b);
+      if(d<75&&b.r>.12)bodies.push(b);
+      const active=d<14||b.moved&&b.sleep<=.45;
+      if(!active&&entry.revision===field.revision&&entry.next>t)continue;
+      if(!active&&d>75&&entry.revision===field.revision)continue;
+      entry.revision=field.revision;entry.next=t+750;
+      moveStone(b,dt,d<18?floorAt:coarseFloor,player,d<75?airAt(b):null);
+      if(!Number.isFinite(b.z))continue;
+      if(b.moved)motions.set(entry.id,b);
+      const a=group.data;
+      V.fromDegrees(b.lon,b.lat,b.z,C.Ellipsoid.WGS84,pt);
+      M.multiplyByPoint(origin.inverse,pt,pt);
+      if(Math.abs(a[i]-pt.x)+Math.abs(a[i+1]-pt.y)+Math.abs(a[i+2]-pt.z)>.004){
+        a[i]=pt.x;a[i+1]=pt.y;a[i+2]=pt.z;a[i+4]=Math.cos(b.angle);a[i+5]=Math.sin(b.angle);
+        changedStones=true;
+      }
+    }
+    if(changedStones){
+      nearby.clear();
+      for(const {group,i} of dynamic)if(Math.abs(group.data[i])<84&&Math.abs(group.data[i+1])<84)indexRock(nearby,group.mesh,group.data,i);
+    }
+    if(motions.size>1400)for(const [id,b] of motions){
+      if(distance(b,observer)>850)motions.delete(id);
+      if(motions.size<=1024)break;
+    }
+  }
   const key=(x,y)=>x+65536*y;
   function indexRock(map,mesh,data,i){
     const d=data[i+3]*Math.sqrt(12),x=data[i],y=data[i+1];
@@ -166,7 +208,7 @@ export function rubble(C,scene,inLake,field,ground){
     const {lon,lat,range,floor}=focus;
     const center=V.fromDegrees(lon,lat,floor);
     const frame=C.Transforms.eastNorthUpToFixedFrame(center),inverse=M.inverseTransformation(frame,new M());
-    const positions=groups.map(()=>[]);
+    const positions=groups.map(()=>[]),tracked=[];
     let largest=0,smallest=Infinity,count=0,k=0;
     for(const c of scatter(lon,lat,range,3)){
       if(++k%40===0)yield;
@@ -181,13 +223,16 @@ export function rubble(C,scene,inLake,field,ground){
       if(grade>1.3||c.chance>.11+.37*grade+.18*clamp((h-1100)/950,0,1))continue;
       const a=positions[c.mesh];
       if(a.length>=8192)continue;
-      V.fromDegrees(c.lon,c.lat,h-c.radius*.19,C.Ellipsoid.WGS84,pt);
+      const b=motions.get(c.id)??stoneBody(c,c.radius,c.angle,NaN);
+      if(!Number.isFinite(b.z))b.z=rockFloor(field,b,h+field.delta(b))-b.r*.19;
+      if(distance(c,focus)<151||b.moved)tracked.push({id:c.id,body:b,group:groups[c.mesh],i:a.length,revision:field.revision,next:0});
+      V.fromDegrees(b.lon,b.lat,b.z,C.Ellipsoid.WGS84,pt);
       M.multiplyByPoint(inverse,pt,pt);
-      a.push(pt.x,pt.y,pt.z,c.radius,Math.cos(c.angle),Math.sin(c.angle),h,.09+.14*c.mesh/10);
+      a.push(pt.x,pt.y,pt.z,c.radius,Math.cos(b.angle),Math.sin(b.angle),h,.09+.14*c.mesh/10);
       count++;largest=Math.max(largest,c.radius);smallest=Math.min(smallest,c.radius);
     }
     const bounds=new C.BoundingSphere(center,1920);
-    nearby.clear();
+    dynamic=tracked;nearby.clear();
     groups.forEach(({command},i)=>{
       const a=new Float32Array(positions[i]);
       groups[i].data=a;
@@ -199,7 +244,7 @@ export function rubble(C,scene,inLake,field,ground){
   }
   // Append moving and deposited spell rocks to the existing material pass.
   // Only settled instances participate in collision queries.
-  function magicalStones(observer){
+  function magicalStones(observer,player,dt){
     deposited.clear();
     for(const group of groups){
       group.extra=0;
@@ -217,16 +262,20 @@ export function rubble(C,scene,inLake,field,ground){
     }
     for(const edit of field.edits){
       if(!edit.rock||distance(observer,edit)>330)continue;
-      add(edit,edit.rock,ground(edit.lon,edit.lat)-.13*edit.rock.radius,true);
+      const r=edit.rock;
+      const b=r.motion??=stoneBody(edit,r.radius,r.angle,NaN);
+      moveStone(b,dt,floorAt,player,airAt(b));
+      if(distance(b,observer)<75)bodies.push(b);
+      add(b,{...r,angle:b.angle},b.z,true);
     }
     for(const q of field.flying)add(q,q.rock,q.h,false);
   }
   const distance=(p,q)=>111195*Math.hypot(wrap(p.lon-q.lon)*Math.cos(p.lat*rad),p.lat-q.lat);
   let enabled=false;
-  function tick(observer,floor,t){
+  function tick(observer,floor,t,player=observer,dt=.016){
     const {lon,lat,range}=observer;
     enabled=groups&&range<1500&&Math.abs(lat)<78&&!u.airOverlay;
-    if(!enabled){job=null;origin=null;info.count=0;return;}
+    if(!enabled){bodies.length=0;job=null;origin=null;info.count=0;return;}
     if(job&&distance(job,observer)>30)job=null;
     if(!job&&(!origin||distance(origin,observer)>3||Math.abs(range-origin.range)>Math.max(2,range*.07)||
         (changed||Math.abs(floor-origin.floor)>.35)&&t-last>450)){
@@ -238,13 +287,16 @@ export function rubble(C,scene,inLake,field,ground){
       do{if(job.tasks.next().done){job=null;break;}}while(performance.now()<end);
     }
     enabled=origin&&distance(origin,observer)<48&&(distance(origin,observer)>1||Math.abs(origin.floor-floor)<4);
-    if(enabled&&field)magicalStones(observer);
+    if(enabled&&field){
+      advanceStones(observer,player,dt,t);
+      magicalStones(observer,player,dt);
+    }else bodies.length=0;
   }
   scene.primitives.add({
     isDestroyed:()=>destroyed,
     update(frame){
       if(!enabled||!frame.passes.render)return;
-      const changed=view.update(origin.frame,frame.cullingVolume.planes);
+      const changed=view.update(origin.frame,frame.cullingVolume.planes)||changedStones;changedStones=false;
       info.submitted=0;
       for(const group of groups){
         const {command,instances,magic,extra}=group;
@@ -278,5 +330,12 @@ export function rubble(C,scene,inLake,field,ground){
     }
     return h+(z-pt.z);
   }
-  return {tick,info,ready,top};
+  function hit(q,z,r,u,v,w){
+    for(const b of bodies){
+      const [x,y]=offset(q,b),d=Math.hypot(x,y,z-b.z);
+      if(d>=r+b.r||b.r>1.9)continue;
+      shove(b,u*.5,v*.5,Math.max(1,Math.abs(w)*.34));
+    }
+  }
+  return {tick,info,ready,top,bodies,hit};
 }

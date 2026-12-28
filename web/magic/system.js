@@ -229,9 +229,6 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      for(const {q,power,aura} of emitters){
        lights.emit(q,q.h+(aura?.52:0),7,color,1.85*power);
      }
-     if(ruby&&(ink.drawing||charge>0||ink.direction!=null)){
-       lights.emit(ruby,ruby.h,6,color,1.25);
-     }
      // A terrain edit's h is displacement, while a wall mark stores absolute z.
      // Rank active fires by proximity so an old remote burn cannot steal a slot.
      const fires=[];
