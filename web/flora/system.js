@@ -13,7 +13,7 @@ const rad=Math.PI/180;
 export function vegetation(C,scene,mobile,shift,inLake){
   const {context,globe}=scene;
   const info={trees:0,understory:0,submitted:0,fallen:0,bare:0,site:null};
-  let lookup,enabled=false,destroyed=false,seconds=0,detached=0,visibility=0;
+  let lookup,enabled=false,destroyed=false,seconds=0,visibility=0;
   const woods=woodland(C,context),light=forestLight(C,context,woods,mobile);
   const texels=leafPixels();
   const sheet=new C.Texture({context,source:{arrayBufferView:texels,width:1024,height:1024},flipY:true,sampler:new C.Sampler({
@@ -33,7 +33,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
     attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4}});
   const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
-  const uniformMap={...plantUniforms(uniforms),leafSheet:()=>sheet,seconds:()=>seconds,detached:()=>detached,focus:()=>focus,eyeLocal:()=>eye,
+  const uniformMap={...plantUniforms(uniforms),leafSheet:()=>sheet,seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
     visibility:()=>visibility,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
   function batch(vertices,count){
@@ -159,7 +159,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
   const off=globe.tileLoadProgressEvent.addEventListener(()=>revision++);
   function tick(observer,floor,ms,beam){
     const {lon,lat,range}=observer;
-    seconds=ms*.001;detached=Number.isFinite(observer.clearance)?1:0;
+    seconds=ms*.001;
     enabled=false;
     if(!lookup)return;
     woods.update(lon,lat);

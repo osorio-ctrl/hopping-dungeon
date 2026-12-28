@@ -207,7 +207,7 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 .aiming #globe canvas{cursor:crosshair}
 @media(max-width:630px){#arcana{bottom:93px}#castbar button{padding:0 8px;font-size:11px}#castbar{gap:4px}#arcana:has(#codex:not([hidden])){bottom:14px}#codex{max-height:94dvh}body:has(#codex:not([hidden])) :is(.travel,.zoom,#stats){visibility:hidden}}
 @media(max-height:555px){#arcana{bottom:83px}#arcana:has(#codex:not([hidden])){bottom:6px}#codex{max-height:95dvh}}
-@media(max-width:850px){body:has(#aim:not([hidden])) #stats{display:none}body:has(#aim:not([hidden])) #arcana{left:calc(50% - 23px)}body:has(#aim:not([hidden])) #arcana:has(#codex:not([hidden])){left:50%}}
+@media(max-width:850px){body:has(#throw:not([hidden])) #stats{display:none}body:has(#throw:not([hidden])) #arcana{left:calc(50% - 23px)}body:has(#throw:not([hidden])) #arcana:has(#codex:not([hidden])){left:50%}}
 @media(max-width:620px){.aiming :is(#mageTools,header,#inventory){display:none}.aiming #weather{top:var(--pad)}.aiming #climate{top:calc(var(--pad) + 50px)}}
 
 /* Near the mage, reserve each thumb its own pointer surface. */
@@ -231,9 +231,9 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 @media(max-width:850px){
   .playing #stats{display:none}
   .playing .zoom{bottom:calc(158px + var(--pad))}
-  .playing #arcana:has(#aim:not([hidden])):not(:has(#codex:not([hidden]))){left:50%;bottom:25px}
-  .playing:has(#aim:not([hidden])) .travel{display:none}
-  .playing #arcana:not(:has(#aim:not([hidden]),#codex:not([hidden]))){bottom:24px;left:var(--pad);transform:none}
+  .playing #arcana:has(#throw:not([hidden])):not(:has(#codex:not([hidden]))){left:50%;bottom:25px}
+  .playing:has(#throw:not([hidden])) .travel{display:none}
+  .playing #arcana:not(:has(#throw:not([hidden]),#codex:not([hidden]))){bottom:24px;left:var(--pad);transform:none}
   .playing .travel{left:auto;right:var(--pad);transform:none;gap:4px;padding:4px}
   .playing .travel button{font-size:12px;padding:0 6px}
   .playing #distance{width:min(29vw,200px)}
@@ -251,7 +251,7 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
   .playing .travel{left:49%;right:auto;transform:translateX(-50%);bottom:21px}
   .playing #distance{width:16vw}
   .playing #arcana:not(:has(#codex:not([hidden]))){left:49%;bottom:84px;transform:translateX(-50%)}
-  .playing #arcana:has(#aim:not([hidden])):not(:has(#codex:not([hidden]))){bottom:24px}
+  .playing #arcana:has(#throw:not([hidden])):not(:has(#codex:not([hidden]))){bottom:24px}
 }
 @media(max-height:350px) and (min-width:510px){
   .playing .zoom #tilt{display:none}
@@ -261,3 +261,20 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 #elements button[aria-pressed=true]{background:#284064;border-color:currentColor;box-shadow:inset 0 -2px currentColor}
 #elements svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.6;fill:none}
 @media(max-height:740px){#runes button{height:47px}#runes svg{height:18px}#elements button{height:45px}}
+#spellInk{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;z-index:4}
+#spellnote{width:max-content;max-width:90vw;white-space:normal;text-align:center}
+#runes svg{display:block;margin:auto}
+#runes button{line-height:1.05}
+#arcana #aim[aria-pressed=true]{border-color:#97ffe0}
+
+#spellInk[hidden]{display:none}
+@media(max-width:500px){
+  .playing:not(.aiming) #distance{width:clamp(42px,calc(100vw - 322px),26vw)}
+  .playing.aiming .travel{display:none}
+  .playing.aiming #arcana:not(:has(#codex:not([hidden]))){left:50%;bottom:25px;transform:translateX(-50%)}
+  .playing.aiming #spellnote{max-width:78vw}
+}
+@media(max-width:365px){
+  .playing #castbar #grimoire span{display:none}
+  .playing .travel button{padding:0 3px;font-size:10px}
+}

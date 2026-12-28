@@ -110,7 +110,7 @@ async function boot(){
   const cast=actors(C,scene,p=>ground(p.longitude/rad,p.latitude/rad),lakes.contains,!!rocks);
   const scree=rocks?rubble(C,scene,lakes.contains,field,ground):null;
   scree?.ready.catch(failure);
-  const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
+  const state={travel:0,lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',11,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
   let last=0,lastPlan=-Infinity,first=true,frames=0;
@@ -175,10 +175,11 @@ async function boot(){
     return {height,water};
   }
   function stopControls(){
-    keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
+    spells.ink.cancel();keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
   }
-  const spells=magic(C,scene,mat,state,field,ground,lakes.contains,()=>{
+  const spells=magic(C,scene,mat,state,field,ground,lakes.contains,(writing)=>{
     stopControls();dome.ui.reset();
+    if(writing&&state.range<100){$('action').value='';return}
     state.tilt=spells.ui.spell.ball?24:39;zoom(Math.log(spells.ui.spell.ball?15:26));$('action').value='';
   },(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
@@ -210,7 +211,7 @@ async function boot(){
   function go(lon,lat){
     flight.toggle(false);
     dome.ui.reset();
-    stopControls();state.body=locomotion();delete state.travel;
+    stopControls();state.body=locomotion();state.travel=0;
     state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   $('plus').onclick=()=>zoom(goal-.95);
@@ -251,11 +252,19 @@ async function boot(){
   };
   canvas.onpointerdown=e=>{
     canvas.setPointerCapture(e.pointerId);
-    tap=!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
+    if(pointers.size)spells.ink.cancel();
+    else if(!state.free&&state.range<=playRange&&spells.ui.aim&&e.button===0&&!e.shiftKey){
+      spells.ink.down(e);walking=null;
+    }
+    tap=!spells.ink.active&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});walking=null;
   };
   canvas.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;
+    if(spells.ink.move(e)){
+      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      return;
+    }
     const [x,y,d]=gesture();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const [u,v,l]=gesture(),dx=u-x,dy=v-y;
@@ -270,6 +279,7 @@ async function boot(){
     else if(!tap)shift(state.heading+Math.atan2(-dx,dy),Math.hypot(dx,dy)*state.range/Math.max(innerWidth,innerHeight)*1.15);
   };
   canvas.onpointerup=e=>{
+    spells.ink.up(e);
     if(tap&&!state.free){
       const ray=camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY));
       let point=ray&&globe.pick(ray,scene);
@@ -279,14 +289,13 @@ async function boot(){
       }
       if(point){
         const p=C.Cartographic.fromCartesian(point),lon=p.longitude/rad,lat=p.latitude/rad;
-        if(spells.ui.aim)spells.start({lon,lat});
-        else if(state.range>450)go(lon,lat);
+        if(state.range>450)go(lon,lat);
         else{$('action').value='';walking={lon,lat};}
       }
     }
     pointers.delete(e.pointerId);tap=null;
   };
-  canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);tap=null;};
+  canvas.onpointercancel=canvas.onlostpointercapture=e=>{spells.ink.cancel(e.pointerId);pointers.delete(e.pointerId);tap=null;};
   window.addEventListener('keydown',e=>{
     if(!studio.hidden){if(e.key==='Escape')viewer.close();return;}
     if(!$('mageView').hidden){
@@ -377,6 +386,8 @@ async function boot(){
       if(playing)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
     const moving=!state.free&&!spells.cast&&!spells.ui.open&&!help.open&&move(dt);
+    // Preserve strafing while aiming. Locomotion updates travel on each step.
+    if(spells.ink.direction!=null)state.travel=spells.ink.direction;
     pad.display(playing&&!first,state.body);
     if(rotating&&!help.open)observer.heading+=dt*.34;
     const view=dome.start(t);
@@ -433,7 +444,7 @@ async function boot(){
       if(Number.isFinite(home))surface=home;
     }
     const standing=scree?.top(state.lon,state.lat,surface)??surface;
-    const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.cast,field.cell(state).heat<-.1);
+    const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
     spells.render(observer,floor,character.debug?.origin);
     const count=cast.tick(observer,floor,t,moving,left,hasModel,!!state.free,state.body.lift);
     if(frames++%3===0){

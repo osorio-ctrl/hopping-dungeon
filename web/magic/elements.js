@@ -1,3 +1,4 @@
+import {wizardVolume} from './wizard/volume.js';
 import {ballRelease,ballDuration} from './book.js';
 import {offset,point} from './field.js';
 import {clamp} from '../world.js';
@@ -25,6 +26,7 @@ export function waterSource(q,dir,floor,lake,field){
 // Transient particles share one world-space volume. Coordinates are metres
 // relative to its geographic anchor, with absolute elevation in metres.
 export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
+  const wizard=wizardVolume();
   let volume=airVolume(),frame=0;
   let anchor,particles=[],sources=[],age=0,residue=0,fireBudget=0;
   const geo=p=>point(anchor,p.x,p.y);
@@ -55,6 +57,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     const steps=Math.min(128,Math.max(1,Math.ceil(d/.38)));
     for(let i=1;i<=steps;i++){
       const b={x:mix(a.x,p.x,i/steps),y:mix(a.y,p.y,i/steps),z:mix(a.z,p.z,i/steps)};
+      if(!e.ball)wizard.emit(b,e.spell,e.dir,false,.52);
       if(material.water)field.soak(geo(b),1.35+.26*e.level,.94);
       if(material.earth)spray(b,'dust',2+e.level,1.1,.29+.06*e.level);
       if(material.fire&&!e.ball)particles.push(ignite(random,b,.43));
@@ -71,7 +74,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     const target=xyz(e.target,fast(e.target.lon,e.target.lat)+.36);
     if(!Number.isFinite(target.z))return;
     const meteor=['meteor','star','asteroid','doom','comet','shower','thunder'].includes(op);
-    const from=e.origin||focus;
+    const from=e.origin||e.orb||focus;
     const start=e.departure??=meteor?
       {x:target.x-sin(e.dir)*3,y:target.y-cos(e.dir)*3,z:target.z+13}:
       xyz(from,from.h??fast(from.lon,from.lat)+2.5);
@@ -111,11 +114,12 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     }
   }
   function nozzle(e,focus,t){
-    const from=e.origin||focus,aim=e.aim;
+    const from=e.origin||e.orb||focus,aim=e.aim;
     const p=xyz(from,from.h??fast(from.lon,from.lat)+2.5);
     const target=xyz(aim,fast(aim.lon,aim.lat));
     if(!Number.isFinite(p.z+target.z))return;
     const dx=target.x-p.x,dy=target.y-p.y;
+    if(frame%2===0)wizard.emit(p,e.spell,e.dir);
     const flight=clamp(hypot(dx,dy)/(16+3*e.level),.25,3.25);
     const speed=1/flight;
     e.flux=(e.flux||0)+(130+55*e.level)*t;
@@ -132,6 +136,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     const e=p.jet,q=geo(p);
     field.soak(q,1.55,.94);
     if(!e.struck){
+      wizard.emit(p,e.spell,e.dir,true);
       e.target=q;e.struck=true;e.hit=e.age;
       if(lake(q.lon,q.lat)||bed(p)<=.2)e.splash=.68+.22*e.level;
       impact(e);
@@ -145,7 +150,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     }
   }
   function clear(){
-    volume=airVolume();frame=0;particles=[];sources=[];terrain.clear();anchor=null;field.flying.length=0;residue=fireBudget=0;
+    wizard.clear();volume=airVolume();frame=0;particles=[];sources=[];terrain.clear();anchor=null;field.flying.length=0;residue=fireBudget=0;
   }
   function spray(c,kind,n,speed,r){
     for(let i=0;i<n;i++){
@@ -161,7 +166,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     const home=floor(focus.lon,focus.lat);
     if(!Number.isFinite(home))return false;
     const root=xyz(focus,home),scale=.66+e.level*.19;
-    const core={x:root.x+s*1.25+c*1.39,y:root.y+c*1.25-s*1.39,z:home+3.38};
+    const core=e.orb?xyz(e.orb,e.orb.h):{x:root.x+s*1.25+c*1.39,y:root.y+c*1.25-s*1.39,z:home+3.38};
     const target=xyz(e.target,floor(e.target.lon,e.target.lat));
     if(!Number.isFinite(target.z))return false;
     const radius=scale*(op==='rock'?1.03:op==='wind'?1.21:.88);
@@ -206,6 +211,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     b.launched=true;
   }
   function impactBall(e,b,impact){
+    wizard.emit(b,e.spell,e.dir,true);
     e.target=geo(b);e.hit=e.age;e.struck=true;
     const q=e.target,h=floor(q.lon,q.lat);
     const wet=lake(q.lon,q.lat)||h<=.2;
@@ -244,6 +250,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     if(!b.launched){
       const q=ease(k);
       b.r=b.radius*(op==='fire'?.08+.92*ease(clamp((k-.28)*3.3,0,1)):op==='rock'?1:q);
+      if(e.orb&&!b.rock)b.r=Math.max(b.r,Math.min(.47,b.radius));
       if(b.rock){
         b.x=mix(b.mine.x,b.core.x,q);b.y=mix(b.mine.y,b.core.y,q);
         b.z=mix(b.mine.z-.51*b.radius,b.core.z,q);
@@ -269,6 +276,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
         return;
       }
     }
+    if(frame%2===0&&b.r>.12)wizard.emit(b,e.spell,e.dir,false,b.launched?1:.45);
     if(op==='rock'&&!b.launched)trail(e,b);
     if(op==='fire'){
       b.emitted+=dt*(b.flash?315:27);
@@ -302,6 +310,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     const gaseous=['wind','flame','steam','smoke','dust'].includes(kind);
     const drag=p.jet&&!p.bounces?.065:kind==='wind'?19:gaseous?3.9:kind==='spark'?1.45:.42;
     const a=1-Math.exp(-t*drag);
+    if(!b&&(!p.jet||p.bounces))wizard.mix(p);
     if(kind==='flame')burn(p,t,hypot(x,y),clamp((air?.rh??50)/100,0,1));
     if(kind==='wind'){
       p.path??=[];p.path.unshift([p.x,p.y,p.z]);if(p.path.length>6)p.path.pop();
@@ -340,7 +349,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     }
     return true;
   }
-  function tick(dt,focus,casts,impact){
+  function tick(dt,focus,casts,impact,orbit){
     if(!anchor)anchor={lat:focus.lat,lon:focus.lon};
     if(hypot(...offset(anchor,focus))>250&&!casts.some(e=>e.ball&&!e.struck)){
       clear();anchor={lat:focus.lat,lon:focus.lon};
@@ -349,7 +358,11 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     for(const e of casts){flight(e,focus);branches(e)}
     const fountains=field.sources.filter(s=>!s.trail&&s.age<2.4&&(s.op==='geyser'||s.op==='waterspout'));
     const jets=casts.filter(e=>e.jet&&e.emitting);
-    if(!fountains.length&&!jets.length&&!particles.length&&!field.fires.length&&!sources.length&&!casts.some(e=>e.ball&&!e.struck)){
+    for(const e of casts)if(e.struck&&!e.ball&&!e.jet&&!e.burst){
+      e.burst=true;
+      wizard.emit(xyz(e.target,fast(e.target.lon,e.target.lat)+.35),e.spell,e.dir,true);
+    }
+    if(!orbit?.q&&!wizard.active&&!fountains.length&&!jets.length&&!particles.length&&!field.fires.length&&!sources.length&&!casts.some(e=>e.ball&&!e.struck)){
       if(frame){frame=0;volume=airVolume()}
       return;
     }
@@ -371,6 +384,18 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
       for(const e of jets)nozzle(e,focus,t);
       for(const e of fountains)fountain(e,t);
       if(particles.some(p=>p.jet&&!p.bounces))streamForces(particles,.32,t);
+      if(frame%2===0){
+        for(let i=0;i<particles.length;i+=14){
+          const p=particles[i];
+          if(p.jet&&!p.bounces)wizard.emit(p,p.jet.spell,p.jet.dir,false,.38);
+        }
+        if(orbit?.q){
+          const p=xyz(orbit.q,orbit.q.h);
+          p.u=Math.cos(orbit.angle)*4;p.v=-Math.sin(orbit.angle)*4;
+          wizard.emit(p,orbit.spell,orbit.angle,false,Math.min(.36,orbit.age*.7));
+        }
+        wizard.step((x,y,z)=>volume.sample(x,y,z,focus.air,sources),(x,y)=>bed({x,y}));
+      }
       if((frame++%3)===0){
         const center=casts.findLast(e=>e.ball&&!e.struck)?.ball||sources.at(-1)||particles[0];
         if(center)volume.update(3*t,center,focus.air,sources,particles);
@@ -418,6 +443,6 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
       spray(p,'wind',68,2,.08);
     }
   }
-  return {begin,tick,clear,wind,get anchor(){return anchor},get particles(){return particles},
+  return {begin,tick,clear,wind,wizard,get anchor(){return anchor},get particles(){return particles},
     get sources(){return sources},get age(){return age}};
 }

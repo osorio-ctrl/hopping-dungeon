@@ -1,3 +1,6 @@
+import {playRange} from '../mage/motion.js';
+import {writing} from './writing.js';
+import {recipe,balls} from './book.js';
 import {traits} from './materials.js';
 import {elements} from './elements.js';
 import {formation} from './patterns.js';
@@ -10,27 +13,61 @@ import {clamp} from '../world.js';
 export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,support=height,solid=fastHeight){
  const simulation=elements(field,support,fastHeight,inLake,Math.random,solid);
  const sync=terrainEffects(C,scene,mat,field),draw=effects(C,scene,field,fastHeight,simulation);
- let lift=0,time=0,cast,shield,shock=0,frame=0,casts=[],slip=1;
- const ui=menu(start,reset,activate);
+ let time=0,cast,shield,shock=0,frame=0,casts=[],slip=1;
+ let orbit,charge=0,socket;
+ const face=()=>state.travel??0;
+ const ui=menu(start,reset,activate,prepare,cancel);
+ const ink=writing({
+   ready:()=>!!orbit&&!cast,face,notify:ui.notify,
+   hand:()=>socket||[innerWidth*.5,innerHeight*.46],
+   create(id){
+     const first=orbit?.rune;
+     const p=first!=null&&first!==id?recipe(first,id):recipe(id);
+     ui.drawn(p);prepare(p,ui.level,p.a===p.b?id:undefined);
+     ui.notify(p.name+' · Desliza o mantén para apuntar');
+   },
+   launch:(dir,held)=>start(dir,held)
+ });
+ function prepare(spell,level,rune){
+   orbit={spell,level,rune,age:0,angle:face()+1.2};
+   charge=1.12;
+ }
+ function cancel(keep=false){
+   ink.cancel();
+   if(!keep){orbit=null;charge=0}
+ }
+ function orbitPoint(){
+   if(!orbit)return;
+   const h=support(state.lon,state.lat);
+   if(!Number.isFinite(h))return;
+   const a=orbit.angle,r=2.12*Math.min(1,orbit.age*2.5);
+   const q=point(state,r*Math.sin(a),r*Math.cos(a));
+   const surface=fastHeight(q.lon,q.lat);
+   q.h=Math.max(h+2.65+(state.body?.lift||0)+.37*Math.sin(a*2),
+     Number.isFinite(surface)?surface+.66:h);
+   return q;
+ }
+ const ahead=(dir,distance)=>point(state,Math.sin(dir)*distance,Math.cos(dir)*distance);
+ const reach=level=>10+level*3;
  function reset(){
    if(field.edits.length&&!confirm('¿Restaurar todo el terreno modificado por tus hechizos en este dispositivo?'))return false;
-   field.clear();simulation.clear();casts=[];cast=shield=null;shock=0;return true;
+   cancel();field.clear();simulation.clear();casts=[];cast=shield=null;shock=0;return true;
  }
- function start(q){
+ function start(dir=face(),held=false){
    if(cast||state.free||state.body?.lift||state.body?.roll)return;
-   if(state.range>105){activate();ui.notify('Acercando la cámara. Vuelve a lanzar.');return}
-   const {spell,level}=ui;
-   const self=spell.family==='ward'||['renew','rebirth','sanctuary'].includes(spell.op)||(!q&&spell.op==='life');
-   let dir=state.heading;
-   if(q){const [x,y]=offset(state,q);dir=Math.atan2(x,y);if(Math.hypot(x,y)>72)q=null}
-   const dist=Math.min(32,Math.max(9,state.range*.49));
-   const target=self?{lon:state.lon,lat:state.lat}:q||point(state,Math.sin(dir)*dist,Math.cos(dir)*dist);
+   if(state.range>playRange){activate();ui.notify('Acercando la cámara. Vuelve a lanzar.');return}
+   const {level,rune}=orbit||ui;
+   // In the APK the four basic signs fire projectiles on a swipe.
+   const jet=rune===1&&(held||ui.holding);
+   const spell=rune<4&&!jet?balls.find(b=>b.a===rune):(orbit||ui).spell;
+   const self=spell.family==='ward'||['renew','rebirth','sanctuary','life'].includes(spell.op);
+   const target=self?{lon:state.lon,lat:state.lat}:ahead(dir,reach(level));
    const floor=height(target.lon,target.lat);
    if(!Number.isFinite(floor)){ui.notify('Apunta a una zona de terreno visible');return}
    const heavy=['void','lava','stone'].includes(spell.family);
    const action=self?'Shield':spell.b===15||['fire','wind','mud'].includes(spell.family)?'Attack':'Spell';
    const release=(heavy?.65:.37)+level*.072,hit=release+(self?.05:heavy?.55:.31);
-   cast={age:0,channel:ui.holding&&['solar','water','current','healray'].includes(spell.op),held:0,action,dir,target,spell,level,release,hit,progress:0,duration:release*2.03};
+   cast={age:0,orb:orbitPoint(),channel:ui.holding&&['solar','water','current','healray'].includes(spell.op),held:0,action,dir,target,spell,level,release,hit,progress:0,duration:release*2.03};
    if(!spell.ball&&['water','current'].includes(spell.op)){
      cast.jet=true;cast.aim=target;
    }
@@ -38,7 +75,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      ui.notify(spell.op==='rock'?'Busca suelo firme para extraer roca':'Espera a que cargue el terreno');
      cast=null;return;
    }
-   state.travel=dir;casts.push(cast);
+   ui.consume();cancel();state.travel=dir;casts.push(cast);
  }
  function impact(e){
    const {target:q,spell:p,level:l,dir}=e;
@@ -61,7 +98,14 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
  }
  function step(dt,observer){
    time+=dt;
-   lift+=((ui.aim&&state.range<100?.16:0)-lift)*(1-Math.exp(-dt*7));
+   if(state.free||state.range>playRange||ui.open)ink.cancel();
+   ink.tick(dt);charge=Math.max(0,charge-dt);
+
+   if(orbit){
+     orbit.age+=dt;orbit.angle+=dt*1.94;
+     orbit.q=orbitPoint();
+     orbit.aim=ink.direction==null?null:ahead(ink.direction,reach(orbit.level));
+   }
    const a=field.cell(state);
    slip=a.wet>.45&&a.heat>-.1?.58:a.heat<-.3?1.36:1;
    if(shield){shield.time-=dt;if(shield.time<=0)shield=null;else slip=shield.op==='glide'?1.65:1}
@@ -89,11 +133,11 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      const m=traits(shield.spell);
      if(m.water)field.soak(state,2.35,.76);
      if(m.wind){
-       shield.wake=field.wake(state,state,shield.spell,state.heading,shield.level,shield.wake);
-       Object.assign(shield.wake,{lon:state.lon,lat:state.lat,dir:state.heading});
+       shield.wake=field.wake(state,state,shield.spell,face(),shield.level,shield.wake);
+       Object.assign(shield.wake,{lon:state.lon,lat:state.lat,dir:face()});
      }
    }
-   simulation.tick(dt,state,casts,impact);
+   simulation.tick(dt,state,casts,impact,state.free?null:orbit);
    if(cast?.progress>=1)cast=null;
    casts=casts.filter(e=>e.age<e.hit+5);
    field.tick(dt,observer,observer.air,q=>height(q.lon,q.lat)>.2&&!inLake(q.lon,q.lat)&&!(shield&&Math.hypot(...offset(q,state))<4));
@@ -103,19 +147,26 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    if(frame)frame--;
  }
  function render(observer,h,ruby){
-   if(cast&&cast.age>=cast.release&&(!cast.origin||cast.channel))cast.origin=ruby;
-   const lamp=draw(observer,h,time,ruby,casts,shield);
+   if(ruby&&(ink.active||charge>0)){
+     const world=C.Cartesian3.fromDegrees(ruby.lon,ruby.lat,ruby.h);
+     const pt=C.SceneTransforms.worldToWindowCoordinates(scene,world);
+     if(pt)socket=[pt.x,pt.y];
+   }
+   if(cast&&cast.age>=cast.release&&(!cast.origin||cast.channel))cast.origin=cast.orb||ruby;
+   const lamp=draw(observer,h,time,ruby,casts,shield,state.free?null:orbit);
    const wave=casts.findLast(e=>e.wave?e.wave.age<2.5:e.splash&&e.age-e.hit<2.5);
    sync(observer,lamp,wave?.wave||wave,casts,shield,simulation,time);
-   scene.spellEmission=observer.range<280&&(casts.some(e=>e.age<e.hit+2||e.spell.family==='twister')||field.fires.length||shield)?1:0;
+   scene.spellEmission=observer.range<280&&(orbit||casts.some(e=>e.age<e.hit+2||e.spell.family==='twister')||field.fires.length||shield)?1:0;
  }
  function shake(camera){
    if(state.free)return;
-   if(lift>.001)camera.lookUp(lift*camera.frustum.fovy);
    if(shock<.008)return;
    camera.lookRight(Math.sin(time*91)*.017*shock);
    camera.lookUp(Math.cos(time*73)*.025*shock);
  }
- return {get cast(){return cast},get speed(){return slip},get shield(){return shield},get casts(){return casts},
+ return {ink,get orbit(){return orbit},
+  get pose(){return cast||(!state.free&&!state.body.lift&&!state.body.roll&&
+    (ink.drawing||charge>0||ink.direction!=null)?{action:'Charge'}:null)},
+  get cast(){return cast},get speed(){return slip},get shield(){return shield},get casts(){return casts},
   start,step,render,shake,ui,field,simulation};
 }

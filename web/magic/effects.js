@@ -72,7 +72,7 @@ export function effects(C,scene,field,height,simulation){
      dot(x+j*sin(u*63+t*25),y+j*sin(u*98+t*11),z+k*arc+j*cos(i*1.7),lightning?.37:.52,col,gain);
    }
  }
- function draw(focus,h,time,ruby,casts,shield){
+ function draw(focus,h,time,ruby,casts,shield,orbit){
    begin(focus,h);lamp=materials(focus,h,casts,dot);
    if(focus.range>650||!Number.isFinite(h))return;
    const xyz=q=>[...offset(focus,q),(q.h??height(q.lon,q.lat)??h)-h];
@@ -90,6 +90,28 @@ export function effects(C,scene,field,height,simulation){
        dot(x+sin(i*92)*(p*2+1),y+cos(i*92)*(p*2+1),z+p*(e.op==='geyser'?9:4),p*2+.4,blue,(1-p)*.42);
      }
    }
+   if(orbit?.q){
+     const {q,angle,spell,age,aim}=orbit;
+     const center=xyz(q),col=rgb(spell.color),k=Math.min(1,age*3.2);
+     const [x,y,z]=center;
+     const r=(.31+.07*orbit.level)*k;
+     dot(x,y,z,2.4*r,col,.76);
+     for(let j=0;j<3;j++)ring(center,r*(.84+.12*j),col,.25,time*(j+2),34,time*1.65+j*1.1);
+     for(let i=1;i<=34;i++){
+       const u=i/34,a=angle-u*.95,alt=.37*(sin(a*2)-sin(angle*2));
+       dot(x+2.12*k*(sin(a)-sin(angle)),y+2.12*k*(cos(a)-cos(angle)),z+alt,
+         .37*(1-u),i%4?col:white,k*(1-u)*.65);
+     }
+     if(spell.a%4===0||spell.b%4===0)lamp={q,rgb:col,strength:.32*k,size:7};
+     if(aim){
+       const end=xyz(aim);end[2]+=.28;
+       ring(end,1.05,col,.91,time,60,0,true);
+       for(let i=0;i<=24;i++){
+         const u=i/24,p=lerp(center,end,u);
+         dot(p[0],p[1],p[2]+1.3*sin(PI*u),.34,i%3?col:white,.95);
+       }
+     }
+   }
    if(shield){
      const {level,op,color,spell}=shield;
      for(let i=0;i<=level;i++)ring([0,0,1.8],2.3,color,.54,time+i*.22,84,i*.88);
@@ -103,7 +125,7 @@ export function effects(C,scene,field,height,simulation){
    for(const e of casts){
      if(e.ball)continue;
      const {spell,level,age,release,hit,target,dir}=e,op=spell.op,f=spell.family,col=level===3&&['inferno','phoenix','sun','flame'].includes(op)?blue:op==='solar'&&level<3?gold:rgb(spell.color);
-     const to=xyz(target),from=xyz(e.origin||ruby||{...focus,h:h+2.5});
+     const to=xyz(target),from=xyz(e.origin||e.orb||ruby||{...focus,h:h+2.5});
      const heavy=['void','lava','stone'].includes(f);
      const thunder=f==='storm'||['current','storm'].includes(op);
      const delay=age-hit,charge=clamp(age/release,0,1);

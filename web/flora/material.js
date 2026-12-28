@@ -14,7 +14,6 @@ uniform vec3 focus;
 uniform vec3 eyeLocal;
 uniform vec3 sunWorld;
 uniform float seconds;
-uniform float detached;
 uniform float visibility;
 out vec3 leafColor;
 out vec3 atlasCoord;
@@ -27,15 +26,6 @@ void main(){
   vec3 p=point;
   vec4 traceGround=traceSpell(root.xy-focus.xy);
   float size=root.w*visibility*(1.-smoothstep(.18,.77,traceGround.y));
-  // Fade only the intervening branches in follow mode. Leave the roof intact.
-  vec3 axis=eyeLocal-focus;
-  float t=clamp(dot(root.xy-focus.xy,axis.xy)/max(dot(axis.xy,axis.xy),.01),0.,1.);
-  vec3 delta=focus+axis*t-root.xyz;
-  float corridor=min(size*.19,4.)+1.;
-  if(!grove && detached<.5){
-    float overlap=smoothstep(-2.5,-.3,delta.z)*(1.-smoothstep(size*.96,size*1.35,delta.z));
-    size*=mix(1.,smoothstep(corridor*.45,corridor,length(delta.xy)),overlap);
-  }
   if(size<.01 || (dry && part>.5) || (part==2. && traits.y<.902)){
     gl_Position=vec4(2.,2.,2.,1.);
     return;

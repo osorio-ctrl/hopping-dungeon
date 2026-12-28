@@ -37,7 +37,7 @@ export function specimen(canvas){
     const i=gl.getAttribLocation(program,name);
     gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,44,offset*4);
   }
-  gl.uniform1f(loc('detached'),1);gl.uniform1f(loc('visibility'),1);
+  gl.uniform1f(loc('visibility'),1);
   function texture(unit,name,size,pixels){
     gl.activeTexture(gl.TEXTURE0+unit);
     gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());

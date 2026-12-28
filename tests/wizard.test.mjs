@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {S,divide} from '../web/magic/wizard/symbols.js';
+import {readRune,bearing,writing} from '../web/magic/writing.js';
+import {Fluido} from '../web/magic/wizard/fluid.js';
+import {wizardVolume} from '../web/magic/wizard/volume.js';
+import {recipe} from '../web/magic/book.js';
+import {rotationForTravel} from '../web/mage/world.js';
+
+test('16 elemental templates tolerate minor jitter in both directions',()=>{
+  for(const {f,i} of S.slice(0,16)){
+    const pts=divide(f[0],55).map(([x,y],n)=>[42*x+Math.cos(n)*.18,42*y+Math.sin(n)*.1]);
+    assert.equal(readRune(pts,true)?.s,i);
+    assert.equal(readRune(pts.reverse(),true)?.s,i);
+    assert.equal(recipe(i).a,i);
+  }
+  assert.equal(readRune([[1,0],[20,0],[60,0]],true),null);
+});
+
+test('Camera turns and zoom cannot steer a spell. Swipe axes follow the mage',()=>{
+  for(const a of [0,.81,Math.PI,-1.4]){
+    assert.equal(bearing(a,0,-30),a);
+    assert.equal(bearing(a,0,0),a);
+    assert.equal(bearing(a,25,0),a+Math.PI/2);
+    assert.equal(bearing(a,-25,0),a-Math.PI/2);
+    assert.equal(rotationForTravel(a,1,'Idle'),rotationForTravel(a,-2,'Charge'));
+  }
+  assert.equal(rotationForTravel(undefined,0),rotationForTravel(undefined,1));
+});
+
+test('Drawing, holding, cancellation, instant swipes and the same-finger release',()=>{
+  const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},
+    {get:(target,key)=>target[key]||(()=>{})});
+  const canvas={getContext:()=>ctx};
+  Object.assign(globalThis,{window:{addEventListener(){}},innerWidth:360,innerHeight:720,
+    document:{createElement:()=>canvas,body:{append(){}}}});
+  let t=0,loaded=false;
+  const launches=[],created=[];
+  const pen=writing({face:()=>.5,ready:()=>loaded,now:()=>t,notify(){},hand:()=>[150,250],
+    create(id){created.push(id);loaded=true},
+    launch(dir,held){launches.push([dir,held]);loaded=false}});
+  const pt=(clientX,clientY)=>({clientX,clientY,pointerId:2});
+  const sign=()=>{
+    pen.down(pt(40,250));pen.move(pt(140,100));pen.move(pt(240,250));
+    pen.tick(.04);
+  };
+  sign();pen.up(pt(240,250));
+  assert.deepEqual(created,[0]);assert.equal(launches.length,0);
+  pen.down(pt(90,230));t+=150;pen.tick(.04);pen.move(pt(190,230));
+  assert.equal(pen.direction,.5+Math.PI/2);
+  pen.cancel();pen.up(pt(190,230));assert.equal(launches.length,0);
+  pen.down(pt(100,300));pen.up(pt(100,130));
+  assert.deepEqual(launches,[[.5,false]]);
+  sign();t+=300;pen.tick(.04);pen.up(pt(240,250));
+  assert.equal(launches.length,1);assert.equal(created.length,2);
+  pen.down(pt(160,320));t+=150;pen.tick(.04);pen.up(pt(60,320));
+  assert.deepEqual(launches[1],[.5-Math.PI/2,true]);
+  sign();t+=300;pen.tick(.04);pen.up(pt(240,130));
+  assert.deepEqual(launches[2],[.5,true]);assert.equal(created.length,3);
+});
+
+test('Six original material pairs react on contact',()=>{
+  let pair=0;
+  for(let i=0;i<4;i++)for(let j=i+1;j<4;j++){
+    const f=new Fluido(23,23);
+    for(const n of [i,j])f.sopra(11,11,3,0,0,n,.62);
+    f.passo();f.chao();
+    assert.ok(f.conta[pair++]>0);
+    if(i===0&&j===1)assert.ok(f.q[4].some(v=>v>0));
+    if(i===0&&j===3)assert.ok(f.lava.some(v=>v>0));
+    if(i===1&&j===2)assert.ok(f.gelo.some(v=>v>0));
+    if(i===1&&j===3)assert.ok(f.lama.some(v=>v>0));
+  }
+});
+
+test('3D density rises, settles, respects ground and ends after emission stops',()=>{
+  for(const n of [0,1,2,3]){
+    const vol=wizardVolume(),tick=()=>vol.step(()=>[0,0,0],()=>0);
+    const p={x:0,y:0,z:3.25,u:0,v:0};
+    for(let i=0;i<12;i++){vol.emit(p,recipe(n),0);tick()}
+    assert.ok(vol.visible.length>0);
+    let sum=0,weight=0;
+    for(const v of vol.visible){
+      assert.ok(v.z>=-.2);
+      sum+=v.z*v.value;weight+=v.value;
+    }
+    if(n===0)assert.ok(sum/weight>p.z);
+    if(n===1||n===3)assert.ok(sum/weight<p.z);
+    vol.emit({...p,x:8,y:-3},recipe(n),0);tick();
+    assert.ok(vol.visible.some(v=>Math.abs(v.x)<2));
+    for(let i=0;i<105;i++)tick();
+    assert.equal(vol.active,false);assert.equal(vol.visible.length,0);
+  }
+});

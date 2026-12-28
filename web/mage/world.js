@@ -7,8 +7,7 @@ import {actions as labels,actionDuration} from './handling.js';
 // Geographic bearing is clockwise from north. East is zero in the local ENU frame.
 export function rotationForTravel(travel,heading,action){
   if(Number.isFinite(travel))return Math.PI/2-travel;
-  const initial=['Run','Fly','Swim'].includes(action)?1.16:.62;
-  return initial-Math.PI/2-heading;
+  return Math.PI/2;
 }
 
 // Use the same glTF tracks in the globe and in the inspection camera.
@@ -66,13 +65,16 @@ export function mage(C,scene,query,widget,inLake){
     }).catch(unavailable);
   function tick(state,surface,moving,dt,sample,air,cast,frozen){
     const {lon,lat,range,heading,travel,free}=state;
+    // Charge is an authored clip. Only the release needs the procedural cast solver.
+    const charging=cast?.action==='Charge';
+    if(charging)cast=null;
     if(!actor||failed)return false;
     const water=!frozen&&(surface<.2||inLake(lon,lat));
     const body=range<=playRange&&!free&&!menu.value&&!cast?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
-    const action=cast?.action||menu.value||(motion==='Walk'?'Run':motion);
+    const action=charging?'Charge':cast?.action||menu.value||(motion==='Walk'?'Run':motion);
     const base=surface+(body?.lift??0);
-    const height=base+(water&&(action==='Swim'||cast)?-.78:.025);
+    const height=base+(water&&(action==='Swim'||cast||charging)?-.78:.025);
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
     actor.show=(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
     if(!actor.show)return false;
@@ -91,11 +93,11 @@ export function mage(C,scene,query,widget,inLake){
       actor.activeAnimations.add({name:action==='Draw'?'Idle':action,loop:C.ModelAnimationLoop.REPEAT});
       active=action;clock=0;
     }
-    menu.dataset.active=body?motion:action;
+    menu.dataset.active=charging?'Charge':body?motion:action;
     step??=pose(C,actor,rig);
     const duration=actionDuration(rig,action);
-    clock=(clock+dt*(body?.rate??1))%duration;
-    debug=step(action,cast?.progress??body?.phase??clock/duration,dt,state,facing,base,sample,air,cast,body);
+    clock=charging?Math.min(duration-.56,clock+dt*1.8):(clock+dt*(body?.rate??1))%duration;
+    debug=step(action,charging?clock/duration:cast?.progress??body?.phase??clock/duration,dt,state,facing,base,sample,air,cast,body);
     for(const mesh of equipment)if(mesh)mesh.show=debug.staff;
     return true;
   }

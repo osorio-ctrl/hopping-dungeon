@@ -22,7 +22,34 @@ void main(){
   float k=props.x,t=props.y,a=props.z,phase=props.w;
   float edge=1.-smoothstep(.65,1.,rr);
   vec3 c;
-  if(k<.5){
+  // Ultimate Wizard · palco.js. The fluid depth controls the same
+  // stepped colour ramps, with the globe supplying light and occlusion.
+  if(k>6.5){
+    float n=noise(p*2.+phase),h=t*(.74+.5*n);
+    if(k<7.5){
+      c=h>=1.30?vec3(.50,.80,1.):h>=1.10?vec3(.80,.95,1.):
+        h>=.98?vec3(1.,.96,.80):h>=.76?vec3(1.,.85,.45):
+        h>=.56?vec3(.98,.64,.22):h>=.38?vec3(.92,.40,.12):
+        h>=.24?vec3(.74,.20,.08):h>=.13?vec3(.50,.10,.07):vec3(.24,.05,.07);
+      a*=h<.13?.42:h<.24?.78:1.;
+    }else if(k<8.5){
+      c=h>.62&&n>.55?vec3(.90,.98,1.):h>.42?vec3(.42,.74,.98):
+        h>.22?vec3(.22,.50,.86):vec3(.12,.30,.62);
+      c+=wetLight*.3;
+      a*=h>.62?.95:h>.42?.90:h>.22?.84:.62;
+    }else if(k<9.5){
+      c=vec3(.80,.94,.94);
+      a*=h*2.3<.14?0.:h*2.3<.30?.13:h*2.3<.55?.20:.28;
+    }else if(k<10.5){
+      float s=h>.70?(n>.55?1.:.84):h>.40?(n>.5?.80:.64):.54;
+      c=vec3(.90,.67,.37)*s+wetLight*.14;
+      a*=h>.70?.94:h>.40?.84:h>.20?.62:.32;
+    }else{
+      c=k<11.5?vec3(.82,.89,.98):vec3(.16,.147,.163);
+      a*=min(.72,h*.8);
+    }
+    a*=edge*smoothstep(.04,.18,h);
+  }else if(k<.5){
     float n=noise(4.*p+phase+t*vec2(.7,4.));
     float fire=clamp(t-.47*rr+.3*(n-.45),0.,1.);
     c=mix(vec3(.67,.044,.012),vec3(1.,.39,.025),smoothstep(.28,.83,fire));
@@ -104,6 +131,11 @@ export function sprites(C,scene,simulation){
       data.set([x+ox,y+oy,z-h,r,k,t,a,f],8*count++);
     }
     let lamp;
+    for(const {x,y,z,n,value} of simulation.wizard.visible){
+      // Keep a budget for the jet's individual drops and wind streaks.
+      if(count>=2200)break;
+      add(x,y,z,.38,7+n,value,.79,x*3.4+y*1.9+z);
+    }
     for(const p of simulation.particles){
       const {x,y,z,r,kind}=p,f=p.age/p.life,m=1-f;
       const phase=p.life%1;

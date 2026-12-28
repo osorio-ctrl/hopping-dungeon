@@ -62,9 +62,22 @@ El controlador comparte 14 familias de gestos entre las 136 recetas. En cada bú
 
 Los gestos se calculan en tiempo real. El botón **Descargar GLB** del visor de acciones genera 13 clips con el movimiento de los brazos y el bastón a 48 muestras por segundo. El modelo fuente conserva las 12 tomas originales para la búsqueda de poses. Los gestos que dependen del objetivo se calculan en el juego. Para añadir una receta, reutiliza su familia o define otra intención en `web/mage/gestures.js`. Las pruebas de agarre, entrada desde carrera y canalización están en `tests/gestures.test.mjs`.
 
+### Escribir y lanzar magia
+
+Pulsa **Dibujar** cerca de la maga. Traza **∧** para fuego, una **onda** para agua, un **círculo** para aire o **V** para tierra. En **Magia** puedes consultar los 16 trazos. El signo toma el color del elemento y vuela al bastón mientras la maga usa la animación **Cargar**. La magia queda en órbita hasta que la lances, la cambies o la guardes.
+
+- **Combinar**. Dibuja otro símbolo distinto antes de lanzar. Por ejemplo, ∧ seguido de V crea Lava. La combinación usa el nivel que hayas seleccionado en el grimorio.
+- **Apuntar**. Mantén el dedo quieto unos 130 ms, arrastra y suelta. También puedes detenerte al terminar el símbolo y, cuando aparezca la flecha, arrastrar desde ese punto. Si levantas el dedo sin arrastrar al terminar el símbolo, queda en órbita.
+- **Lanzar rápido**. Desliza en línea recta con una magia en órbita. Arriba es el frente de la maga, derecha es su derecha. La cámara y el zoom no modifican el alcance. Con la onda de agua, un deslizamiento lanza una bola y la puntería mantenida prepara un chorro.
+- **Explorar**. Gira la cámara con dos dedos o el botón derecho. **Caminar** recupera el control normal y conserva la magia. La vegetación mantiene su tamaño cuando te acercas y puede ocultar a la maga.
+
+El [reconocedor](web/magic/wizard/symbols.js), el [trazo](web/magic/wizard/trace.js) y el [simulador de fluidos](web/magic/wizard/fluid.js) proceden del APK de Ultimate Wizard facilitado por el autor. Se usan los 16 signos elementales y las 120 fusiones del juego 3D. Los dos signos secretos del duelo 2D quedan fuera de este grimorio.
+
+El [volumen local](web/magic/wizard/volume.js) aplica el cálculo de presión, transporte, vorticidad y reacciones de Ultimate Wizard en 12 capas de 44 × 44 celdas, 30 veces por segundo. Las capas intercambian densidad según el viento vertical, la flotabilidad y la caída de agua y polvo. La ventana sigue las emisiones, con 22 m de lado y 7,8 m de altura. El material fuera de la ventana deja de simularse en estas capas. El terreno, los chorros, la trayectoria y la iluminación conservan sus cálculos 3D. Para probar el reconocimiento, la puntería y las reacciones, ejecuta `node --test tests/wizard.test.mjs`.
+
 ### Cuatro proyectiles elementales
 
-Abre **Magia**, toca un elemento de la primera fila, elige la potencia y pulsa **Equipar**. Toca un punto del terreno o pulsa **Lanzar** para disparar hacia delante. En teclado, 1–4 equipan el elemento y **R** lo lanza.
+Abre **Magia**, toca un elemento de la primera fila, elige la potencia y pulsa **Equipar**. Desliza para apuntar o pulsa **Lanzar** para disparar hacia delante. En teclado, 1–4 equipan el elemento y **R** lo lanza.
 
 | 1 · Fire Ball | 2 · Water Ball | 3 · Earth Ball | 4 · Wind Ball |
 | --- | --- | --- | --- |
@@ -90,7 +103,7 @@ Las pruebas de interacciones se ejecutan con `node --test tests/environment.test
 
 ### Magia en el mapa
 
-Pulsa **Magia** o **M**, elige uno o dos símbolos y selecciona una forma. **Equipar** cambia los toques del mapa a lanzamientos. **Lanzar** o **R** apunta hacia delante. Mantén el botón para canalizar Chorro o Rayo de sol hasta cuatro segundos. **Caminar** devuelve el control táctil al desplazamiento. Para desequipar el hechizo y recuperar la barra de zoom en el móvil, abre el grimorio y pulsa **Guardar**. **Impacto y cámara** desactiva el golpe de contraste y la sacudida. Por defecto respeta la preferencia de movimiento reducido.
+Pulsa **Magia** o **M**, elige uno o dos símbolos y selecciona una forma. **Equipar** prepara la magia en órbita y activa los trazos. **Lanzar** o **R** apunta hacia delante. Mantén el botón para canalizar Chorro o Rayo de sol hasta cuatro segundos. **Caminar** devuelve el control táctil al desplazamiento. Para desequipar el hechizo y recuperar la barra de zoom en el móvil, abre el grimorio y pulsa **Guardar**. **Impacto y cámara** desactiva el golpe de contraste y la sacudida. Por defecto respeta la preferencia de movimiento reducido.
 
 | Prueba | Resultado |
 |---|---|

@@ -1,31 +1,20 @@
 import {book,glyphs,recipe,balls} from './book.js';
+import {S} from './wizard/symbols.js';
 const shapes=[
 'M13 2C9 9 14 11 8 14L7 8Q-2 21 12 22C22 22 23 12 13 2Z',
 'M12 2Q-3 21 12 22Q27 21 12 2ZM8 15L10 18',
 'M2 8H16C23 8 21 1 17 4M2 12H20M5 16H15Q21 17 16 21',
 'M2 20L9 6L13 12L16 8L22 20ZM6 13L10 15L13 12',
-'M20 11A8 8 0 1 1 9 4L14 4L10 1M12 8L9 15L15 14Z',
-'M4 6Q18 1 22 7L5 12L18 14L8 18L13 21',
-'M1 7L7 4L17 4L22 7L14 10L6 10M4 14H18L9 18L12 21',
-'M2 14L6 10L10 18L14 5L18 13L22 11M3 21H21',
-'M7 9L19 2L16 8L22 6L15 18A7 7 0 1 1 7 9ZM7 15L10 17',
-'M12 21C-7 8 6 0 12 7C18 0 31 8 12 21ZM12 10V16M9 13H15',
-'M14 2L4 14H11L9 22L20 9H13Z',
-'M3 5L12 2L21 5Q22 16 12 22Q2 16 3 5ZM12 3V21',
-'M3 5L12 2L21 5Q22 16 12 22Q2 16 3 5ZM12 7L9 14H15Z',
-'M3 5L12 2L21 5Q22 16 12 22Q2 16 3 5ZM7 12Q10 10 12 12T17 12',
-'M3 5L12 2L21 5Q22 16 12 22Q2 16 3 5ZM7 9H17M9 13H15',
-'M6 20L3 10L6 8V4H10V10V3H14V10V5H18V11V7H21L18 20ZM4 10H12L10 14'
 ];
-export function menu(start,reset,activate){
+export function menu(start,reset,activate,prepare,cancel){
  const $=id=>document.getElementById(id);
  const el=document.createElement('section');el.id='arcana';
- el.innerHTML=`<div id="castbar"><button id="grimoire" aria-expanded="false"><span>✦</span> Magia</button><button id="aim" hidden>Apuntar</button><button id="throw" hidden>Lanzar</button></div>
+ el.innerHTML=`<div id="castbar"><button id="grimoire" aria-expanded="false"><span>✦</span> Magia</button><button id="aim">Dibujar</button><button id="throw" hidden>Lanzar</button></div>
  <section hidden id="codex" aria-label="Grimorio">
  <div class="arow"><strong>GRIMORIO</strong><button id="dismiss" aria-label="Cerrar">×</button></div>
  <div id="elements" aria-label="Bolas elementales"></div>
  <select id="recipes" aria-label="Elegir hechizo"></select>
- <small id="ingredients"></small><div id="runes"></div>
+ <small>Traza un símbolo en el mapa. Dibuja otro para fusionarlos.</small><br><small id="ingredients"></small><div id="runes"></div>
  <div class="arow" id="power">Forma <button>I</button><button>II</button><button>III</button></div>
  <p id="desc"></p>
  <div class="arow"><label><input id="punch" type="checkbox"> Impacto y cámara</label><button id="renew">Restaurar</button></div>
@@ -60,9 +49,9 @@ export function menu(start,reset,activate){
    [...$('power').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===level-1));
    $('equip').textContent='Equipar '+spell.name;
    pick.innerHTML=armed?'<span>✦</span> '+spell.name+' '+['I','II','III'][level-1]:'<span>✦</span> Magia';
-   aim.hidden=fire.hidden=$('unequip').hidden=!armed;
+   fire.hidden=$('unequip').hidden=!armed;
    aim.setAttribute('aria-pressed',targeting);
-   aim.textContent=targeting?'Caminar':'Apuntar';
+   aim.textContent=targeting?'Caminar':'Dibujar';
    document.body.classList.toggle('aiming',targeting);
  }
  balls.forEach((p,i)=>{
@@ -75,19 +64,32 @@ export function menu(start,reset,activate){
  select.onchange=()=>{spell=opts.find(p=>p.id===+select.value);first=null;update()};
  glyphs.forEach((name,i)=>{
    const b=document.createElement('button');b.title=name;
-   b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+shapes[i]+'"/></svg>'+name;
+   const points=S[i].f[0].map(([x,y])=>[2+20*x,2+20*y].join(',')).join(' ');
+   b.innerHTML='<svg viewBox="0 0 24 24"><polyline points="'+points+'"/></svg>'+name;
    b.style.color=['#ff906b','#80d8ff','#8cecc5','#ffcd82'][i%4];
    b.onclick=()=>{spell=recipe(first??i,i);first=first===null?i:null;update()};
    $('runes').append(b);
  });
  [...$('power').children].forEach((b,i)=>b.onclick=()=>{level=i+1;update()});
  function show(on){panel.hidden=!on;pick.setAttribute('aria-expanded',on);$('castbar').hidden=on;first=null;update()}
- pick.onclick=()=>show(true);
- $('dismiss').onclick=()=>show(false);
- $('equip').onclick=()=>{armed=targeting=true;activate();show(false);notify('Toca el terreno o pulsa Lanzar')};
- $('unequip').onclick=()=>{armed=targeting=holding=false;show(false)};
- $('renew').onclick=()=>{if(!reset())return;show(false);notify('Relieve y clima restaurados')};
- aim.onclick=()=>{targeting=!targeting;update()};
+ let saved,drawn=false;
+ pick.onclick=()=>{saved={spell,level};show(true)};
+ function close(){
+   if(saved)({spell,level}=saved);
+   show(false);
+ }
+ $('dismiss').onclick=close;
+ $('equip').onclick=()=>{drawn=false;armed=targeting=true;activate();prepare(spell,level);show(false);notify('Desliza para lanzar o mantén para apuntar')};
+ $('unequip').onclick=()=>{armed=targeting=holding=false;cancel();show(false)};
+ $('renew').onclick=()=>{if(!reset())return;close();notify('Relieve y clima restaurados')};
+ aim.onclick=()=>{
+   targeting=!targeting;
+   if(targeting){
+     activate(true);
+     notify(armed?'Desliza o mantén para apuntar':'Dibuja ∧ fuego · ∿ agua · ○ aire · V tierra');
+   }else cancel(true);
+   update();
+ };
  fire.style.touchAction='none';
  fire.onpointerdown=e=>{
    if(e.button!==0)return;
@@ -98,13 +100,15 @@ export function menu(start,reset,activate){
  window.addEventListener('blur',()=>holding=false);
  window.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='r')holding=false});
  update();
- return {get holding(){return holding},get spell(){return spell},get level(){return level},get shake(){return $('punch').checked},
+ return {drawn(p){spell=p;drawn=armed=true;first=null;update()},
+   consume(){if(drawn){drawn=armed=false;update()}},
+   get holding(){return holding},get spell(){return spell},get level(){return level},get shake(){return $('punch').checked},
    get aim(){return targeting&&panel.hidden},get open(){return !panel.hidden},notify,
    key(e){
      if(e.repeat)return false;
      if(/^[1-4]$/.test(e.key)){spell=balls[+e.key-1];first=null;update();$('equip').click();return true}
-     if(e.key==='Escape'&&(!panel.hidden||targeting)){targeting=false;show(false);return true}
-     if(e.key.toLowerCase()==='m'){show(panel.hidden);return true}
+     if(e.key==='Escape'&&(!panel.hidden||targeting)){if(!panel.hidden)close();else aim.click();return true}
+     if(e.key.toLowerCase()==='m'){if(panel.hidden)pick.click();else close();return true}
      if(e.key.toLowerCase()==='r'&&panel.hidden&&armed){holding=true;start();return true}
      return false;
    }};
