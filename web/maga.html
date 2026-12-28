@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hopping Dungeon · Maga de rubí</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./mage/viewer.css">
+</head>
+<body data-initial="">
+<header><div><small>HOPPING DUNGEON</small><h1>Maga de rubí</h1></div>
+<a id="world" href="./index.html">Ver en el mapa</a></header>
+<main>
+<section id="stage">
+<canvas aria-label="Vista 3D. Arrastra para girar, pellizca para acercar." tabindex="0"></canvas>
+<svg id="skeleton" aria-hidden="true"></svg>
+<div role="status" id="msg">Preparando la maga…</div>
+<div class="tools">
+<button id="spin" aria-pressed="false">Girar</button>
+<button id="bones" aria-pressed="false">Huesos</button>
+<button id="reset">Centrar</button>
+</div>
+</section>
+<aside>
+<div class="line"><strong id="title">Reposo</strong><output id="time"></output></div>
+<input type="range" id="seek" min="0" max="1000" step="1" value="0" aria-label="Posición del clip">
+<div class="transport">
+<button id="prev" aria-label="Fotograma anterior">−1 f</button>
+<button id="play">Pausar</button>
+<button id="next" aria-label="Fotograma siguiente">+1 f</button>
+<select id="speed" aria-label="Velocidad">
+<option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+</select>
+</div>
+<nav id="clips" aria-label="Acciones de la maga"></nav>
+</aside>
+</main>
+<script type="module" src="./mage/viewer.js"></script>
+</body></html>

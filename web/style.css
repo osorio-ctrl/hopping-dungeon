@@ -70,3 +70,14 @@ header small,#stats small{font-size:12px}
   header small{font-size:10px;letter-spacing:0}
 }
 @media(max-height:440px){.zoom{bottom:28px;gap:4px}.zoom button{height:36px}}
+#mageTools{position:fixed;top:calc(var(--pad) + 132px);left:var(--pad);display:flex;gap:5px}
+#mageTools button,#action,#closeMage{background:#10172ceb;color:#ffe297;font:700 14px monospace;border:1px solid #776455;border-radius:6px;height:40px;padding:0 10px}
+#action{color:white;border-color:#435572}
+.clean #mageTools{display:none}
+#mageView{position:fixed;inset:0;background:#0c0b1a;z-index:100}
+#mageView iframe{border:0;width:100%;height:100%}
+#closeMage{position:absolute;top:12px;right:12px}
+@media(max-width:850px){#mageTools{top:calc(var(--pad) + 104px)}}
+@media(max-width:490px){#mageTools{top:calc(var(--pad) + 116px)}#mageTools button,#action{font-size:12px;height:35px;padding:0 6px}}
+@media(max-height:450px){#mageTools{top:var(--pad);left:30%}#mageTools button,#action{font-size:12px;padding:0 6px}}
+@media(max-height:450px){#mageTools{top:calc(var(--pad) + 60px);left:calc(var(--pad) + 86px)}}

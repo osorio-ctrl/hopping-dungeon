@@ -8,7 +8,7 @@
 
 [app.js](app.js) crea un único `CesiumWidget` en modo 3D. La cámara sigue un punto geográfico con longitud, latitud y cota interpolada en la malla visible. El zoom varía la distancia al punto entre 16 m y 20.500 km en escala logarítmica. La inclinación se aproxima gradualmente a la vertical al alejarse. Al acercarse, se muestrea el terreno entre el personaje y la cámara para evitar que una ladera tape la vista.
 
-Los controles **Mago** y **Órbita** fijan distancias objetivo. El movimiento continúa mientras el [gestor de teselas](terrain/terrain-stream.js) anticipa el descenso, comparte solicitudes y mantiene en memoria el terreno cercano. La resolución de malla se ajusta durante el movimiento y vuelve a aumentar al detenerse. El límite de teselas es menor en pantallas táctiles.
+Los controles **Maga** y **Órbita** fijan distancias objetivo. El movimiento continúa mientras el [gestor de teselas](terrain/terrain-stream.js) anticipa el descenso, comparte solicitudes y mantiene en memoria el terreno cercano. La resolución de malla se ajusta durante el movimiento y vuelve a aumentar al detenerse. El límite de teselas es menor en pantallas táctiles.
 
 ## Relieve de TerraGenesis
 
@@ -64,7 +64,7 @@ Cada raíz toma la muestra de [surface.png](maps/surface.png) en sus coordenadas
 
 El visor abre en **Pradera**. Con **Giro** se recorre la vista alrededor del personaje. **Pasto** alterna tanto las plantas como la cobertura distante. Con `?debug`, `window.hopping.grass.info` informa de las muestras de altura, las parcelas previstas y las instancias residentes. Ejecuta `npm test` para comprobar la oclusión, el margen angular y la planificación de un giro de 45°.
 
-[OceanSim](anywater/ocean.js) ejecuta en la GPU los [shaders de AnyWater](anywater/fft.js) de espectro JONSWAP, evolución, transformada inversa y cálculo de pendientes. Las cuatro bandas abarcan 600, 85, 12 y 2,1 metros. Las texturas de desplazamiento alimentan el paralaje, el brillo de crestas y la espuma del [material de agua](anywater/surface.js). La simulación cercana se limita a 30 actualizaciones por segundo en escritorio y 20 en pantallas táctiles. La vista lejana y los equipos sin `EXT_color_buffer_float` usan el mismo material en reposo. Las olas son visuales y el bote sigue la cota del mar. El posprocesado de [render.js](render.js) se aplica al fotograma completo.
+[OceanSim](anywater/ocean.js) ejecuta en la GPU los [shaders de AnyWater](anywater/fft.js) de espectro JONSWAP, evolución, transformada inversa y cálculo de pendientes. Las cuatro bandas abarcan 600, 85, 12 y 2,1 metros. Las texturas de desplazamiento alimentan el paralaje, el brillo de crestas y la espuma del [material de agua](anywater/surface.js). La simulación cercana se limita a 30 actualizaciones por segundo en escritorio y 20 en pantallas táctiles. La vista lejana y los equipos sin `EXT_color_buffer_float` usan el mismo material en reposo. Las olas son visuales y la animación de nado sigue la cota media del mar. El posprocesado de [render.js](render.js) se aplica al fotograma completo.
 
 ## Rendimiento del visor
 
@@ -124,3 +124,18 @@ python tests/flight.py
 La [prueba](../tests/flight.py) usa escritorio y móvil emulado. Comprueba que se mantengan escena, cámara, lienzo, modo 3D y escala vertical durante el descenso, el desplazamiento y la vuelta. Cuenta los fotogramas sin teselas visibles tras el arranque y guarda las capturas en `outputs/`. También verifica que se generen plantas, que se retiren al alejarse y que cambien los píxeles del mar entre fotogramas en un dispositivo con simulación habilitada. El recuento de fotogramas no mide la tasa de refresco. Para usar otro ejecutable de Chromium, define `CHROMIUM_PATH`.
 
 La versión portátil incorpora [CesiumJS 1.127.0](https://github.com/CesiumGS/cesium/tree/1.127) bajo Apache 2.0. El [empaquetador](../scripts/standalone.mjs) integra los workers y recursos del motor en el HTML para poder abrirlo localmente.
+
+
+## Maga de rubí
+
+[world.js](mage/world.js) carga [maga.glb](mage/maga.glb) como modelo de Cesium y aplica un sistema local este, norte y arriba en la posición del jugador. El modelo usa una escala de presentación de 2,15 en el mapa. Las acciones de prueba se repiten en el sitio. El renderizado del planeta se pausa mientras está abierta la vista de detalle.
+
+El [visor de cerca](mage/viewer.js) lee los mismos canales de animación a través de [skin.js](mage/skin.js). Este lector admite el formato que genera el proyecto, con un hueso por vértice, matrices inversas de enlace, jerarquía en orden parental y claves lineales equiespaciadas. Un GLB reexportado por otra herramienta puede requerir adaptar el lector.
+
+El esqueleto tiene 34 huesos, incluidos los controles del báculo, la gema, las coletas, los párpados y los efectos. Los pesos rígidos conservan la forma de los vóxeles. Los clips están muestreados a 24 fps. El visor permite reproducirlos entre 0,25× y 2×.
+
+### Edición
+
+Puedes importar el GLB en Blender, seleccionar el esqueleto y cambiar de acción en el editor de acciones. Para generar el proyecto con luces y cámara desde la raíz del repositorio, usa Blender 4.3 y ejecuta `blender -b -P tools/mage/blender.py`. El archivo se escribe en `outputs/Maga-Animada.blend`.
+
+Para modificar la fuente procedural, usa Python 3 con NumPy y SciPy. [sculpt.py](../tools/mage/sculpt.py) define los volúmenes, [rig.py](../tools/mage/rig.py) define articulaciones y accesorios, y [motion.py](../tools/mage/motion.py) define las poses y la cinemática inversa de los brazos. Ejecuta `python -B tools/mage/build.py` para reemplazar el GLB del proyecto. Ejecuta `npm test` para verificar el cierre de los ciclos y los cambios de acción.

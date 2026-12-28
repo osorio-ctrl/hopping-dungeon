@@ -1,6 +1,6 @@
 # Hopping Dungeon · Tierra 3D
 
-Elige un punto del planeta y acerca la cámara hasta ver al mago caminando por la ladera. Recoge cristales a pie, navega en bote o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
+Elige un punto del planeta y acerca la cámara hasta ver a la maga corriendo por la ladera. Recoge cristales a pie, nada en el mar o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
 
 ![Relieve de Montenvers con el mago en la cresta](docs/media/montenvers.png)
 
@@ -22,18 +22,35 @@ Capturas de Chromium de la versión anterior a los controles de pasto y giro. Ta
 
 [Comparación de rendimiento y capturas antes y después](docs/renderizado.md) · [Mediciones por fotograma](docs/mediciones.json)
 
+## Probar las animaciones en esta rama
+
+Pulsa **Maga 3D** en el mapa para abrir el personaje a pantalla completa. Elige una de las doce acciones, arrastra para girar y usa la rueda o dos dedos para acercar la cámara. **Huesos** superpone el esqueleto. La barra de tiempo pausa el clip al arrastrar. Los botones **−1 f** y **+1 f** avanzan en pasos de 1/24 s.
+
+**Volver al mapa** conserva la ubicación y la última acción elegida. El selector junto a **Maga 3D** también permite reproducir un clip sobre el terreno. Con **Auto**, la maga alterna entre reposo, carrera y natación según el movimiento y la altura. Las otras acciones son demostraciones visuales en bucle. No modifican las colisiones, el daño ni la elevación del personaje en la simulación.
+
+| Movimiento | Combate y magia | Otras poses |
+| --- | --- | --- |
+| Correr | Atacar | Reposo |
+| Saltar | Cargar | Sentarse |
+| Volar | Hechizo | Esquivar |
+| Nadar | Escudo | Caer |
+
+Tras iniciar el servidor puedes abrir [solo la maga](http://127.0.0.1:4173/maga.html) o [ver el hechizo en el terreno](http://127.0.0.1:4173/?action=Spell&range=16&block=1). Para usar solo el visor sin conexión, ejecuta `npm run mage` y abre `outputs/Hopping-Dungeon-Maga.html`. Para incluir la Tierra, usa `npm run standalone`.
+
+El [modelo GLB](web/mage/maga.glb) incluye el esqueleto, los efectos y las acciones. Consulta [cómo editarlo en Blender y regenerarlo](web/README.md#maga-de-rubí).
+
 ## Abrir el juego
 
 Usa Node.js 22 o posterior y un navegador con WebGL 2. Desde la terminal ejecuta
 
 ```sh
-git clone --branch main https://github.com/osorio-ctrl/hopping-dungeon.git
+git clone --branch feature/maga-3d https://github.com/osorio-ctrl/hopping-dungeon.git
 cd hopping-dungeon
 npm ci
 npm start
 ```
 
-Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m del mago en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Mago** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
+Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m de la maga en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Maga** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
 
 ## Cómo jugar
 
@@ -45,7 +62,7 @@ Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 24 m de
 | Probar la vegetación | **Pasto** muestra u oculta las plantas y la cobertura lejana. **Giro** rota la cámara hasta que vuelvas a pulsarlo o gires a mano |
 | Girar e inclinar | Arrastra con dos dedos o con el botón derecho. También sirven Q/E y las flechas |
 | Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
-| Navegar | El mago usa el bote automáticamente al llegar al agua |
+| Nadar | En Auto, la maga nada al llegar al agua |
 | Ajustar la imagen | Cambia el tamaño del píxel entre 1× y 4× o pulsa la nube para alternar las nubes orbitales |
 | Destinos y ayuda | Pulsa ? para volver a Pradera o ir a Montenvers, Aconcagua, Río, el Caribe, el Himalaya o la Antártida. H oculta los controles |
 
@@ -61,7 +78,7 @@ El relieve usa elevaciones geográficas a escala vertical 1:1. El motor conserva
 
 Toda la Tierra está disponible sin conexión. Montenvers, Aconcagua y Río de Janeiro tienen mosaicos adicionales incluidos. En otras zonas, el juego solicita los datos de mayor resolución a medida que avanzas. Si faltan datos utiliza el atlas ETOPO. La [guía de geografía y materiales](web/README.md) detalla la resolución y las fuentes.
 
-El mago y los objetos son sprites pixel art orientados hacia la cámara y colocados en coordenadas 3D. Las rocas y plantas son decorativas. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
+A menos de 500 m se muestra el modelo animado de la maga. A distancias mayores o si el modelo no carga se conserva el sprite original. Las rocas y plantas son decorativas. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
 
 ## Vegetación y agua
 

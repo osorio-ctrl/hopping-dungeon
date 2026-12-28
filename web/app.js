@@ -1,3 +1,4 @@
+import {mage} from './mage/world.js';
 import {installJoins} from './joins.js';
 import {shoreline} from './shore.js';
 import {heightSampler} from './heights.js';
@@ -71,6 +72,7 @@ async function boot(){
   const grass=grassLayer(C,scene,mobile);
   grass.ready.catch(failure);
   const heights=heightSampler(C,globe);
+  const character=mage(C,scene,query,widget);
   const cast=actors(C,scene,data,heights.get);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',24,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
@@ -114,6 +116,7 @@ async function boot(){
   }
   $('plus').onclick=()=>zoom(goal-.95);
   $('minus').onclick=()=>zoom(goal+.95);
+  $('action').onchange=()=>{if($('action').value)zoom(Math.log(16));$('action').blur();};
   $('near').onclick=()=>zoom(Math.log(24));
   $('far').onclick=()=>zoom(Math.log(MAX));
   $('distance').oninput=()=>zoom(Math.log(distanceAt(+$('distance').value/1000)));
@@ -123,6 +126,7 @@ async function boot(){
     mat.uniforms.clouds=1-mat.uniforms.clouds;
     $('cloud').setAttribute('aria-pressed',String(!!mat.uniforms.clouds));
   };
+  $('inspect').addEventListener('click',()=>{keys.clear();walking=null;});
   $('help').onclick=()=>{keys.clear();walking=null;help.showModal();};
   for(const [name,lon,lat,range,heading] of places){
     const b=document.createElement('button');b.textContent=name;
@@ -167,7 +171,11 @@ async function boot(){
   };
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);tap=null;};
   window.addEventListener('keydown',e=>{
-    if(help.open||e.ctrlKey||e.altKey||e.metaKey)return;
+    if(!$('mageView').hidden){
+      if(e.key==='Escape')$('closeMage').click();
+      return;
+    }
+    if(help.open||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
     const k=e.key.toLowerCase();
     if(k==='h')document.body.classList.toggle('clean');
     if(k==='?'&&!e.repeat)$('help').click();
@@ -235,7 +243,8 @@ async function boot(){
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     shore.tick(state,h,t);
     grass.tick(state,surface,t);
-    const count=cast.tick(state,surface,t,moving,left);
+    const visible=character.tick(state,surface,moving,left);
+    const count=cast.tick(state,surface,t,moving,left,visible);
     if(frames++%3===0){
       $('gems').value=String(count);
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
@@ -247,7 +256,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={character,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);
