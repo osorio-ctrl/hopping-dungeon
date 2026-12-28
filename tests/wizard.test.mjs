@@ -17,13 +17,18 @@ test('16 elemental templates tolerate minor jitter in both directions',()=>{
   assert.equal(readRune([[1,0],[20,0],[60,0]],true),null);
 });
 
-test('Camera turns and zoom cannot steer a spell. Swipe axes follow the mage',()=>{
-  for(const a of [0,.81,Math.PI,-1.4]){
-    assert.equal(bearing(a,0,-30),a);
-    assert.equal(bearing(a,0,0),a);
-    assert.equal(bearing(a,25,0),a+Math.PI/2);
-    assert.equal(bearing(a,-25,0),a-Math.PI/2);
-    assert.equal(rotationForTravel(a,1,'Idle'),rotationForTravel(a,-2,'Charge'));
+test('Swipes project along the same screen direction at every heading and pitch',()=>{
+  for(const heading of [0,.81,Math.PI,-1.4]){
+    for(const pitch of [.21,.6,1.15,Math.PI/2]){
+      for(const dx of [-28,0,28])for(const dy of [-28,0,28]){
+        if(!dx&&!dy)continue;
+        const a=bearing({heading,pitch},dx,dy)-heading;
+        const x=Math.sin(a),y=-Math.cos(a)*Math.sin(pitch);
+        const alignment=(dx*x+dy*y)/Math.hypot(dx,dy)/Math.hypot(x,y);
+        assert.ok(alignment>1-1e-12);
+      }
+    }
+    assert.equal(rotationForTravel(heading,1,'Idle'),rotationForTravel(heading,-2,'Charge'));
   }
   assert.equal(rotationForTravel(undefined,0),rotationForTravel(undefined,1));
 });
@@ -36,7 +41,8 @@ test('Drawing, holding, cancellation, instant swipes and the same-finger release
     document:{createElement:()=>canvas,body:{append(){}}}});
   let t=0,loaded=false;
   const launches=[],created=[],targets=[];
-  const pen=writing({face:()=>.5,ready:()=>loaded,now:()=>t,notify(){},hand:()=>[150,250],
+  const view={heading:.5,pitch:Math.PI/2};
+  const pen=writing({face:()=>-1.9,view:()=>view,ready:()=>loaded,now:()=>t,notify(){},hand:()=>[150,250],
     create(id){created.push(id);loaded=true},
     launch(dir,held,distance,area){targets.push({distance,area});launches.push([dir,held]);loaded=false}});
   const pt=(clientX,clientY)=>({clientX,clientY,pointerId:2});
@@ -70,10 +76,22 @@ test('Drawing, holding, cancellation, instant swipes and the same-finger release
   pen.adjustArea(50);assert.equal(pen.area,2);
   pen.adjustArea(-50);assert.equal(pen.area,.5);
   pen.move(pt(90,300));assert.equal(pen.distance,2);
+  assert.equal(pen.direction,.5+Math.PI/2);
   pen.up(pt(90,150));
   assert.deepEqual(targets.at(-1),{distance:36,area:.5});
   assert.equal(pen.adjustArea(1),false);
   assert.equal(pen.area,1);
+  // Preview, release and instant swipe share one live screen basis.
+  loaded=true;
+  pen.down(pt(160,320));t+=141;pen.tick(.04);pen.move(pt(240,240));
+  view.heading=2.4;view.pitch=.7;pen.tick(.04);
+  const dir=pen.direction;
+  assert.ok(Math.abs(dir-bearing(view,80,-80))<1e-12);
+  pen.up(pt(240,240));assert.deepEqual(launches.at(-1),[dir,true]);
+  loaded=true;
+  pen.down(pt(60,160));pen.up(pt(140,80));
+  assert.ok(Math.abs(launches.at(-1)[0]-dir)<1e-12);
+  assert.equal(launches.at(-1)[1],false);
 });
 
 test('Six original material pairs react on contact',()=>{

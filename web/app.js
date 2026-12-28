@@ -400,8 +400,6 @@ async function boot(){
       if(playing)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
     const moving=!state.free&&!spells.ui.open&&!help.open&&move(dt);
-    // Aim follows the current position without changing the movement vector.
-    spells.step(dt,observer);
     pad.display(playing&&!first,state.body);
     if(rotating&&!help.open)observer.heading+=dt*.34;
     const view=dome.start(t);
@@ -434,11 +432,14 @@ async function boot(){
           if(Number.isFinite(floor))pitch=Math.max(pitch,Math.min(1.53,Math.atan2(floor-target+1,range*f*Math.cos(pitch))));
         }
       }
+      // Keep the actual camera angle, including automatic ridge clearance.
+      state.aimView={heading,pitch};
       camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,target),
         new C.HeadingPitchRange(heading,-pitch,range));
       if(!first&&view.elevation!==undefined&&range<26000)
         camera.lookUp((pitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
+    spells.step(dt,observer);
     spells.shake(camera);
     lakes.update(observer);
     observer.lake=lakes.contains(lon,lat);

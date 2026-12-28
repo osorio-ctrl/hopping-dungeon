@@ -164,3 +164,18 @@ test('A fireball reaches both ends of the drag range in calm air',()=>{
     assert.ok(Math.abs(offset(focus,e.target)[1]-distance)<.5);
   }
 });
+
+test('Even a short swipe launches forward when the orb was beyond its target',()=>{
+  for(const spell of balls){
+    const {sim}=setup();
+    const e={spell,level:2,dir:Math.PI/2,age:0,target:point(focus,2,0),
+      orb:{...point(focus,2.1,.3),h:603},launchPoint:{...point(focus,.8,0),h:603}};
+    assert.ok(sim.begin(e,focus));
+    while(!e.ball.launched&&e.age<2){
+      e.age+=1/60;sim.tick(1/60,focus,[e],()=>{});
+    }
+    assert.ok(e.ball.launched);
+    assert.ok(e.ball.u>0);
+    assert.ok(Math.abs(e.ball.v)<1e-6);
+  }
+});

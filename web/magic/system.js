@@ -10,6 +10,9 @@ import {terrainEffects} from './surface.js';
 import {point,offset,impactRadius} from './field.js';
 import {clamp} from '../world.js';
 
+// Stay between the mage and the target even at minimum range.
+const launchRadius=distance=>Math.min(1.25,distance*.4);
+
 export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,support=height,solid=fastHeight){
  const simulation=elements(field,support,fastHeight,inLake,Math.random,solid);
  const sync=terrainEffects(C,scene,mat,field),draw=effects(C,scene,field,fastHeight,simulation);
@@ -18,7 +21,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
  const face=()=>state.travel??0;
  const ui=menu(start,reset,activate,prepare,cancel,n=>ink.adjustArea(n),cancelLaunch);
  const ink=writing({
-   ready:()=>!!orbit&&!cast,face,notify:ui.notify,
+   ready:()=>!!orbit&&!cast,face,view:()=>state.aimView,notify:ui.notify,
    hand:()=>socket||[innerWidth*.5,innerHeight*.46],
    create(id){
      const first=orbit?.rune;
@@ -51,7 +54,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    if(!orbit)return;
    const h=support(state.lon,state.lat);
    if(!Number.isFinite(h))return;
-   const a=orbit.angle,r=2.12*Math.min(1,orbit.age*2.5);
+   const a=orbit.angle,r=(orbit.radius??2.12)*Math.min(1,orbit.age*2.5);
    const q=point(state,r*Math.sin(a),r*Math.cos(a));
    const surface=fastHeight(q.lon,q.lat);
    q.h=Math.max(h+2.65+(state.body?.lift||0)+.37*Math.sin(a*2),
@@ -83,13 +86,21 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
  function start(dir=face(),held=false,distance,area=1){
    if(cast||state.free||state.body?.lift||state.body?.roll)return;
    if(state.range>playRange){activate();ui.notify('Acercando la cámara. Vuelve a lanzar.');return}
-   const {target,spell,level,self,stream}=plan(dir,held,distance,area);
+   const planAtRelease=plan(dir,held,distance,area);
+   const {target,spell,level,self,stream}=planAtRelease;
    const floor=height(target.lon,target.lat);
    if(!Number.isFinite(floor)){ui.notify('Apunta a una zona de terreno visible');return}
    const heavy=['void','lava','stone'].includes(spell.family);
    const action=self?'Shield':spell.b===15||['fire','wind','mud'].includes(spell.family)?'Attack':'Spell';
    const release=(heavy?.65:.37)+level*.072,hit=release+(self?.05:heavy?.55:.31);
    cast={age:0,pending:orbit,area,orb:orbitPoint(),channel:ui.holding&&['solar','water','current','healray'].includes(spell.op),held:0,action,dir,target,spell,level,release,hit,progress:0,duration:release*2.03};
+   if(cast.orb&&!self){
+     // Bring even a short swipe onto the line from the mage to the target.
+     const r=launchRadius(planAtRelease.distance);
+     const from=point(state,Math.sin(dir)*r,Math.cos(dir)*r);
+     cast.launchPoint={...from,h:cast.orb.h};
+     if(!spell.ball)cast.initialOffset=offset(from,cast.orb);
+   }
    if(stream){
      cast.jet=true;cast.aim=target;
    }
@@ -125,9 +136,18 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    ink.tick(dt);charge=Math.max(0,charge-dt);
 
    if(orbit){
-     orbit.age+=dt;orbit.angle+=dt*1.94;
+     orbit.age+=dt;
+     const dir=ink.direction;
+     orbit.aim=dir==null?null:plan(dir,true,ink.distance,ink.area);
+     const aiming=orbit.aim&&!orbit.aim.self;
+     const blend=1-Math.exp(-dt*18);
+     if(aiming){
+       const delta=dir-orbit.angle;
+       orbit.angle+=Math.atan2(Math.sin(delta),Math.cos(delta))*blend;
+     }else orbit.angle+=dt*1.94;
+     orbit.radius??=2.12;
+     orbit.radius+=((aiming?launchRadius(orbit.aim.distance):2.12)-orbit.radius)*blend;
      orbit.q=orbitPoint();
-     orbit.aim=ink.direction==null?null:plan(ink.direction,true,ink.distance,ink.area);
    }
    ui.measure(orbit?.aim);
    const a=field.cell(state);
@@ -135,6 +155,10 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    if(shield){shield.time-=dt;if(shield.time<=0)shield=null;else slip=shield.op==='glide'?1.65:1}
    for(const e of casts){
      if(e.wave)e.wave.age+=dt;
+     if(e.initialOffset&&e.age<e.release){
+       const t=1-Math.min(1,(e.age+dt)/e.release),[x,y]=e.initialOffset;
+       e.orb={...point(e.launchPoint,x*t*t,y*t*t),h:e.launchPoint.h};
+     }
      if(e.jet){
        const hold=e.channel&&ui.holding&&e.held<4;
        if(hold&&e.age>=e.release+.25)e.held+=dt;
@@ -162,7 +186,11 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      }
    }
    simulation.tick(dt,state,casts,impact,state.free?null:orbit);
-   if(cast?.progress>=1)cast=null;
+   if(cast?.progress>=1){
+     // An idle mage keeps facing the throw. Locomotion owns travel while moving.
+     if(cast.launchPoint&&!state.body.speed)state.travel=cast.dir;
+     cast=null;
+   }
    casts=casts.filter(e=>e.age<e.hit+5);
    field.tick(dt,observer,observer.air,q=>height(q.lon,q.lat)>.2&&!inLake(q.lon,q.lat)&&!(shield&&Math.hypot(...offset(q,state))<4*shield.area));
    observer.enchanted=field.sources.some(s=>Math.hypot(...offset(s,observer))<100);
@@ -190,7 +218,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
  }
  return {ink,get orbit(){return orbit},
   get pose(){return cast||(!state.free&&!state.body.lift&&!state.body.roll&&
-    (ink.drawing||charge>0||ink.direction!=null)?{action:'Charge'}:null)},
+    (ink.drawing||charge>0||ink.direction!=null)?{action:'Charge',dir:ink.direction}:null)},
   get cast(){return cast},get speed(){return slip},get shield(){return shield},get casts(){return casts},
   start,cancelLaunch,step,render,shake,ui,field,simulation};
 }

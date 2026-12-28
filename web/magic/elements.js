@@ -175,12 +175,14 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
     const home=floor(focus.lon,focus.lat);
     if(!Number.isFinite(home))return false;
     const root=xyz(focus,home),scale=(.66+e.level*.19)*(e.area??1);
-    const core=e.orb?xyz(e.orb,e.orb.h):{x:root.x+s*1.25+c*1.39,y:root.y+c*1.25-s*1.39,z:home+3.38};
+    const start=e.orb&&xyz(e.orb,e.orb.h);
+    const core=e.launchPoint?xyz(e.launchPoint,e.launchPoint.h):start||{x:root.x+s*1.25+c*1.39,y:root.y+c*1.25-s*1.39,z:home+3.38};
     const target=xyz(e.target,floor(e.target.lon,e.target.lat));
     if(!Number.isFinite(target.z))return false;
     const radius=scale*(op==='rock'?1.03:op==='wind'?1.21:.88);
     const release=ballRelease(op);
-    const b=e.ball={op,root,core,target,x:core.x,y:core.y,z:core.z,radius,r:.06,scale,
+    const initial=start||core;
+    const b=e.ball={op,root,core,initial,target,x:initial.x,y:initial.y,z:initial.z,radius,r:.06,scale,
       u:0,v:0,w:0,age:0,release,dir:e.dir,liquid:[],emitted:0};
     e.release=release;e.duration=ballDuration(op);e.hit=Infinity;e.channel=false;
     if(op==='rock'){
@@ -203,7 +205,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
         b.liquid.push(drop);particles.push(drop);
       }
     }
-    if(op==='fire')spray(core,'spark',14,1.9,.06);
+    if(op==='fire')spray(initial,'spark',14,1.9,.06);
     return true;
   }
   function pulse(p,r,spin,jet,blast,life){
@@ -271,6 +273,9 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast){
       if(b.rock){
         b.x=mix(b.mine.x,b.core.x,q);b.y=mix(b.mine.y,b.core.y,q);
         b.z=mix(b.mine.z-.51*b.radius,b.core.z,q);
+      }else if(e.launchPoint){
+        b.x=mix(b.initial.x,b.core.x,q);b.y=mix(b.initial.y,b.core.y,q);
+        b.z=mix(b.initial.z,b.core.z,q);
       }
       if(op==='fire'&&k>.31&&!b.flash){
         b.flash=true;spray(b,'spark',85,5,.054);pulse(b,1,0,1,4,.21);

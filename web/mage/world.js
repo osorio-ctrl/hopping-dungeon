@@ -16,7 +16,7 @@ export function mage(C,scene,query,widget,inLake){
   for(const [clip,name] of Object.entries(labels))menu.add(new Option(name,clip));
   if(Object.hasOwn(labels,query.get('action')))menu.value=query.get('action');
   document.getElementById('mageTools').hidden=false;
-  let equipment,actor,active,failed=false,rig,step,debug,clock=0,orientation;
+  let equipment,actor,active,failed=false,rig,step,debug,clock=0,orientation,recovery=0;
   const frame=new C.Matrix4(),turn=new C.Matrix3(),origin=new C.Cartesian3();
   const flyout=document.getElementById('mageView'),child=flyout.querySelector('iframe');
   inspect.onclick=()=>{
@@ -66,7 +66,7 @@ export function mage(C,scene,query,widget,inLake){
   function tick(state,surface,moving,dt,sample,air,cast,frozen){
     const {lon,lat,range,heading,travel,free}=state;
     // Charge is an authored clip. Only the release needs the procedural cast solver.
-    const charging=cast?.action==='Charge';
+    const aim=cast?.dir,charging=cast?.action==='Charge';
     if(charging)cast=null;
     if(!actor||failed)return false;
     const water=!frozen&&(surface<.2||inLake(lon,lat));
@@ -80,8 +80,9 @@ export function mage(C,scene,query,widget,inLake){
     if(!actor.show)return false;
     C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
-    const goal=rotationForTravel(moving?travel:cast?.dir??travel,heading,action);
-    if(orientation==null||!cast)orientation=goal;
+    const goal=rotationForTravel(aim??travel,heading,action);
+    recovery=aim==null?Math.max(0,recovery-dt):.26;
+    if(orientation==null||!recovery)orientation=goal;
     else orientation+=Math.atan2(Math.sin(goal-orientation),Math.cos(goal-orientation))*(1-Math.exp(-dt*15));
     const facing=orientation;
     C.Matrix3.fromRotationZ(facing,turn);

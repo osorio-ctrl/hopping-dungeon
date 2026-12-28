@@ -7,11 +7,13 @@ export function readRune(points,final){
   return match?.nota>=(final?PASSA:VIVO)?match:null;
 }
 
-export function bearing(base,dx,dy){
-  return base+(Math.hypot(dx,dy)>4?Math.atan2(dx,-dy):0);
+// Ground forward projects to sin(pitch) screen units per metre, while
+// ground right projects at full scale. Invert that ratio for diagonal swipes.
+export function bearing({heading,pitch},dx,dy){
+  return heading+Math.atan2(dx*Math.sin(pitch),-dy);
 }
 
-export function writing({ready,face,create,launch,hand,notify,now=()=>performance.now()}){
+export function writing({ready,face,view,create,launch,hand,notify,now=()=>performance.now()}){
   const canvas=document.createElement('canvas');
   canvas.id='spellInk';canvas.hidden=true;
   document.body.append(canvas);
@@ -26,10 +28,21 @@ export function writing({ready,face,create,launch,hand,notify,now=()=>performanc
   }
   resize();window.addEventListener('resize',resize);
   const pos=e=>[e.clientX/scale,e.clientY/scale];
+  function direction(s){
+    return s.vector?bearing(view(),...s.vector):s.base;
+  }
+  function arrow(s){
+    if(s.vector)return Math.atan2(s.vector[0],-s.vector[1]);
+    const {heading,pitch}=view(),a=s.base-heading;
+    return Math.atan2(Math.sin(a),Math.cos(a)*Math.sin(pitch));
+  }
   function aim(s,p){
     const [x,y]=s.pts[0],dx=p[0]-x,dy=p[1]-y;
     const length=Math.hypot(dx,dy);
-    s.aim=true;s.dir=bearing(s.base,dx,dy);
+    s.aim=true;
+    // Keeping the last direction inside the dead zone lets the player
+    // shorten a throw without snapping back to the walking direction.
+    if(length>4)s.vector=[dx,dy];
     // Logical pixels keep the same throw on a phone and a desktop.
     if(length>4||s.distance!=null)s.distance=Math.min(40,Math.max(2,length*.72));
     s.pts=[s.pts[0],p];
@@ -79,7 +92,7 @@ export function writing({ready,face,create,launch,hand,notify,now=()=>performanc
       if(s.match){
         accept(s);
         const end=s.pts.at(-1);
-        s.pts=[end,end];s.aim=true;s.fresh=true;s.dir=s.base;
+        s.pts=[end,end];s.aim=true;s.fresh=true;
         return;
       }
     }
@@ -102,14 +115,14 @@ export function writing({ready,face,create,launch,hand,notify,now=()=>performanc
     if(!s)return;
     if(s.aim){
       const [[x,y],[a,b]]=s.pts;
-      if(ready()&&(!s.fresh||Math.hypot(a-x,b-y)>4))launch(s.dir,true,s.distance,s.area);
+      if(ready()&&(!s.fresh||Math.hypot(a-x,b-y)>4))launch(direction(s),true,s.distance,s.area);
       return;
     }
     if(s.len<7)return;
     const straight=reta(s.pts);
     const swipe=()=>{
       const [x,y]=s.pts[0],[u,v]=s.pts.at(-1);
-      launch(bearing(s.base,u-x,v-y),false);
+      launch(bearing(view(),u-x,v-y),false);
     };
     if(ready()&&straight>.9)return swipe();
     read(s,true);
@@ -141,7 +154,7 @@ export function writing({ready,face,create,launch,hand,notify,now=()=>performanc
         ctx.beginPath();ctx.arc(a,b,5*stroke.area,0,2*Math.PI);ctx.stroke();
         ctx.strokeStyle='#a4fff0';ctx.lineWidth=1;ctx.stroke();ctx.restore();
       }
-      ctx.save();ctx.translate(x,y);ctx.rotate(stroke.dir-stroke.base);
+      ctx.save();ctx.translate(x,y);ctx.rotate(arrow(stroke));
       ctx.strokeStyle='#132039';ctx.fillStyle='#a4fff0';ctx.lineWidth=1;
       ctx.beginPath();ctx.arc(0,0,10,0,2*Math.PI);ctx.fillStyle='#132039a6';ctx.fill();
       ctx.beginPath();ctx.moveTo(0,-14);ctx.lineTo(5,3);ctx.lineTo(0,0);ctx.lineTo(-5,3);
@@ -150,6 +163,6 @@ export function writing({ready,face,create,launch,hand,notify,now=()=>performanc
   }
   return {down,move,up,tick,adjustArea,get area(){return stroke?.area??1},get distance(){return stroke?.distance},
     cancel(id){if(id==null||id===stroke?.id)stroke=null},
-    get active(){return !!stroke},get direction(){return stroke?.dir},
+    get active(){return !!stroke},get direction(){return stroke?.aim?direction(stroke):undefined},
     get drawing(){return stroke&&!stroke.aim&&stroke.len>4}};
 }

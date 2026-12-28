@@ -97,7 +97,7 @@ export function effects(C,scene,field,height,simulation){
      const r=(.31+.07*orbit.level)*k;
      dot(x,y,z,2.4*r,col,.76);
      for(let j=0;j<3;j++)ring(center,r*(.84+.12*j),col,.25,time*(j+2),34,time*1.65+j*1.1);
-     for(let i=1;i<=34;i++){
+     for(let i=1;!aim&&i<=34;i++){
        const u=i/34,a=angle-u*.95,alt=.37*(sin(a*2)-sin(angle*2));
        dot(x+2.12*k*(sin(a)-sin(angle)),y+2.12*k*(cos(a)-cos(angle)),z+alt,
          .37*(1-u),i%4?col:white,k*(1-u)*.65);
