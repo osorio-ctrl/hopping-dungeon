@@ -15,6 +15,7 @@
 <div id="globe" aria-label="Tierra 3D interactiva"></div>
 <svg id="currents" aria-hidden="true" style="display:none"></svg>
 <button id="menuButton" aria-label="Menú" aria-expanded="false" aria-controls="gameMenu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+<output id="diveGauge" hidden aria-label="Profundidad"></output>
 <aside id="gameMenu" hidden aria-label="Menú de juego">
  <div id="journal">
   <div id="menuTitle"></div>
@@ -22,6 +23,8 @@
   <h3>Aventura</h3>
   <div class="options"><button id="openMagic">✦ Grimorio</button><button id="writeMode">Dibujar / caminar</button></div>
   <div id="worldTools" class="options"></div>
+  <h3>Bucear</h3>
+  <div class="options"><button id="visitReef">Arrecife</button><button id="visitDeep">Mar profundo</button></div>
   <h3>Cámara</h3>
   <div id="cameraTools" class="options"></div>
   <div id="mapTools"></div>
@@ -136,7 +139,7 @@
 <p><b>Cámara de la maga</b>. Arrastra con dos dedos o con el botón derecho para mirar hacia arriba o hacia abajo. El terreno se abre visualmente delante de la maga. Tras la vegetación verás su silueta dorada.</p>
 <p><b>Paredes</b>. Apunta hasta que aparezca «Pared». Usa Tierra (V) para perforar la roca y repite en el fondo para avanzar. Fuego (∧) quema la zona del impacto.</p>
 <p><b>Libre</b> separa la cámara de la maga. Arrastra con un dedo o el ratón para mirar en cualquier dirección. Usa la palanca para volar, las flechas laterales para subir y bajar y el botón central para nivelar la vista. Pellizca o usa la rueda para avanzar y retroceder.</p>
-<p>En teclado, <b>F</b> cambia de cámara. Usa WASD para volar, Q/E para bajar y subir, las flechas para mirar y Mayús para acelerar. Pulsa <b>Inicio</b> o elige <b>Maga</b> en el menú para volver.</p>
+<p>En teclado, <b>F</b> cambia de cámara. Usa WASD para volar, Q/E o C/Espacio para bajar y subir incluso bajo el agua, las flechas para mirar y Mayús para acelerar. Pulsa <b>Inicio</b> o elige <b>Maga</b> en el menú para volver.</p>
 <p>Al moverte, la maga vuelve al modo <b>Auto</b>. Abre <b>Maga 3D</b> para ver las animaciones y los huesos de cerca. El selector repite una acción en el mapa.</p>
 <p>Activa <b>Giro</b> para observar el horizonte. Alterna <b>Pasto</b> para comparar las plantas con el color del suelo. El giro se detiene al rotar la cámara manualmente.</p>
 <p>Fuera de la puntería, usa la rueda, pellizca con dos dedos o desliza el control entre Maga y Órbita. Ambos botones mueven la misma cámara.</p>

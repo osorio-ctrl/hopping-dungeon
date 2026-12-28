@@ -18,8 +18,9 @@ export function reefAt(data,p,lake=false,shore){
     for(let x=mid-10;x<=mid+10;x++){
       if(seed(x,y,15)>.48)continue;
       const q={lon:x*6/scale,lat},depth=depthAt(data,q,lake,shore);
-      if(depth>94||depth<2.4)continue;
-      const options=lake?['seaweed']:depth>52?['sea-pen-coral','purple-sea-urchin','orange-starfish']:
+      if(depth<2.4)continue;
+      const options=lake?['seaweed']:depth>52?
+        ['sea-fan-coral','sea-pen-coral','sea-anemone','purple-sea-urchin','orange-starfish','staghorn-coral']:
         reef?Object.keys(reefModels):['seaweed','seaweed','sea-anemone','sea-pen-coral','orange-starfish','purple-sea-urchin'];
       for(let k=0;k<3;k++){
         const a=shift(q,4*seed(x,y,28+k)-2,4*seed(x,y,31+k)-2);
@@ -61,7 +62,9 @@ void main(){
   vec3 col=mix(sand,vec3(.19,.31,.24)*(.76+.38*grit),smoothstep(.035,.19,slope));
   if(leaf.y>0.)col=mix(vec3(.022,.115,.085),mix(vec3(.16,.55,.25),vec3(.49,.58,.13),leaf.z),.22+.78*leaf.x);
   float caustic=abs(sin(p.x*1.7+sin(p.y*1.6+.52*seconds))+cos(p.y*1.92+sin(p.x+seconds*.6)));
-  col*=.89+.47*exp(-6.*caustic)+.11*abs(dot(n,normalize(vec3(.52,.46,1.))));
+  float deep=smoothstep(25.,92.,-local.z);
+  col=mix(col,col*vec3(.51,.64,.79),deep);
+  col*=.89+.47*(1.-deep)*exp(-6.*caustic)+.11*abs(dot(n,normalize(vec3(.52,.46,1.))));
   out_FragColor=vec4(col,1.);
 }`;
 export function seabed(C,scene,data,mobile,shore){

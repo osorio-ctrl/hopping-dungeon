@@ -163,11 +163,14 @@ export function renderer(C,scene,mobile,info){
       const alt=a.alt;
       const rooted=!a.ragdoll&&(s.body==='shore'||s.body==='lobster');
       const height=g.h+(a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
-        Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.62:.55)):alt);
+        Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
       const ex=pos.x-eye.x,ey=pos.y-eye.y,ez=pos.z-eye.z;
       const length=Math.sqrt(ex*ex+ey*ey+ez*ez);
+      // Above-water birds and far silhouettes must not displace nearby
+      // swimmers from the limited underwater draw budget.
+      if(scene.diveDepth&&(!s.water&&height>g.h||length>94+size))continue;
       const facing=ex*dir.x+ey*dir.y+ez*dir.z;
       if(facing+size*1.55<length*cutoff)continue;
       const fade=smooth((max-d)/(max*.23))*(a.fade??1);

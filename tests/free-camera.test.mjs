@@ -27,7 +27,7 @@ test('la dirección de vuelo y el desplazamiento lateral siguen la vista',()=>{
   fly(p,0,0,0,0,false,-1);
   assert.ok(p.altitude<altitude);
 });
-test('la cámara respeta el suelo, retiene la última cota y no atraviesa el agua',()=>{
+test('la cámara respeta el suelo, retiene la última cota y conserva el límite sin datos de profundidad',()=>{
   const p=pose();
   constrain(p,260);
   assert.equal(p.altitude,261.65);
@@ -50,4 +50,28 @@ test('cruzar el antimeridiano conserva el rumbo sin mover al personaje',()=>{
   assert.ok(p.lon< -179);
   assert.equal(home.lon,179.99999);
   assert.equal(p.heading,home.heading);
+});
+
+test('La cámara cruza la superficie, mantiene la cota del agua y respeta el fondo',()=>{
+  const p=pose();
+  p.altitude=2;
+  constrain(p,0,138);
+  fly(p,0,0,-1,1,false);constrain(p,0,138);
+  assert.equal(p.floor,0);
+  assert.equal(p.immersion,5);
+  assert.equal(p.range,MIN);
+  fly(p,1,0,0,1,false);constrain(p,NaN);
+  assert.equal(p.immersion,5);
+  assert.ok(p.lat>0);
+  p.altitude=-160;constrain(p,0,138);
+  assert.ok(p.altitude> -138&&p.altitude< -137);
+  constrain(p,0,22);
+  assert.ok(p.immersion<22&&p.immersion>21);
+  constrain(p,30);
+  assert.equal(p.immersion,0);
+  assert.equal(p.altitude,31.65);
+  p.altitude=405;constrain(p,410,15);
+  assert.equal(p.immersion,5);
+  fly(p,0,0,1,1,false);constrain(p,410,15);
+  assert.equal(p.immersion,0);
 });

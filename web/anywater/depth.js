@@ -12,7 +12,10 @@ export function depthAt(data,p,lake=false,shore){
   const metres=(1-y)*((1-x)*sample(i,j)+x*sample(i+1,j))+y*((1-x)*sample(i,j+1)+x*sample(i+1,j+1));
   const east=Math.sin(p.lon*Math.PI/180)*6371000,north=p.lat*111195;
   const ridge=Math.sin(.049*east+.023*north)+.68*Math.sin(.12*north-.064*east)+.23*Math.sin(.317*east+.14*north);
-  const open=clamp((lake?8:9+Math.sqrt(Math.max(0,metres))*2.05)+ridge*(lake?1.2:2.2),5,196);
+  const basin=lake?8:9+Math.sqrt(Math.max(0,metres))*2.05;
+  const shelf=clamp((basin-48)/52,0,1);
+  const ledge=Math.sin(.059*east-.043*north)+.57*Math.cos(.092*north+.035*east);
+  const open=clamp(basin+ridge*(lake?1.2:2.2)-shelf*4.8*Math.max(0,ledge)**2,5,196);
   const metresToLand=shore?.shoreDistance(p)??Infinity;
   if(metresToLand>74)return open;
   const t=clamp((metresToLand-30)/44,0,1);
@@ -38,7 +41,8 @@ export function swimTarget(a,s,depth,dt){
   const speed=s.body==='whale'?.12:s.body==='octopus'?.23:.18;
   a.dive=((a.dive??a.phase)+dt*speed*(.76+a.variation*.48))%(2*Math.PI);
   const wave=.5-.5*Math.cos(a.dive);
-  if(s.body==='whale')return -Math.min(bottom,.12+bottom*.72*Math.max(0,(wave-.19)/.81)**1.8);
+  if(a.benthic)return -Math.max(.4,bottom-1.2-Math.min(6,bottom*.3)*(.27+.73*wave));
+  if(s.body==='whale')return -Math.min(bottom,s.size*.087+bottom*.72*Math.max(0,(wave-.19)/.81)**1.8);
   if(s.body==='octopus')return -bottom+Math.min(3,bottom*.42)*wave**3;
   const top=Math.min(bottom,Math.max(.36,s.size*.18));
   const frac=s.habitats.includes('reef')&&!s.habitats.includes('ocean')?.58+.41*wave:

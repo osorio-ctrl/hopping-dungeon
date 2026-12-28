@@ -67,3 +67,24 @@ test('visible wildlife budgets limit crowds without deleting the population',()=
   }
   assert.equal(rows.length,300);
 });
+
+import {populate} from '../web/fauna/population.js';
+test('deep Caribbean corals and swimming residents persist beyond the coastal shelf',()=>{
+  const bottom=depthAt(data,sea);
+  assert.ok(bottom>120);
+  const items=reefAt(data,sea);
+  assert.ok(items.some(q=>q.kind==='sea-fan-coral'&&distance(q,sea)<12&&q.alt< -110));
+  assert.ok(items.every(q=>q.kind!=='seaweed'&&q.alt===-depthAt(data,q)));
+  const center=cellAt(sea.lon,sea.lat),env=()=>({realm:'X',biome:0});
+  const g=p=>({water:true,h:0,depth:depthAt(data,p)});
+  const c=seedCell(center,env(),0,4300,false,utc);
+  c.residents=1;c.animals=[];
+  populate(c,center,env,g,4300,utc);
+  assert.ok(c.animals.length>0);
+  const before=structuredClone(c.animals);
+  for(let i=0;i<20;i++)simulate([c],sea,utc,.1,g,shift(sea,300,0));
+  assert.ok(c.animals.some(a=>a.alt< -100&&distance(a,before.find(b=>b.id===a.id))>1));
+  assert.ok(c.animals.every(a=>a.alt>=-g(a).depth-.5));
+  c.animals=[];populate(c,center,env,g,4300,utc);
+  assert.equal(c.animals.length,0);
+});

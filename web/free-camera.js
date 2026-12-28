@@ -23,11 +23,16 @@ export function fly(pose,forward,right,up,dt,boost,dolly=0){
   }
   pose.altitude+=advance*Math.sin(pose.pitch)+up*step;
 }
-export function constrain(pose,height){
+export function constrain(pose,height,waterDepth=0){
   if(Number.isFinite(height))pose.floor=Math.max(0,height);
-  pose.altitude=clamp(pose.altitude,pose.floor+1.65,MAX);
-  pose.clearance=pose.altitude-pose.floor;
-  // Streaming and weather LOD use the height of the eye over the terrain.
+  // Keep the original waterline for terrain, fauna and weather. Only the
+  // eye collision plane descends to the bathymetric floor in confirmed water.
+  if(Number.isFinite(height))pose.waterDepth=Math.max(0,waterDepth);
+  const depth=pose.waterDepth||0;
+  pose.altitude=clamp(pose.altitude,pose.floor-depth+(depth?.48:1.65),MAX);
+  pose.immersion=depth?Math.max(0,pose.floor-pose.altitude):0;
+  // Ocean depth must not accelerate flight, wheel movement or terrain LOD.
+  pose.clearance=Math.max(0,pose.altitude-pose.floor);
   pose.range=clamp(pose.clearance,MIN,MAX);
 }
 export function compass(heading){
@@ -61,7 +66,7 @@ export function freeCamera(C,camera,state,axis,stop,sky){
       const pose={lon:a/rad,lat:b/rad,altitude:eye.height,
         heading:Math.atan2(-north,east),pitch:camera.pitch,floor:0};
       look(pose,0,0);
-      constrain(pose,0);
+      pose.clearance=Math.max(0,eye.height);pose.range=clamp(pose.clearance,MIN,MAX);
       camera.lookAtTransform(C.Matrix4.IDENTITY);
       state.free=pose;
     }else delete state.free;
@@ -119,23 +124,23 @@ export function freeCamera(C,camera,state,axis,stop,sky){
     const p=state.free;
     const yaw=axis('arrowright','arrowleft'),pitch=axis('arrowup','arrowdown');
     if(yaw||pitch)turn(yaw*dt*1.85,pitch*dt*1.35);
-    let up=axis('e','q');
+    let up=clamp(axis('e','q')+axis(' ','c'),-1,1);
     for(const input of lift.values()){up+=input.dir;input.stepped=true;}
     const amount=dolly*(1-Math.exp(-18*dt));
     dolly-=amount;if(Math.abs(dolly)<.0001)dolly=0;
     fly(p,axis('w','s')+y,axis('d','a')+x,up,dt,boost,amount);
   }
-  function place(height,elevation){
+  function place(height,elevation,waterDepth){
     const p=state.free;
     if(elevation!==undefined)p.pitch=clamp(elevation,-limit,limit);
     if(p.initialAGL!==undefined&&Number.isFinite(height))p.altitude=height+p.initialAGL;
-    constrain(p,height);
+    constrain(p,height,waterDepth);
     C.Cartesian3.fromDegrees(p.lon,p.lat,p.altitude,C.Ellipsoid.WGS84,point);
     camera.setView({destination:point,orientation:{heading:p.heading,pitch:p.pitch,roll:0}});
     const angle=Math.round(p.pitch/rad);
     const label=compass(p.heading)+' · '+(angle>0?'+':'')+angle+'°';
     if($('bearingFree').value!==label)$('bearingFree').value=label;
-    const heightLabel=(p.clearance>=1000?(p.clearance/1000).toFixed(1)+' km':Math.round(p.clearance)+' m')+' sobre suelo';
+    const heightLabel=p.immersion>0?p.immersion.toFixed(1)+' m bajo el agua':(p.clearance>=1000?(p.clearance/1000).toFixed(1)+' km':Math.round(p.clearance)+' m')+' sobre suelo';
     if($('clearance').value!==heightLabel)$('clearance').value=heightLabel;
   }
   return {toggle,stopInput,turn,step,place,dolly:n=>{dolly=clamp(dolly+n,-2,2);}};

@@ -33,7 +33,10 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     const g=ground(p);
     if(!g)return;
     const h=exact(p.lon,p.lat);
-    if(Number.isFinite(h)){g.h=h;g.water=g.lake||h<.2;}
+    if(Number.isFinite(h)){
+      g.h=h;g.water=g.lake||h<.2;
+      if(g.water&&!g.depth)g.depth=scene.waterDepth(p,g.lake);
+    }
     return g;
   }
   function visibility(p,g,s){
@@ -101,7 +104,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
   function describe(observer){
     const closest=new Map();
     for(const a of actors){
-      const d=distance(a,observer),s=species[a.kind];
+      const s=species[a.kind],d=Math.hypot(distance(a,observer),a.alt+(scene.diveDepth||0));
       if(d>240||a.dead)continue;
       const key=a.kind;
       let record=closest.get(key);
@@ -132,6 +135,9 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       if(anchor){save();active.clear();cells=[];sequence++;anchor=waiting=null;visual.clear();}
       if(journal.open)describe(observer);
       return true;
+    }
+    if(first&&anchor!==cellAt(observer.lon,observer.lat).key){
+      opening=true;loadedAt=undefined;
     }
     begin(observer,t);
     fill(t,observer,first);

@@ -74,7 +74,7 @@ export function mage(C,scene,query,widget,inLake){
     const water=!frozen&&(state.body.swimming||surface<.2||inLake(lon,lat));
     const body=range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
-    const action=charging?'Charge':cast?.action||menu.value||(motion==='Walk'?'Run':motion);
+    const action=charging?'Charge':cast?.action||(water&&menu.value==='Idle'?'Swim':menu.value)||(motion==='Walk'?'Run':motion);
     const base=surface+(body?.lift??0);
     const height=base+(water&&(action==='Swim'||cast||charging)?-.78:.025);
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);

@@ -42,6 +42,24 @@ function place(c,s,p,utc,r,heading,g,alt){
 // One upgrade for existing saves, including cells which used to be almost
 // empty. Never replace an existing individual or refill a hunted group.
 export function populate(c,cell,lookup,ground,depth,utc){
+  // Seed deep foragers in world coordinates, including on existing saves.
+  // They live in the ordinary cell ledger and never follow the camera.
+  if(!c.deepSurvey&&c.zone==='ocean'){
+    let n=0;
+    const random=()=>seed(cell.i,cell.j,25167+n++);
+    for(let k=0;k<9;k++){
+      const p=shift(cell,(k%3-1+(random()-.5)*.58)*span/3,
+        (Math.floor(k/3)-1+(random()-.5)*.58)*span/3);
+      const g=ground(p);
+      if(!g?.water||g.lake||!(g.depth>55))continue;
+      const kinds=p.lat>35?['atlantic-cod','blue-shark','atlantic-cod']:
+        ['blue-shark','hammerhead-shark','swordfish','bluefin-tuna','tiger-shark'];
+      const s=species[kinds[Math.floor(random()*kinds.length)]];
+      const a=place(c,s,p,utc,random,random()*Math.PI*2,g,5-g.depth);
+      a.benthic=true;a.herd=c.key+':slope:'+k;
+    }
+    c.deepSurvey=1;
+  }
   if(c.residents)return;
   c.residents=1;
   const {i,j}=cell;
@@ -93,8 +111,8 @@ export function openingGroup(c,player,lookup,ground,utc,score){
   const env=lookup(player.lon,player.lat);
   const nearby=new Set(c.animals.filter(a=>distance(a,player)<19).map(a=>a.kind));
   const diving=player.body?.depth>1;
-  const reefFish=species['pufferfish'];
-  const s=diving&&!g.lake&&suitable(reefFish,habitat(env,g.h,player,false,g.depth),env.realm,player)?
+  const reefFish=species[g.depth>55?'blue-shark':'pufferfish'];
+  const s=diving&&!g.lake&&suitable(reefFish,g.depth>55?'ocean':habitat(env,g.h,player,false,g.depth),env.realm,player)?
     reefFish:chooseGroup(player,env,g,g.depth??400,r,false,true,nearby);
   if(!s)return;
   const heading=player.heading,cs=Math.cos(heading),sn=Math.sin(heading);
@@ -114,6 +132,7 @@ export function openingGroup(c,player,lookup,ground,utc,score){
       if(chosen.some(a=>distance(a,p)<Math.max(4,s.size*2)))continue;
       if(c.animals.some(a=>!a.dead&&!species[a.kind].small&&distance(a,p)<s.size*1.6))continue;
       const a=place(c,s,p,utc,r,heading+side*(chosen.length%2?.36:1.1),floor,s.water?-(player.body?.depth||.12):null);
+      if(diving&&g.depth>55)a.benthic=true;
       a.herd=c.key+':arrival';a.action='explorar';
       if(s.body==='whale')a.dive=1.3-a.variation*5;
       a.target=shift(p,Math.sin(a.heading)*4,Math.cos(a.heading)*4);

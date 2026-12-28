@@ -351,3 +351,6 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 #wildlifeLog{display:grid;gap:5px}
 #journal #wildlifeLog button{display:grid;justify-items:start;justify-content:start;text-align:left}
 #wildlifeLog small{color:#b6dad6;font-size:11px}
+
+#diveGauge{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:none;color:#cef7ff;background:#07192c88;font:600 13px monospace;border-radius:12px;padding:4px 12px;letter-spacing:.04em}
+.clean #diveGauge,.in-menu #diveGauge{display:none}

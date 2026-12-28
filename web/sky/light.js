@@ -119,11 +119,23 @@ void main(){
     float energy=daylight*(.16+.84*exp(-diveDepth*.017));
     vec3 fog=mix(vec3(.018,.105,.213),vec3(.035,.49,.59),smoothstep(-.6,.85,incidence))*energy;
     vec3 transmission=exp(-metres*vec3(.062,.034,.027));
-    vec3 c=raw*vec3(.91,1.,1.)*(.6+.76*energy)*transmission+fog*(1.-transmission);
+    float deep=smoothstep(32.,98.,diveDepth);
+    float nearLight=deep*(1.-smoothstep(4.,28.,metres));
+    vec3 c=raw*vec3(.91,1.,1.)*(.6+.76*energy+.57*nearLight)*transmission+fog*(1.-transmission);
     vec3 direction=normalize(ray+.012*vec3(bend,0.));
     float rim=smoothstep(.46,.99,incidence)*exp(-.036*diveDepth);
     float glints=field3(direction*31.+t*.51);
     c+=rim*energy*vec3(.24,.48,.51)*(.35+glints)*smoothstep(3.,24.,metres);
+    // Light entering through the moving surface forms a Snell window.
+    // Only use it for rays that reach the surface before hitting an object.
+    if(incidence>.33&&diveDepth<incidence*metres){
+      float path=diveDepth/incidence;
+      vec3 wave=direction*min(50.,path)*1.65;
+      float swell=field3(wave+vec3(.27,-.18,.39)*t)+.37*field3(wave*2.6-t*.52);
+      float windowLight=smoothstep(.62,.71,incidence+.12*(swell-.68));
+      vec3 through=mix(vec3(.018,.21,.26),vec3(.45,.86,.91),windowLight);
+      c=mix(c,through*daylight*(.75+.34*swell),exp(-path*.055)*smoothstep(.33,.57,incidence));
+    }
     float shafts=pow(max(0.,dot(direction,solarDisk.xyz)),7.);
     c+=vec3(.12,.32,.32)*energy*shafts*glints*(1.-exp(-.13*metres));
     // Suspended particles drift at different rates in the local current.

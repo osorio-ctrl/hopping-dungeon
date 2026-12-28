@@ -135,7 +135,7 @@ async function boot(){
     range:number('range',11,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,-89.95,89.95)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
   let last=0,lastPlan=-Infinity,first=true,frames=0;
-  let planKey,firstTile;
+  let planKey,firstTile,relocating=false;
   // A coarse global tile can be kilometres below the actual spawn point.
   // Do not present it as the playable surface or seed chunks on that tile.
   function readyAt(lon,lat,range,t){
@@ -244,7 +244,7 @@ async function boot(){
     return scree?.top(lon,lat,z)??z;
   });
   const flight=freeCamera(C,camera,state,axis,()=>{
-    stopControls();state.body=locomotion();
+    stopControls();if(!state.body.swimming)state.body=locomotion();
   },dome.ui);
   $('spin').onclick=()=>{dome.ui.cancel();setSpin(!rotating);};
   $('meadow').onclick=()=>{
@@ -265,7 +265,7 @@ async function boot(){
   function go(lon,lat){
     flight.toggle(false);
     dome.ui.reset();
-    stopControls();state.body=locomotion();state.travel=0;state.walkZ=undefined;rig={};
+    stopControls();diveStart=false;state.body=locomotion();state.travel=0;state.walkZ=undefined;rig={};
     delete state.map;state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   $('plus').onclick=()=>zoom(goal-.95);
@@ -298,10 +298,24 @@ async function boot(){
     const surface=ground(a.lon,a.lat),base=ground(offset.lon,offset.lat);
     if(!Number.isFinite(surface)||!Number.isFinite(base))return;
     const target=surface+a.alt+(s.water?0:s.size*worldScale*.36);
-    const altitude=Math.max(1.7+Math.max(0,base),target+r*(s.water?.76:.24));
+    const wet=base<.2||lakes.contains(offset.lon,offset.lat);
+    const altitude=s.water&&wet?
+      Math.max(base-scene.waterDepth(offset,lakes.contains(offset.lon,offset.lat))+.8,Math.min(base-.7,target+r*.18)):
+      Math.max(1.7+Math.max(0,base),target+r*.24);
     watching.pose={...offset,altitude,heading,pitch:Math.atan2(target-altitude,r)};
     Object.assign(p,watching.pose);
   }
+  function diveAt(lon,lat){
+    go(lon,lat);setSpin(false);$('action').value='';
+    state.heading=0;state.tilt=12;state.range=9;zoom(Math.log(9));
+    // A distant teleport first sees a coarse tile, sometimes classified
+    // as dry land. Wait for the same terrain and fauna readiness as boot.
+    diveStart=true;firstTile=undefined;first=relocating=true;
+    menu.toggle();document.body.classList.add('loading');
+    $('message').hidden=false;delete canvas.dataset.ready;
+  }
+  $('visitReef').onclick=()=>diveAt(-38.6,-3.5);
+  $('visitDeep').onclick=()=>diveAt(-70,16);
   $('far').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(MAX));};
   $('distance').oninput=()=>zoom(Math.log(distanceAt(+$('distance').value/1000)));
   $('grid').onclick=()=>{block=block%4+1;pixelSize();};
@@ -412,6 +426,9 @@ async function boot(){
     if(menu.open)return;
     if(e.key==='Home'&&!help.open){e.preventDefault();$('near').click();return}
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
+    if(state.free&&(e.code==='Space'||e.key.toLowerCase()==='c')){
+      e.preventDefault();keys.add(e.key.toLowerCase());return;
+    }
     if(!state.free&&!state.map&&spells.ui.key(e)){
       if(spells.ui.open)stopControls();
       e.preventDefault();return;
@@ -496,7 +513,11 @@ async function boot(){
     const view=dome.start(t);
     const {lon,lat,heading}=observer;
     const h=ground(lon,lat);
-    if(state.free)flight.place(scree?.top(lon,lat,h)??h,view.elevation);
+    if(state.free){
+      const lake=lakes.contains(lon,lat);
+      const wet=Number.isFinite(h)&&(h<.2||lake)&&!(field.cell(observer).heat<-.1);
+      flight.place(wet?h:scree?.top(lon,lat,h)??h,view.elevation,wet?scene.waterDepth(observer,lake):0);
+    }
     else if(state.map){if(Number.isFinite(h))observer.floor=h}
     else if(Number.isFinite(h))surface=h;
     const floor=observer.floor??surface,range=observer.range;
@@ -520,7 +541,7 @@ async function boot(){
       if(!state.map){
         if(diveStart&&state.body.swimming&&readyAt(lon,lat,range,t)){
           state.body.depth=Math.max(0,scene.waterDepth(state,lakes.contains(lon,lat))-6);
-          state.body.holdDepth=true;diveStart=false;
+          state.body.holdDepth=true;diveStart=false;rig={};$('action').value='';
         }
         state.walkZ=supportHeight-(state.body.depth||0)+(state.body.bob||0);
       }
@@ -545,10 +566,14 @@ async function boot(){
       if(!first&&view.elevation!==undefined&&range<26000)
         camera.lookUp((viewPitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
-    const eyeDepth=playing&&state.body.swimming?Math.max(0,surface-camera.positionCartographic.height):0;
+    const eyeDepth=state.free?state.free.immersion:
+      playing&&state.body.swimming?Math.max(0,surface-camera.positionCartographic.height):0;
     scene.diveDepth=eyeDepth;
     mat.uniforms.submerged=eyeDepth;
-    bed.tick(observer,surface,eyeDepth,t,lakes.contains(lon,lat));
+    bed.tick(observer,floor,eyeDepth,t,lakes.contains(lon,lat));
+    const depthLabel=$('diveGauge');
+    depthLabel.hidden=eyeDepth<.1||!!state.free&&mobile;
+    if(!depthLabel.hidden&&frames%4===0)depthLabel.value=(state.free?eyeDepth:state.body.depth).toFixed(1)+' m';
     spells.step(dt,observer);
     spells.shake(camera);
     lakes.update(observer);
@@ -583,6 +608,7 @@ async function boot(){
         document.body.classList.remove('loading');
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
+        if(relocating){relocating=false;return;}
         if(query.get('magia')==='1'&&!query.has('free')&&!spells.ui.aim&&!spells.ui.open){
           $('aim').click();$('spellnote').hidden=true;
         }

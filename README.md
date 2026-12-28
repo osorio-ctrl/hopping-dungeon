@@ -145,6 +145,12 @@ npm start
 
 Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 11 m de la maga en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Maga** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
 
+## Buceo
+
+En el menú (Esc o el botón del celular), elige **Arrecife** o **Mar profundo** para empezar a nadar junto al fondo. También puedes entrar en el agua desde cualquier costa. [Explorar el fondo del Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?magia=1&lon=-70&lat=16&range=9&tilt=13&heading=0&hour=14&buceo=1).
+
+Con la maga, mantén **C** para bajar y **Espacio** para subir. Al soltar, flotas hacia la superficie. Con la cámara libre puedes mantener la profundidad y observar los animales sin mover a la maga. El indicador muestra los metros bajo el agua.
+
 ## Cámara libre
 
 Pulsa **Libre** en el menú de cámara o abre el visor con `?free=1`. La cámara se separa en el punto donde estás mirando. Puedes cruzar la pradera y mirar las nubes sin mover a la maga ni recoger cristales. **Maga** devuelve la vista al personaje. En vuelo, el indicador inferior muestra el rumbo, la inclinación y la altura sobre el terreno.
@@ -154,7 +160,7 @@ Pulsa **Libre** en el menú de cámara o abre el visor con `?free=1`. La cámara
 | Entrar y volver | Libre / Maga | F para alternar o Inicio para volver |
 | Mirar en cualquier dirección | Desliza un dedo | Arrastra con el ratón o usa las flechas |
 | Volar y desplazarte lateralmente | Palanca izquierda | WASD y Mayús para acelerar |
-| Subir y bajar | Flechas de la derecha | E para subir y Q para bajar |
+| Subir y bajar | Flechas de la derecha | E o Espacio para subir y Q o C para bajar |
 | Avanzar y retroceder en la dirección de la vista | Separa y junta dos dedos | Rueda o teclas + y − |
 | Nivelar la vista | Botón entre las flechas | Clic en el mismo botón |
 
