@@ -1,3 +1,7 @@
+[![Jugar a Hopping Dungeon · Dibujar magia](docs/media/jugar.svg)](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?magia=1)
+
+[**Abrir el juego en modo Dibujar**](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?magia=1) · Requiere WebGL 2 y acceso al sitio.
+
 # Hopping Dungeon · Tierra 3D
 
 Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.

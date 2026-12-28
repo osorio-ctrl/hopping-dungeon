@@ -456,6 +456,9 @@ async function boot(){
       if(first&&Number.isFinite(h)){
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
+        if(query.get('magia')==='1'&&!query.has('free')&&!spells.ui.aim&&!spells.ui.open){
+          $('aim').click();
+        }
         if(query.has('free'))requestAnimationFrame(()=>{
           if(state.free)return;
           flight.toggle(true);

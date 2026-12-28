@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="196" viewBox="0 0 1200 196" role="img" aria-labelledby="title description">
+<title id="title">Jugar a Hopping Dungeon</title>
+<desc id="description">Abre la última versión publicada en modo de dibujo. Los símbolos representan fuego, agua, aire y tierra.</desc>
+<defs>
+ <linearGradient id="sky" x1="0" y1="0" x2="1" y2=".6">
+  <stop stop-color="#0a1127"/><stop offset=".64" stop-color="#1d2452"/><stop offset="1" stop-color="#342360"/>
+ </linearGradient>
+ <pattern id="skyline" width="170" height="109" patternUnits="userSpaceOnUse">
+  <path fill="#b9c7ff" d="M23 18h3v3h-3zM92 85h4v4h-4zM138 47h3v3h-3z"/>
+  <path fill="#eae7ff" d="M47 64h3v4h4v3h-4v4h-3v-4h-4v-3h4z"/>
+ </pattern>
+ <path id="star" d="M-3-12h6v6h3v3h6v6H6v3H3v6h-6V6h-3V3h-6v-6h6v-3h3z"/>
+</defs>
+<rect width="1200" height="196" rx="16" fill="url(#sky)"/>
+<rect width="1200" height="196" rx="16" fill="url(#skyline)" opacity=".30"/>
+<path d="M0 148h80v14h58v12h361v-10h66v-20h58v-14h43v-18h34v-14h24v-16h22V65h48V43h47V30h18v18h34v16h31v31h51v11h44v-9h24V78h38V61h46v-8h33v127q0 16-16 16H16q-16 0-16-16Z" fill="#161636" opacity=".86"/>
+<g stroke="#a695ce" stroke-width="2" fill="none" opacity=".36"><rect x="9" y="9" width="1182" height="178" rx="10"/></g>
+<g font-family="Verdana,DejaVu Sans,sans-serif" font-weight="bold">
+ <text x="47" y="89" fill="#fff6dc" font-size="50" letter-spacing="1">Hopping Dungeon</text>
+ <text x="50" y="143" fill="#bcd8fc" font-size="30" font-weight="400">Dibuja y lanza tus hechizos</text>
+ <g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="7">
+  <path stroke="#ff8555" d="M636 117l20-40 20 40"/>
+  <path stroke="#71bfff" d="M696 99q12-30 24 0t24 0"/>
+  <circle stroke="#75edd4" cx="786" cy="98" r="20"/>
+  <path stroke="#f1b76f" d="M831 78l20 40 20-40"/>
+ </g>
+ <use href="#star" x="699" y="45" fill="#aaa8ff"/>
+ <use href="#star" x="822" y="147" fill="#ffdda0"/>
+ <path fill="#ac522c" d="M932 58h208v10h10v75h-10v10H932v-10h-10V68h10z"/>
+ <path fill="#ffce66" d="M932 49h208v10h10v75h-10v10H932v-10h-10V59h10z"/>
+ <path fill="#fff0ac" d="M932 49h208v7H932z"/>
+ <path fill="#261936" d="M958 78v36l28-18z"/>
+ <text x="1003" y="109" fill="#261936" font-size="36">Jugar</text>
+</g>
+</svg>
