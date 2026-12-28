@@ -2,7 +2,7 @@ import {sprite} from './sprites.js';
 import {seed,wrap,clamp,sample} from './world.js';
 
 // Sprite canvases only supply textures to the 3D scene. All positions are ECEF.
-export function actors(C,scene,base){
+export function actors(C,scene,base,getHeight){
   const collection=scene.primitives.add(new C.BillboardCollection({scene}));
   const art=new Map(),active=new Map(),found=new Set();
   function image(billboard,id){
@@ -32,30 +32,42 @@ export function actors(C,scene,base){
       const d=Math.hypot(wrap(lng-lon)*Math.cos(lat*rad),phi-lat)*111195;
       if(d>153)continue;
       work.longitude=lng*rad;work.latitude=phi*rad;
-      const h=scene.globe.getHeight(work);
+      const h=getHeight(work);
       if(!Number.isFinite(h))continue;
       const id=sample(base,lng,phi).id;
       const kind=k<.045?'gem':h<.2?null:h>2700||id===5?'ice':h>1850||k<.105?'rock':id===3?'cactus':id===6?'dry':h>1000?'pine':'tree';
       if(!kind)continue;
       if(kind==='gem'&&d<3.5){found.add(key);continue;}
       wanted.add(key);
-      let b=active.get(key);
-      if(!b){b=make();active.set(key,b);}
-      image(b,kind);
+      let entry=active.get(key);
+      if(!entry){entry={sprite:make()};active.set(key,entry);}
+      const b=entry.sprite;
       b.show=d>3;
-      b.sizeInMeters=true;
       const size=kind==='gem'?4.5:kind==='rock'||kind==='ice'?6:11;
-      b.width=b.height=size;
-      b.position=C.Cartesian3.fromDegrees(lng,phi,h-size*.09+(kind==='gem'?.28*Math.sin(time/350):0));
+      if(entry.kind!==kind){
+        image(b,kind);
+        b.sizeInMeters=true;
+        b.width=b.height=size;
+      }
+      if(kind==='gem'||entry.kind!==kind||entry.height!==h){
+        b.position=C.Cartesian3.fromDegrees(lng,phi,h-size*.09+(kind==='gem'?.28*Math.sin(time/350):0));
+        entry.height=h;
+        entry.kind=kind;
+      }
     }
-    for(const [id,b] of active)if(!wanted.has(id)){collection.remove(b);active.delete(id);}
+    for(const [id,entry] of active)if(!wanted.has(id)){
+      collection.remove(entry.sprite);
+      active.delete(id);
+    }
   }
+  let playerImage;
   let last=-Infinity;
   function tick({lon,lat,range},height,t,moving,left){
     collection.show=range<2500;
     if(!collection.show)return found.size;
     const water=height<.2;
-    image(player,(water?'boat':'hero')+(left?'L':'R'));
+    const id=(water?'boat':'hero')+(left?'L':'R');
+    if(playerImage!==id){image(player,id);playerImage=id;}
     player.show=true;
     const pixels=clamp(3200/range,18,140)*clamp((2400-range)/1600,0,1);
     player.width=player.height=pixels;

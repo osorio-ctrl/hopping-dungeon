@@ -14,13 +14,16 @@ function simulation(C,context){
   function target(height,outputs=2,mips=false){
     const colorTextures=Array.from({length:outputs},()=>new C.Texture({
       context,width:N,height,pixelFormat:C.PixelFormat.RGBA,
-      pixelDatatype:outputs===1?C.PixelDatatype.FLOAT:C.PixelDatatype.HALF_FLOAT,
+      pixelDatatype:outputs===1&&!mips?C.PixelDatatype.FLOAT:C.PixelDatatype.HALF_FLOAT,
       sampler:mips?repeat:C.Sampler.NEAREST
     }));
     return new C.Framebuffer({context,colorTextures});
   }
   const h0=target(N*4,1),ping=target(N*4),pong=target(N*4);
-  const fields=LENGTHS.map(()=>[target(N,2,true),target(N,2,true)]);
+  // The fourth band contributes only slopes. It needs neither a history
+  // buffer nor a displacement/foam attachment. Keep its entire spectrum.
+  const ripples=target(N,1,true);
+  const fields=LENGTHS.slice(0,3).map(()=>[target(N,2,true),target(N,2,true)]);
   const renderState=height=>C.RenderState.fromCache({viewport:new C.BoundingRectangle(0,0,N,height)});
   function pass(source,uniformMap,height=N*4){
     return context.createViewportQuadCommand(source,{uniformMap,renderState:renderState(height)});
@@ -38,6 +41,8 @@ function simulation(C,context){
   const fft=pass(FFT_FRAG,{...inputs,uSub:()=>sub,uVertical:()=>dir});
   const assemble=pass(ASSEMBLE_FRAG,{...inputs,uCascade:()=>layer,uLambda:()=>.85,
     uFoamRecovery:()=>.7,uDt:()=>dt,uPrev:()=>fields[layer][parity].getColorTexture(0)},N);
+  const slopeOnly=pass('#define SLOPE_ONLY\n'+ASSEMBLE_FRAG,
+    {...inputs,uCascade:()=>3,uLambda:()=>.85},N);
   for(const [framebuffer] of fields){
     new C.ClearCommand({framebuffer,color:C.Color.BLACK}).execute(context);
     framebuffer.getColorTexture(0).generateMipmap();
@@ -51,15 +56,17 @@ function simulation(C,context){
       draw(fft,dst);
       [src,dst]=[dst,src];
     }
-    for(layer=0;layer<4;layer++){
+    for(layer=0;layer<fields.length;layer++){
       const next=fields[layer][parity^1];
       draw(assemble,next);
       next.getColorTexture(0).generateMipmap();
       next.getColorTexture(1).generateMipmap();
     }
+    draw(slopeOnly,ripples);
+    ripples.getColorTexture(0).generateMipmap();
     parity^=1;
   }
-  return {step,texture:i=>fields[i>=3?i-3:i][parity].getColorTexture(i>=3?1:0)};
+  return {step,texture:i=>i===6?ripples.getColorTexture(0):fields[i>=3?i-3:i][parity].getColorTexture(i>=3?1:0)};
 }
 
 export function ocean(C,scene,material,mobile){

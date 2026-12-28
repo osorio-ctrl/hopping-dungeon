@@ -1,3 +1,4 @@
+import {heightSampler} from './heights.js';
 import {grassLayer} from './grass/system.js';
 import {ocean} from './anywater/ocean.js';
 import {asset} from './assets.js';
@@ -65,16 +66,18 @@ async function boot(){
   const water=ocean(C,scene,mat,mobile);
   const grass=grassLayer(C,scene,data,mobile);
   grass.ready.catch(failure);
-  const cast=actors(C,scene,data);
+  const heights=heightSampler(C,globe);
+  const cast=actors(C,scene,data,heights.get);
   const state={lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',24,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,12,85)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
   let last=0,lastPlan=-Infinity,first=true,frames=0;
+  let planKey;
   const keys=new Set(),pointers=new Map(),help=document.querySelector('dialog');
   const work=new C.Cartographic();
   function ground(lon,lat){
     work.longitude=lon*rad;work.latitude=lat*rad;
-    return globe.getHeight(work);
+    return heights.get(work);
   }
   function pixelSize(){
     widget.resolutionScale=1/block;
@@ -202,7 +205,11 @@ async function boot(){
     const changing=Math.abs(delta)>.06;
     globe.maximumScreenSpaceError=changing?(mobile?5:4):mobile?4:3;
     if(t-lastPlan>250){
-      terrain.plan(lon,lat,range,heading,delta<-.03);
+      const key=[lon,lat,range,heading,delta<-.03].join('/');
+      if(key!==planKey){
+        terrain.plan(lon,lat,range,heading,delta<-.03);
+        planKey=key;
+      }
       lastPlan=t;
     }
     terrain.stream.tick();
@@ -233,7 +240,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

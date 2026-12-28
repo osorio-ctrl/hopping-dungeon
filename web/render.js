@@ -7,8 +7,10 @@ export function appearance(C,scene,atlas,data){
   const mask=new Uint8Array(3600*1800);
   for(let j=0;j<1800;j++)for(let i=0;i<3600;i++)
     mask[(1799-j)*3600+i]=data[4*(j*3600+i)+2]===3?0:255;
-  const biomes=new C.Texture({context:scene.context,flipY:false,pixelFormat:C.PixelFormat.RED,
-    sampler:C.Sampler.NEAREST,source:{arrayBufferView:mask,width:3600,height:1800}});
+  // Cesium 1.127 passes unsized RED for unsigned bytes, invalid in WebGL 2.
+  // Pack four adjacent samples into RGBA8, retaining the original byte count.
+  const biomes=new C.Texture({context:scene.context,flipY:false,pixelFormat:C.PixelFormat.RGBA,
+    sampler:C.Sampler.NEAREST,source:{arrayBufferView:mask,width:900,height:1800}});
 
   const material=new C.Material({
     translucent:false,
@@ -25,18 +27,23 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   vec3 world=(czm_inverseView * vec4(-eye,1.)).xyz;
   vec3 up=hdUp(world);
   vec2 uv=hdUV(up);
-  vec3 base=texture(atlas,uv).rgb;
   vec3 face=normalize(cross(dFdx(eye),dFdy(eye)));
   vec3 normal=normalize(czm_inverseViewRotation*face);
   normal*=sign(dot(normal,up)+.000001);
   vec3 east=hdEast(up),north=cross(up,east);
   float h=inputData.height;
-  vec3 color=hdGround(world,up,normal,base,h,dist);
-  if(meadows>.5&&dist<50000.&&h>.65&&h<2950.){
-    float biome=texture(biomes,uv).r;
-    if(biome>.5)color*=hdCover(world,up,normal,h,dist,grassTime,tuftAtlas);
+  vec3 color;
+  if(h<.2){
+    color=anyWater(czm_inverseViewRotation*eye,up,east,north);
+  }else{
+    vec3 base=textureLod(atlas,uv,0.).rgb;
+    color=hdGround(world,up,normal,base,h,dist);
+    if(meadows>.5&&dist<50000.&&h>.65&&h<2950.){
+      ivec2 cell=clamp(ivec2(uv*vec2(3600.,1800.)),ivec2(0),ivec2(3599,1799));
+      float biome=texelFetch(biomes,ivec2(cell.x/4,cell.y),0)[cell.x%4];
+      if(biome>.5)color*=hdCover(world,up,normal,h,dist,grassTime,tuftAtlas);
+    }
   }
-  if(h<.2)color=anyWater(czm_inverseViewRotation*eye,up,east,north);
   color=mix(color,vec3(.60,.78,.89),smoothstep(1200.,24000.,dist)*.88*(1.-smoothstep(35000.,145000.,dist)));
   vec3 eyeDir=normalize(czm_inverseViewRotation*eye);
   float facing=max(0.,dot(eyeDir,up));

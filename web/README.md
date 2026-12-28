@@ -56,6 +56,10 @@ El visor abre en **Pradera**. Con **Giro** se recorre la vista alrededor del per
 
 [OceanSim](anywater/ocean.js) ejecuta en la GPU los [shaders de AnyWater](anywater/fft.js) de espectro JONSWAP, evolución, transformada inversa y cálculo de pendientes. Las cuatro bandas abarcan 600, 85, 12 y 2,1 metros. Las texturas de desplazamiento alimentan el paralaje, el brillo de crestas y la espuma del [material de agua](anywater/surface.js). La simulación cercana se limita a 30 actualizaciones por segundo en escritorio y 20 en pantallas táctiles. La vista lejana y los equipos sin `EXT_color_buffer_float` usan el mismo material en reposo. Las olas son visuales y el bote sigue la cota del mar. El posprocesado de [render.js](render.js) se aplica al fotograma completo.
 
+## Rendimiento del visor
+
+La [comparación con b90298a](../docs/renderizado.md) incluye capturas, huellas de las mallas visibles y tiempos por fotograma. Con `?debug`, `window.hopping.heights.stats` muestra aciertos y fallos de la caché. En `window.hopping.grass.info`, `instances` cuenta las plantas residentes, `submitted` las enviadas a dibujar y `pending` las parcelas pendientes de preparación.
+
 ## Resolución y conexión
 
 | Cobertura | Recursos incorporados |

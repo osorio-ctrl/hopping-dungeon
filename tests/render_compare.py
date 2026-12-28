@@ -1,0 +1,123 @@
+"""Run the standalone game at fixed coordinates with a fixed animation clock.
+Usage: python tests/render_compare.py outputs/ab/old.html old [--repair-mask]
+Then run with a second build and compare the JSON and PNG files under outputs/ab.
+"""
+import base64
+import json
+import os
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+out = Path(__file__).resolve().parents[1] / 'outputs' / 'ab'
+out.mkdir(exist_ok=True, parents=True)
+build, label = Path(sys.argv[1]).resolve(), sys.argv[2]
+cases = {
+    'pradera': 'range=24',
+    'mar': 'lon=-70&lat=16&range=24&heading=0&tilt=24',
+    'alpes': 'range=850&heading=7&tilt=24',
+    'orbita': 'range=20500000&heading=7&tilt=24',
+}
+
+# Fix only the simulation clock while terrain loads. The final frames use
+# identical timestamps for vegetation, sprite bobbing, water and camera.
+init = """
+window.queries=0;
+Object.defineProperty(window, 'hopping', {configurable:true,set(game){
+  Object.defineProperty(window,'hopping',{value:game});
+  const g=game.scene.globe, get=g.getHeight.bind(g);
+  g.getHeight=p=>{queries++;return get(p)};
+  const wave=game.water.tick;
+  window.waveTime=20000;
+  game.water.tick=(s,h,t)=>wave(s,h,waveTime);
+}});
+"""
+repair = """
+const proto=WebGL2RenderingContext.prototype, upload=proto.texImage2D;
+proto.texImage2D=function(...args){
+  if(args[2]===this.RED && args[7]===this.UNSIGNED_BYTE)args[2]=this.R8;
+  return upload.apply(this,args);
+};
+"""
+measure = """async()=>{
+  const {widget,scene,grass,water}=hopping, globe=scene.globe;
+  widget.useDefaultRenderLoop=false;
+  const gl=scene.context._gl, firstError=gl.getError();
+  let triangles=0;
+  const chunks=globe._surface._tilesToRender.slice().sort((a,b)=>a.level-b.level||a.x-b.x||a.y-b.y);
+  const arrays=[];
+  for(const tile of chunks){
+    const mesh=tile.data.renderedMesh;
+    triangles+=mesh.indices.length/3;
+    arrays.push(new Int32Array([tile.level,tile.x,tile.y]),mesh.vertices,mesh.indices);
+  }
+  const digest=await crypto.subtle.digest('SHA-256',await new Blob(arrays).arrayBuffer());
+  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+  const now=performance.now.bind(performance);
+  // A nominally flat ocean has submillimetre chord error depending on
+  // offscreen tile readiness. Pin the target to sea level for both builds.
+  const p=Cesium.Cartographic.fromDegrees(hopping.state.lon,hopping.state.lat);
+  const height=globe.getHeight(p);
+  if(hopping.heights && hopping.heights.get(p)!==height)throw Error('Stale player height');
+  if(hopping.state.lon===-70){
+    const look=scene.camera.lookAt.bind(scene.camera);
+    const target=Cesium.Cartesian3.fromDegrees(-70,16,0);
+    scene.camera.lookAt=(_,offset)=>look(target,offset);
+  }
+  let tick=1e6,begin;
+  const updateTimes=[];
+  scene.preUpdate.addEventListener(()=>updateTimes.push(now()-begin));
+  function frame(){
+    begin=now();
+    performance.now=()=>tick;
+    try {widget.render()} finally {performance.now=now}
+    tick+=160;
+  }
+  frame();frame();
+  gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+  updateTimes.length=0;
+  let images=[];
+  const times=[];
+  queries=0;
+  for(let i=0;i<8;i++){
+    window.waveTime+=80;
+    const start=now();
+    frame();
+    const pixel=new Uint8Array(4);
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+    times.push(Math.round((now()-start)*10)/10);
+    if(i===0||i===7)images.push(scene.canvas.toDataURL('image/png').split(',')[1]);
+  }
+  return {images,queries,times,updateTimes,height,hash,triangles,tiles:chunks.length,firstError,error:gl.getError(),
+    instances:grass.info.instances,submitted:grass.info.submitted,water:water.info.frames,eye:Array.from(scene.camera.positionWC?Cesium.Cartesian3.pack(scene.camera.positionWC,[]):[])};
+}"""
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),
+        args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+    for name, query in cases.items():
+        if len(sys.argv)>3 and not (name in sys.argv or '--all' in sys.argv):
+            continue
+        page=browser.new_page(viewport={'width':393,'height':852},offline=True,is_mobile=True,has_touch=True)
+        errors=[]
+        page.on('pageerror',lambda e:errors.append(str(e)[:250]))
+        page.on('console',lambda m: print(m.type,m.text[:200],flush=True) if m.type in ('error','warning') else None)
+        page.add_init_script(init+(repair if '--repair-mask' in sys.argv else ''))
+        page.goto(build.as_uri()+'?offline&debug&block=2&'+query)
+        page.wait_for_selector('[data-ready=true]',timeout=55000)
+        page.wait_for_function('''()=>{
+          const {grass,scene,terrain}=hopping;
+          return scene.globe.tilesLoaded && terrain.stream.snapshot().pending===0 &&
+            (!grass.info.planned || (grass.info.chunks>=grass.info.planned && !grass.info.pending));
+        }''',polling=250,timeout=130000)
+        page.wait_for_timeout(1600)
+        record=page.evaluate(measure)
+        for i,b64 in enumerate(record.pop('images')):
+            (out/f'{label}-{name}-{i}.png').write_bytes(base64.b64decode(b64))
+        print(name,record,errors,flush=True)
+        (out/f'{label}-{name}.json').write_text(json.dumps(record))
+        assert not errors and not record['error']
+        assert name!='pradera' or record['instances']>5000
+        assert name!='mar' or record['water']>=8
+        page.close()
+    browser.close()

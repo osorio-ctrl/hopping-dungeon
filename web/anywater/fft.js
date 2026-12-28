@@ -138,8 +138,12 @@ uniform int uCascade;
 uniform float uLambda;
 uniform float uDt;
 uniform float uFoamRecovery;
+#ifdef SLOPE_ONLY
+layout( location = 0 ) out vec4 outSlope;
+#else
 layout( location = 0 ) out vec4 outDisp;
 layout( location = 1 ) out vec4 outSlope;
+#endif
 void main() {
   ivec2 id = ivec2( gl_FragCoord.xy );
   ivec2 p = id + ivec2( 0, uCascade * N );
@@ -149,9 +153,11 @@ void main() {
   float dxx = uLambda * b.z, dzz = uLambda * b.w, dxz = uLambda * a.w;
   float jac = ( 1.0 + dxx ) * ( 1.0 + dzz ) - dxz * dxz;
   vec2 slope = b.xy / max( vec2( 1.0 + dxx, 1.0 + dzz ), vec2( 0.2 ) );
+#ifndef SLOPE_ONLY
   float prev = texelFetch( uPrev, id, 0 ).w;
   float turb = min( jac, prev + uDt * uFoamRecovery / max( jac, 0.5 ) );
   outDisp = vec4( uLambda * a.x, a.z, uLambda * a.y, turb );
+#endif
   outSlope = vec4( slope, slope * slope );
 }`;
 

@@ -8,6 +8,7 @@ in vec2 grassSize;
 in vec3 groundNormal;
 uniform sampler2D surfaceAtlas;
 uniform sampler2D grassAtlas;
+uniform vec3 cellColor;
 uniform float reach;
 uniform float growth;
 ${groundSource}
@@ -30,20 +31,28 @@ float cloudShade(vec2 p){
 void main(){
   vec2 root=grassRoot.xy*vec2(1.,-1.);
   float seed=grassInfo.x, tier=grassInfo.z;
+  vec2 offset=(grassRoot.xy-player.xy)*vec2(1.,-1.);
+  float distanceXZ=length(offset);
+  float fade=tier>1.5?1.-smoothstep(14.,24.,distanceXZ):
+    tier>.5?1.-smoothstep(32.,48.,distanceXZ):1.-smoothstep(.62*reach,reach,distanceXZ);
+  // The original zero-area quad has no fragments. Skip wind, terrain
+  // shading and all texture reads for these fully faded instances.
+  if(fade<=0.){
+    gl_Position=vec4(2.,2.,2.,1.);
+    atlasUV=vec2(0.);
+    bladeColor=vec3(0.);
+    return;
+  }
   float t=(floor(seconds*5.+seed)-seed)/5.;
   float a=textureLod(grassNoise,root*.071+t*.025*vec2(.25,1.),0.).r;
   float b=textureLod(grassNoise,root*.0568+t*.025*vec2(-.2,.89),0.).r;
   float wind=(clamp(a*b+.365,0.,1.)-.5)*1.3;
   float sway=sin(t*.7+seed*6.283185)*.12;
 
-  vec2 offset=(grassRoot.xy-player.xy)*vec2(1.,-1.);
-  float distanceXZ=length(offset);
   float push=.85*(1.-smoothstep(0.,1.25,distanceXZ))*
     (1.-smoothstep(.5,1.5,abs(grassRoot.z-player.z)));
   vec2 bend=vec2(.35,.94)*wind+push*offset/max(distanceXZ,.001);
   float compression=clamp(length(bend)*.65,0.,.65);
-  float fade=tier>1.5?1.-smoothstep(14.,24.,distanceXZ):
-    tier>.5?1.-smoothstep(32.,48.,distanceXZ):1.-smoothstep(.62*reach,reach,distanceXZ);
   float farScale=smoothstep(24.,reach*.78,distanceXZ);
   float r=fract(seed*17.371);
   float variant=grassInfo.y>.5?2.:step(.25,r)+step(.75,r);
@@ -63,7 +72,7 @@ void main(){
   vec3 normal=normalize(mat3(czm_model)*groundNormal);
   vec3 up=hdUp(world);
   float dist=length(viewPos-grassRoot),h=grassRoot.z+.025;
-  vec3 base=textureLod(surfaceAtlas,hdUV(up),0.).rgb;
+  vec3 base=cellColor.r<0.?textureLod(surfaceAtlas,hdUV(up),0.).rgb:cellColor;
   vec3 tint=hdGround(world,up,normal,base,h,dist);
   tint*=hdCover(world,up,normal,h,dist,seconds,grassAtlas);
   bladeColor=tint*mix(1.,(1.28+.12*seed)*cloudShade(root),y);
