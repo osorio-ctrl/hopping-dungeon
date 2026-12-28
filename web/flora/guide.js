@@ -1,3 +1,5 @@
+import {foliage} from './particles.js';
+import {leafAtlas} from './leaves.js';
 import {biomes} from './catalog.js';
 import {models,fauna} from './habitat.js';
 
@@ -5,17 +7,21 @@ function plate(canvas,vertices,angle){
   const ctx=canvas.getContext('2d');
   const c=Math.cos(angle),s=Math.sin(angle),faces=[];
   let l=0,r=0,b=0,t=0;
-  for(let i=0;i<vertices.length;i+=21){
-    if(vertices[i+6]>2)continue;
-    const f={depth:0,points:[],color:'rgb('+Array.from(vertices.subarray(i+3,i+6),x=>Math.round(255*x)).join(',')+')'};
-    for(let j=i;j<i+21;j+=7){
+  for(let i=0;i<vertices.length;){
+    const tile=vertices[i+10],step=tile<0?33:66;
+    if(vertices[i+6]>2){i+=step;continue;}
+    const f={depth:0,points:[],tile,roll:vertices[i+9],
+      color:'rgb('+Array.from(vertices.subarray(i+3,i+6),x=>Math.round(255*x)).join(',')+')'};
+    for(let j=i;j<i+(tile<0?33:11);j+=11){
       const x=vertices[j]*c+vertices[j+1]*s,z=vertices[j+2],d=vertices[j+1]*c-vertices[j]*s;
       const h=z*.96+d*.28;
-      l=Math.min(l,x);r=Math.max(r,x);t=Math.max(t,h);b=Math.min(b,h);
-      f.depth+=d*.96-z*.28;
+      f.w=Math.abs(vertices[j+7]);f.h=Math.abs(vertices[j+8]);
+      l=Math.min(l,x-f.w);r=Math.max(r,x+f.w);t=Math.max(t,h+f.h);b=Math.min(b,h-f.h);
+      f.depth+=(d*.96-z*.28)/(tile<0?3:1);
       f.points.push([x,h]);
     }
     faces.push(f);
+    i+=step;
   }
   ctx.resetTransform();ctx.clearRect(0,0,320,320);
   const scale=270/Math.max(r-l,t-b);
@@ -25,7 +31,22 @@ function plate(canvas,vertices,angle){
   ctx.scale(scale,-scale);
   ctx.lineWidth=.75/scale;
   ctx.lineJoin='round';
+  const stamp=document.createElement('canvas');
+  stamp.width=stamp.height=128;
+  const g=stamp.getContext('2d');
   for(const f of faces.sort((a,b)=>b.depth-a.depth)){
+    if(f.tile>=0){
+      g.globalCompositeOperation='copy';
+      g.drawImage(leafAtlas(),(f.tile%4)*256,Math.floor(f.tile/4)*256,256,256,0,0,128,128);
+      g.globalCompositeOperation='source-atop';
+      g.fillStyle=f.color;
+      g.globalAlpha=.84;
+      g.fillRect(0,0,128,128);
+      g.globalAlpha=1;
+      ctx.save();ctx.translate(...f.points[0]);ctx.rotate(f.roll);ctx.scale(1,-1);
+      ctx.drawImage(stamp,-f.w,-f.h,f.w*2,f.h*2);
+      ctx.restore();continue;
+    }
     ctx.beginPath();
     for(const p of f.points)ctx.lineTo(...p);
     ctx.closePath();
@@ -73,7 +94,8 @@ export function guide(root,site){
           <a href="https://commons.wikimedia.org/wiki/Special:MediaSearch?type=image&search=${encodeURIComponent(item.latin)}" target="_blank" rel="noopener">Ver fotos ↗</a>`;
         grid.append(card);
         let angle=.33;
-        const render=()=>plate(card.querySelector('canvas'),meshes[i],angle);
+        const mesh=foliage(meshes[i],item,id*10+i,false);
+        const render=()=>plate(card.querySelector('canvas'),mesh,angle);
         card.querySelector('button').onclick=()=>{angle+=Math.PI/4;render();};
         render();
       }

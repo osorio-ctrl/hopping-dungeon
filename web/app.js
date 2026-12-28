@@ -22,7 +22,7 @@ import {clamp,wrap,MIN,MAX,distanceAt,zoomAt,cameraPitch} from './world.js';
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
 const query=new URLSearchParams(location.search);
 const places=[
-  ['Amazonia',-60.21,-2.6,24,18],['Cascadas',-121.75,47.6,30,30],['Sabana',35,-2.4,24,0],
+  ['Amazonia',-60.21,-2.6,24,18],['Dosel',-60.21,-2.6,112,11],['Cascadas',-121.75,47.6,30,30],['Sabana',35,-2.4,24,0],
   ['Pradera',6.911,45.926,24,-40],['Montenvers',6.911,45.926,850,7],['Aconcagua',-70.011,-32.653,4400,320],
   ['Río de Janeiro',-43.25,-22.93,2800,155],['Caribe',-70,16,24,0],
   ['Himalaya',86.93,27.99,23000,315],['Antártida',0,-88,180000,0],
@@ -131,7 +131,7 @@ async function boot(){
     $('spin').setAttribute('aria-pressed',String(on));
     $('spin').title=on?'Detener el giro':'Girar la cámara';
   }
-  const dome=await installSky(C,scene,mat,state,climate,query,mobile,setSpin);
+  const dome=await installSky(C,scene,mat,state,climate,query,mobile,setSpin,flora.lighting);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   let tap=null;
   function stopControls(){
@@ -173,7 +173,7 @@ async function boot(){
     const b=document.createElement('button');b.textContent=name;
     b.onclick=()=>{
       setSpin(false);go(lon,lat);state.heading=heading*rad;
-      state.tilt=name==='Pradera'?14:name==='Playa'?62:['Córcega','Lago Lemán'].includes(name)?29:24;
+      state.tilt=name==='Dosel'?68:name==='Pradera'?14:name==='Playa'?62:['Córcega','Lago Lemán'].includes(name)?29:24;
       if(name==='Borrasca'){
         $('variable').value='viento';$('layer').value='0';
         if($('climate').hidden)$('weather').click();

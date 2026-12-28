@@ -1,3 +1,4 @@
+import {woodlandSource} from '../flora/light.js';
 import {common} from './volume.js';
 // Port of SpaceTime shaders/scene.frag photosphere and planet branches.
 // Surface models are evaluated only inside their projected sphere.
@@ -11,6 +12,7 @@ uniform vec4 selectedBody;
 uniform vec3 selectedLight;
 uniform vec4 clockInfo;
 uniform vec3 wanderer1,wanderer2,wanderer4,wanderer5,wanderer6,wanderer7,wanderer8;
+${woodlandSource}
 float fbm(vec3 p){return .55*field3(p)+.28*field3(p*2.1)+.17*field3(p*4.43);}
 vec3 photosphere(vec3 n,float facing,float spin,float dx){
   float t=mod(clockInfo.x*.19,90.);
@@ -119,6 +121,7 @@ void main(){
   }else{
     vec3 here=normalize(o+ray*distanceKm*scaleEarth);
     float elevation=dot(here,solarDisk.xyz);
+    col=forestHills(col,(skyEye+ray*distanceKm)*1000.,distanceKm*1000.,elevation);
     float day=smoothstep(-.16,.14,elevation);
     float gold=exp(-abs(elevation-.044)*8.)*day;
     float moon=max(0.,dot(here,lunarDisk.xyz))*(.5-.5*dot(lunarDisk.xyz,solarDisk.xyz));
@@ -133,6 +136,7 @@ void main(){
   vec4 cloud=mix(mix(texture(vapor,uv),texture(vapor,uv+vec2(delta.x,0.)),f.x),
                  mix(texture(vapor,uv+vec2(0.,delta.y)),texture(vapor,uv+delta),f.x),f.y);
   col=col*(1.-cloud.a)+cloud.rgb;
+  col=shafts(col,ray,distanceKm*1000.,sun);
   float d=float((int(gl_FragCoord.x)%2)*2+(int(gl_FragCoord.y)%2)-1)*.10;
   out_FragColor=vec4(floor(clamp(col,0.,1.)*31.+.5+d)/31.,1.);
 }`;

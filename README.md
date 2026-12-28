@@ -2,7 +2,11 @@
 
 Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. La cámara sigue las coordenadas del personaje sobre una única superficie 3D con el relieve de TerraGenesis y texturas pixel art.
 
-Abre **? → Amazonia** para recorrer la selva y **? → Herbario** para consultar la ecorregión, la cobertura vegetal y la fauna característica. En el [herbario ilustrado](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/herbario.html) puedes girar los 70 árboles y las 70 plantas. [Catálogo, capturas y datos de origen](docs/flora.md).
+Abre **? → Amazonia** para recorrer la selva, **? → Dosel** para verla desde arriba y **? → Herbario** para consultar la ecorregión, la cobertura vegetal y la fauna característica. En el [herbario ilustrado](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/herbario.html) puedes girar los 70 árboles y las 70 plantas. [Catálogo, capturas y datos de origen](docs/flora.md).
+
+| Entre las plantas | Mirando hacia arriba | A 740 m sobre el bosque |
+| --- | --- | --- |
+| ![Heliconias](docs/media/woods-floor.png) | ![Luz entre las ramas](docs/media/woods-branches.png) | ![Copas agrupadas](docs/media/woods-high.png) |
 
 | Amazonia | Alpes | Sabana |
 | --- | --- | --- |

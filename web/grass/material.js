@@ -85,7 +85,13 @@ void main(){
   atlasUV=((corner+vec2(.5,0.))*239.+8.5+vec2(variant*256.,0.))/vec2(1024.,256.);
   vec3 tint=hdGround(world,up,normal,surface.rgb,h,dist,localPoint,footprint);
   tint*=mix(1.,hdCover(localPoint,up,normal,h,dist,seconds,grassAtlas,footprint),surface.a);
-  bladeColor=tint*mix(1.,(1.28+.12*seed)*cloudShade(root),y);
+  float brush=textureLod(grassNoise,root*.038,0.).r;
+  float meadow=smoothstep(.015,.15,tint.g-tint.r)*smoothstep(.014,.11,tint.g-tint.b);
+  float patchLight=smoothstep(.29,.63,brush+.12*(seed-.5));
+  vec3 tips=mix(vec3(.93,1.12,.83),vec3(1.73,1.44,.78),patchLight);
+  bladeColor=tint*mix(.83,1.28+.12*seed,y)*cloudShade(root);
+  bladeColor*=mix(vec3(1.),tips,meadow*(.34+.66*y));
+  bladeColor+=vec3(.105,.057,.003)*meadow*patchLight*y;
 }`;
 export const fragmentShaderSource=`
 in vec2 atlasUV;

@@ -5,7 +5,7 @@ import {profile,advection,noiseTable,types} from './weather.js';
 import {volumeSource} from './volume.js';
 import {lightSource} from './light.js';
 
-export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin){
+export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,forest){
   const [ui,moon]=await Promise.all([controls(C,scene,state,query,mobile,setSpin),bytes('sky/moon.bin')]);
   const texture=(arrayBufferView,width,height)=>new C.Texture({context:scene.context,flipY:false,
     source:{arrayBufferView,width,height},sampler:new C.Sampler({wrapS:C.TextureWrap.REPEAT,wrapT:C.TextureWrap.REPEAT})});
@@ -23,7 +23,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin)
   const volume=new C.PostProcessStage({name:'HDClouds',fragmentShader:volumeSource,
     textureScale:mobile?.56:.67,uniforms:{...link(shared),...link(cloud)}});
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:lightSource,
-    uniforms:{...link(shared),...link(light),vapor:'HDClouds'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
+    uniforms:{...link(shared),...link(light),...link(forest),vapor:'HDClouds'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
     stages:[volume,composite],inputPreviousStageTexture:false}));
   for(const element of [scene.sun,scene.moon,scene.skyAtmosphere])if(element)element.show=false;

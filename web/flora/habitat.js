@@ -3,7 +3,7 @@ import {seed,wrap,clamp} from '../world.js';
 import {regions} from './regions.js';
 import {biomes} from './catalog.js';
 
-async function unpack(...names){
+export async function unpack(...names){
   const parts=await Promise.all(names.map(n=>bytes('flora/'+n+'.bin')));
   const stream=new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).arrayBuffer();
@@ -109,7 +109,8 @@ export function* candidates(lon,lat,tree,radius,lookup){
       if(threshold>=density(env,tree,phi,10))continue;
       const list=species(env,tree);
       const id=list[Math.floor((seed(i,j,23)<.42?seed(Math.floor(i/4),Math.floor(j/4),22):seed(i,j,20))*list.length)];
-      const size=biomes[env.biome].species[id].height*(.47+.66*seed(i,j,24));
+      const tall=tree&&env.cover<=5;
+      const size=biomes[env.biome].species[id].height*(tall?.88+.62*seed(i,j,24):.54+.65*seed(i,j,24));
       const variant=seed(i,j,25);
       yield {lng,phi,distance,env,threshold,id,size,angle:seed(i,j,26)*Math.PI*2,
         light:.8+.38*seed(i,j,27),condition:tree?(variant<.028?2:variant<.071?1:0):0};

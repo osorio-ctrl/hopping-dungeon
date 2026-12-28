@@ -1,5 +1,10 @@
+import {foliage,groveMesh} from './particles.js';
+import {biomes} from './catalog.js';
+import {leafAtlas} from './leaves.js';
+import {forestLight} from './light.js';
+import {woodland,groveCells} from './woodland.js';
 import {surfaceHeight} from '../grass/horizon.js';
-import {wrap,clamp} from '../world.js';
+import {wrap,clamp,seed} from '../world.js';
 import {loadMaps,candidates,density,models} from './habitat.js';
 import {vertexShaderSource,fragmentShaderSource} from './material.js';
 
@@ -8,13 +13,29 @@ export function vegetation(C,scene,mobile,shift,inLake){
   const {context,globe}=scene;
   const info={trees:0,understory:0,submitted:0,fallen:0,bare:0,site:null};
   let lookup,enabled=false,destroyed=false,seconds=0,detached=0,visibility=0;
-  const ready=loadMaps().then(fn=>{lookup=fn;});
+  const woods=woodland(C,context),light=forestLight(C,context,woods,mobile);
+  // Preserve leaf colour at mip boundaries instead of averaging with black.
+  const rgba=leafAtlas().getContext('2d').getImageData(0,0,1024,1024);
+  const texels=new Uint8Array(rgba.data.buffer);
+  for(let i=0;i<texels.length;i+=4)if(!texels[i+3])texels[i]=texels[i+1]=texels[i+2]=161;
+  const sheet=new C.Texture({context,source:{arrayBufferView:texels,width:1024,height:1024},flipY:true,sampler:new C.Sampler({
+    minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
+  sheet.generateMipmap();
+  const ready=loadMaps().then(fn=>{
+    lookup=(lon,lat)=>{
+      const env=fn(lon,lat),woodsHere=woods.sample(lon,lat);
+      if(!env.biome||woodsHere===undefined||env.cover===0||env.cover===13||env.cover===15)return env;
+      if(woodsHere&&env.cover>5)env.cover=[3,5,6].includes(env.biome)?1:2;
+      if(!woodsHere&&env.cover<=5)env.cover=9;
+      return env;
+    };
+  });
   const focus=new C.Cartesian3(),eye=new C.Cartesian3(),point=new C.Cartesian3();
   const pos=new C.Cartographic(),uniforms=globe.material.uniforms;
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
-    attributeLocations:{point:0,pigment:1,root:2,traits:3}});
+    attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4}});
   const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
-  const uniformMap={seconds:()=>seconds,detached:()=>detached,focus:()=>focus,eyeLocal:()=>eye,
+  const uniformMap={leafSheet:()=>sheet,seconds:()=>seconds,detached:()=>detached,focus:()=>focus,eyeLocal:()=>eye,
     visibility:()=>visibility,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
   function batch(vertices,count){
@@ -25,9 +46,9 @@ export function vegetation(C,scene,mobile,shift,inLake){
       componentsPerAttribute:n,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:stride,
       offsetInBytes:offset,instanceDivisor});
     const vertexArray=new C.VertexArray({context,attributes:[
-      attr(0,buf,3,28,0),attr(1,buf,4,28,12),attr(2,instances,4,32,0,1),attr(3,instances,4,32,16,1)]});
+      attr(0,buf,3,44,0),attr(1,buf,4,44,12),attr(4,buf,4,44,28),attr(2,instances,4,32,0,1),attr(3,instances,4,32,16,1)]});
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,uniformMap,renderState,pass:C.Pass.OPAQUE,
-      primitiveType:C.PrimitiveType.TRIANGLES,count:vertices.length/7});
+      primitiveType:C.PrimitiveType.TRIANGLES,count:vertices.length/11});
     return {draw,instances};
   }
   function release(key){
@@ -48,7 +69,8 @@ export function vegetation(C,scene,mobile,shift,inLake){
     if(n)b.instances.copyFromArrayView(out.subarray(0,n));
     b.draw.instanceCount=n/8;
   }
-  let current,pending,revision=0;
+  let current,pending,revision=0,selected;
+  const lastPlanes=planes.map(()=>new C.Cartesian4());
   const distance=(a,b)=>111195*Math.hypot(wrap(a.lon-b.lon)*Math.cos(b.lat*rad),a.lat-b.lat);
   function height(x,y){
     pos.longitude=x*rad;pos.latitude=y*rad;
@@ -56,7 +78,7 @@ export function vegetation(C,scene,mobile,shift,inLake){
   }
   function* populate(plan){
     const {lon,lat,groups,inverse,counts}=plan;
-    for(const tree of [false,true]){
+    if(plan.range<=380)for(const tree of [false,true]){
       const radius=tree?(mobile?158:208):(mobile?38:55);
       if(!tree&&plan.range>165)continue;
       let index=0;
@@ -85,17 +107,37 @@ export function vegetation(C,scene,mobile,shift,inLake){
         groups.get(key).values.push(point.x,point.y,point.z,size,angle,light,condition,slope);
       }
     }
+    if(plan.range<60||Math.abs(lat)>81)return;
+    let scanned=0;
+    for(const {band,lng,phi,step,edge,i,j} of groveCells(lon,lat,plan.range,mobile?158:208)){
+      if(++scanned%80===0)yield;
+      if(!woods.sample(lng,phi)||inLake(lng,phi))continue;
+      const env=lookup(lng,phi),h=height(lng,phi);
+      if(!env.cover||env.cover>5||density(env,true,phi,h)<=seed(i,j,220)*.8)continue;
+      const key=-1-band;
+      if(!groups.has(key))groups.set(key,{band,values:[]});
+      const radius=step*edge*(.85+seed(i,j,223)*.46);
+      C.Cartesian3.fromDegrees(lng,phi,h,C.Ellipsoid.WGS84,point);
+      C.Matrix4.multiplyByPoint(inverse,point,point);
+      const tall=([1,4,5].includes(env.biome)?29:19)*(.72+.55*seed(i,j,222));
+      groups.get(key).values.push(point.x,point.y,point.z,radius,seed(i,j,225)*6.28,
+        .72+.53*seed(i,j,226),-1,tall*edge);
+      counts.groves++;
+    }
   }
   async function commit(plan){
     const loaded=new Map();
-    for(const {biome} of plan.groups.values())if(!loaded.has(biome))loaded.set(biome,models(biome));
+    for(const {biome} of plan.groups.values())if(biome&&!loaded.has(biome))loaded.set(biome,models(biome));
     await Promise.all(loaded.values());
     if(plan!==pending||destroyed)return;
     for(const key of batches.keys())if(!plan.groups.has(key))release(key);
-    for(const [key,{variant,biome,values}] of plan.groups){
-      const vertices=(await loaded.get(biome))[variant];
+    for(const [key,{variant,biome,values,band}] of plan.groups){
+      const source=biome?(await loaded.get(biome))[variant]:null;
       if(batches.has(key)&&batches.get(key).instances.sizeInBytes<values.length*4)release(key);
-      if(!batches.has(key))batches.set(key,batch(vertices,values.length/8));
+      if(!batches.has(key)){
+        const vertices=key<0?groveMesh(band):foliage(source,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
+        batches.set(key,batch(vertices,values.length/8));
+      }
       const b=batches.get(key),draw=b.draw;
       b.roots=new Float32Array(values);
       b.packed=new Float32Array(values.length);
@@ -112,24 +154,29 @@ export function vegetation(C,scene,mobile,shift,inLake){
     seconds=ms*.001;detached=Number.isFinite(observer.clearance)?1:0;
     enabled=false;
     if(!lookup)return;
+    woods.update(lon,lat);
     info.site=lookup(lon,lat);
-    if(range>560){
-      info.trees=info.understory=info.fallen=info.bare=0;
+    info.mapRevision=woods.revision;
+    woods.window.w=woods.available&&!uniforms.airOverlay?1:0;
+    if(range>4700||uniforms.airOverlay){
+      selected=null;
+      light.hide();
+      info.groves=info.trees=info.understory=info.fallen=info.bare=0;
       pending=current=null;
       for(const key of batches.keys())release(key);
       return;
     }
-    visibility=clamp((560-range)/190,0,1);
+    visibility=clamp((4700-range)/1950,0,1);
     if(pending&&distance(pending,observer)>55)pending=null;
-    const tier=range>165?3:range>105?2:range>48?1:0;
-    if(!pending&&(!current||distance(current,observer)>4||tier!==current.tier||
+    const tier=range>380?6:range>165?5:range>125?4:range>105?3:range>60?2:range>48?1:0;
+    if(!pending&&(!current||distance(current,observer)>(range>380?35:4)||tier!==current.tier||current.mask!==woods.revision||
        (ms-current.time>550&&(revision!==current.revision||Math.abs(current.floor-floor)>.25||
-          (!current.counts.trees&&!current.counts.understory&&ms-current.time>2200))))){
+          (!current.counts.groves&&!current.counts.trees&&!current.counts.understory&&ms-current.time>2200))))){
       const center=C.Cartesian3.fromDegrees(lon,lat,floor);
       const frame=C.Transforms.eastNorthUpToFixedFrame(center);
-      pending={lon,lat,range,tier,floor,frame,time:ms,revision,groups:new Map(),
-        inverse:C.Matrix4.inverseTransformation(frame,new C.Matrix4()),bounds:new C.BoundingSphere(center,430),
-        counts:{trees:0,understory:0,fallen:0,bare:0}};
+      pending={mask:woods.revision,lon,lat,range,tier,floor,frame,time:ms,revision,groups:new Map(),
+        inverse:C.Matrix4.inverseTransformation(frame,new C.Matrix4()),bounds:new C.BoundingSphere(center,range>125?4400:820),
+        counts:{groves:0,trees:0,understory:0,fallen:0,bare:0}};
       pending.job=populate(pending);
     }
     if(pending?.job){
@@ -142,12 +189,16 @@ export function vegetation(C,scene,mobile,shift,inLake){
         }
       }while(performance.now()<until);
     }
-    if(!current||distance(current,observer)>65||Math.abs(current.floor-floor)>4)return;
+    if(!current||distance(current,observer)>(range>380?170:65)||Math.abs(current.floor-floor)>(range>380?100:4)){light.hide();return;}
     info.floor=current.floor;
     enabled=true;
     C.Cartesian3.fromDegrees(lon,lat,floor,C.Ellipsoid.WGS84,point);
     C.Matrix4.multiplyByPoint(current.inverse,point,focus);
     C.Matrix4.multiplyByPoint(current.inverse,scene.camera.positionWC,eye);
+    if(range<115&&current.counts.trees+current.counts.understory){
+      C.Cartesian3.clone(eye,light.uniforms.canopyEye);
+      light.project(current,uniforms.sunWorld,batches);
+    }else light.hide();
   }
   scene.primitives.add({
     isDestroyed:()=>destroyed,
@@ -155,17 +206,26 @@ export function vegetation(C,scene,mobile,shift,inLake){
       if(!state.passes.render)return;
       info.submitted=0;
       if(!enabled)return;
-      C.Matrix4.transpose(current.frame,transpose);
-      for(let i=0;i<4;i++)C.Matrix4.multiplyByVector(transpose,state.cullingVolume.planes[i],planes[i]);
+      // Wind is animated in the shader. Reuse uploaded roots for a stationary camera.
+      const side=state.cullingVolume.planes;
+      const changed=current!==selected||lastPlanes.some((p,i)=>!C.Cartesian4.equals(p,side[i]));
+      if(changed){
+        selected=current;
+        C.Matrix4.transpose(current.frame,transpose);
+        for(let i=0;i<4;i++){
+          C.Cartesian4.clone(side[i],lastPlanes[i]);
+          C.Matrix4.multiplyByVector(transpose,side[i],planes[i]);
+        }
+      }
       for(const b of batches.values()){
-        compact(b);
+        if(changed)compact(b);
         const {draw}=b;
         if(!draw.instanceCount)continue;
         state.commandList.push(draw);
         info.submitted+=draw.instanceCount;
       }
     },
-    destroy(){destroyed=true;off();for(const key of batches.keys())release(key);shader.destroy();}
+    destroy(){destroyed=true;off();light.destroy();woods.destroy();sheet.destroy();for(const key of batches.keys())release(key);shader.destroy();}
   });
-  return {ready,tick,info};
+  return {ready,tick,info,lighting:light.uniforms};
 }

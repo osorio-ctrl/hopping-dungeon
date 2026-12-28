@@ -1,6 +1,16 @@
 # Herbario de Hopping Dungeon
 
-En el visor abre **? → Amazonia**, **Cascadas** o **Sabana**. Activa **Libre** para mirar las copas desde abajo. Abre **? → Herbario** para consultar la ecorregión de la cámara. El [catálogo independiente](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/herbario.html) funciona sin WebGL. Toca cada ilustración para girarla. El enlace de fotos busca el nombre científico en Wikimedia Commons.
+En el visor abre **? → Amazonia**, **Cascadas** o **Sabana**. Activa **Libre** para mirar las copas desde abajo. Prueba **? → Dosel** para mirar hacia el suelo en la misma zona de Amazonia. En el panel de cielo mueve la hora para ver cómo cambian las sombras.
+
+| Suelo | Ramas |
+| --- | --- |
+| ![Pasto, flores y raíces](media/woods-floor.png) | ![Contraluz entre las ramas](media/woods-branches.png) |
+| **Copas a unos 94 m** | **Bosque a unos 740 m** |
+| ![Claro y dosel](media/woods-trees.png) | ![Bosque lejano](media/woods-high.png) |
+
+Las capturas se hicieron con la versión sin conexión, en cámara libre y con el efecto de píxeles a 2×.
+
+Abre **? → Herbario** para consultar la ecorregión de la cámara. El [catálogo independiente](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/herbario.html) funciona sin WebGL. Toca cada ilustración para girarla. El enlace de fotos busca el nombre científico en Wikimedia Commons.
 
 ![Diez modelos de selva tropical húmeda en el herbario](media/flora-herbario.png)
 
@@ -9,26 +19,30 @@ En el visor abre **? → Amazonia**, **Cascadas** o **Sabana**. Activa **Libre**
 Cesium aporta la geometría y el sistema de coordenadas del globo. La capa usa tres fuentes adicionales con distinta resolución.
 
 - Las [ecorregiones RESOLVE 2017 de Dinerstein et al.](https://doi.org/10.1093/biosci/bix014), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), se rasterizaron a 0,025° y comprimieron por filas. Aportan el bioma y la región biogeográfica.
-- [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) aporta la cobertura anual MODIS IGBP consultada para 2024 a 4096 × 2048. El verdor relativo procede del promedio del NDVI de MODIS Terra de 2024 a 1024 × 512 preparado en [SpaceTime](https://github.com/osorio-ctrl/spacetime/blob/8723a72a79d9a54186538e3f5eebca30029cff88/tools/biosphere.py).
+- [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) aporta la cobertura anual MODIS IGBP consultada para 2024 a 4096 × 2048. La máscara adicional de las cinco clases de bosque usa 32 768 × 16 384 celdas, unos 1,22 km por celda en el ecuador. Clasifica masas forestales y deja los detalles de cada claro a la generación local. El verdor relativo procede del promedio del NDVI de MODIS Terra de 2024 a 1024 × 512 preparado en [SpaceTime](https://github.com/osorio-ctrl/spacetime/blob/8723a72a79d9a54186538e3f5eebca30029cff88/tools/biosphere.py).
 - El índice de registros de [GBIF](https://www.gbif.org/) usa las observaciones humanas CC0 de animales de 2024 procesadas por SpaceTime a 256 × 128. Es logarítmico y omite celdas con menos de 50 registros. Un cero puede indicar falta de muestreo. Los ejemplos de fauna se asignan por hábitat y, donde hay datos en el catálogo, por región biogeográfica. No se deducen poblaciones ni especies concretas del índice.
 
 La cuadrícula terrestre tiene semillas fijas. Las manchas de distintas escalas dejan claros y árboles solitarios. Se comprueban el nivel del suelo, los lagos y la pendiente, y se reduce la densidad arbórea según la altitud y latitud. Los árboles de tundra solo pueden aparecer en celdas de transición clasificadas como bosque. En zonas urbanas, hielo y aguas abiertas se omite la capa. Los mapas globales pueden omitir franjas costeras estrechas. Las posiciones y especies son aproximaciones artísticas. Si falta una referencia regional, se usa el repertorio del bioma.
 
-Las mallas combinan ramas, troncos, hojas y, según la especie, flores, frutos o conos. Algunas semillas generan un tronco tumbado o ramas secas. El viento de superficie mueve las copas y arrastra hojas desprendidas. El pasto anterior conserva su propio control. Rocas y cristales mantienen sus sprites.
+## Cómo se dibuja el bosque
 
-Para reducir el coste móvil, se agrupan los ejemplares por especie y nivel de detalle y se filtran por los planos de la cámara. Los radios máximos en móvil son 158 m para arbolado y 38 m para sotobosque. En escritorio llegan a 208 m y 55 m. El detalle de las mallas desaparece al alejar la cámara a 560 m. A escala planetaria permanece el mapa de superficie del visor.
+Los troncos, raíces y ramas ocupan posiciones 3D. Cada rama sostiene grupos de partículas con siluetas de hojas, transparencias y nervaduras. El viento de la celda mueve las puntas y arrastra hojas sueltas. Hay variantes secas, caídas, con flores o con frutos. En bosque, la altura de referencia de cada especie se multiplica por un factor de 0,88 a 1,50. El pasto conserva su propio control.
+
+El visor proyecta sombras aproximadas de copas, troncos y plantas según la dirección del Sol. En los primeros 44 metros de cada rayo de cámara toma hasta doce muestras de esa proyección para simular luz entre las hojas. En laderas muy inclinadas puede haber diferencias con el contorno real de una rama.
+
+Los árboles individuales se distribuyen hasta 158 m alrededor del punto de observación en móvil y 208 m en escritorio. Para el sotobosque los radios son 38 y 55 m. A media distancia se agrupan las copas hasta unos 3 km. La vista regional usa la máscara satelital sobre el relieve y se atenúa entre 78 y 165 km de distancia. En órbita se conserva la vista original del planeta.
 
 ## Reproducción
 
-Desde la raíz, con Python 3.11 o posterior, ejecuta `python scripts/flora.py` para regenerar las mallas y el catálogo a partir de [species.txt](../scripts/species.txt). Con `python scripts/forest_glb.py outputs/Flora-140-GLB.zip` se exportan los ejemplares estáticos en metros. El movimiento se ejecuta en el shader de Cesium.
+Desde la raíz, con Python 3.11 o posterior, ejecuta `python scripts/flora.py` para regenerar las mallas y el catálogo a partir de [species.txt](../scripts/species.txt). Con `python scripts/forest_glb.py outputs/Flora-140-GLB.zip` se exportan los ejemplares estáticos en metros. Los GLB conservan las mallas base. El visor y el herbario generan el follaje de partículas en tiempo de ejecución. La animación se ejecuta en el shader de Cesium.
 
-Los mapas están incluidos. Para reconstruirlos se necesitan GDAL, NumPy y Pillow. Prepara una carpeta con los siguientes insumos y ejecuta `python scripts/biomes.py carpeta`.
+Los mapas están incluidos. Para volver a descargar y comprimir la máscara de bosque, ejecuta `python scripts/woodland.py` con curl, NumPy y Pillow. Para reconstruir los demás mapas se necesitan GDAL, NumPy y Pillow. Prepara una carpeta con los siguientes insumos y ejecuta `python scripts/biomes.py carpeta`.
 
 - [Ecoregions2017.zip](https://storage.googleapis.com/teow2016/Ecoregions2017.zip) descomprimido, con el archivo SHP y sus auxiliares.
 - [cover.png](https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=MODIS_Combined_L3_IGBP_Land_Cover_Type_Annual&STYLES=&FORMAT=image/png&SRS=EPSG:4326&BBOX=-180,-90,180,90&WIDTH=4096&HEIGHT=2048&TIME=2024-01-01) e [igbp.xml](https://gibs.earthdata.nasa.gov/colormaps/v1.3/MODIS_IGBP_Land_Cover_Type.xml).
 - `vegetation.map` y `fauna.map` de [SpaceTime](https://github.com/osorio-ctrl/spacetime/tree/8723a72a79d9a54186538e3f5eebca30029cff88/app/src/main/assets).
 
-Para comprobar los datos y los dos niveles de detalle, ejecuta `npm test`. Para probar WebGL con Playwright y Chromium, ejecuta `npm run standalone` y `python tests/flora.py`. Se puede indicar la ruta del navegador mediante `CHROMIUM_PATH`.
+Para comprobar los datos y los dos niveles de detalle, ejecuta `npm test`. Para probar WebGL con Playwright y Chromium, ejecuta `npm run standalone`, `python tests/flora.py` y `python tests/woodland.py`. Se puede indicar la ruta del navegador mediante `CHROMIUM_PATH`.
 
 ## Inventario por bioma
 
