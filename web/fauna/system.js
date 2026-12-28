@@ -175,7 +175,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         const g=d<42&&!s.air?localGround(v):ground(v);
         v.g=g;
         if(!g)continue;
-        if(!s.air&&!s.water&&!s.small&&d<67){
+        if(!s.air&&(!s.water||s.id==='walrus'&&!g.water)&&!s.small&&d<67){
           const r=Math.min(1.1,s.size*.52),probe=d<42?localGround:ground,east=probe(shift(v,r,0)),north=probe(shift(v,0,r));
           v.slopeX=east?(east.h-g.h)/r:0;v.slopeY=north?(north.h-g.h)/r:0;
           if(d<22&&!v.ragdoll)g.h=scree.top(v.lon,v.lat,g.h);

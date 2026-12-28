@@ -1,3 +1,4 @@
+import {seaPage} from './marine.mjs';
 import {whalePage} from './leviatham.mjs';
 import {bedFiles} from '../web/rocks/relief.js';
 import {magePage} from './mage.mjs';
@@ -44,6 +45,7 @@ Cesium.Resource.prototype.fetchJson=function(...args){
   return fetchJson.apply(this,args);
 };
 window.HD_FILES=${JSON.stringify(files)};
+window.HD_SEA=${JSON.stringify(seaPage)};
 window.HD_WHALE=${JSON.stringify(whalePage)};
 window.HD_MAGE=${JSON.stringify(magePage.replace(files["mage/maga.glb"].split(",")[1],"EMBED_MODEL"))}.replace("EMBED_MODEL",window.HD_FILES["mage/maga.glb"].split(",")[1]);
 window.HD_LOGO=${JSON.stringify(await url(cesium+'Assets/Images/ion-credit.png'))};

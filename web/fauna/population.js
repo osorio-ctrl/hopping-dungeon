@@ -60,6 +60,28 @@ export function populate(c,cell,lookup,ground,depth,utc){
     }
     c.deepSurvey=1;
   }
+  // Survey existing cells once. Leave depleted cells empty and keep
+  // persisted individuals, IDs and the normal on-screen population budget.
+  if(!c.marineSurvey){
+    c.marineSurvey=1;
+    if(!c.residents||c.animals.length){
+      const rand=seed(cell.i,cell.j,91433);
+      const site=shift(cell,0,0),g=ground(site);
+      if(g?.water&&!g.lake){
+        const env=lookup(site.lon,site.lat),zone=habitat(env,g.h,site,false,g.depth);
+        const choices=['blue-whale','sperm-whale','narwhal','walrus','manatee']
+          .map(id=>species[id]).filter(s=>suitable(s,zone,env.realm,site)&&g.depth>s.size&&
+            (s.id!=='walrus'||g.depth<75)&&(!s.id.endsWith('-whale')||g.depth>70));
+        if(choices.length&&rand<.13){
+          let n=0;
+          const r=()=>seed(cell.i,cell.j,1994+n++);
+          const s=choices[Math.floor(r()*choices.length)];
+          const a=place(c,s,site,utc,r,r()*Math.PI*2,g,null);
+          a.herd=c.key+':marine';
+        }
+      }
+    }
+  }
   if(c.residents)return;
   c.residents=1;
   const {i,j}=cell;
@@ -93,7 +115,7 @@ export function populate(c,cell,lookup,ground,depth,utc){
     for(let m=0;m<count;m++){
       const p=shift(center,(m-(count-1)*.5)*spread*.66,(r()-.5)*spread);
       const floor=ground(p);
-      if(!floor||!sky&&floor.water!==s.water)continue;
+      if(!floor||!sky&&(floor.water!==s.water||s.water&&floor.depth<s.size*.6))continue;
       const a=place(c,s,p,utc,r,dir+r()*.45,floor,sky?6+k%3*7+r()*3:null);
       a.herd=herd;
     }

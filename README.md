@@ -6,6 +6,29 @@
 
 Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. Abre el menú con **Esc** en ordenador o **☰** en celular. Allí encontrarás los controles de cámara, el grimorio, los destinos, la hora, el clima y los créditos de Cesium.
 
+## Fauna marina · Modelos articulados
+
+[Visor 3D](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html) · [Morsa](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?animal=walrus) · [Narval](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?animal=narwhal)
+
+Abre **☰ → Bucear → Bestiario · Fauna marina**. Arrastra para girar, pellizca para acercarte y usa **Maga** para comparar tamaños. **Huesos** muestra la armadura de control. Elige **Tierra** con la morsa y vuelve al agua con **Nado**. En el mapa la orilla determina su marcha automáticamente.
+
+| Especie | Longitud de referencia del adulto |
+|---|---:|
+| Ballena azul | 25 m |
+| Orca | 6,3 m |
+| Cachalote | 15 m |
+| Delfín mular | 2,8 m |
+| Narval | 4,6 m más unos 1,95 m de colmillo |
+| Morsa | 3,2 m |
+| Manatí | 3,1 m |
+| Tiburón ballena | 8,1 m |
+| Tiburón blanco | 4,7 m |
+| Tiburón martillo | 3,2 m |
+
+Se eligieron ejemplares representativos. La referencia humana mide 1,697 m. La Tierra conserva las variaciones individuales y el crecimiento. Las especies se distribuyen por hábitat y profundidad. Los modelos tienen dos niveles de detalle y pesos explícitos por vértice. La columna, la cabeza, la mandíbula y las aletas se animan con osciladores y resortes controlados por velocidad, cabeceo y giro. El salto terrestre se resuelve con gravedad y apoyo sobre el terreno.
+
+Con las dependencias instaladas, `node tools/marine/build.mjs` regenera los diez modelos HDW2, `node tools/marine/export.mjs` escribe los GLB con armadura en `outputs/Marine` y `node scripts/marine.mjs` genera el visor autónomo. Los GLB llevan la pose de reposo. El módulo de movimiento se distribuye aparte. Consulta [la guía de integración](tools/marine/LEEME.md).
+
 ## Leviatham · La ballena fantasma
 
 [**Seguir a Leviatham en vivo**](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?leviatham=1) o abre **☰ → Leviatham → Seguir en vivo**. Mueve la cámara para soltar el seguimiento. Pulsa **F** o **Maga** para regresar al personaje.

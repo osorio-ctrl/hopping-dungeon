@@ -1,3 +1,4 @@
+import {marineRig,driveMarine} from './marine.js';
 import {clamp} from '../world.js';
 export const bones=16;
 const sat=t=>clamp(t,0,1);
@@ -196,6 +197,7 @@ function looseAngle(j,i,a,theta,buf,base,dt){
 
 export function pose(s,rig,a,t,buf,base,dt=1/60){
   const body=a.ragdoll;
+  const swim=rig.marine&&!a.dead?driveMarine(s,a,dt):null;
   if(body){if(a.lastBody!==body)a.loose=[];}
   else a.loose=null;
   a.lastBody=body;
@@ -208,6 +210,7 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
   for(let i=0;i<rig.joints.length;i++){
     let theta=0,scale=1;
     if(a.dead&&!body){theta=i===0?1.36:0;}
+    else if(swim)theta=swim.angle[i];
     else if(['paw','hoof','hop'].includes(s.body)){
       const hop=s.body==='hop',stride=hop?.36:.53;
       if(!i)theta=.014*idle+.021*swing*moving;
@@ -249,10 +252,22 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
       scale+=(1-scale)*body.blend;
     }
     rotate(buf,base,body&&!i?{...j,axis:1}:j,i,theta,scale);
-    if(body&&j.ends){
+    // Apply a second DOF in local space around the same pivot.
+    if(swim&&swim.yaw[i]&&!body){
+      const u=swim.yaw[i],c=Math.cos(u),sn=Math.sin(u);
+      for(let k=base+i*12;k<base+i*12+12;k+=4){
+        const x=buf[k],y=buf[k+1];
+        buf[k]=x*c+y*sn;buf[k+1]=y*c-x*sn;
+        buf[k+3]+=(x-buf[k])*j.x+(y-buf[k+1])*j.y;
+      }
+    }
+    if((body||swim&&a.dry)&&j.ends){
       const k=base+i*12+8;
       for(const p of j.ends)bottom=Math.min(bottom,buf[k]*p.x+buf[k+1]*p.y+buf[k+2]*p.z+buf[k+3]);
     }
+  }
+  if(swim&&a.dry&&Number.isFinite(bottom)){
+    for(let i=0;i<rig.joints.length;i++)buf[base+i*12+11]+=swim.lift/s.size-bottom;
   }
   if(body&&Number.isFinite(bottom)){
     for(let i=0;i<rig.joints.length;i++)buf[base+i*12+11]-=bottom*body.blend;
@@ -261,7 +276,8 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
 
 export function decode(bytes,s){
   const view=new DataView(bytes);
-  if(view.getUint32(0)!==0x48445731)throw Error('Invalid wildlife model '+s.id);
+  const explicit=view.getUint32(0)===0x48445732;
+  if(!explicit&&view.getUint32(0)!==0x48445731)throw Error('Invalid wildlife model '+s.id);
   let p=4,rig,low,high;
   const levels=[];
   for(let level=0;level<2;level++){
@@ -269,13 +285,17 @@ export function decode(bytes,s){
     p+=4;
     const vertices=new Float32Array(n*11),indices=new Uint16Array(m);
     const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
-    for(let i=0;i<n;i++,p+=13){
+    for(let i=0;i<n;i++,p+=explicit?16:13){
       const k=i*11;
       for(let j=0;j<3;j++){
         const direction=j<2&&['spiny-lobster','giant-anteater'].includes(s.id)?-1:1;
         const x=vertices[k+j]=direction*view.getInt16(p+2*j,true)/16000;
         vertices[k+3+j]=direction*view.getInt8(p+6+j)/126;
         mn[j]=Math.min(mn[j],x);mx[j]=Math.max(mx[j],x);
+      }
+      if(explicit){
+        vertices[k+8]=view.getUint8(p+13);vertices[k+9]=view.getUint8(p+14);
+        vertices[k+10]=view.getUint8(p+15)/255;
       }
       vertices[k+6]=view.getUint16(p+9,true)/65535;
       vertices[k+7]=view.getUint16(p+11,true)/65535;
@@ -284,10 +304,11 @@ export function decode(bytes,s){
     if(!level){
       low=mn;high=mx;
       const [w,l,h]=high.map((a,i)=>a-low[i]);
-      rig=skeleton(s,s.body==='soar'?.37:w,l,h);
+      rig=explicit?marineRig(s,low[2]):skeleton(s,s.body==='soar'?.37:w,l,h);
     }
     for(let k=0;k<vertices.length;k+=11){
       vertices[k+2]-=low[2];
+      if(explicit)continue;
       const [a,b,w]=rig.skin(vertices[k]/(s.body==='soar'?.37:high[0]-low[0]),(high[1]-vertices[k+1])/(high[1]-low[1]),
         vertices[k+2]/(high[2]-low[2]),vertices[k+7]);
       vertices[k+8]=a;vertices[k+9]=b;vertices[k+10]=w;

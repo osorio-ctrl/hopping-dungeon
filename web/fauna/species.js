@@ -77,6 +77,11 @@ sardine-fish|Sardina|fish|plankton|.23|*|ocean coast reef polar|15|4|3|current
 bluefin-tuna|Atún rojo|fish|hunt|2.34|*|ocean coast|5|6|3|current
 atlantic-cod|Bacalao|fish|hunt|.93|*|polar ocean|5|3|18|current
 atlantic-salmon|Salmón atlántico|fish|mixed|.9|*|polar ocean|5|10|100|current
+blue-whale|Ballena azul|whale|plankton|25|*|ocean polar|1|1|350|current
+sperm-whale|Cachalote|whale|hunt|15|*|ocean|2|4|450|current
+narwhal|Narval|whale|hunt|4.6|*|polar|3|5|450|current
+walrus|Morsa|whale|hunt|3.2|*|polar|3|3|465
+manatee|Manatí|whale|graze|3.1|*|coast reef|2|3|390
 orca|Orca|whale|hunt|6.3|*|ocean polar|4|0|510|current
 bottlenose-dolphin|Delfín mular|whale|hunt|2.8|*|ocean reef coast|5|0|360|current
 humpback-whale|Ballena jorobada|whale|plankton|14|*|ocean polar|3|2|345|current

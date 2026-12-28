@@ -49,6 +49,8 @@ export function habitat(env,h,p,lake=false,depth=0){
 const aquatic=new Set(['lake','polar','coast','ocean','reef']);
 export function suitable(s,zone,realm,p){
   if(!s.realm.includes('*')&&!s.realm.includes(realm))return false;
+  if((s.id==='walrus'||s.id==='narwhal')&&p.lat<57)return false;
+  if(s.id==='manatee'&&(Math.abs(p.lat)>32||p.lon< -100||p.lon> -33))return false;
   if(s.id==='wandering-albatross'&&p.lat>-30||s.id==='beluga-whale'&&p.lat<50||
      s.id==='griffon-vulture'&&p.lon>92||s.id==='chamois'&&(p.lon<-6||p.lon>53)||
      s.id==='polar-bear'&&p.lat<55||s.id==='atlantic-cod'&&p.lat<35||
@@ -81,7 +83,7 @@ export function seedCell(cell,env,h,depth,lake,utc){
   let n=0;
   const random=()=>seed(i,j,5179+n++);
   const zone=habitat(env,h,cell,lake,depth),water=aquatic.has(zone);
-  const available=catalog.filter(s=>suitable(s,zone,env.realm,cell));
+  const available=catalog.filter(s=>suitable(s,zone,env.realm,cell)&&(!s.water||depth>s.size*.6));
   const record={key,zone,realm:env.realm,at:utc,serial:0,animals:[],detritus:[],food:.55+.42*random(),fertility:.45};
   const group=(filter,prob=1)=>{
     if(random()>prob)return;
@@ -358,17 +360,25 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       action='a flote';v=pace*.59;heading=toward(a,a.home);arrival=Infinity;
       a.block=0;a.wait=0;
     }
+    const walrus=s.id==='walrus';
+    let dry=false;
     if(s.water){
       const floor=ground(a),depth=floor?.depth??12;
       alt=swimTarget(a,s,depth,dt);
       if(prey&&action==='caza'&&s.body!=='shore'&&s.body!=='lobster')alt=clamp(prey.alt,-depth+.25,-.15);
+      dry=walrus&&floor&&!floor.water;
+      if(dry){
+        alt=a.alt=0;v=Math.min(1.24,v*.35);
+        if(action==='explorar')action='saltos';
+        if(distance(a,a.home)>26){heading=toward(a,a.home);v=1.08;arrival=Infinity}
+      }
       if(s.body==='shore'&&floor&&!floor.water)alt=0;
       if(s.body==='shore'||s.body==='lobster')a.alt=alt;
       if(!a.depthReady){
         if(!a.herd?.endsWith(':arrival'))a.alt=alt;
         a.depthReady=true;
       }
-      a.alt=Math.max(a.alt,-depth+.08);
+      if(!dry)a.alt=Math.max(a.alt,-depth+.08);
       if(s.body==='lobster'||s.body==='shore')v*=.43;
     }
     const rate=s.air?5:s.water?clamp(s.size*1.5,1,7):1.5;
@@ -395,7 +405,8 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       if(here)a.z=here.h;
       cliff=Math.abs(sample.h-a.z)>travel*1.45+.49;
     }
-    const traversable=g=>g&&(afloat||(s.body==='shore'?(g.water||g.h<2.3&&!g.lake):g.water===s.water));
+    const traversable=g=>g&&(walrus?!g.lake&&(g.water||g.h<3.5&&Math.abs(g.h-(a.z??0))<travel*1.45+.65):
+      afloat||(s.body==='shore'?(g.water||g.h<2.3&&!g.lake):g.water===s.water));
     if(!dest||!s.air&&(!traversable(sample)||cliff)){
       // Probe both sides of an obstacle instead of repeating a fixed turn.
       const side=a.variation>.5?1:-1,here=s.air?null:ground(a);
@@ -411,7 +422,10 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       }
       if(!dest){a.speed=0;continue;}
     }
-    if(sample)a.z=sample.h;
+    if(sample){
+      a.z=sample.h;
+      if(walrus&&!sample.water){a.alt=0;a.pitch=0;}
+    }
     a.lon=next.lon;a.lat=next.lat;
     if(dest!==c)transfers.push([c,dest,a]);
   }

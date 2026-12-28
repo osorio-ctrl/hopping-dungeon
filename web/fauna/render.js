@@ -157,12 +157,13 @@ export function renderer(C,scene,mobile,info){
       if(!model||d>max)continue;
       model.used=t;
       const g=a.fixed?{h:floor,water:true}:ground(a);
-      if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&s.body!=='shore')continue;
+      if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&s.body!=='shore'&&s.id!=='walrus')continue;
       const size=a.fixed?s.size*(.63+.91*a.variation):displaySize(s,model.height)*(.92+.16*a.variation)*(.37+.63*Math.sqrt(maturity(a,utc)))*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
+      a.dry=s.id==='walrus'&&!g.water&&!a.ragdoll;
       const alt=a.alt;
       const rooted=!a.ragdoll&&(s.body==='shore'||s.body==='lobster');
-      const height=g.h+(a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
+      const height=g.h+(a.dry?0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
         Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
@@ -208,7 +209,7 @@ export function renderer(C,scene,mobile,info){
       const hop=s.body==='hop'&&a.speed>.14&&!a.dead?Math.max(0,Math.sin(a.phase))*size*.28:0;
       const l=level.count++*stride,p=level.packed;
       p[l]=x;p[l+1]=y;p[l+2]=z+hop;p[l+3]=size;p[l+4]=h;
-      p[l+5]=s.air?-a.turn*.29:tilt;p[l+6]=s.air?0:s.water?(a.pitch||0):pitch;p[l+7]=i;
+      p[l+5]=s.air?-a.turn*.29:tilt;p[l+6]=s.air?0:s.water&&!a.dry?(a.pitch||0):pitch;p[l+7]=i;
       p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;p[l+11]=a.dead?1:-Math.min(1,a.burning||0);
     }
     info.submitted=wildlife;info.reef=count-wildlife;info.models=cache.size;
