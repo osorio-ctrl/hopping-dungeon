@@ -17,16 +17,19 @@ export function mage(C,scene,query,widget,inLake){
   for(const [clip,name] of Object.entries(labels))menu.add(new Option(name,clip));
   if(Object.hasOwn(labels,query.get('action')))menu.value=query.get('action');
   document.getElementById('mageTools').hidden=false;
-  let actor,active,failed=false,rig,step,debug,clock=0;
+  let actor,active,failed=false,rig,step,debug,clock=0,orientation;
   const frame=new C.Matrix4(),turn=new C.Matrix3(),origin=new C.Cartesian3();
   const flyout=document.getElementById('mageView'),child=flyout.querySelector('iframe');
   inspect.onclick=()=>{
     const name=menu.value||active||'Idle';
     widget.useDefaultRenderLoop=false;
     flyout.hidden=false;
+    const {magic,level}=inspect.dataset;
+    const params=new URLSearchParams({action:name});
+    if(magic){params.set('magic',magic);params.set('level',level)}
     if(window.HD_MAGE){
-      child.srcdoc=window.HD_MAGE.replace('data-initial=""','data-initial="'+name+'"');
-    }else child.src='./maga.html?action='+name;
+      child.srcdoc=window.HD_MAGE.replace('data-initial=""','data-initial="'+name+'" data-preview="'+params.toString()+'"');
+    }else child.src='./maga.html?'+params;
     document.getElementById('closeMage').focus();
   };
   document.getElementById('closeMage').onclick=()=>{
@@ -75,7 +78,10 @@ export function mage(C,scene,query,widget,inLake){
     if(!actor.show)return false;
     C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
-    const facing=rotationForTravel(cast?.dir??travel,heading,action);
+    const goal=rotationForTravel(cast?.dir??travel,heading,action);
+    if(orientation==null||!cast)orientation=goal;
+    else orientation+=Math.atan2(Math.sin(goal-orientation),Math.cos(goal-orientation))*(1-Math.exp(-dt*15));
+    const facing=orientation;
     C.Matrix3.fromRotationZ(facing,turn);
     C.Matrix4.multiplyByMatrix3(frame,turn,actor.modelMatrix);
     if(!actor.ready)return false;

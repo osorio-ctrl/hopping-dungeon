@@ -1,3 +1,7 @@
+import {pose as controller} from './procedural.js';
+import {gestureName,styleOf} from './gestures.js';
+import {book,recipe} from '../magic/book.js';
+import {point} from '../magic/field.js';
 import {software} from './software.js';
 import {decode} from './skin.js';
 import {labels} from './clips.js';
@@ -7,7 +11,8 @@ async function start(){
 const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{alpha:true,antialias:true});
 
 const binary=new Uint8Array(await bytes('mage/maga.glb'));
-const {data,offset,bones,clips,sample}=decode(binary);
+const rig=decode(binary);
+const {data,offset,bones,clips,sample,palette}=rig;
 function gpu(){
 function shader(type,source){let s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 const pr=gl.createProgram();
@@ -72,16 +77,41 @@ return (pose,center,cx,sx,cy,sy,unit,visible)=>{
 }
 const render=gl?gpu():software(canvas,binary,data,offset);
 function visible(name){
+ if(magic)return name!=='Asiento'&&name!=='Efectos';
  if((name==='Vara'||name==='Gema')&&['Swim','Fall'].includes(action))return false;
  if(name==='Asiento')return action==='Sit';
  if(name==='Efectos')return ['Attack','Charge','Spell','Shield','Swim'].includes(action);
  return true;
 }
-const query=new URLSearchParams(location.search);
+const query=new URLSearchParams(document.body.dataset.preview||location.search);
 if(document.body.dataset.initial)query.set('action',document.body.dataset.initial);
 const angle={Idle:.39,Sit:.83,Run:1.23,Jump:.86,Dodge:1.06,Spell:.53,Shield:1.13,Fly:1.19,Swim:1.04,Charge:.76};
 let portrait=false;
 let manual=false,yaw=.52,pitch=.14,zoom=1,spin=false,showBones=false;
+let magic=false,spell=recipe(10),simulate,preview,previewTime=-1,report;
+const focus={lon:0,lat:0,range:8};
+const secondsFor=()=>magic?preview.duration:clips[action].duration;
+function previewPose(){
+ const targetTime=phase*preview.duration;
+ // Rewind and replay the same matcher on seek. A paused camera orbit must
+ // not add time to any of the springs.
+ if(previewTime<0||targetTime<previewTime){
+   simulate=controller(null,null,rig);previewTime=0;
+   simulate('Idle',0,0,focus,0,0,()=>0,{u:0,v:0},null);
+   report=null;
+ }
+ const yaw=+$('direction').value*Math.PI/180,alt=+$('altitude').value*Math.PI/180;
+ preview.target=point(focus,12*Math.cos(yaw),-12*Math.sin(yaw));
+ const surface=(x,y)=>Math.abs(x)+Math.abs(y)>.00004?2+12*Math.tan(alt):0;
+ while(!report||targetTime>previewTime+1e-7){
+   const dt=Math.min(1/48,targetTime-previewTime);
+   previewTime+=dt;preview.progress=previewTime/preview.duration;
+   report=simulate('Spell',preview.progress,dt,focus,0,0,surface,{u:1.5,v:-.65},preview);
+ }
+ const info=report.motion;
+ $('source').textContent=gestureName(spell)+' · Base '+labels[info.source]+' · f'+(info.frame+1);
+ return palette();
+}
 let action='Idle',phase=0,playing=true,last=0,dirty=true;
 const centers={Jump:46,Sit:28,Swim:17,Fly:37,Fall:42,Dodge:28,Charge:39};
 const radius={Jump:120,Attack:114,Spell:144,Fly:102,Swim:111,Fall:104,Dodge:107,Charge:110,Shield:102};
@@ -95,10 +125,10 @@ const lines=bones.filter(b=>b.parent&&!['Hips','Eyes','Skirt','Staff'].includes(
 });
 function draw(){
  const w=canvas.width,h=canvas.height;
- const unit=portrait?Math.min(w/65,h/43)*zoom:Math.min(w/(radius[action]||88),h/(radius[action]||83))*zoom;
+ const unit=portrait?Math.min(w/65,h/43)*zoom:magic?Math.min(w/109,h/101)*zoom:Math.min(w/(radius[action]||88),h/(radius[action]||83))*zoom;
  const cx=Math.cos(yaw),sx=Math.sin(yaw),cy=Math.cos(pitch),sy=Math.sin(pitch);
- const center=[0,centers[action]||33,action==='Spell'?18:0];
- const pose=sample(action,phase);
+ const center=magic?[0,37,4]:[0,centers[action]||33,action==='Spell'?18:0];
+ const pose=magic?previewPose():sample(action,phase);
  if(portrait){const head=bones.find(b=>b.name==='Head').global;for(let i=0;i<3;i++)center[i]=40*head[12+i]+11.5*head[4+i];}
  render(pose,center,cx,sx,cy,sy,unit,visible);
  if(showBones){
@@ -109,11 +139,11 @@ function draw(){
    for(const {b,el,dot} of lines){
      const [x,y]=point(b).split(' ');
      dot.setAttribute('cx',x);dot.setAttribute('cy',y);
-     dot.style.display=b.name==='Ruby'&&['Swim','Fall'].includes(action)?'none':'';
+     dot.style.display=!magic&&b.name==='Ruby'&&['Swim','Fall'].includes(action)?'none':'';
      el.setAttribute('d',b.global[0]**2+b.global[1]**2+b.global[2]**2<.001?'':'M'+point(b.parent)+' L'+point(b));
    }
  }
- const seconds=clips[action].duration;
+ const seconds=secondsFor();
  $('time').textContent=(phase*seconds).toFixed(2)+' / '+seconds.toFixed(2)+' s';
  $('seek').value=String(Math.round(phase*1000));
  dirty=false;
@@ -129,13 +159,45 @@ new ResizeObserver(resize).observe(canvas);
 function tick(t){
  const dt=last?Math.min(.12,(t-last)/1000):0;
  last=t;
- if(playing)phase=(phase+dt*Number($('speed').value)/clips[action].duration)%1;
+ if(playing)phase=(phase+dt*Number($('speed').value)/secondsFor())%1;
  if(spin)yaw+=dt*.62;
  if(playing||spin||dirty)draw();
  requestAnimationFrame(tick);
 }
 function play(b){playing=b;$('play').textContent=b?'Pausar':'Reproducir';}
+function mode(enabled){
+ magic=enabled;
+ $('classic').setAttribute('aria-pressed',!enabled);
+ $('sorcery').setAttribute('aria-pressed',enabled);
+ $('gestures').hidden=!enabled;$('clips').hidden=enabled;
+ $('download').hidden=enabled||window.parent!==window||!!window.HD_FILES;
+}
+function choose(p){
+ mode(true);spell=p;
+ $('spell').value=p.id;
+ const level=+$('intensity').value;
+ const heavy=['void','lava','stone'].includes(p.family);
+ preview={spell,level,duration:((heavy?.65:.37)+level*.072)*2.03,channel:['solar','water','current','healray'].includes(p.op)};
+ previewTime=-1;dirty=true;phase=0;
+ if(!manual&&!spin)yaw=({sky:.17,summon:.19,orb:.21,open:.11,beam:1.07,stream:1.03})[styleOf(p)]??.56;
+ $('title').textContent=p.name;
+ $('world').href='./index.html?range=16';
+ for(const b of $('poses').children)b.setAttribute('aria-pressed',b.dataset.style===styleOf(p));
+ play(true);
+}
+for(const p of [...book].sort((a,b)=>a.name.localeCompare(b.name,'es')))$('spell').add(new Option(p.name,p.id));
+for(const id of [0,153,10,34,136,51,18,55,104,187,17,255,30,170]){
+ const p=book.find(s=>s.id===id);
+ const b=document.createElement('button');b.textContent=gestureName(p);b.dataset.style=styleOf(p);
+ b.onclick=()=>choose(p);$('poses').append(b);
+}
+$('classic').onclick=()=>change(action,false);
+$('sorcery').onclick=()=>choose(spell);
+$('spell').onchange=()=>choose(book.find(p=>p.id===+$('spell').value));
+$('intensity').onchange=()=>choose(spell);
+$('direction').oninput=$('altitude').oninput=()=>{previewTime=-1;dirty=true};
 function change(name,notify=true){
+ mode(false);
  if(notify&&window.parent!==window)window.parent.postMessage({mageClip:name},'*');
  if(!manual&&!spin)yaw=angle[name]??.52;
  action=name;phase=0;dirty=true;
@@ -157,7 +219,7 @@ $('download').hidden=window.parent!==window||!!window.HD_FILES;
 $('world').hidden=window.RUBI_SITE || window.parent!==window || location.protocol==='file:' || !!window.HD_FILES;
 $('seek').oninput=()=>{play(false);phase=+$('seek').value/1000;dirty=true;};
 $('play').onclick=()=>play(!playing);
-function step(d){play(false);phase=Math.max(0,Math.min(1,phase+d/(24*clips[action].duration)));dirty=true;}
+function step(d){play(false);phase=Math.max(0,Math.min(1,phase+d/(24*secondsFor())));dirty=true;}
 $('prev').onclick=()=>step(-1);
 $('next').onclick=()=>step(1);
 function rotate(b){spin=b;$('spin').setAttribute('aria-pressed',String(b));}
@@ -191,6 +253,8 @@ window.onkeydown=e=>{
  if(e.key==='-')scale(.91);
 };
 change(Object.hasOwn(labels,query.get('action'))?query.get('action'):'Idle',false);
+if(['1','2','3'].includes(query.get('level')))$('intensity').value=query.get('level');
+if(query.has('magic'))choose(book.find(p=>p.id===+query.get('magic'))||spell);
 $('msg').hidden=true;resize();draw();requestAnimationFrame(tick);
 }
 start().catch(e=>{$('msg').textContent='No se pudo abrir el personaje. '+e.message;console.error(e);});

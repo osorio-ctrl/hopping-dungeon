@@ -36,7 +36,12 @@ export function decode(binary){
       m[4]=c*s*(x*y-z*w);m[5]=c*(1-s*(x*x+z*z));m[6]=c*s*(y*z+x*w);
       m[8]=d*s*(x*z+y*w);m[9]=d*s*(y*z-x*w);m[10]=d*(1-s*(x*x+y*y));
       m.set(b.translation,12);m[15]=1;
-      const g=b.global;
+    }
+    return palette();
+  }
+  function palette(){
+    for(const [i,b] of bones.entries()){
+      const g=b.global,m=b.local;
       if(!b.parent)g.set(m);
       else{
         const p=b.parent.global;
@@ -50,5 +55,5 @@ export function decode(binary){
     }
     return matrices;
   }
-  return {data,offset,bones,clips,sample};
+  return {data,offset,bones,clips,sample,palette};
 }

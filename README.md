@@ -50,6 +50,14 @@ El visor usa el personaje animado de `web/mage/maga.glb` sobre el terreno. A 120
 
 Abre **Maga 3D** para girarla, comprobar sus huesos y recorrer las 12 acciones fotograma por fotograma. El selector del mapa permite repetir una acción sin modificar las físicas del terreno. El visor de detalle también está en `/maga.html` y se puede empaquetar por separado con `npm run mage`.
 
+### Gestos y motion matching
+
+Abre [Rayo en el visor de magia](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/maga.html?magic=170). Cambia a **Esfera** para ver el báculo suspendido y a **Haz** para observar el agarre a dos manos. Pausa a mitad del lanzamiento y mueve **Dirección** y **Altura**. Puedes girar la cámara, acercarla y activar **Huesos**. En el mapa, equipa una magia, pulsa **Caminar** y abre **Maga 3D** para inspeccionar esa magia y su forma.
+
+El controlador comparte 14 familias de gestos entre las 136 recetas. En cada búsqueda compara la postura y la velocidad de palmas, codos, pies y rubí con 258 muestras de siete clips del GLB a 24 Hz. También contrasta la trayectoria solicitada a dos y cinco fotogramas. El pie del visor indica el gesto, el clip de base y su fotograma. Los brazos se ajustan por cinemática inversa, con un punto de apoyo en la mano derecha, un segundo agarre opcional y un modo de suspensión para liberar ambas manos. Las muñecas giran y cada palma se mueve como una pieza. El modelo carece de huesos individuales en los dedos.
+
+Los gestos se calculan en tiempo real. El GLB descargable conserva sus 12 clips originales. Para añadir una receta, reutiliza su familia o define otra intención en `web/mage/gestures.js`. Las pruebas de agarre, entrada desde carrera y canalización están en `tests/gestures.test.mjs`.
+
 ### Magia en el mapa
 
 Pulsa **Magia** o **M**, elige uno o dos símbolos y selecciona una forma. **Equipar** cambia los toques del mapa a lanzamientos. **Lanzar** o **R** apunta hacia delante. Mantén el botón para canalizar Chorro o Rayo de sol hasta cuatro segundos. **Caminar** devuelve el control táctil al desplazamiento. Para desequipar el hechizo y recuperar la barra de zoom en el móvil, abre el grimorio y pulsa **Guardar**. **Impacto y cámara** desactiva el golpe de contraste y la sacudida. Por defecto respeta la preferencia de movimiento reducido.
@@ -62,7 +70,7 @@ Pulsa **Magia** o **M**, elige uno o dos símbolos y selecciona una forma. **Equ
 | Chorro + Soplo | Enfría el suelo y deja hielo temporal, incluso en el agua. |
 | Cura | Regenera vegetación y suaviza las modificaciones en el punto elegido. |
 
-Los 16 símbolos y las 120 combinaciones de `feature/elemental-combat` tienen una adaptación 3D con tres formas y gestos por familia. Los efectos que en la sala de duelo precisaban adversarios se reinterpretan sobre la maga y el entorno. No se distribuyen el APK, sus recursos ni los scripts de combate. El visor de detalle sigue mostrando los 12 clips originales. El mapa añade movimiento procedural sobre esos clips, con dos cadenas de cuatro huesos para las coletas y apoyo de pies sobre la superficie local.
+Los 16 símbolos y las 120 combinaciones de `feature/elemental-combat` tienen una adaptación 3D con tres formas y gestos por familia. Los efectos que en la sala de duelo precisaban adversarios se reinterpretan sobre la maga y el entorno. No se distribuyen el APK, sus recursos ni los scripts de combate. El mapa añade movimiento procedural con dos cadenas de cuatro huesos para las coletas y apoyo de pies sobre la superficie local.
 
 Los últimos 256 cambios de terreno se guardan en el almacenamiento local del navegador cuando está disponible. Se reconstruye una ventana de 256 m alrededor del observador sobre la malla de Cesium. La resolución visual depende del nivel de detalle del terreno. El fuego se propaga con el viento, pierde fuerza con la humedad y deja carbón. El clima se modifica en las celdas de superficie cercanas hasta 100 m y luego vuelve al modelo meteorológico. **Restaurar** limpia los cambios de magia en el dispositivo tras pedir confirmación.
 

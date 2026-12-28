@@ -73,7 +73,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight)
    if(frame)frame--;
  }
  function render(observer,h,ruby){
-   if(cast&&cast.age>=cast.release&&!cast.origin)cast.origin=ruby;
+   if(cast&&cast.age>=cast.release&&(!cast.origin||cast.channel))cast.origin=ruby;
    const lamp=draw(observer,h,time,ruby,casts,shield);
    sync(observer,lamp);
    scene.spellEmission=observer.range<280&&(casts.some(e=>e.age<e.hit+2||e.spell.family==='twister')||field.fires.length||shield)?1:0;

@@ -24,6 +24,7 @@
 </div>
 </section>
 <aside>
+<div class="modes"><button id="classic" aria-pressed="true">Acciones</button><button id="sorcery" aria-pressed="false">✦ Magia</button></div>
 <div class="line"><strong id="title">Reposo</strong><output id="time"></output></div>
 <input type="range" id="seek" min="0" max="1000" step="1" value="0" aria-label="Posición del clip">
 <div class="transport">
@@ -35,6 +36,13 @@
 </select>
 </div>
 <nav id="clips" aria-label="Acciones de la maga"></nav>
+<section id="gestures" hidden>
+<div class="chooser"><select id="spell" aria-label="Hechizo"></select><select id="intensity" aria-label="Forma"><option value="1">I</option><option value="2">II</option><option selected value="3">III</option></select></div>
+<div id="poses"></div>
+<label>Dirección <input id="direction" type="range" min="-42" max="42" value="0"></label>
+<label>Altura <input id="altitude" type="range" min="-38" max="44" value="5"></label>
+<small id="source"></small>
+</section>
 </aside>
 </main>
 <script type="module" src="./mage/viewer.js"></script>

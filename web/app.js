@@ -429,7 +429,7 @@ async function boot(){
     }
     const standing=scree?.top(state.lon,state.lat,surface)??surface;
     const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.cast,field.cell(state).heat<-.1);
-    spells.render(observer,floor,character.debug?.ruby);
+    spells.render(observer,floor,character.debug?.origin);
     const count=cast.tick(observer,floor,t,moving,left,hasModel,!!state.free,state.body.lift);
     if(frames++%3===0){
       $('gems').value=String(count);

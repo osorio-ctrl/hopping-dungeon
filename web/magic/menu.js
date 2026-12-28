@@ -40,6 +40,11 @@ export function menu(start,reset,activate){
  function update(){
    el.style.setProperty('--orb',spell.color);
    select.value=spell.id;
+   const inspect=$('inspect');
+   if(inspect){
+     inspect.dataset.magic=armed?spell.id:'';
+     inspect.dataset.level=level;
+   }
    $('ingredients').textContent=glyphs[spell.a]+(spell.a===spell.b?' · elige otro para fusionar':' + '+glyphs[spell.b]);
    const tip={
      solar:['Un haz de calor','Tres haces en abanico','Tres haces azules que funden el suelo'],

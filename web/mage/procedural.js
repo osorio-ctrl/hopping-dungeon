@@ -1,3 +1,5 @@
+import {casting} from './gestures.js';
+import {blend} from './matching.js';
 import {clamp} from '../world.js';
 import {point} from '../magic/field.js';
 const {sin,cos,hypot,atan2}=Math;
@@ -57,24 +59,39 @@ export function locks(){
    }
  };
 }
-// Full-body gestures are layered over the authored staff grip. Both hands,
-// the staff and its ruby pivot together around the shoulders.
-const gestures={
- fire:[-.27,.66,.2],water:[.05,-.78,.24],wind:[-.2,1.35,-.32],stone:[-.84,.18,-.12],
- void:[-.98,-.34,.3],lava:[-.8,.5,.32],ice:[-.42,-.94,-.12],mud:[.28,.78,-.22],
- storm:[-1.2,.26,.38],twister:[-.16,1.73,.1],life:[-.63,0,-.25],mist:[-.34,-.4,.24],
- ward:[-.14,-.18,-.18],light:[-.48,.1,.29]
-};
 export function pose(C,actor,rig){
- const nodes=rig.bones.map(b=>actor.getNode(b.name)),hair=locks(),contacts=[];
+ const nodes=actor&&rig.bones.map(b=>actor.getNode(b.name)),hair=locks(),contacts=[];
  const m=rig.bones.map(b=>b.local),restHip=rig.data.nodes[rig.data.skins[0].joints[1]].translation[1];
  let time=0,sink=0;
  const world=i=>rig.bones[i].parent?mul(world(rig.bones.indexOf(rig.bones[i].parent)),m[i]):m[i];
+ const gesture=casting(rig,world,twist);
+ let prior,transition,changeTime=1;
+ const last=m.map(x=>x.slice()),from=m.map(x=>x.slice());
  return function step(action,phase,dt,focus,facing,base,sample,air,cast,body){
    time+=dt;
    // The glTF jump contains its own rise. Let physics carry the body
    // once and retain the authored tuck, arm swing and staff motion.
-   rig.sample(action,phase);
+   if(cast)gesture.prepare();
+   if(cast)rig.sample('Idle',time/rig.clips.Idle.duration%1);
+   else rig.sample(action,phase);
+   const state=cast?'magic':body?.action||action;
+   if(state!==prior){
+     if(prior&&(cast||prior==='magic')){
+       transition=true;changeTime=0;
+       last.forEach((p,i)=>from[i].set(p));
+     }else transition=false;
+     prior=state;
+   }
+   if(transition){
+     changeTime+=dt;
+     const f=clamp(changeTime/.19,0,1);
+     for(const i of [1,2,3,4,7,8,9,10,11,12,13,19,20,21,22,23,24,25,31]){
+       blend(m[i],from[i],1-f*f*(3-2*f));
+     }
+     if(f===1)transition=false;
+   }
+   for(const i of [11,12,13,23,24,25])rig.bones[i].baseline=m[i].slice();
+
    if(body?.action==='Walk'){
      for(const i of [1,3,7,8,9,19,20,21]){
        const rotation=rig.bones[i].rotation;
@@ -91,28 +108,39 @@ export function pose(C,actor,rig){
      const q=at(x,z),h=sample(q.lon,q.lat);
      return Number.isFinite(h)?clamp((h-base)/scale,-.32,.32):0;
    };
-   if(cast){
-     const {spell,progress,level}=cast;
-     const [lift,sweep,lean]=gestures[spell.family];
-     const f=sin(Math.PI*progress),snap=Math.tanh((.49-progress)*9);
-     const amplitude=f*(.66+.11*level),az=sweep*amplitude*snap;
-     twist(m[3],1,az);twist(m[3],0,lean*amplitude*(.28-snap));
-     twist(m[4],1,-az*.76);
-     const hinge=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
-     twist(hinge,0,lift*amplitude*(.44+snap*.56));
-     twist(hinge,2,amplitude*(spell.b-spell.a-5)*.029);
-     for(const id of [11,23,31]){
-       m[id][13]-=.196;m[id].set(mul(hinge,m[id]));m[id][13]+=.196;
-     }
-     for(let i=33;i<=40;i++)for(const j of [0,5,10])m[i][j]=.00001;
-   }
    const u=air?.u||0,v=air?.v||0;
+   const target=cast?.target;
+   let elevation=0,reach=.5,side=0;
+   if(target){
+     const x=(target.lon-focus.lon)*111195*cos(focus.lat*Math.PI/180),y=(target.lat-focus.lat)*111195;
+     const d=hypot(x,y);
+     reach=clamp(d/28,0,1);
+     const floor=sample(target.lon,target.lat);
+     if(d>.5){
+       elevation=clamp(atan2((Number.isFinite(floor)?floor:base)-base-2,d),-.77,.84);
+       side=clamp(atan2(x*s-y*c,x*c+y*s),-.79,.79);
+     }
+   }
+   const motion=gesture.apply(cast,dt,{elevation,reach,side,wind:Math.tanh((u*s-v*c)/12),speed:clamp((body?.speed||0)/6,0,1)});
+   if(cast){
+     for(let i=33;i<=40;i++)for(let j=0;j<12;j++)m[i][j]*=.00001;
+   }
+   for(let i=0;i<33;i++)last[i].set(m[i]);
    const local=localVector(world(4),[s*u-c*v,0,c*u+s*v]);
-   hair(dt,local[0],local[2],time,(i,x,z)=>{twist(m[i],2,x);twist(m[i],0,-z)});
+   hair(dt,local[0]+(motion?.kick||0)*3,local[2]-(motion?.kick||0)*8,time,(i,x,z)=>{twist(m[i],2,x);twist(m[i],0,-z)});
    contacts.length=0;
    const grounded=['Idle','Run','Shield','Attack','Spell'].includes(action)&&focus.range<190;
    if(grounded)for(const i of [7,19]){
-     const [x,y,z]=pos(world(i+2));
+     let [x,y,z]=pos(world(i+2));
+     if(motion){
+       // Anchor the support foot, take a short step with the lead one.
+       const w=motion.weight;
+       y+=motion.compression;
+       if(i===19){
+         x+=.047*w;z+=.071*w;
+         y+=.026*sin(Math.PI*w);
+       }
+     }
      const heel=ground(x,z-.06),toe=ground(x,z+.17);
      const bank=ground(x+.069,z)-ground(x-.069,z);
      const weight=clamp((.30-y)/.095,0,1);
@@ -133,8 +161,11 @@ export function pose(C,actor,rig){
      const sole=world(i+2);
      align(world(i+1),m[i+2],[sole[4],sole[5],sole[6]],[-sin(q.roll*weight),1,sin(q.pitch*weight)]);
    }
-   nodes.forEach((node,i)=>{node.matrix=C.Matrix4.fromArray(m[i])});
-   const [x,y,z]=pos(world(32));
-   return {contacts,ruby:{...at(x,z),h:base+.025+y*scale},wind:[local[0],local[2]]};
+   nodes?.forEach((node,i)=>{node.matrix=C.Matrix4.fromArray(m[i])});
+   const socket=([x,y,z])=>({...at(x,z),h:base+.025+y*scale});
+   const ruby=socket(pos(world(32))),left=pos(world(26)),right=pos(world(14));
+   const origin=motion?.emission==='center'?socket(left.map((n,i)=>(n+right[i])*.5)):
+     motion?.emission==='palm'?socket(left):ruby;
+   return {contacts,ruby,origin,motion,wind:[local[0],local[2]]};
  };
 }
