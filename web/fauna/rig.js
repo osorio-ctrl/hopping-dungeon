@@ -117,25 +117,49 @@ function rotate(buf,base,joint,i,angle,scale=1){
     buf[p+3]=a*tx+b*ty+d*tz+(parent<0?0:buf[j+3]);
   }
 }
+// Derive each leg's lateral position and bend plane from its weighted mesh
+// in the high LOD. The far mesh uses the same pivots when changing detail.
+function fitLegs(rig,vertices,height){
+  if(rig.joints[1]?.name!=='neck')return;
+  for(let i=4;i<16;i++){
+    const joint=rig.joints[i];
+    let x=0,y=0,sum=0;
+    for(let k=0;k<vertices.length;k+=11){
+      const w=vertices[k+8]===i?1-vertices[k+10]:vertices[k+9]===i?vertices[k+10]:0;
+      if(!w)continue;
+      const falloff=(vertices[k+2]-joint.z)/(.13*height);
+      const weight=w/(1+falloff*falloff);
+      x+=vertices[k]*weight;y+=vertices[k+1]*weight;sum+=weight;
+    }
+    if(sum>.001){
+      joint.x=x/sum;
+      joint.y+=clamp(y/sum-joint.y,-height*.12,height*.12)*.78;
+    }
+  }
+}
 export function pose(s,rig,a,t,buf,base){
   const phase=a.phase,swing=Math.sin(phase),moving=sat(a.speed/Math.max(.1,s.size*.59));
   const air=sat(a.alt*3),idle=Math.sin(t*1.56+a.variation*21);
   const grazing=['carroñeo','alimentación','caza'].includes(a.action)&&a.speed<.16;
+  const browse=a.browse??+grazing;
+  const scan=Math.sin(t*.82+a.variation*41)*Math.sin(t*.37+a.variation*7);
   for(let i=0;i<rig.joints.length;i++){
     let theta=0,scale=1;
     if(a.dead){theta=i===0?1.36:0;}
     else if(['paw','hoof','hop'].includes(s.body)){
-      const hop=s.body==='hop',stride=hop?.2:.42;
+      const hop=s.body==='hop',stride=hop?.36:.53;
       if(!i)theta=.014*idle+.021*swing*moving;
-      else if(i===1)theta=grazing?-.89+.06*idle:idle*.069-swing*.072*moving;
-      else if(i===2)theta=idle*.11-a.turn*.32;
+      else if(i===1)theta=-browse*(s.body==='hoof'?1.04:.65)+.135*idle+.08*scan-.12*Math.cos(2*phase)*moving;
+      else if(i===2)theta=scan*.52*(1-.67*browse)+idle*.09-a.turn*.46;
       else if(i===3)theta=.23*Math.sin(phase*.53)+.09*idle;
       else{
         const limb=Math.floor((i-4)/3),joint=(i-4)%3,fore=limb%2===0;
-        const sign=hop?(fore?1:-1):limb===0||limb===3?1:-1;
-        const swingPhase=phase+(a.speed>s.size*1.5&&!hop?(limb>=2?.76:0)+(fore?0:2.08):sign<0?Math.PI:0);
+        const walk=[0,1.5,1,.5][limb]*Math.PI;
+        const trot=limb===0||limb===3?0:Math.PI;
+        const swingPhase=phase+(hop?(fore?0:Math.PI):a.speed>s.size*1.5?trot:walk);
         const lift=Math.max(0,Math.cos(swingPhase))*moving;
-        theta=joint===0?Math.sin(swingPhase)*stride*moving:joint===1?(fore?-.57:.61)*lift:(fore?.4:-.5)*lift;
+        const flex=(fore?-.86:.93)*lift;
+        theta=joint===0?Math.sin(swingPhase)*stride*moving-.42*flex:joint===1?flex:-.69*flex;
       }
     }else if(s.body==='fish'||s.body==='whale'){
       if(i>0&&i<6)theta=(.04+.018*i)*Math.sin(phase-i*.64)+.08*a.turn;
@@ -187,6 +211,7 @@ export function decode(bytes,s){
         vertices[k+2]/(high[2]-low[2]),vertices[k+7]);
       vertices[k+8]=a;vertices[k+9]=b;vertices[k+10]=w;
     }
+    if(!level)fitLegs(rig,vertices,high[2]-low[2]);
     levels.push({vertices,indices});
   }
   return {levels,rig,height:high[2]-low[2],texture:new Uint8Array(bytes,p)};

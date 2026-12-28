@@ -1,6 +1,7 @@
+import {aperture} from '../mage/visibility.js';
 import {bytes} from '../assets.js';
 import {bones,decode,pose} from './rig.js';
-import {species} from './species.js';
+import {species,displaySize} from './species.js';
 import {distance,maturity} from './ecology.js';
 import {clamp} from '../world.js';
 
@@ -17,6 +18,7 @@ uniform vec3 cameraLocal;
 out vec2 st;
 out vec3 normal;
 out vec4 tone;
+out vec3 eyeSpace;
 mat3x4 skin(int b){
   ivec2 p=ivec2(3*b,int(rotation.w));
   return mat3x4(texelFetch(palette,p,0),texelFetch(palette,p+ivec2(1,0),0),texelFetch(palette,p+ivec2(2,0),0));
@@ -47,7 +49,8 @@ void main(){
   tone=vec4(life.x*clarity,life.y,depth,life.w);
   normal=mat3(czm_model)*frame*n;
   st=animalUV;
-  gl_Position=czm_modelViewProjection*vec4(v,1.);
+  eyeSpace=(czm_modelView*vec4(v,1.)).xyz;
+  gl_Position=czm_projection*vec4(eyeSpace,1.);
 }`;
 const fs=`
 uniform sampler2D coat;
@@ -55,7 +58,11 @@ uniform vec4 lightDir;
 in vec2 st;
 in vec3 normal;
 in vec4 tone;
+in vec3 eyeSpace;
+uniform vec4 mageWindow;
+${aperture}
 void main(){
+  if(betweenMageAndEye(eyeSpace,mageWindow))discard;
   float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
   if(mask>tone.x)discard;
   vec3 col=texture(coat,st).rgb;
@@ -72,7 +79,7 @@ void main(){
 const stride=12,states=11;
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 export function renderer(C,scene,mobile,info){
-  const {context}=scene,V=C.Cartesian3,M=C.Matrix4,limit=mobile?82:154;
+  const {context}=scene,V=C.Cartesian3,M=C.Matrix4,limit=mobile?112:206;
   const data=new Float32Array(limit*bones*12);
   const palette=new C.Texture({context,width:bones*3,height:limit,flipY:false,
     pixelFormat:C.PixelFormat.RGBA,pixelDatatype:C.PixelDatatype.FLOAT,
@@ -96,15 +103,19 @@ export function renderer(C,scene,mobile,info){
       ...[0,1,2].map(j=>attributes(instances,4+j,4,stride,4*j,1))]});
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,pass:C.Pass.OPAQUE,renderState:state,
       count:level.indices.length,primitiveType:C.PrimitiveType.TRIANGLES,
-      uniformMap:{coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
+      uniformMap:{mageWindow:()=>scene.globe.material.uniforms.mageWindow,coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
     return {packed,instances,draw,count:0};
   }
   function dispose(b){for(const l of b.levels)l.draw.vertexArray.destroy();b.coat.destroy();}
   async function load(id){
     loads.add(id);running++;
     try{
-      const stream=new Blob([await bytes('fauna/models/'+id+'.bin')]).stream().pipeThrough(new DecompressionStream('gzip'));
-      const model=decode(await new Response(stream).arrayBuffer(),species[id]);
+      let buffer=await bytes('fauna/models/'+id+'.bin');
+      if(new DataView(buffer).getUint16(0)===0x1f8b){
+        const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+        buffer=await new Response(stream).arrayBuffer();
+      }
+      const model=decode(buffer,species[id]);
       const image=await createImageBitmap(new Blob([model.texture],{type:'image/webp'}));
       if(destroyed)image.close();else prepared.push({id,model,image});
     }catch(error){console.warn('Fauna',id,error);info.errors++;loads.delete(id);}
@@ -134,19 +145,19 @@ export function renderer(C,scene,mobile,info){
     let pending=0;
     for(const a of actors){
       const s=species[a.kind],d=distance(a,observer);
-      const max=s.small?(s.body==='fungus'?35:Math.max(5,s.size*135)):s.air?282:s.water?219:184;
+      const max=s.small?(s.body==='fungus'?35:Math.max(5,s.size*135)):s.air?318:s.water?278:288;
       if(d>max+48)continue;
       const model=cache.get(s.id);
       if(!model&&!loads.has(s.id))queue.set(s.id,Math.min(d,queue.get(s.id)??Infinity));
-      if(!model&&d<85)pending++;
+      if(!model&&d<(s.small?max:85))pending++;
       if(!model||d>max)continue;
       model.used=t;
       const g=ground(a);
       if(!g||!s.air&&s.water!==g.water)continue;
-      const size=s.size*(.92+.16*a.variation)*(.37+.63*Math.sqrt(maturity(a,utc)))*
+      const size=displaySize(s,model.height)*(.92+.16*a.variation)*(.37+.63*Math.sqrt(maturity(a,utc)))*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
       const alt=a.dead?0:a.alt;
-      const height=g.h+(s.water?alt-model.height*size*.47:alt);
+      const height=g.h+(s.water?alt-model.height*size*(s.body==='whale'?.62:.65):alt);
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
       const ex=pos.x-eye.x,ey=pos.y-eye.y,ez=pos.z-eye.z;
       const length=Math.sqrt(ex*ex+ey*ey+ez*ez);
@@ -172,8 +183,10 @@ export function renderer(C,scene,mobile,info){
       const {a,s,model,x,y,z,length,size,fade,depth}=list[i];
       const level=model.levels[+(length>size*(mobile?15:23)+4)];
       if(!live.has(level)){level.count=0;live.add(level);}
-      const freq=s.body==='fly'?10:s.air?1.6:s.water?.65:Math.min(3.5,a.speed/(size*1.3));
-      if(!a.dead)a.phase=(a.phase+dt*6.283*(freq+.07))%6.2831853;
+      const freq=s.body==='fly'?10:s.air?1.6:s.water?.65:Math.min(3.5,a.speed/Math.max(.15,model.height*size*.91));
+      const eating=['carroñeo','alimentación','caza'].includes(a.action)&&a.speed<.16;
+      a.browse=(a.browse||0)+(+eating-(a.browse||0))*(1-Math.exp(-dt*4));
+      if(!a.dead)a.phase=(a.phase+dt*6.283*freq)%6.2831853;
       pose(s,model.rig,a,t/1000,data,i*bones*12);
       const h=a.heading,cs=Math.cos(h),sn=Math.sin(h);
       const tilt=clamp((a.slopeX||0)*cs-(a.slopeY||0)*sn,-.78,.78);
@@ -185,6 +198,7 @@ export function renderer(C,scene,mobile,info){
       p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water?depth:0;p[l+11]=a.dead?1:0;
     }
     info.submitted=count;info.models=cache.size;
+    info.nearby=list.slice(0,count).filter(v=>v.length<42&&!v.a.dead).length;
     return info.ready;
   }
   scene.primitives.add({

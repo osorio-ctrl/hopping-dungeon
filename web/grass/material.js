@@ -26,6 +26,12 @@ ${coverSource}
 in vec3 grassInfo;
 uniform sampler2D grassNoise;
 uniform vec3 player;
+uniform vec4 herd0,herd1,herd2,herd3,herd4,herd5,herd6,herd7;
+vec2 brushing(vec3 root,vec4 track){
+  vec2 p=root.xy-track.xy;
+  float weight=max(0.,1.-dot(p,p)/max(.001,track.w*track.w));
+  return p*(weight*weight*3.8/max(.15,track.w))*max(0.,1.-abs(root.z-track.z)*.46);
+}
 uniform vec3 viewPos;
 uniform float seconds;
 uniform float visibility;
@@ -69,6 +75,12 @@ void main(){
   float push=.85*(1.-smoothstep(0.,1.25,distanceXZ))*
     (1.-smoothstep(.5,1.5,abs(grassRoot.z-player.z)));
   vec2 bend=flow/max(14.,length(flow))*(.48+.65*wind)+push*offset/max(distanceXZ,.001);
+  if(distanceXZ<40.&&herd0.w>0.){
+    vec3 blade=vec3(grassRoot.xy-player.xy,grassRoot.z);
+    vec2 pressure=brushing(blade,herd0)+brushing(blade,herd1)+brushing(blade,herd2)+brushing(blade,herd3)
+       +brushing(blade,herd4)+brushing(blade,herd5)+brushing(blade,herd6)+brushing(blade,herd7);
+    bend+=pressure*vec2(1.,-1.)/max(1.,length(pressure));
+  }
   float compression=clamp(length(bend)*.65,0.,.65);
   float farScale=smoothstep(24.,reach*.32,distanceXZ);
   float r=fract(seed*17.371);

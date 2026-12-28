@@ -1,3 +1,4 @@
+import {populate,openingGroup} from './population.js';
 import {archive} from './archive.js';
 import {cellAt,vicinity,shift,delta,distance,seedCell,simulate,maturity} from './ecology.js';
 import {renderer} from './render.js';
@@ -7,8 +8,9 @@ import {surfaceHeight} from '../grass/horizon.js';
 
 const modes={graze:'herbívoro',mixed:'omnívoro',hunt:'carnívoro',insects:'insectívoro',rot:'descomponedor',
   carrion:'carroñero',decay:'detritívoro',nectar:'polinizador',plankton:'planctívoro'};
-export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look){
+export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact){
   const info={storage:'sesión',cells:0,population:0,models:0,submitted:0,errors:0};
+  const tracks=scene.herdTracks=Array.from({length:8},()=>new C.Cartesian4());
   const ledger=archive(info),view=renderer(C,scene,mobile,info);
   const active=new Map(),point=new C.Cartographic(),visual=new Map();
   const journal=document.getElementById('wildlife'),log=document.getElementById('wildlifeLog');
@@ -24,6 +26,31 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look){
     const lake=lakes.contains(p.lon,p.lat);
     return {h,water:lake||h<.2,lake};
   }
+  function localGround(p){
+    const g=ground(p);
+    if(!g)return;
+    const h=exact(p.lon,p.lat);
+    if(Number.isFinite(h)){g.h=h;g.water=g.lake||h<.2;}
+    return g;
+  }
+  function visibility(p,g,s){
+    const eye=scene.camera.positionCartographic;
+    const origin={lon:eye.longitude*180/Math.PI,lat:eye.latitude*180/Math.PI};
+    const {dx,dy,d}=delta(origin,p);
+    const z=g.h+(s.water?0:s.size*1.12);
+    const center=C.Cartesian3.fromDegrees(p.lon,p.lat,z);
+    const xy=C.SceneTransforms.worldToWindowCoordinates(scene,center);
+    if(!xy)return -1000;
+    const x=xy.x/scene.canvas.clientWidth,y=xy.y/scene.canvas.clientHeight;
+    let score=10-Math.abs(Math.abs(x-.5)-.23)*15-Math.abs(y-.5)*12-d*.09;
+    if(x<.07||x>.93||y<.1||y>.88)score-=80;
+    for(let i=1;i<9;i++){
+      const t=i/9,q=shift(origin,dx*t,dy*t),h=exact(q.lon,q.lat);
+      if(scree.top(q.lon,q.lat,h)>eye.height+(z-eye.height)*t-.18)return score-50;
+    }
+    return score;
+  }
+  let batch=0,opening=true,loadedAt;
   function begin(observer,t){
     const key=cellAt(observer.lon,observer.lat).key;
     if(anchor===key)return;
@@ -37,10 +64,10 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look){
     for(const [id,a] of visual)if(distance(observer,a)>510)visual.delete(id);
     ledger.read(pending).then(known=>{if(sequence===ticket)waiting={known,pending};});
   }
-  function fill(t){
+  function fill(t,observer,first){
     if(!waiting||!flora.lookup)return;
     const {pending,known}=waiting;
-    for(let n=0;n<5&&pending.length;n++){
+    for(let n=0;n<3&&pending.length;n++){
       const p=pending.shift();
       let record=known.get(p.key);
       if(!record){
@@ -55,6 +82,13 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look){
           if(floor)a.z=floor.h;
           return !floor||s.air||floor.water===s.water;
         });
+      }
+      const base=sample(data,p.lon,p.lat);
+      const fallback=ground(p)??{h:Math.max(0,base.height),water:base.height<=0};
+      populate(record,p,flora.lookup,q=>ground(q)??fallback,-base.height,utc);
+      if(first&&opening&&p.key===anchor){
+        openingGroup(record,observer,flora.lookup,localGround,utc,visibility);
+        opening=false;loadedAt=t;
       }
       active.set(p.key,record);
     }
@@ -87,8 +121,9 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look){
     if(!ordered.length)fragment.append('Acércate a la superficie para buscar rastros.');
     log.replaceChildren(fragment);
   }
-  function tick(observer,floor,t,date,beam,player){
+  function tick(observer,floor,t,date,beam,player,first){
     utc=date;
+    for(const v of tracks)v.w=0;
     if(observer.range>740||!Number.isFinite(floor)){
       view.hide();actors=[];
       if(anchor){save();active.clear();cells=[];sequence++;anchor=waiting=null;visual.clear();}
@@ -96,21 +131,21 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look){
       return true;
     }
     begin(observer,t);
-    fill(t);
+    fill(t,observer,first);
     const elapsed=Math.min(.28,(t-last)*.001);
-    if(elapsed>=(mobile?.17:.125)||actors.length===0){
+    if(first||elapsed>=(mobile?.14:.10)||actors.length===0){
       last=t;
       // Detached cameras do not scare animals. Keep a local spatial index
       // around the observer but only flee from the physical player.
-      simulate(cells,observer,utc,elapsed,ground,player);
+      if(!first&&elapsed>0)simulate(cells,observer,utc,elapsed,ground,player,batch++);
       actors=cells.flatMap(c=>c.animals);
       info.cells=cells.length;info.population=actors.length;
       if(t-lastSaved>12000){save();lastSaved=t;}
     }
-    const render=[];
+    const render=[],near=[];
     for(const a of actors){
       const s=species[a.kind],d=distance(observer,a);
-      if(d>335)continue;
+      if(d>332||s.small&&d>55)continue;
       let v=visual.get(a.id);
       if(!v){
         v={...a,stamp:t,next:0,angle:a.heading};
@@ -124,22 +159,31 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look){
       v.heading+=Math.atan2(Math.sin(a.heading-v.heading),Math.cos(a.heading-v.heading))*blend;
       v.alt+=((a.dead?0:a.alt)-v.alt)*blend;
       v.action=a.action;v.turn=a.turn;v.speed=a.speed;v.dead=a.dead;v.mass=a.mass;
-      if(t>v.next||step.d>.12){
+      if(t>v.next||step.d>(d<50?.12:2.5)){
         v.next=t+(d<36?90:365)+a.variation*50;
-        const g=ground(v);
+        const g=d<42&&!s.air?localGround(v):ground(v);
         v.g=g;
         if(!g)continue;
         if(!s.air&&!s.water&&!s.small&&d<67){
-          const r=Math.min(.7,s.size*.28),east=ground(shift(v,r,0)),north=ground(shift(v,0,r));
+          const r=Math.min(1.1,s.size*.52),probe=d<42?localGround:ground,east=probe(shift(v,r,0)),north=probe(shift(v,0,r));
           v.slopeX=east?(east.h-g.h)/r:0;v.slopeY=north?(north.h-g.h)/r:0;
           if(d<22)g.h=scree.top(v.lon,v.lat,g.h);
         }
       }
+      if(d<36&&v.g&&!s.small&&!s.air&&!s.water)near.push({v,d,s});
       render.push(v);
+    }
+    near.sort((a,b)=>a.d-b.d);
+    for(let i=0;i<Math.min(near.length,tracks.length);i++){
+      const {v,d,s}=near[i],q=delta(observer,v);
+      C.Cartesian4.fromElements(q.dx,q.dy,v.g.h,Math.min(3.3,s.size*1.24)*Math.min(1,(36-d)/6),tracks[i]);
     }
     if(journal.open&&t>nextList){describe(observer);nextList=t+1700;}
     const ready=view.tick(observer,floor,render,t,utc,beam,v=>v.g);
-    return ready||t-loadTime>3500;
+    // Close groups and their models must be present before fading in.
+    if(!first)return ready;
+    if(!loadedAt||waiting&&cells.length<9)return t-loadTime>12000;
+    return ready||t-loadedAt>9000;
   }
   return {tick,info,save,get cells(){return cells;},get actors(){return actors;}};
 }

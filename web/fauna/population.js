@@ -1,0 +1,107 @@
+import {animal,habitat,shift,span,suitable,distance} from './ecology.js';
+import {species,catalog} from './species.js';
+import {seed} from '../world.js';
+
+function chooseGroup(p,env,ground,depth,r,sky=false,opening=false,nearby=null){
+  const zone=habitat(env,ground.h,p,ground.lake,depth);
+  const possible=catalog.filter(s=>!s.small&&s.air===sky&&suitable(s,zone,env.realm,p));
+  if(sky)return possible[Math.floor(r()*possible.length)];
+  // Keep the existing predators. Fill the gaps with grazing groups, schools
+  // and occasional omnivores, using the local habitat even on mixed coastlines.
+  const local=possible.filter(s=>s.water===ground.water);
+  if(ground.water){
+    const swimmers=local.filter(s=>s.size>.48&&s.size<=4.5&&
+      (s.body==='whale'||s.body==='fin'||s.diet!=='hunt'||s.id==='bluefin-tuna'));
+    if(swimmers.length&&(opening||r()<.39)){
+      const surfacing=swimmers.find(s=>s.body==='whale');
+      if(opening&&surfacing)return surfacing;
+      return swimmers[Math.floor(r()*swimmers.length)];
+    }
+  }
+  const peaceful=local.filter(s=>s.diet!=='hunt'&&s.size<7&&s.id!=='brown-rat');
+  const large=peaceful.filter(s=>s.size>=(ground.water?.4:1)&&s.diet!=='carrion');
+  const pool=large.length&&(opening||r()<.8)?large:peaceful.length?peaceful:local.filter(s=>s.size<5);
+  const other=nearby&&pool.filter(s=>!nearby.has(s.id));
+  const options=other?.length?other:pool;
+  return options[Math.floor(r()*options.length)];
+}
+function place(c,s,p,utc,r,heading,g,alt){
+  const id=c.key+'#'+c.serial++;
+  const a=animal(s,id,p,utc,r(),c.serial%2);
+  a.birthCell=c.key;a.heading=heading;a.z=g.h;
+  a.energy=.71+r()*.25;
+  if(alt!=null)a.alt=alt;
+  c.animals.push(a);
+  return a;
+}
+
+// One upgrade for existing saves, including cells which used to be almost
+// empty. Never replace an existing individual or refill a hunted group.
+export function populate(c,cell,lookup,ground,depth,utc){
+  if(c.residents)return;
+  c.residents=1;
+  const {i,j}=cell;
+  let n=0;
+  const r=()=>seed(i,j,17329+n++);
+  const patch=span/4;
+  for(let k=0;k<19;k++){
+    const sky=k>=16;
+    const x=sky?(r()-.5)*.8*span:(k%4-1.5+(r()-.5)*.54)*patch;
+    const y=sky?(r()-.5)*.8*span:(Math.floor(k/4)-1.5+(r()-.5)*.54)*patch;
+    const center=shift(cell,x,y);
+    const g=ground(center);
+    if(!g)continue;
+    const s=chooseGroup(center,lookup(center.lon,center.lat),g,depth,r,sky);
+    if(!s)continue;
+    const herd=c.key+':resident:'+k,dir=r()*Math.PI*2;
+    const count=s.size>3.5?2:s.water&&s.size<.6?5:2+Math.floor(r()*2);
+    const spread=Math.max(5,s.size*3.1);
+    for(let m=0;m<count;m++){
+      const p=shift(center,(m-(count-1)*.5)*spread*.66,(r()-.5)*spread);
+      const floor=ground(p);
+      if(!floor||!sky&&floor.water!==s.water)continue;
+      const a=place(c,s,p,utc,r,dir+r()*.45,floor,sky?6+k%3*7+r()*3:null);
+      a.herd=herd;
+    }
+  }
+}
+
+// Only during the initial loading screen. This group becomes part of the
+// same saved ecology as every other animal. Walking never calls this routine.
+export function openingGroup(c,player,lookup,ground,utc,score){
+  if(c.arrival)return;
+  const g=ground(player);
+  if(!g)return;
+  let n=7904;
+  const r=()=>seed(c.serial,Math.floor(player.lat*1e5),++n);
+  const env=lookup(player.lon,player.lat);
+  const nearby=new Set(c.animals.filter(a=>distance(a,player)<19).map(a=>a.kind));
+  const s=chooseGroup(player,env,g,400,r,false,true,nearby);
+  if(!s)return;
+  const heading=player.heading,cs=Math.cos(heading),sn=Math.sin(heading);
+  const count=s.size>3||s.body==='whale'?2:4,chosen=[];
+  for(const side of [-1,1]){
+    const candidates=[];
+    for(const ahead of s.size>2.5?[8,13,19,26,35]:[4,8,13,19,26,35]){
+      const across=side*(ahead===4?4.45:ahead===8?3.35:4.35+ahead*.18);
+      const p=shift(player,sn*ahead+cs*across,cs*ahead-sn*across);
+      const floor=ground(p);
+      if(!floor||floor.water!==s.water)continue;
+      const mark=score(p,floor,s);
+      if(Number.isFinite(mark))candidates.push({p,floor,mark});
+    }
+    candidates.sort((a,b)=>b.mark-a.mark);
+    for(const {p,floor} of candidates){
+      if(chosen.some(a=>distance(a,p)<Math.max(4,s.size*2)))continue;
+      if(c.animals.some(a=>!a.dead&&!species[a.kind].small&&distance(a,p)<s.size*1.6))continue;
+      const a=place(c,s,p,utc,r,heading+side*(chosen.length%2?.36:1.1),floor,s.water?-.12:null);
+      a.herd=c.key+':arrival';a.action='explorar';
+      if(s.body==='whale')a.dive=1.3-a.variation*5;
+      a.target=shift(p,Math.sin(a.heading)*4,Math.cos(a.heading)*4);
+      a.wait=7;
+      chosen.push(a);
+      if(chosen.length>=count/2*(side===-1?1:2))break;
+    }
+  }
+  if(chosen.length)c.arrival=true;
+}

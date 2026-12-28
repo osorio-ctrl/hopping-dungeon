@@ -1,5 +1,5 @@
 import {orbitCamera} from './mage/camera.js';
-import {species} from './fauna/species.js';
+import {species,worldScale} from './fauna/species.js';
 import {shift} from './fauna/ecology.js';
 import {wildlife} from './fauna/system.js';
 import {characterShadow} from './mage/shadows.js';
@@ -273,7 +273,7 @@ async function boot(){
       setSpin(false);dome.ui.reset();
     }
     menu.toggle();
-  });
+  },ground);
   // Observe a real member of the population. The first camera input releases
   // tracking, and returning to the mage leaves her exactly where she was.
   function observe(){
@@ -283,12 +283,12 @@ async function boot(){
     if(!p||!a||a.dead||last&&Object.keys(last).some(k=>p[k]!==last[k])){
       watching=null;return;
     }
-    const s=species[a.kind],r=Math.max(s.small?.64:2.4,s.size*(s.air?4.1:2.95));
+    const s=species[a.kind],r=Math.max(s.small?.64:2.4,s.size*worldScale*(s.air?3.4:2.45));
     const heading=watching.azimuth;
     const offset=shift(a,-Math.sin(heading)*r,-Math.cos(heading)*r);
     const surface=ground(a.lon,a.lat),base=ground(offset.lon,offset.lat);
     if(!Number.isFinite(surface)||!Number.isFinite(base))return;
-    const target=surface+a.alt+(s.water?0:s.size*.43);
+    const target=surface+a.alt+(s.water?0:s.size*worldScale*.36);
     const altitude=Math.max(1.7+Math.max(0,base),target+r*(s.water?.76:.24));
     watching.pose={...offset,altitude,heading,pitch:Math.atan2(target-altitude,r)};
     Object.assign(p,watching.pose);
@@ -538,7 +538,7 @@ async function boot(){
       grass.tick(observer,floor,t);
       flora.tick(observer,floor,t,dome.info.shared.beam);
     }
-    const animalsReady=ready&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state);
+    const animalsReady=ready&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first);
     // A detached view can evict the player's terrain tile. Retain her floor.
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);

@@ -97,3 +97,23 @@ export const catalog=table.trim().split('\n').map(line=>{
     water,air,small:body==='fly'||body==='bug'||body==='fungus'};
 });
 export const species=Object.fromEntries(catalog.map(s=>[s.id,s]));
+
+// The 1.697 m mage mesh is drawn at 2.15 world units per metre. Match
+// adult standing heights (including head) instead of treating a model's
+// longest axis, which can include the tail, as its standing height.
+const adults={
+  chamois:1.09,mouflon:1.06,'red-deer-hind':1.63,'roe-deer':1.07,'fallow-deer':1.45,
+  'gray-wolf':1.02,'red-fox':.58,'wild-boar':1.02,'walking-brown-bear':1.53,
+  'european-badger':.39,'european-brown-hare':.51,'mountain-hare':.46,marmot:.39,
+  'mountain-goat':1.33,'white-tailed-deer-buck':1.81,'american-bison':1.92,
+  raccoon:.44,'black-bear':1.21,'grizzly-bear':1.62,'wild-coyote':.86,'mountain-lion':.91,
+  moose:2.74,reindeer:1.94,caribou:1.92,'arctic-hare':.47,'arctic-wolf':.96,'arctic-fox':.49,
+  'musk-ox':1.45,'polar-bear':1.74,'wild-yak':2.08,'snow-leopard':.83,'fennec-fox':.39,
+  'dromedary-camel':2.45,'african-lion':1.35,gazelle:1.12,'grevys-zebra':2.05,
+  'african-elephant':3.45,giraffe:5.28,'brown-hyena':1.04,'blue-wildebeest':1.59,
+  'bongo-antelope':1.86,leopard:.92,'bengal-tiger':1.26,pangolin:.36,antelope:1.32,
+  jaguar:1.04,tapir:1.29,'giant-anteater':.92,'maned-wolf':1.25,vicuna:1.41,guanaco:1.73,
+  'red-kangaroo':1.67,wallaby:1.01,'brown-rat':.16
+};
+export const worldScale=2.15;
+export const displaySize=(s,height)=>worldScale*(adults[s.id]?adults[s.id]/height:s.size);

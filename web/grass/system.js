@@ -57,6 +57,7 @@ export function grassLayer(C,scene,mobile,shift,inLake){
     material.uniforms.tuftAtlas=atlas;
     shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:attributes});
     uniformMap={...shadeMap(material.uniforms),...plantUniforms(material.uniforms),airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
+      ...Object.fromEntries(Array.from({length:8},(_,i)=>['herd'+i,()=>scene.herdTracks[i]])),
       grassAtlas:()=>atlas,grassNoise:()=>wind,player:()=>player,viewPos:()=>view,
       detailPhase:()=>material.uniforms.detailPhase,
       sunWorld:()=>material.uniforms.sunWorld,

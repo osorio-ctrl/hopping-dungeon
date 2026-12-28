@@ -6,7 +6,13 @@ El mundo mantiene hasta 25 celdas próximas de unos 168 metros de lado. El regis
 
 El hábitat, la región, la época y el grupo influyen en la presencia y el comportamiento. Los desplazamientos, la alimentación, la depredación y el cortejo se simulan en las celdas activas. Las rutas migratorias y la reproducción son aproximaciones para el juego. La edad y la descomposición se actualizan al regresar.
 
+Durante la carga inicial se preparan los modelos próximos y un grupo residente en el campo de visión de la cámara. Se priorizan puntos con terreno despejado. El grupo pasa al registro de la zona y puede dispersarse. Al caminar, las celdas se preparan por delante del límite de dibujo. Cada celda se divide en 16 áreas de alimentación y tiene hasta tres grupos aéreos adicionales según el hábitat. Las partidas anteriores reciben la nueva distribución una sola vez por celda y conservan los individuos existentes.
+
+La simulación actualiza con más frecuencia los animales cercanos. Los límites de dibujo son 112 individuos en móvil y 206 en ordenador. El relieve, la vegetación y la dirección de la vista determinan cuántos se ven.
+
 ## Modelos y animación
+
+El juego usa la misma conversión de escala que la maga. Para los mamíferos terrestres se ajusta la altura adulta estimada por especie a la altura de la malla. La edad y la variación individual cambian la talla. Las articulaciones se ajustan a los vértices de cada pata y se comparten entre los dos niveles de detalle. El cuello y la cabeza reaccionan al paso, al giro y a la alimentación.
 
 Los modelos originales proceden de colecciones de Mint con licencia CC0. Incluyen fauna de bosque, sabana, zonas polares y marinas, aves, insectos y hongos. Cada archivo de `web/fauna/models` contiene dos niveles de detalle, geometría cuantizada y una textura comprimida. El juego aplica un esqueleto procedural según el tipo anatómico y mezcla hasta dos influencias por vértice. El buitre, el ganso, el cuervo y la gaviota usan alas adaptadas del modelo de halcón en vuelo. Las animaciones son aproximaciones por grupo anatómico.
 

@@ -135,7 +135,7 @@ export function advanceCell(c,utc){
       // Succession starts on the remains themselves. Fruiting bodies grow
       // from spores after damp organic material has begun to break down.
       if(!a.colonized&&!s.water&&!s.small&&utc-a.dead>=day&&utc-a.dead<day*16&&
-          !['ice','desert','tundra'].includes(c.zone)&&c.animals.length<42){
+          !['ice','desert','tundra'].includes(c.zone)&&c.animals.length<135){
         a.colonized=true;
         for(const kind of ['common-housefly','brown-mushroom']){
           const r=seed(c.serial,a.dead/day|0,73),id=c.key+'#'+c.serial++;
@@ -146,7 +146,7 @@ export function advanceCell(c,utc){
       const mass=a.mass;
       a.mass*=Math.exp(-days*(s.water?.24:.14));
       c.fertility=Math.min(1,c.fertility+(mass-a.mass)*.08);
-    }else if(a.due&&utc>=a.due&&c.animals.length<45){
+    }else if(a.due&&utc>=a.due&&c.animals.length<145){
       const id=c.key+'#'+c.serial++,r=seed(c.serial,a.born/day|0,74);
       const baby=animal(s,id,shift(a,s.size*.36,0),utc,r,r>.5?1:0,true);
       baby.mother=a.id;baby.father=a.mate;baby.herd=a.herd;baby.birthCell=c.key;
@@ -181,7 +181,7 @@ function feed(a,c,target,dt){
 
 // Neighbourhoods are spatially indexed. An animal can cross a cell boundary
 // without changing identity, losing its partner, or teleporting back home.
-export function simulate(records,observer,utc,dt,ground,player=observer){
+export function simulate(records,observer,utc,step,ground,player=observer,batch=null){
   const active=[],bins=new Map(),cells=new Map(),byId=new Map();
   for(const c of records){
     cells.set(c.key,c);advanceCell(c,utc);
@@ -197,6 +197,12 @@ export function simulate(records,observer,utc,dt,ground,player=observer){
   for(const row of active){
     const {a,c,k,x,y}=row,s=species[a.kind];
     if(a.dead)continue;
+    // Stagger far-away agents. Their elapsed time is carried into the
+    // next update, while close interactions always run at the full rate.
+    const period=batch==null||row.d<90?1:row.d<230?3:8;
+    const dt=Math.min(1.3,step+(a.deferred||0));
+    if(period>1&&(batch+(a.variation*997|0))%period){a.deferred=dt;continue;}
+    a.deferred=0;
     const juvenile=maturity(a,utc)<1;
     const month=season(utc,a.lat),migrationDir=migration(s,month,a.lat);
     const rut=!s.rut||month===s.rut||month===s.rut%12+1;
@@ -228,7 +234,7 @@ export function simulate(records,observer,utc,dt,ground,player=observer){
              a.cooldown<utc&&b.cooldown<utc&&a.energy>.48&&b.energy>.48&&a.mother!==b.id&&b.mother!==a.id&&
              (!a.mother||a.mother!==b.mother)){mate=b;mateD=l;}
           if(l<buddy&&b.herd===a.herd){friend=b;buddy=l;}
-          const gap=clamp(s.size*.68,.025,6);
+          const gap=clamp(s.size*1.43,.025,12);
           if(l<gap&&l>.001){avoidX+=dx/l*(1-l/gap);avoidY+=dy/l*(1-l/gap);}
         }else{
           if(l<threat&&canHunt(t,a)&&b.energy<.63){threat=l;danger=b;}
@@ -250,7 +256,7 @@ export function simulate(records,observer,utc,dt,ground,player=observer){
       continue;
     }
     const radius=clamp(s.size*.55,.04,4),pace=s.body==='fly'?1.5:s.small?.14:s.air?7:s.water?clamp(s.size*1.25,.38,4):clamp(s.size*.76,.36,1.9);
-    const fear=s.air?6:s.small?1.1:s.water?4:s.diet==='hunt'?6:15;
+    const fear=s.air?6:s.small?1.1:s.water?4:s.diet==='hunt'?5:player.body?.speed>3?13:player.body?.speed>.1?8:3.8;
     let arrival=Infinity,action='explorar',heading=a.heading,v=pace,alt=s.air?(s.body==='fly'?.65:14+15*a.variation):0;
     const mother=juvenile&&byId.get(a.mother);
     const flee=distance(a,player)<fear&&Math.abs((a.alt||0))<8;
@@ -307,7 +313,7 @@ export function simulate(records,observer,utc,dt,ground,player=observer){
         }
       }
       v=pace*1.15;a.home={lon:a.lon,lat:a.lat};
-    }else if(resting&&!s.water&&s.body!=='wing'){
+    }else if(resting&&!s.water&&!s.air&&a.variation<.68){
       action='reposo';v=0;alt=0;
     }else{
       a.wait=(a.wait||0)-dt;
@@ -332,6 +338,7 @@ export function simulate(records,observer,utc,dt,ground,player=observer){
       a.dive=(a.dive??a.phase)+dt*(s.body==='whale'?.48:.91);
       const wave=Math.sin(a.dive+a.variation*5);
       alt=s.id==='blue-crab'?-.08:s.body==='whale'?-.08-s.size*(.14-.135*wave):-(.18+.6*a.variation+.16*wave);
+      if(s.body==='whale')alt+=s.size*.066*Math.max(0,wave)**4;
       if(prey&&action==='caza')alt=prey.alt;
     }
     a.alt+=clamp(alt-a.alt,-dt*(s.air?5:1.5),dt*(s.air?5:1.5));
@@ -347,7 +354,15 @@ export function simulate(records,observer,utc,dt,ground,player=observer){
     const next=shift(a,Math.sin(a.heading)*travel,Math.cos(a.heading)*travel);
     const dest=cells.get(cellAt(next.lon,next.lat).key);
     const sample=s.air?null:ground(next);
-    if(!dest||!s.air&&(!sample||sample.water!==s.water||(!s.water&&Number.isFinite(a.z)&&Math.abs(sample.h-a.z)>travel*1.45+.49))){
+    // A tile may have refined by metres since the last step or save.
+    // Compare both feet on the same mesh before declaring a cliff.
+    let cliff=false;
+    if(sample&&!s.water&&Number.isFinite(a.z)&&Math.abs(sample.h-a.z)>travel*1.45+.49){
+      const here=ground(a);
+      if(here)a.z=here.h;
+      cliff=Math.abs(sample.h-a.z)>travel*1.45+.49;
+    }
+    if(!dest||!s.air&&(!sample||sample.water!==s.water||cliff)){
       if(!(a.block>0)){a.detour=a.heading+(a.variation>.5?2.4:-2.4);a.block=1.7;a.wait=0;}
       a.speed=0;continue;
     }
