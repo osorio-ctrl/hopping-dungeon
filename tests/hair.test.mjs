@@ -32,7 +32,7 @@ test('Caer descarta las rotaciones del clip y deja libres los huesos en el GLB',
  }
  const animations=decode(actionGlb(bytes)).data.animations;
  const hasHair=name=>animations.find(a=>a.name===name).channels.some(c=>tails.includes(c.target.node));
- assert(!hasHair('Fall'));assert(hasHair('Idle'));
+ assert(!hasHair('Fall'));assert(!hasHair('Jump'));assert(hasHair('Idle'));
 });
 
 test('En calma ambas puntas cuelgan y la cadena conserva sus longitudes con ráfagas',()=>{
@@ -65,5 +65,53 @@ test('El aire relativo depende del movimiento y converge a distintas tasas de re
    assert(size(sub(matched[i],calm[i]))<.001);
    assert(moving[i][2]<calm[i][2]-.1);
    assert(size(sub(low[i],high[i]))<.02);
+ }
+});
+
+// Measure positions relative to the ties. The body changes pose at the apex,
+// so local joint angles and world-space tip heights alone can be misleading.
+function trajectory(){
+ const rig=decode(bytes),step=pose(null,null,rig);
+ return (action,vy,wind,phase=.5,dt=1/60)=>{
+   step(action,phase,dt,{lon:0,lat:0,range:10},0,0,()=>0,
+     {u:0,v:-wind},null,{action,speed:0,direction:0,vy});
+   rig.palette();
+   return [15,27].map(i=>sub(pos(rig.bones[i+3].global),pos(rig.bones[i].global)));
+ };
+}
+test('El cambio de clip conserva el impulso incluso con una ráfaga contraria en el ápice',()=>{
+ const run=trajectory();
+ for(let i=0;i<20;i++)run('Idle',0,0);
+ for(let i=0;i<30;i++)run('Jump',8-i*.25,0);
+ const a=run('Jump',.5,9),b=run('Jump',.25,9);
+ const paused=run('Fall',0,-4,0,0);
+ const c=run('Fall',0,-4,0);
+ let later;
+ for(let i=1;i<=23;i++)later=run('Fall',-i*.25,-4,i/75);
+ for(const j of [0,1]){
+   assert(size(sub(paused[j],b[j]))<1e-6);
+   assert(b[j][0]>a[j][0]);
+   assert(c[j][0]>b[j][0]);
+   assert(later[j][0]<c[j][0]);
+ }
+});
+test('El salto y el viento tienen efectos simultáneos y el aterrizaje amortigua el impulso',()=>{
+ function sample(jump,wind){
+   const run=trajectory();
+   for(let i=0;i<20;i++)run('Idle',0,0);
+   for(let i=0;i<32;i++)run('Jump',jump?8-i*.25:0,wind);
+   const apex=run('Fall',0,wind,0);
+   for(let i=1;i<32;i++)run('Fall',jump?-i*.25:0,wind,i/75);
+   const landing=run('Idle',0,0);
+   let rest;
+   for(let i=0;i<180;i++)rest=run('Idle',0,0);
+   return {apex,landing,rest};
+ }
+ const both=sample(true,6),wind=sample(false,6),jump=sample(true,0);
+ for(const i of [0,1]){
+   assert(size(sub(both.apex[i],wind.apex[i]))>.02);
+   assert(both.apex[i][0]-jump.apex[i][0]>.07);
+   assert(size(sub(both.landing[i],jump.landing[i]))>.06);
+   assert(size(sub(both.rest[i],jump.rest[i]))<.002);
  }
 });

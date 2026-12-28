@@ -1,4 +1,4 @@
-import {fallingHair} from './hair.js';
+import {hairDynamics,airborne} from './hair.js';
 import {actionGlb} from "./export.js";
 import {pose as controller,twist} from './procedural.js';
 import {gestureName,styleOf} from './gestures.js';
@@ -106,7 +106,7 @@ function previewPose(){
  // Rewind and replay the same matcher on seek. A paused camera orbit must
  // not add time to any of the springs.
  if(previewTime<0||targetTime<previewTime){
-   simulate=controller(null,null,rig);previewTime=0;
+   simulate=controller(null,null,rig,hair);previewTime=0;
    simulate('Idle',0,0,focus,0,0,()=>0,{u:0,v:0},null);
    report=null;
  }
@@ -124,26 +124,30 @@ function previewPose(){
  return palette();
 }
 let action='Idle',phase=0,playing=true,last=0,dirty=true;
-let fall,fallTime=0;
-function previewFall(dt){
- // Replay from rest on a seek. During playback the hair keeps its velocity
- // when the body cycle wraps. Camera movements do not advance the physics.
+let hair=hairDynamics(),actionTime=0;
+function previewAction(dt){
+ // The action clock can wrap or change without resetting the physical clock.
  const duration=secondsFor(),target=phase*duration;
- if(!fall){fall=fallingHair();fallTime=0}
- if(dt>0&&target<fallTime)fallTime-=duration;
+ if(dt>0&&target<actionTime)actionTime-=duration;
  const wind=Number($('crosswind').value);
  do{
-   const h=Math.min(1/60,Math.max(0,target-fallTime));
-   fallTime+=h;
-   const t=fallTime/duration;
-   staff=sampleAction(rig,joints,'Fall',t<0?t+1:t,twist);
-   fall(joints,bones[4].global,h,wind,0,-8);
- }while(target-fallTime>1e-7);
+   const h=Math.min(1/60,Math.max(0,target-actionTime));
+   actionTime+=h;
+   const t=actionTime/duration;
+   staff=sampleAction(rig,joints,action,t<0?t+1:t,twist);
+   hair(joints,bones[4].global,h,action,wind,0);
+ }while(target-actionTime>1e-7);
+}
+// A deliberate time seek replays the physics from the start of the take.
+// Changes to wind, camera, playback rate or action keep the current state.
+function seek(t){
+ play(false);phase=t;
+ if(!magic){hair=hairDynamics();actionTime=0}
+ dirty=true;
 }
 $('crosswind').oninput=()=>{
  const wind=Number($('crosswind').value);
  $('windSpeed').value=(wind<0?'← ':wind>0?'→ ':'')+Math.abs(wind)+' m/s';
- if(!playing)fall=null;
  dirty=true;
 };
 const centers={Jump:46,Sit:28,Swim:17,Fly:37,Fall:42,Dodge:28,Charge:39};
@@ -161,8 +165,7 @@ function draw(dt=0){
  const unit=portrait?Math.min(w/65,h/43)*zoom:magic?Math.min(w/109,h/101)*zoom:Math.min(w/(radius[action]||88),h/(radius[action]||83))*zoom;
  const cx=Math.cos(yaw),sx=Math.sin(yaw),cy=Math.cos(pitch),sy=Math.sin(pitch);
  const center=magic?[0,37,4]:[0,centers[action]||33,action==='Spell'?18:0];
- if(!magic&&action==='Fall')previewFall(dt);
- else if(!magic)staff=sampleAction(rig,joints,action,phase,twist);
+ if(!magic)previewAction(dt);
  const pose=magic?previewPose():palette();
  if(portrait){const head=bones.find(b=>b.name==='Head').global;for(let i=0;i<3;i++)center[i]=40*head[12+i]+11.5*head[4+i];}
  render(pose,center,cx,sx,cy,sy,unit,visible);
@@ -238,7 +241,7 @@ function change(name,notify=true){
  if(notify&&window.parent!==window)window.parent.postMessage({mageClip:name},'*');
  if(!manual&&!spin)yaw=angle[name]??.52;
  action=name;phase=0;dirty=true;
- fall=null;$('breeze').hidden=name!=='Fall';
+ actionTime=0;$('breeze').hidden=!airborne(name)&&!Number($('crosswind').value);
  $('title').textContent=labels[name];
  $('world').href='./index.html?action='+name+'&block=1&range=16';
  for(const b of $('clips').children)b.setAttribute('aria-pressed',String(b.dataset.clip===name));
@@ -255,9 +258,13 @@ for(const [i,[name,label]] of Object.entries(labels).entries()){
 }
 $('download').hidden=window.parent!==window||!!window.HD_FILES;
 $('world').hidden=window.RUBI_SITE || window.parent!==window || location.protocol==='file:' || !!window.HD_FILES;
-$('seek').oninput=()=>{play(false);fall=null;phase=+$('seek').value/1000;dirty=true;};
+$('seek').oninput=()=>seek(+$('seek').value/1000);
 $('play').onclick=()=>play(!playing);
-function step(d){play(false);fall=null;phase=Math.max(0,Math.min(1,phase+d/(24*secondsFor())));dirty=true;}
+function step(d){
+ const target=Math.max(0,Math.min(1,phase+d/(24*secondsFor())));
+ if(target<phase)seek(target);
+ else{play(false);phase=target;dirty=true}
+}
 $('prev').onclick=()=>step(-1);
 $('next').onclick=()=>step(1);
 function rotate(b){spin=b;$('spin').setAttribute('aria-pressed',String(b));}

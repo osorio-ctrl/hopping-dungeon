@@ -1,4 +1,4 @@
-import {tails} from './hair.js';
+import {tails,airborne} from './hair.js';
 // Runtime for the voxel skin produced by tools/rubi/build.py.
 // The exporter emits parent-first joints, uniformly spaced LINEAR keys,
 // up to two joint influences per vertex, and tightly packed float transformation tracks.
@@ -20,7 +20,7 @@ export function decode(binary){
   const matrices=new Float32Array(16*bones.length);
   const clips=Object.fromEntries(animations.map(anim=>{
     const tracks=anim.channels.filter(({target})=>
-      anim.name!=='Fall'||!tails.includes(target.node)
+      !airborne(anim.name)||!tails.includes(target.node)
     ).map(({sampler,target})=>{
       const {input,output}=anim.samplers[sampler];
       return {arr:bones[target.node][target.path],values:floats(output),count:accessors[input].count};
@@ -29,7 +29,7 @@ export function decode(binary){
   }));
   function sample(clip,t){
     // Discard any previous clip's hair rotation before the physical solve.
-    if(clip==='Fall')for(const i of tails){
+    if(airborne(clip))for(const i of tails){
       const q=bones[i].rotation;
       q[0]=q[1]=q[2]=0;q[3]=1;
     }

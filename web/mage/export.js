@@ -1,4 +1,4 @@
-import {tails} from './hair.js';
+import {tails,airborne} from './hair.js';
 // Keep the source performances for motion matching. Only bake the action
 // previews on demand, reusing the skin, geometry and track layout.
 import {decode} from './skin.js';
@@ -37,7 +37,7 @@ export function actionGlb(binary){
    });
    const samplers=[],channels=[];
    for(const {target} of layout){
-     if(name==='Fall'&&tails.includes(target.node))continue;
+     if(airborne(name)&&tails.includes(target.node))continue;
      const {node,path}=target,isQuat=path==='rotation',width=isQuat?4:3;
      const values=new Float32Array((n+1)*width);
      let previous;
