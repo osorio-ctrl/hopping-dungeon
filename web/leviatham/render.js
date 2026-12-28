@@ -1,3 +1,4 @@
+import {gazeAt,moveIris} from './gaze.js';
 import {organs,fins,lighting} from './appearance.js';
 import {waves} from './waves.js';
 import {sub,unit,cross} from './geometry.js';
@@ -83,6 +84,7 @@ layout(location=4)in vec3 j;
 layout(location=5)in vec3 k;
 layout(location=6)in vec4 pigment;
 layout(location=7)in vec2 attach;
+uniform vec4 gaze;
 layout(std140) uniform Spine{mat4 chain[${count}];};
 out vec3 light;
 out vec3 edges;
@@ -92,6 +94,7 @@ out float alpha,steam;
 void main(){
  mat3 basis=mat3(i,j,k);
  vec3 p=center+basis*(corner*.5);
+ ${moveIris}
  local=p;
  alpha=1.;steam=0.;
  ${organs}
@@ -270,7 +273,7 @@ export function renderer(canvas,model){
    const look=unit(sub(aim,eye)),right=unit(cross(look,vertical)),up=unit(cross(right,look)),range=Math.hypot(...sub(aim,eye));
    function use(p){
      gl.useProgram(p);
-     if(!uniforms.has(p))uniforms.set(p,Object.fromEntries(['eye','right','up','look','zoom','size','clock','alt','beat','range','layer','cut','opacity','swell'].map(k=>[k,gl.getUniformLocation(p,k)])));
+     if(!uniforms.has(p))uniforms.set(p,Object.fromEntries(['eye','right','up','look','zoom','size','clock','alt','beat','range','layer','cut','opacity','swell','gaze'].map(k=>[k,gl.getUniformLocation(p,k)])));
      const u=uniforms.get(p);
      for(const [k,val] of Object.entries({eye,look,right,up}))gl.uniform3fv(u[k],val);
      gl.uniform2f(u.size,canvas.width,canvas.height);
@@ -282,6 +285,7 @@ export function renderer(canvas,model){
    use(skybox);gl.drawArrays(gl.TRIANGLES,0,3);
    use(voxel);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
    const u=uniforms.get(voxel);
+   gl.uniform4fv(u.gaze,gazeAt(actor.spine,eye));
    gl.uniform1f(u.opacity,opacity);gl.uniform1i(u.cut,cut);gl.uniform1i(u.swell,1);
    function pass(layer){
     for(const b of batches){

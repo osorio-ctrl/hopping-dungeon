@@ -61,7 +61,7 @@ test('El nivel sigue la inversión y el salto regresa al mar de nubes',()=>{
 test('La envolvente contiene las vísceras y los huesos axiales, con las aletas articuladas aparte',async()=>{
  const {section}=await import('../web/leviatham/body.js');
  const city=build();
- const n=Array(12).fill(0);
+ const n=Array(13).fill(0);
  for(const {layer,values} of city.batches){
    n[layer]+=values.length/18;
    if(layer<2||layer>5)continue;
@@ -83,4 +83,32 @@ test('La envolvente contiene las vísceras y los huesos axiales, con las aletas 
  assert.equal(city.groups.filter(o=>o.name.startsWith('Cascada')).length,2);
  assert.deepEqual([city.plots.length,city.bakeries,city.bridges,city.churches],[497,38,24,17]);
  for(const animal of ['Zorro rojo','Corzo','Ciervo rojo'])assert(city.groups.some(o=>o.name.startsWith(animal)));
+});
+
+test('La mirada sigue a un observador lejano desde ambos flancos, incluso al invertir el lomo',async()=>{
+ const {gazeAt,toWhaleFrame}=await import('../web/leviatham/gaze.js');
+ const actor=leviatham();
+ for(const mode of ['Drift','Back']){
+   actor.command(mode);actor.step(12);
+   const {X,Y,Z,p}=actor.at(2600);
+   for(const side of [-1,1]){
+     const i=side===-1?0:2;
+     const eye=p.map((v,k)=>v+Y[k]*95+Z[k]*side*1531);
+     const target=(a,b,c)=>eye.map((v,k)=>v+X[k]*a+Y[k]*b+Z[k]*side*c);
+     const left=gazeAt(actor.spine,target(-100000,70000,200000));
+     const right=gazeAt(actor.spine,target(100000,-70000,200000));
+     assert.ok(left[i]<-30&&left[i+1]>12);
+     assert.ok(right[i]>30&&right[i+1]<-12);
+     const straight=gazeAt(actor.spine,target(0,0,150000));
+     assert.ok(Math.hypot(straight[i],straight[i+1])<.01);
+     const close=gazeAt(actor.spine,target(100,0,50));
+     assert.ok(close[i]>Math.abs(close[2-i])*2);
+     const moving=gazeAt(actor.spine,target(100000,-70000,200000),left.slice(),1/60);
+     assert.ok(moving[i]>left[i]&&moving[i]<right[i]);
+     assert.ok(Math.hypot(close[i]/78,close[i+1]/35)<=1.00001);
+   }
+ }
+ const h=1.3,t=-.24,course={x:Math.sin(h),y:Math.cos(h),z:Math.sin(t),w:Math.cos(t)};
+ const forward=toWhaleFrame({x:course.x*course.w,y:course.y*course.w,z:course.z},course);
+ assert.ok(Math.hypot(forward[0]+1,forward[1],forward[2])<1e-8);
 });

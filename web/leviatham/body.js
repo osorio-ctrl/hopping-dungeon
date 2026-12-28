@@ -69,17 +69,19 @@ export function whale(g){
      box(x,c+h*sin(a),s*w*cos(a),d*1.13,d,d,pick([0x779bb0,0x568199,0x93acbb]));
    }
    g.layer=10;
-   g.group('01 · Ojo y aletas '+s);
-   // Bony brow and sockets. Cyan core, deep pupil and orbit.
-   for(let j=0;j<5;j++){
-     const x=2580+j*11,y=95+(j===4?24:0);
-     const d=[466,354,231,128,42][j],h=[266,205,131,100,59][j];
+   g.group('01 · Órbita '+s,2600);
+   // The rim stays fixed. The iris, pupil and catchlight travel together.
+   for(let j=0;j<6;j++){
+     if(j===2){g.layer=12;g.group('01 · Iris '+s,2600)}
+     const x=2600+(j===5?-15:0),y=95+(j===5?21:0);
+     const d=[466,378,192,138,57,27][j],h=[266,216,129,108,72,29][j];
      for(let k=-4;k<=4;k++){
-       const px=x+k*d/9;
-       box(px,y+4*k,s*(surface(px,y)+22+j*17),d/9+2,h*sqrt(1-(k/4.44)**2),97,
-        [0x496277,0x101927,0x105064,0x48efed,0xeaffff][j],[0,0,.4,1.65,2.4][j]);
+       const px=x+k*d/9,py=y+k*d*.009;
+       box(px,py,s*(surface(px,py)+22+j*17),d/9+2,h*sqrt(1-(k/4.44)**2),97,
+        [0x496277,0x101927,0x105064,0x48efed,0x051828,0xeaffff][j],[0,0,.4,1.65,0,2.4][j]);
      }
    }
+   g.layer=10;g.group('01 · Aletas '+s);
    // Long swept pectorals with rays and a scalloped external edge.
    for(let j=0;j<68;j++){
      const t=j/67,x=3720+2660*t**1.55,y=-220-1170*sin(2.12*t)+110*sin(t*6),z=s*(1190+t*3520);

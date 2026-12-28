@@ -12,6 +12,8 @@ Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corr
 
 Leviatham completa una vuelta cada **siete días reales**. El reloj UTC del dispositivo determina su posición incluso al volver a abrir la partida. La hora del cielo y los controles del bestiario no alteran su curso. Cada lunes a las 00:00 UTC cruza la Antártida. Pasa por el Caribe el miércoles, sobre Londres el jueves y por Hawái el viernes, siempre en horario UTC. Vuelve al sur por el Pacífico. Es una ruta fantástica que reúne zonas de distintas [poblaciones de jorobadas](https://www.fisheries.noaa.gov/species/humpback-whale).
 
+Los ojos siguen a la maga desde lejos. Con la cámara libre o en el bestiario miran al observador. En [Ojo espectral](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=-2) arrastra la cámara para ver cómo se mueve la pupila.
+
 En ocho tramos de mar abierto se sumerge hasta unos 2,6 km. Al atravesar una nube abre un surco, desplaza vapor hacia los bordes y modifica la sombra. La estela se reconstruye con los últimos 140 segundos de trayectoria y se disipa gradualmente.
 
 [Explorar la ballena y Londres](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html) o abre **☰ → Leviatham → Bestiario**. El visor muestra la maqueta 3D del primer jefe y su nivel dorsal. Puedes volver a la partida con la flecha. Requiere WebGL 2.

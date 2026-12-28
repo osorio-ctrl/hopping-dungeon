@@ -1,3 +1,4 @@
+import {gazeAt,moveIris,toWhaleFrame} from './gaze.js';
 import {migratingSpine,count} from './motion.js';
 import {organs,fins,lighting} from './appearance.js';
 import {build} from './geometry.js';
@@ -15,7 +16,7 @@ in vec3 axisY;
 in vec3 axisZ;
 in vec4 pigment;
 in vec3 joint;
-uniform vec4 course;
+uniform vec4 course,gaze;
 uniform vec3 centres[${count}];
 uniform vec3 tangents[${count}];
 uniform float beat,clock;
@@ -27,6 +28,7 @@ void main(){
  vec3 center=centre;
  mat3 basis=mat3(axisX,axisY,axisZ);
  vec3 p=center+.5*basis*corner;
+ ${moveIris}
  ${organs}
  float x=clamp(attach.x<0.?p.x:attach.x,0.,14400.);
  int n=min(${count-2},int(x*.005));
@@ -116,19 +118,21 @@ export function followPose(p,aspect){
 }
 export function worldBoss(C,scene){
  const centre=new C.Cartesian3(),course=new C.Cartesian4();
- const solve=migratingSpine();
+ const solve=migratingSpine(),gaze=new C.Cartesian4(),offsets=new Float32Array(4);
+ const target=new C.Cartesian3(),inverse=new C.Matrix4();
  const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
  const centres=vectors(),tangents=vectors();
  let cmd,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
    locate(ms){utc=ms;boss.pose=migration(ms);},
-   draw(){
+   draw(player,dt){
      const p=boss.pose;
      C.Cartesian3.fromDegrees(p.lon,p.lat,p.z,C.Ellipsoid.WGS84,centre);
      const range=C.Cartesian3.distance(scene.camera.positionWC,centre);
+     const wasVisible=visible;
      visible=range<370000;
      if(!visible)return;
-     if(!cmd)cmd=buffers(C,scene,build(),{course:()=>course,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents});
+     if(!cmd)cmd=buffers(C,scene,build(),{course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents});
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      // 100 beats per time window keeps both secondary wave phases continuous.
      beat=(utc%1000000)*Math.PI/5000;
@@ -139,6 +143,14 @@ export function worldBoss(C,scene){
        C.Cartesian3.fromArray(spine,i*16+12,centres[i]);
      }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
+     // In third person look at the mage, not at the orbiting camera.
+     // The detached camera becomes the observer during a spectator visit.
+     if(player)C.Cartesian3.fromDegrees(player.lon,player.lat,(player.walkZ??0)+1.4,C.Ellipsoid.WGS84,target);
+     else C.Cartesian3.clone(scene.camera.positionWC,target);
+     C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
+     C.Matrix4.multiplyByPoint(inverse,target,target);
+     gazeAt(spine,toWhaleFrame(target,course),offsets,wasVisible?dt:Infinity);
+     C.Cartesian4.fromArray(offsets,0,gaze);
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=9400;
    }};
  scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render)frame.commandList.push(...cmd.commands);},

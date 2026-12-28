@@ -594,7 +594,7 @@ async function boot(){
     }
     const eyeDepth=state.free?state.free.immersion:
       playing&&state.body.swimming?Math.max(0,surface-camera.positionCartographic.height):0;
-    boss.draw();
+    boss.draw(playing?state:null,dt);
     scene.diveDepth=eyeDepth;
     mat.uniforms.submerged=eyeDepth;
     bed.tick(observer,floor,eyeDepth,t,lakes.contains(lon,lat));
