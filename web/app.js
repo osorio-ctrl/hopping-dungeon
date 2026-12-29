@@ -2,7 +2,7 @@ import {floorMap} from './leviatham/floorMap.js';
 import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
-import {mobility,canCast} from './combat/injury.js';
+import {mobility} from './combat/injury.js';
 import {spiritWorld} from './leviatham/spiritWorld.js';
 import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
@@ -17,7 +17,7 @@ import {characterShadow} from './mage/shadows.js';
 import {passage} from './magic/walls.js';
 import {placeWindow} from './mage/visibility.js';
 import {landscape} from './magic/field.js';
-import {magic} from './magic/system.js';
+import {environment} from './environment.js';
 import {rubble} from "./rocks/scree.js";
 import {lakeIndex,rockFields} from './rocks/relief.js';
 import {lakePolygons} from './anywater/lakes.js';
@@ -69,7 +69,7 @@ function failure(e){
   $('message').textContent='Error del visor 3D. '+e.message;
   if(!globalThis.HD_FILES){
     const link=document.createElement('a');
-    link.href='./maga.html';link.textContent='Abrir solo la maga';
+    link.href='./maga.html';link.textContent='Abrir solo al Errante';
     $('message').append(document.createElement('br'),link);
   }
 }
@@ -175,7 +175,7 @@ async function boot(){
     shore.breeze(air,lon,lat);
     field.affect(air,lon,lat);
   });
-  const runoff=()=>spells.simulation.water;
+  const runoff=()=>terrainState.simulation.water;
   const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains,field,runoff);
   grass.ready.catch(failure);
   const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains,field);
@@ -242,7 +242,7 @@ async function boot(){
     return cut?.height??scree?.top(x,y,z)??z;
   }
   function support(lon,lat){
-    const pond=spells.simulation.water.at({lon,lat});
+    const pond=terrainState.simulation.water.at({lon,lat});
     if(pond&&(pond.depth>.75||pond.ice>.04))return {height:pond.level,water:pond.ice<.04};
     const height=stepHeight(lon,lat);
     const water=(height<.2||lakes.contains(lon,lat))&&!(field.cell({lon,lat}).heat<-.1);
@@ -250,14 +250,9 @@ async function boot(){
     return {height,water,ceiling:cut?.ceiling};
   }
   function stopControls(){
-    spells.ink.cancel();keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
+    keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
   }
-  const spells=magic(C,scene,mat,state,field,ground,lakes.contains,()=>{
-    dome.ui.reset();
-    if(!state.map&&state.range<=playRange){$('action').value='';return}
-    stopControls();delete state.map;
-    state.tilt=spells.ui.spell.ball?24:39;zoom(Math.log(spells.ui.spell.ball?15:26));$('action').value='';
-  },(lon,lat)=>{
+  const terrainState=environment(C,scene,mat,state,field,ground,lakes.contains,(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
     return surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
   },stepHeight,(lon,lat)=>{
@@ -315,7 +310,7 @@ async function boot(){
     }
     menu.toggle();
   },ground);
-  const wounds=combat(C,scene,mobile,state,field,spells,fauna,boss,scree,lakes,stepHeight,()=>{if(state.deck){Object.assign(state.deck,passenger(state.deck.offset));state.body=locomotion()}else go(state.lon,state.lat)});
+  const wounds=combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,lakes,stepHeight,()=>{if(state.deck){Object.assign(state.deck,passenger(state.deck.offset));state.body=locomotion()}else go(state.lon,state.lat)});
   function boardCity(action){
     if(state.deck){unboard();if(menu.open)menu.toggle();return}
     if(boss.dead)return;
@@ -466,7 +461,6 @@ async function boot(){
   canvas.oncontextmenu=e=>e.preventDefault();
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
-    if(e.deltaY&&spells.ink.adjustArea(-Math.sign(e.deltaY)))return;
     const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
     if(state.free)flight.dolly(-delta);else zoom(goal+delta);
   },{passive:false});
@@ -474,35 +468,15 @@ async function boot(){
     const [a,b=a]=pointers.values();
     return [(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y)];
   };
-  const inGame=()=>!state.free&&!state.map&&state.range<=playRange&&!spells.ui.open;
-  // Pressing a second mouse button produces no second pointerdown.
-  canvas.onmousedown=e=>{
-    if(e.button===2&&inGame()){tap=null;spells.cancelLaunch()}
-  };
+  const inGame=()=>!state.free&&!state.map&&state.range<=playRange;
   canvas.onpointerdown=e=>{
     if(inGame()&&e.button===0&&e.altKey){wounds.aim(e.clientX,e.clientY);e.preventDefault();return}
     canvas.setPointerCapture(e.pointerId);
-    if(pointers.size)spells.ink.cancel();
-    else if(inGame()&&e.button===0&&(e.pointerType==='mouse'||spells.ui.aim)){
-      if(canCast(state))spells.ink.down(e);
-    }
-    tap=!spells.ink.active&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
+    tap=!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   };
   canvas.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;
-    if(e.pointerType==='mouse'&&inGame()){
-      if(e.buttons&2){
-        if(spells.ink.active)spells.cancelLaunch();
-      }else if(!spells.ink.active&&(e.buttons&1)){
-        // Right was released first. Ignore the cancelled left drag until up.
-        pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});return;
-      }
-    }
-    if(spells.ink.move(e)){
-      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-      return;
-    }
     const [x,y,d]=gesture();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const [u,v,l]=gesture(),dx=u-x,dy=v-y;
@@ -517,8 +491,7 @@ async function boot(){
     else if(!tap)pan(state,state.heading+Math.atan2(-dx,dy),Math.hypot(dx,dy)*state.range/Math.max(innerWidth,innerHeight)*1.15);
   };
   canvas.onpointerup=e=>{
-    spells.ink.up(e);
-    if(tap&&inGame()&&e.pointerType==='touch'&&!spells.ui.aim&&wounds.aim(e.clientX,e.clientY))tap=null;
+    if(tap&&inGame()&&e.pointerType==='touch'&&wounds.aim(e.clientX,e.clientY))tap=null;
     if(tap&&!state.free&&state.deck){
       walking=streetTap(C,state.deck,camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY)),state.body.lift);
     }else if(tap&&!state.free){
@@ -536,15 +509,14 @@ async function boot(){
     }
     pointers.delete(e.pointerId);tap=null;
   };
-  canvas.onpointercancel=canvas.onlostpointercapture=e=>{spells.ink.cancel(e.pointerId);pointers.delete(e.pointerId);tap=null;};
+  canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);tap=null;};
   window.addEventListener('keydown',e=>{
     if(!studio.hidden){if(e.key==='Escape')viewer.close();return;}
     if(!$('mageView').hidden){
       if(e.key==='Escape')$('closeMage').click();
       return;
     }
-    if(e.key==='Escape'&&spells.ui.open){e.preventDefault();$('dismiss').click();return}
-    if(!help.open&&e.key==='Escape'&&!e.repeat&&!spells.ui.open){
+    if(!help.open&&e.key==='Escape'&&!e.repeat){
       e.preventDefault();
       if(!$('skyPanel').hidden)$('closeSky').click();
       else if(!$('climate').hidden&&!menu.open)$('weather').click();
@@ -557,15 +529,10 @@ async function boot(){
     if(state.free&&(e.code==='Space'||e.key.toLowerCase()==='c')){
       e.preventDefault();keys.add(e.key.toLowerCase());return;
     }
-    if(!state.free&&!state.map&&spells.ui.key(e)){
-      if(spells.ui.open)stopControls();
-      e.preventDefault();return;
-    }
-    if(spells.ui.open)return;
     if(!state.free&&!state.map&&state.range<=playRange&&(e.code==='Space'||e.key.toLowerCase()==='c')){
       e.preventDefault();
       keys.add(e.key.toLowerCase());
-      if(!e.repeat&&!spells.cast)pad.request(e.code==='Space'?'jump':'dodge');
+      if(!e.repeat)pad.request(e.code==='Space'?'jump':'dodge');
       return;
     }
     const k=e.key.toLowerCase();
@@ -586,7 +553,6 @@ async function boot(){
   function pauseInput(){stopControls();flight.stopInput();}
   window.addEventListener('blur',pauseInput);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseInput()});
-  $('grimoire').addEventListener('click',stopControls);
   function move(dt){
     rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowup','arrowdown')*dt*140);
     const input=pad.read(),x=axis('d','a')+input.x,y=axis('w','s')+input.y;
@@ -604,26 +570,26 @@ async function boot(){
       if(state.deck){
         if(!boss.streets)return false;
         const moved=strideOnDeck(boss.streets,state.deck,state.body,{...input,direction,strength,remaining,
-          run:input.run||keys.has('shift'),mobility:mobility(state),factor:spells.speed*1.48},dt);
+          run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48},dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
         state.travel=state.deck.travel;
         return moved;
       }
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
       const moved=advance(state.body,state,{...input,jump:input.jump&&(!state.body.swimming||strength>0),direction,strength,remaining,
-        run:input.run||keys.has('shift'),mobility:mobility(state),factor:spells.speed*1.48},dt,support);
+        run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48},dt,support);
       const body=state.body;
       if(!body.lift)wounds.land(down);
       const dive=(Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' ')))*mobility(state);
       if(dive||moved)body.holdDepth=false;
-      if(entering&&body.swimming&&down>.1)spells.simulation.displace(state,.075,down);
-      buoyancy(body,dive,body.swimming?(spells.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0,dt,input.run||keys.has('shift'));
+      if(entering&&body.swimming&&down>.1)terrainState.simulation.displace(state,.075,down);
+      buoyancy(body,dive,body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0,dt,input.run||keys.has('shift'));
       if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
       if(moved)left=Math.sin(direction-state.heading)<0;
       return moved;
     }
     if(state.body.action!=='Idle'||state.body.buffer)state.body=locomotion();
-    const speed=spells.speed*Math.max(5,state.range*.23)*(keys.has('shift')?3:1)*dt;
+    const speed=terrainState.speed*Math.max(5,state.range*.23)*(keys.has('shift')?3:1)*dt;
     walking=null;
     if(x||y)pan(state,state.heading+Math.atan2(x,y),speed);
     return false;
@@ -642,11 +608,11 @@ async function boot(){
     const playing=!state.free&&!state.map&&state.range<=playRange;
     if(!playing)walking=null;
     if(playing&&field.walls.length)field.alignWalls(ground,state);
-    if(menu.open||spells.ui.open||help.open){
+    if(menu.open||help.open){
       pad.read();
       if(playing&&!state.deck)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
-    const moving=!menu.open&&!state.free&&!spells.ui.open&&!help.open&&move(dt);
+    const moving=!menu.open&&!state.free&&!help.open&&move(dt);
     boss.locate(Date.now()+(state.deck?.offset||watching?.offset||0));boss.tracking=false;
     if(state.deck){
       if(boss.streets)directory();
@@ -704,7 +670,7 @@ async function boot(){
     if(state.free||rig.map!==state.map||range>3000||first)rig={map:state.map};
     camera.frustum.near=range<3000?.10:1;
     if(!state.free&&!state.deck){
-      const pond=spells.simulation.water.at(state);
+      const pond=terrainState.simulation.water.at(state);
       const supportHeight=state.map?floor:pond&&(pond.depth>.75||pond.ice>.04)?pond.level:passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
       if(!state.map){
         if(diveStart&&state.body.swimming&&readyAt(lon,lat,range,t)){
@@ -763,8 +729,7 @@ async function boot(){
     const depthLabel=$('diveGauge');
     depthLabel.hidden=eyeDepth<.1||!!state.free&&mobile;
     if(!depthLabel.hidden&&frames%4===0)depthLabel.value=eyeDepth.toFixed(1)+' m';
-    spells.step(dt,observer);
-    spells.shake(camera);
+    terrainState.step(dt,observer);
     lakes.update(state.deck?{lon,lat,range:earthRange}:observer);
     observer.lake=lakes.contains(lon,lat);
     climate.tick(observer,floor,t);
@@ -785,11 +750,11 @@ async function boot(){
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // A detached view can evict the player's terrain tile. Retain her floor.
     const standing=state.walkZ??surface;
-    const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
+    const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,field.cell(state).heat<-.1);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
-    spells.render(observer,floor,character.debug?.origin,hasModel?character.debug.emitters:[]);
+    terrainState.render(observer,floor);
     const count=cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
     if(frames++%3===0){
       $('gems').value=String(count);
@@ -802,9 +767,6 @@ async function boot(){
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
         if(relocating){relocating=false;return;}
-        if(query.get('magia')==='1'&&!query.has('free')&&!spells.ui.aim&&!spells.ui.open){
-          $('aim').click();$('spellnote').hidden=true;
-        }
         if(query.get('leviatham')==='ciudad')requestAnimationFrame(()=>{
           boardCity(query.get('maniobra'));
           if(query.has('edificio'))visit(Number(query.get('edificio')));
@@ -829,7 +791,7 @@ async function boot(){
     if(state.deck)placeWindow(C,scene,mat.uniforms,state,state.walkZ,!!state.deck.focus&&!state.dead);
   });
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={wounds,boss,bed,fauna,spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

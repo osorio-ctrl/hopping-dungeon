@@ -5,14 +5,14 @@ import {offset} from '../magic/coordinates.js';
 import {strike} from '../fauna/physics.js';
 import {species} from '../fauna/species.js';
 
-export function combat(C,scene,mobile,state,field,spells,fauna,boss,scree,lakes,height,respawn){
+export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,lakes,height,respawn){
   const cache=new Map();
   const debris=fragments(C,scene,mobile,q=>{
     const key=Math.round(q.lon*220000)+','+Math.round(q.lat*220000);
     let g=cache.get(key);
     if(g)return g;
     const h=height(q.lon,q.lat),lake=lakes.contains(q.lon,q.lat),sea=lake||h<.2;
-    const runoff=spells.simulation.water.at(q);
+    const runoff=terrainState.simulation.water.at(q);
     g={floor:sea?h-(scene.waterDepth(q,lake)||0):h,water:sea?h:runoff?.level??-Infinity};
     cache.set(key,g);return g;
   });
@@ -26,12 +26,11 @@ export function combat(C,scene,mobile,state,field,spells,fauna,boss,scree,lakes,
     respawn();label.hidden=true;
   };
   field.hurtPlayer=(hit,power,push)=>{
-    if(!hit||state.dead||safe>0||spells.shield||state.map||state.free)return;
+    if(!hit||state.dead||safe>0||state.map||state.free)return;
     safe=.32;
     if(damage(state,hit,power,push)){
       state.dead=true;
       state.body.speed=state.body.roll=state.body.stroke=0;
-      spells.cancelLaunch();
     }
   };
   function land(speed){
@@ -40,7 +39,7 @@ export function combat(C,scene,mobile,state,field,spells,fauna,boss,scree,lakes,
   // Precise, short-range strike. Pick the first occupied cell, never the
   // centre of the animal or a distant body behind a solid surface.
   function aim(x,y){
-    if(!canCast(state)||shot>0||spells.cast)return;
+    if(!canCast(state)||shot>0)return;
     const ray=scene.camera.getPickRay(new C.Cartesian2(x,y));
     if(!ray)return;
     const V=C.Cartesian3,origin=ray.origin;
@@ -94,7 +93,7 @@ export function combat(C,scene,mobile,state,field,spells,fauna,boss,scree,lakes,
       if(state.dead)parts.push('Perdiste el corazón');
       else{
         if(state.wound.exposed)parts.push('Corazón expuesto');
-        if(!canCast(state))parts.push('Sin brazos · magia bloqueada');
+        if(!canCast(state))parts.push('Sin brazos');
         else if(state.wound.lost.armL||state.wound.lost.armR)parts.push('Un brazo');
         if(mobility(state)<.92)parts.push('Movilidad '+Math.round(100*mobility(state))+' %');
         parts.push(state.wound.delay>0?'Regeneración en '+Math.ceil(state.wound.delay)+' s':'Regenerando');

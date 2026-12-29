@@ -23,6 +23,12 @@ await writeFile(site+'/index.html',html.replace(entry,
   '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
   '<script type="module" src="'+imports['./app.js']+'"></script>'));
 // The bestiary is a separate document and cannot inherit the globe's import map.
+const character=await readFile(site+'/maga.html','utf8');
+const characterEntry='<script type="module" src="./mage/viewer.js"></script>';
+if(!character.includes(characterEntry))throw Error('Missing character entry point');
+await writeFile(site+'/maga.html',character.replace(characterEntry,
+  '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
+  '<script type="module" src="'+imports['./mage/viewer.js']+'"></script>'));
 const gallery=await readFile(site+'/mar.html','utf8');
 const viewer='<script type="module" src="./fauna/gallery.js"></script>';
 if(!gallery.includes(viewer))throw Error('Missing bestiary entry point');

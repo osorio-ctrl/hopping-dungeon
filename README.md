@@ -1,16 +1,16 @@
-[![Jugar a Hopping Dungeon · Dibujar magia](docs/media/jugar.svg)](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?magia=1)
+[![Jugar a Hopping Dungeon](docs/media/jugar.svg)](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/)
 
-[**Abrir el juego en modo Dibujar**](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?magia=1) · Requiere WebGL 2 y acceso al sitio.
+[**Abrir el juego**](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/) · Requiere WebGL 2 y acceso al sitio.
 
 # Hopping Dungeon · Tierra 3D
 
-Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. Abre el menú con **Esc** en ordenador o **☰** en celular. Allí encontrarás los controles de cámara, el grimorio, los destinos, la hora, el clima y los créditos de Cesium.
+Elige un punto del planeta y acerca la cámara hasta ver al Errante corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. Abre el menú con **Esc** en ordenador o **☰** en celular. Allí encontrarás los controles de cámara, los destinos, la hora, el clima y los créditos de Cesium.
 
 ## Bestiarios · Fauna marina y aves
 
 [Visor 3D](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html) · [Morsa](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?animal=walrus) · [Narval](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?animal=narwhal)
 
-Abre **☰ → Bestiarios → Bestiario · Aves** o **Bestiario · Fauna marina**. El [visor de aves](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?grupo=aves) incluye 107 fichas. En **Catálogo** filtra por familia o por **Con variantes**. Pulsa el nombre del plumaje para cambiar de paleta. Pulsa **Pausar** y después **Avanzar un fotograma** para revisar el movimiento. Pulsa **Boca** para acercarte a la estructura oral y repite la pulsación para recuperar el encuadre. Arrastra para girar, pellizca para acercarte y usa **Maga** para comparar tamaños. **Huesos** muestra la armadura de control. Pulsa **Color** para recorrer las paletas de los 37 modelos con variantes. Elige **Tierra** con la morsa o un pingüino adulto y vuelve al agua con **Nado**. En el mapa la orilla determina su marcha automáticamente.
+Abre **☰ → Bestiarios → Bestiario · Aves** o **Bestiario · Fauna marina**. El [visor de aves](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?grupo=aves) incluye 107 fichas. En **Catálogo** filtra por familia o por **Con variantes**. Pulsa el nombre del plumaje para cambiar de paleta. Pulsa **Pausar** y después **Avanzar un fotograma** para revisar el movimiento. Pulsa **Boca** para acercarte a la estructura oral y repite la pulsación para recuperar el encuadre. Arrastra para girar, pellizca para acercarte y usa **Errante** para comparar tamaños. **Huesos** muestra la armadura de control. Pulsa **Color** para recorrer las paletas de los 37 modelos con variantes. Elige **Tierra** con la morsa o un pingüino adulto y vuelve al agua con **Nado**. En el mapa la orilla determina su marcha automáticamente.
 
 | Especie | Medida de referencia del modelo |
 |---|---:|
@@ -47,11 +47,11 @@ Con las dependencias instaladas, `node tools/marine/build.mjs` regenera los diez
 
 ## Leviatham · La ballena fantasma
 
-[**Seguir a Leviatham en vivo**](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?leviatham=1) o abre **☰ → Leviatham → Seguir en vivo**. Mueve la cámara para soltar el seguimiento. Pulsa **F** o **Maga** para regresar al personaje.
+[**Seguir a Leviatham en vivo**](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?leviatham=1) o abre **☰ → Leviatham → Seguir en vivo**. Mueve la cámara para soltar el seguimiento. Pulsa **F** o **Errante** para regresar al personaje.
 
 Leviatham completa una vuelta en unas **7 h 30 min reales**. Conserva la ruta Antártida, Caribe, Londres y Hawái, con regreso por el Pacífico. El reloj UTC mantiene la misma posición al reabrir el juego. En el mapa usa las velocidades del bestiario a 1×, con 1.160 m/s en vuelo, 660 m/s en inmersión, 2.470 m/s durante el salto y 4.200 m/s en viaje espacial. Durante el recorrido se ladea, gira en ambas direcciones, se pone boca arriba y alterna saltos y ascensos orbitales. Es una ruta fantástica que reúne zonas de distintas [poblaciones de jorobadas](https://www.fisheries.noaa.gov/species/humpback-whale).
 
-Los ojos siguen a la maga desde lejos. Con la cámara libre o en el bestiario miran al observador. En [Ojo espectral](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=-2) arrastra la cámara para ver cómo se mueve la pupila.
+Los ojos siguen al Errante desde lejos. Con la cámara libre o en el bestiario miran al observador. En [Ojo espectral](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=-2) arrastra la cámara para ver cómo se mueve la pupila.
 
 En 54 zonas de mar abierto se sumerge hasta 2,5 km. En 27 de ellas toma impulso bajo la superficie, [salta fuera del mar](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?leviatham=1&maniobra=WaterBreach), gira y vuelve a sumergirse. En **Leviatham → Ver maniobra** la cámara adelanta la vista al siguiente tramo elegido. **Seguir en vivo** restablece el reloj compartido. En el bestiario pulsa **Océano** y después **Salto marino** para ejecutar el salto desde el agua.
 
@@ -66,7 +66,7 @@ Al atravesar una nube abre un surco, desplaza vapor hacia los bordes y modifica 
 - La geometría urbana procede de [AccuCities TQ3280](https://accucities.com/product/tq3280-free-3d-london-samples/). La [adaptación](web/leviatham/CREDITS.md) cubre la muestra original de 1 km² ampliada 2,6 veces y se comparte bajo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - **Londres en cubos** conserva el trazado de la muestra y estiliza sus edificios por alturas. Visita el [puente de fantasía](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=3), el [paseo con tiendas](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=13), los [escaparates](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=14), el [reloj](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=15), el [autobús](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=16) y la [torre en espiral](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=17). Pulsa **H** para ocultar los controles. En la vista urbana puedes desplazarte arrastrando con el botón derecho o con **Mayús**.
 - [**Tráfico en London Bridge**](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=26). Hasta 224 vehículos circulan por la izquierda en ocho recorridos de doble sentido trazados sobre las calles de la muestra. Frenan en las colas, respetan los semáforos y se empujan según su masa en los choques entre vehículos. El mapa y el bestiario comparten la misma simulación.
-- Desde el selector puedes seguir el compacto, la berlina, el todoterreno, el deportivo, el autobús de dos pisos, el patrullero, la furgoneta, el camión de bomberos o el recolector. Las proporciones se estimaron a partir de las fotos, tomando como referencia los 1,70 m de la maga y el factor de escala común de 2,15.
+- Desde el selector puedes seguir el compacto, la berlina, el todoterreno, el deportivo, el autobús de dos pisos, el patrullero, la furgoneta, el camión de bomberos o el recolector. Las proporciones se estimaron a partir de las fotos, tomando como referencia los 1,70 m del Errante y el factor de escala común de 2,15.
 - Prueba una [inmersión siguiendo al autobús](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=16&dive=1) o pulsa **Invertir** y después **Libre**. Cada vehículo pierde contacto según la inclinación y la altura de su tramo de calle. Los que tocan el océano flotan a la deriva. Los que se desprenden se retiran al cabo de 9 a 17 segundos y entran otros cuando hay espacio en una vía seca y estable.
 - El visor usa los árboles de la Tierra en los parques y la banda de ondas cortas de AnyWater en equipos compatibles. Sin soporte para renderizar en texturas flotantes utiliza la iluminación y el oleaje de viento compartidos.
 
@@ -83,11 +83,11 @@ El mapa, el bestiario y el exportador de Blender leen las mismas mallas comprimi
 
 Para generar el visor autónomo ejecuta `node scripts/leviatham.mjs`. También se incluye en `npm run standalone`. Para crear la escena editable desde la raíz del proyecto, ejecuta `node tools/leviatham/model.mjs` y después `blender -b --factory-startup -P tools/leviatham/blender.py`. El resultado es `outputs/Leviatham.blend`. La armadura incluye controles de onda, viraje y balanceo. El seguimiento dinámico y la navegación se calculan en JavaScript.
 
-La versión predeterminada recupera el relieve de [TerraGenesis anterior a las formaciones añadidas](https://github.com/osorio-ctrl/hopping-dungeon/tree/backup/terreno-antes-de-rocas-ad48da6). Conserva las piedras 3D, sus colisiones y las modificaciones locales de magia. Puedes comparar con [terreno Genshin](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?magia=1&terreno=genshin).
+La versión predeterminada recupera el relieve de [TerraGenesis anterior a las formaciones añadidas](https://github.com/osorio-ctrl/hopping-dungeon/tree/backup/terreno-antes-de-rocas-ad48da6). Conserva las piedras 3D, sus colisiones y las modificaciones locales de magia. Puedes comparar con [terreno Genshin](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/&terreno=genshin).
 
-Al alejarte más de 120 m, mueve el mapa con WASD o arrastrando. La maga se queda en su posición. Vuelve a ella con **Inicio** o **Maga**. Para trasladarla al punto que estás mirando, elige **Viajar al centro del mapa**.
+Al alejarte más de 120 m, mueve el mapa con WASD o arrastrando. El Errante se queda en su posición. Vuelve a ella con **Inicio** o **Errante**. Para trasladarla al punto que estás mirando, elige **Viajar al centro del mapa**.
 
-La sombra principal sigue al Sol o la Luna. Tres proyecciones más tenues completan la iluminación. Los árboles proyectan las máscaras de sus hojas sobre el suelo y los arbustos dejan la cara y la ropa de la maga sin esa proyección. El agua y el viento mágicos actúan en las celdas cercanas. El cielo sigue el pronóstico regional.
+La sombra principal sigue al Sol o la Luna. Tres proyecciones más tenues completan la iluminación. Los árboles proyectan las máscaras de sus hojas sobre el suelo y los arbustos dejan la cara y la ropa del Errante sin esa proyección. El agua y el viento mágicos actúan en las celdas cercanas. El cielo sigue el pronóstico regional.
 
 El juego amplía al triple el radio de detalle cercano con niveles de detalle progresivos y menor densidad a distancia. Los equipos con 16 unidades de textura usan una variante del océano con desplazamiento de la banda larga y las cuatro bandas de normales.
 
@@ -132,6 +132,17 @@ Capturas de Chromium de la versión anterior a los controles de pasto y giro. Ta
 [Relieve y costas en cinco lugares, antes y después](docs/costas.md)
 
 [Comparación de rendimiento y capturas antes y después](docs/renderizado.md) · [Mediciones por fotograma](docs/mediciones.json)
+
+## Errante
+
+Abre **Errante 3D** en el menú para caminar, correr, saltar, caer, esquivar, sentarte o nadar. El deslizador de viento lateral permite observar el movimiento del poncho, las mangas y las trenzas. Puedes pausar la vista, avanzar por fotogramas y descargar el GLB con las ocho acciones.
+
+En el mapa la zancada depende de la distancia recorrida. Los pies se adaptan al terreno y la postura responde a los giros, al salto y al aterrizaje. La ropa se genera por separado y queda fuera de la cuadrícula de heridas. El esqueleto y algunas poses base proceden de la biblioteca de animación original.
+
+La magia está desactivada. El Errante tiene las manos libres. Los enlaces antiguos de dibujo, hechizos y carga se abren sin equipar nada. El agua acumulada y los cambios de terreno guardados se conservan.
+
+<details>
+<summary>Archivo del sistema anterior de magia y animación, desactivado en el juego</summary>
 
 ## Maga de rubí
 
@@ -220,6 +231,8 @@ Los 16 símbolos y las 120 combinaciones de `feature/elemental-combat` tienen un
 
 Los últimos 256 cambios de terreno se guardan en el almacenamiento local del navegador cuando está disponible. Se reconstruye una ventana de 256 m alrededor del observador sobre la malla de Cesium. La resolución visual depende del nivel de detalle del terreno. El fuego se propaga con el viento, pierde fuerza con la humedad y deja carbón. El clima se modifica en las celdas de superficie cercanas hasta 100 m y luego vuelve al modelo meteorológico. **Restaurar** limpia los cambios de magia en el dispositivo tras pedir confirmación.
 
+</details>
+
 ## Abrir el juego
 
 Usa Node.js 22 o posterior y un navegador con WebGL 2. Desde la terminal ejecuta
@@ -231,21 +244,21 @@ npm ci
 npm start
 ```
 
-Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 11 m de la maga en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Maga** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
+Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 11 m del Errante en los Alpes franceses. Activa **Giro** para observar el horizonte y alterna **Pasto** para comparar la vegetación con el suelo. Pulsa **Órbita** para alejarte y **Errante** para volver a bajar. Puedes detener o invertir el zoom con la barra en cualquier momento. Prueba a inclinar la cámara a media altura para ver la profundidad del valle.
 
 ## Buceo
 
-En el menú (Esc o el botón del celular), elige **Arrecife** o **Mar profundo** para empezar a nadar junto al fondo. También puedes entrar en el agua desde cualquier costa. [Explorar el fondo del Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?magia=1&lon=-70&lat=16&range=9&tilt=13&heading=0&hour=14&buceo=1).
+En el menú (Esc o el botón del celular), elige **Arrecife** o **Mar profundo** para empezar a nadar junto al fondo. También puedes entrar en el agua desde cualquier costa. [Explorar el fondo del Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/&lon=-70&lat=16&range=9&tilt=13&heading=0&hour=14&buceo=1).
 
-Con la maga, mantén **C** para bajar y **Espacio** para subir. Al soltar, flotas hacia la superficie. Con la cámara libre puedes mantener la profundidad y observar los animales sin mover a la maga. El indicador muestra los metros bajo el agua.
+Con el Errante, mantén **C** para bajar y **Espacio** para subir. Al soltar, flotas hacia la superficie. Con la cámara libre puedes mantener la profundidad y observar los animales sin mover al Errante. El indicador muestra los metros bajo el agua.
 
 ## Cámara libre
 
-Pulsa **Libre** en el menú de cámara o abre el visor con `?free=1`. La cámara se separa en el punto donde estás mirando. Puedes cruzar la pradera y mirar las nubes sin mover a la maga ni recoger cristales. **Maga** devuelve la vista al personaje. En vuelo, el indicador inferior muestra el rumbo, la inclinación y la altura sobre el terreno.
+Pulsa **Libre** en el menú de cámara o abre el visor con `?free=1`. La cámara se separa en el punto donde estás mirando. Puedes cruzar la pradera y mirar las nubes sin mover al Errante ni recoger cristales. **Errante** devuelve la vista al personaje. En vuelo, el indicador inferior muestra el rumbo, la inclinación y la altura sobre el terreno.
 
 | Acción | Pantalla táctil | Ratón y teclado |
 | --- | --- | --- |
-| Entrar y volver | Libre / Maga | F para alternar o Inicio para volver |
+| Entrar y volver | Libre / Errante | F para alternar o Inicio para volver |
 | Mirar en cualquier dirección | Desliza un dedo | Arrastra con el ratón o usa las flechas |
 | Volar y desplazarte lateralmente | Palanca izquierda | WASD y Mayús para acelerar |
 | Subir y bajar | Flechas de la derecha | E o Espacio para subir y Q o C para bajar |
@@ -265,9 +278,9 @@ Puedes mover la palanca con un pulgar y girar con el otro. Para encuadrar el Sol
 | Esquivar hacia atrás | **Esquivar** o C |
 | Elegir un punto | De lejos, toca el planeta para centrar la cámara. En modo Caminar, a 120 m o menos, toca el suelo para caminar |
 | Probar la vegetación | **Pasto** muestra u oculta las plantas y la cobertura lejana. **Giro** rota la cámara hasta que vuelvas a pulsarlo o gires a mano |
-| Girar e inclinar | Cerca de la maga usa el botón derecho, dos dedos o un dedo en modo Caminar. Desde lejos usa dos dedos o el botón derecho. También sirven Q/E y las flechas |
+| Girar e inclinar | Cerca del Errante usa el botón derecho, dos dedos o un dedo en modo Caminar. Desde lejos usa dos dedos o el botón derecho. También sirven Q/E y las flechas |
 | Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
-| Nadar | La maga nada automáticamente al entrar en un lago o en el mar. Mantén C para bajar o Espacio para subir. En móvil usa **Bajar** o **Subir**. Sobre el hielo camina |
+| Nadar | El Errante nada automáticamente al entrar en un lago o en el mar. Mantén C para bajar o Espacio para subir. En móvil usa **Bajar** o **Subir**. Sobre el hielo camina |
 | Consultar el clima | **Clima** muestra viento, temperatura, humedad, presión, nubes, ascenso y turbulencia. Elige superficie, 700 o 300 hPa |
 | Ajustar la imagen | Cambia el tamaño del píxel entre 1× y 4× |
 | Cielo y luz | Pulsa la nube para controlar el reloj, las nubes, la cámara y el sistema solar |
@@ -285,7 +298,7 @@ El relieve usa elevaciones geográficas a escala vertical 1:1. El motor conserva
 
 Toda la Tierra está disponible sin conexión. Montenvers, Aconcagua y Río de Janeiro tienen mosaicos adicionales incluidos. En otras zonas, el juego solicita los datos de mayor resolución a medida que avanzas. Si faltan datos utiliza el atlas ETOPO. La [guía de geografía y materiales](web/README.md) detalla la resolución y las fuentes.
 
-La maga es una malla 3D animada. Los árboles y las plantas del herbario son mallas 3D. Las rocas, el hielo y los cristales usan sprites pixel art orientados hacia la cámara. Las rocas y plantas son decorativas. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
+El Errante es una malla 3D animada. Los árboles y las plantas del herbario son mallas 3D. Las rocas, el hielo y los cristales usan sprites pixel art orientados hacia la cámara. Las rocas y plantas son decorativas. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
 
 ## Vegetación y agua
 

@@ -1,19 +1,14 @@
-import {magePartVisible} from './clips.js';
-import {hairDynamics,airborne} from './hair.js';
+import {errantGlb,actions as labels,duration as actionDuration} from './errant.js';
 import {actionGlb} from "./export.js";
-import {pose as controller,twist} from './procedural.js';
-import {gestureName,styleOf} from './gestures.js';
-import {book,recipe,balls,ballDuration} from '../magic/book.js';
-import {point} from '../magic/field.js';
+import {pose as controller} from './procedural.js';
 import {software} from './software.js';
 import {decode} from './skin.js';
-import {actions as labels,actionDuration,sampleAction} from './handling.js';
 import {bytes} from '../assets.js';
 const $=id=>document.getElementById(id);
 async function start(){
 const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{alpha:true,antialias:true});
 
-const binary=new Uint8Array(await bytes('mage/maga.glb'));
+const binary=window.HD_ERRANT?new Uint8Array(await bytes('mage/errante.glb')):errantGlb(new Uint8Array(await bytes('mage/maga.glb')));
 const rig=decode(binary);
 const download=$('download');
 let exportUrl;
@@ -22,8 +17,6 @@ download.onclick=()=>{
  download.href=exportUrl;
 };
 const {data,offset,bones,palette}=rig;
-const joints=bones.map(b=>b.local);
-let staff=false;
 function gpu(){
 function shader(type,source){let s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 const pr=gl.createProgram();
@@ -33,7 +26,7 @@ layout(location=1) in vec3 nor;
 layout(location=2) in vec4 color;
 layout(location=3) in vec4 joints;
 layout(location=4) in vec4 weights;
-uniform mat4 skin[48];
+uniform mat4 skin[111];
 uniform vec3 center;
 uniform vec4 cam;
 uniform vec2 ratio;
@@ -45,7 +38,7 @@ vec3 turn(vec3 a){
 void main(){
  p=pos*40.;
  mat4 bone=skin[int(joints.x)]*weights.x;
- if(weights.y>0.)bone+=skin[int(joints.y)]*weights.y;
+ bone+=skin[int(joints.y)]*weights.y+skin[int(joints.z)]*weights.z+skin[int(joints.w)]*weights.w;
  v=turn((bone*vec4(pos,1.)).xyz*40.-center);
  gl_Position=vec4(v.xy*ratio+vec2(0.,.032),-v.z/130.,1.);
  col=mix(12.92*color.rgb,1.055*pow(color.rgb,vec3(1./2.4))-.055,greaterThan(color.rgb,vec3(.0031308)));
@@ -88,58 +81,36 @@ return (pose,center,cx,sx,cy,sy,unit,visible)=>{
 }
 const render=gl?gpu():software(canvas,binary,data,offset);
 function visible(name){
- return magePartVisible(name,action,staff,magic);
+ return name!=='Asiento'||action==='Sit';
 }
 const query=new URLSearchParams(document.body.dataset.preview||location.search);
 if(document.body.dataset.initial)query.set('action',document.body.dataset.initial);
-const angle={Draw:1.17,Idle:.39,Sit:.83,Run:1.23,Jump:.86,Dodge:1.06,Spell:.53,Shield:1.13,Fly:1.19,Swim:1.04,Charge:.76};
+const angle={Idle:.32,Walk:.72,Run:1.1,Jump:.86,Dodge:1.06,Sit:.83,Swim:1.04};
 let portrait=false;
 let manual=false,yaw=.52,pitch=.14,zoom=1,spin=false,showBones=false;
-let magic=false,spell=recipe(10),simulate,preview,previewTime=-1,report;
 const focus={lon:0,lat:0,range:8};
-const secondsFor=()=>magic?preview.duration:actionDuration(rig,action);
-function previewPose(){
- const targetTime=phase*preview.duration;
- // Rewind and replay the same matcher on seek. A paused camera orbit must
- // not add time to any of the springs.
- if(previewTime<0||targetTime<previewTime){
-   simulate=controller(null,null,rig,hair);previewTime=0;
-   simulate('Idle',0,0,focus,0,0,()=>0,{u:0,v:0},null);
-   report=null;
- }
- const yaw=+$('direction').value*Math.PI/180,alt=+$('altitude').value*Math.PI/180;
- preview.target=point(focus,12*Math.cos(yaw),-12*Math.sin(yaw));
- const surface=(x,y)=>Math.abs(x)+Math.abs(y)>.00004?2+12*Math.tan(alt):0;
- while(!report||targetTime>previewTime+1e-7){
-   const dt=Math.min(1/48,targetTime-previewTime);
-   previewTime+=dt;preview.progress=previewTime/preview.duration;
-   report=simulate('Spell',preview.progress,dt,focus,0,0,surface,{u:1.5,v:-.65},preview);
- }
- staff=report.staff;
- const info=report.motion;
- $('source').textContent=info.handling?(info.handling==='draw'?'Sacando el bastón':'Guardando el bastón'):gestureName(spell)+' · Base '+labels[info.source]+' · f'+(info.frame+1);
- return palette();
-}
+const secondsFor=()=>actionDuration(rig,action);
 let action='Idle',phase=0,playing=true,last=0,dirty=true;
-let hair=hairDynamics(),actionTime=0;
+let simulate=controller(null,null,rig),actionTime=0;
 function previewAction(dt){
  // The action clock can wrap or change without resetting the physical clock.
  const duration=secondsFor(),target=phase*duration;
  if(dt>0&&target<actionTime)actionTime-=duration;
  const wind=Number($('crosswind').value);
- do{
-   const h=Math.min(1/60,Math.max(0,target-actionTime));
+ const steps=Math.max(1,Math.ceil((target-actionTime)*60-1e-6));
+ const h=Math.max(0,target-actionTime)/steps;
+ for(let k=0;k<steps;k++){
    actionTime+=h;
-   const t=actionTime/duration;
-   staff=sampleAction(rig,joints,action,t<0?t+1:t,twist);
-   hair(joints,bones[4].global,h,action,wind,0);
- }while(target-actionTime>1e-7);
+   const t=Math.min(1,actionTime/duration);
+   simulate(action,t<0?t+1:t,h,focus,0,0,()=>0,{u:0,v:-wind});
+ }
+ actionTime=target;
 }
 // A deliberate time seek replays the physics from the start of the take.
 // Changes to wind, camera, playback rate or action keep the current state.
 function seek(t){
  play(false);phase=t;
- if(!magic){hair=hairDynamics();actionTime=0}
+ simulate=controller(null,null,rig);actionTime=0;
  dirty=true;
 }
 $('crosswind').oninput=()=>{
@@ -147,9 +118,9 @@ $('crosswind').oninput=()=>{
  $('windSpeed').value=(wind<0?'← ':wind>0?'→ ':'')+Math.abs(wind)+' m/s';
  dirty=true;
 };
-const centers={Jump:46,Sit:28,Swim:17,Fly:37,Fall:42,Dodge:28,Charge:39};
-const radius={Draw:106,Jump:120,Attack:114,Spell:144,Fly:102,Swim:111,Fall:104,Dodge:107,Charge:110,Shield:102};
-const lines=bones.filter(b=>b.parent&&!['Hips','Eyes','Skirt','Staff'].includes(b.name)&&bones.indexOf(b)<=bones.findIndex(k=>k.name==='Ruby')).map(b=>{
+const centers={Jump:46,Sit:28,Swim:17,Fall:36,Dodge:28};
+const radius={Jump:120,Swim:94,Fall:86,Dodge:98};
+const lines=bones.filter(b=>b.parent&&!['Hips','Eyes','Skirt','Staff'].includes(b.name)&&bones.indexOf(b)<=26&&!b.name.startsWith('Reserved')).map(b=>{
   const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
   dot.setAttribute('fill','#fff1bb');dot.setAttribute('stroke','#422153');dot.setAttribute('r','3.6');
   const el=document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -159,12 +130,12 @@ const lines=bones.filter(b=>b.parent&&!['Hips','Eyes','Skirt','Staff'].includes(
 });
 function draw(dt=0){
  const w=canvas.width,h=canvas.height;
- const unit=portrait?Math.min(w/65,h/43)*zoom:magic?Math.min(w/109,h/101)*zoom:Math.min(w/(radius[action]||88),h/(radius[action]||83))*zoom;
+ const unit=portrait?Math.min(w/40,h/35)*zoom:Math.min(w/(radius[action]||64),h/(radius[action]||77))*zoom;
  const cx=Math.cos(yaw),sx=Math.sin(yaw),cy=Math.cos(pitch),sy=Math.sin(pitch);
- const center=magic?[0,37,4]:[0,centers[action]||33,action==='Spell'?18:0];
- if(!magic)previewAction(dt);
- const pose=magic?previewPose():palette();
- if(portrait){const head=bones.find(b=>b.name==='Head').global;for(let i=0;i<3;i++)center[i]=40*head[12+i]+11.5*head[4+i];}
+ const center=[0,centers[action]||33,0];
+ previewAction(dt);
+ const pose=palette();
+ if(portrait){const head=bones.find(b=>b.name==='Head').global;for(let i=0;i<3;i++)center[i]=40*head[12+i]+10*head[4+i];}
  render(pose,center,cx,sx,cy,sy,unit,visible);
  if(showBones){
    const point=b=>{
@@ -174,7 +145,7 @@ function draw(dt=0){
    for(const {b,el,dot} of lines){
      const [x,y]=point(b).split(' ');
      dot.setAttribute('cx',x);dot.setAttribute('cy',y);
-     dot.style.display=el.style.display=b.name==='Ruby'&&!staff?'none':'';
+     dot.style.display=el.style.display='';
      el.setAttribute('d',b.global[0]**2+b.global[1]**2+b.global[2]**2<.001?'':'M'+point(b.parent)+' L'+point(b));
    }
  }
@@ -200,45 +171,11 @@ function tick(t){
  requestAnimationFrame(tick);
 }
 function play(b){playing=b;$('play').textContent=b?'Pausar':'Reproducir';}
-function mode(enabled){
- magic=enabled;
- $('breeze').hidden=true;
- $('classic').setAttribute('aria-pressed',!enabled);
- $('sorcery').setAttribute('aria-pressed',enabled);
- $('gestures').hidden=!enabled;$('clips').hidden=enabled;
- $('download').hidden=enabled||window.parent!==window||!!window.HD_FILES;
-}
-function choose(p){
- mode(true);spell=p;
- $('spell').value=p.id;
- const level=+$('intensity').value;
- const heavy=['void','lava','stone'].includes(p.family);
- preview={spell,level,duration:p.ball?ballDuration(p.op):((heavy?.65:.37)+level*.072)*2.03,channel:!p.ball&&['solar','water','current','healray'].includes(p.op)};
- previewTime=-1;dirty=true;phase=0;
- if(!manual&&!spin)yaw=({sky:.17,summon:.19,orb:.21,open:.11,beam:1.07,stream:1.03})[styleOf(p)]??.56;
- $('title').textContent=p.name;
- $('world').href='./index.html?range=16';
- for(const b of $('poses').children)b.setAttribute('aria-pressed',b.dataset.style===styleOf(p));
- play(true);
-}
-const catalogue=[...book,...balls];
-for(const p of catalogue.sort((a,b)=>a.name.localeCompare(b.name,'es')))$('spell').add(new Option(p.name,p.id));
-for(const id of [0,153,10,34,136,51,18,55,104,187,17,255,30,170]){
- const p=book.find(s=>s.id===id);
- const b=document.createElement('button');b.textContent=gestureName(p);b.dataset.style=styleOf(p);
- b.onclick=()=>choose(p);$('poses').append(b);
-}
-$('classic').onclick=()=>change(action,false);
-$('sorcery').onclick=()=>choose(spell);
-$('spell').onchange=()=>choose(catalogue.find(p=>p.id===+$('spell').value));
-$('intensity').onchange=()=>choose(spell);
-$('direction').oninput=$('altitude').oninput=()=>{previewTime=-1;dirty=true};
 function change(name,notify=true){
- mode(false);
  if(notify&&window.parent!==window)window.parent.postMessage({mageClip:name},'*');
  if(!manual&&!spin)yaw=angle[name]??.52;
  action=name;phase=0;dirty=true;
- actionTime=0;$('breeze').hidden=!airborne(name)&&!Number($('crosswind').value);
+ actionTime=0;
  $('title').textContent=labels[name];
  $('world').href='./index.html?action='+name+'&block=1&range=16';
  for(const b of $('clips').children)b.setAttribute('aria-pressed',String(b.dataset.clip===name));
@@ -253,7 +190,7 @@ for(const [i,[name,label]] of Object.entries(labels).entries()){
  b.onclick=()=>change(name);
  $('clips').append(b);
 }
-$('download').hidden=window.parent!==window||!!window.HD_FILES;
+$('download').hidden=window.parent!==window;
 $('world').hidden=window.RUBI_SITE || window.parent!==window || location.protocol==='file:' || !!window.HD_FILES;
 $('seek').oninput=()=>seek(+$('seek').value/1000);
 $('play').onclick=()=>play(!playing);
@@ -295,8 +232,6 @@ window.onkeydown=e=>{
  if(e.key==='-')scale(.91);
 };
 change(Object.hasOwn(labels,query.get('action'))?query.get('action'):'Idle',false);
-if(['1','2','3'].includes(query.get('level')))$('intensity').value=query.get('level');
-if(query.has('magic'))choose(catalogue.find(p=>p.id===+query.get('magic'))||spell);
 $('msg').hidden=true;resize();draw();requestAnimationFrame(tick);
 }
 start().catch(e=>{$('msg').textContent='No se pudo abrir el personaje. '+e.message;console.error(e);});

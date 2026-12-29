@@ -19,15 +19,15 @@ export function studio(canvas,action,orbit,scale){
    let file=window.HD_FILES?.['mage/maga.glb'];
    if(!file&&parent!==window)try{file=parent.HD_FILES?.['mage/maga.glb']}catch{}
    (window.mageBytes?window.mageBytes():fetch(file||'./mage/maga.glb').then(r=>{
-     if(!r.ok)throw Error('Maga '+r.status);
+     if(!r.ok)throw Error('Errante '+r.status);
      return r.arrayBuffer();
    })).then(bytes=>{
      actor=skinRenderer(canvas.getContext('webgl2'),new Uint8Array(bytes));
-   }).catch(err=>{console.error(err);tip('No se pudo cargar la maga. Pulsa ⌂ para reintentar.',10000)}).finally(()=>loading=false);
+   }).catch(err=>{console.error(err);tip('No se pudo cargar el Errante. Pulsa ⌂ para reintentar.',10000)}).finally(()=>loading=false);
  }
  function setView(close){
    near=close;choosing=false;orbit();chase=null;
-   $('follow').textContent=near?(rabbit?'Ver conejo':'Ver polilla'):'Ver maga';
+   $('follow').textContent=near?(rabbit?'Ver conejo':'Ver polilla'):'Ver Errante';
    $('relocate').setAttribute('aria-pressed','false');
  }
  function enter(mode,isRabbit){
@@ -50,7 +50,7 @@ export function studio(canvas,action,orbit,scale){
  function launch(){
    if($('pause').textContent==='▶')$('pause').click();
    pilot.toggle();
-   if(!rabbit&&!pilot.takeoff)tip('Descendiendo · La maga conserva el agarre');
+   if(!rabbit&&!pilot.takeoff)tip('Descendiendo · El Errante conserva el agarre');
  }
  function command(name){
    pilot.command(name);
@@ -149,7 +149,7 @@ export function studio(canvas,action,orbit,scale){
    const label=flight?tricks[flight]:air===0?'Posada':air<1?(pilot.takeoff?'Despegando':'Aterrizando'):pilot.inverted?'Boca arriba':'Vuelo libre';
    const part=['Cuerpo','Ala anterior','Ala posterior','Pelaje','Cabeza','Antena','Cabeza','Pelaje','Pata'][grab.id];
    $('instruments').textContent=label+'  ·  '+(pilot.position[1]*moth.metresPerUnit/1000).toFixed(1).replace('.',',')+' km  ·  '+(pilot.speed*moth.metresPerUnit/1000).toFixed(1).replace('.',',')+' km/s';
-   $('status').textContent=(rider?(grab.other?'Trepando':part)+' · '+rider.contacts+(rider.contacts===1?' apoyo':' apoyos')+' · Esfuerzo '+Math.round(100*rider.effort)+' %':'Cargando maga…');
+   $('status').textContent=(rider?(grab.other?'Trepando':part)+' · '+rider.contacts+(rider.contacts===1?' apoyo':' apoyos')+' · Esfuerzo '+Math.round(100*rider.effort)+' %':'Cargando al Errante…');
    $('take').textContent=pilot.takeoff?'Aterrizar':'Despegar';
    $('hold').textContent=paused?'Seguir':'Pausa';
    $('flip').textContent=pilot.inverted?'Enderezar':'Invertir';

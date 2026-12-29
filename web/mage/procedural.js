@@ -1,3 +1,4 @@
+import {drape} from './drape.js';
 import {hairDynamics} from './hair.js';
 import {drawStaff,sampleAction,staffPhase} from './handling.js';
 import {casting,shaft} from './gestures.js';
@@ -47,7 +48,62 @@ export function pose(C,actor,rig,hair=hairDynamics()){
  const m=rig.bones.map(b=>b.local),restHip=rig.data.nodes[rig.data.skins[0].joints[1]].translation[1];
  let time=0,sink=0;
  const world=i=>rig.bones[i].parent?mul(world(rig.bones.indexOf(rig.bones[i].parent)),m[i]):m[i];
- const gesture=casting(rig,world,twist);
+ const cloth=rig.bones.length>41?drape(rig):null;
+ const gesture=cloth?null:casting(rig,world,twist);
+ let stride=0,down=0,impact=0,lean=0,lastFacing,phaseOfStep=0;
+ // Feet and opposite arms share a phase driven by distance actually travelled.
+ function move(action,phase,dt,body,facing){
+   const gait=action==='Run'||action==='Walk';
+   const speed=body?.speed??(action==='Walk'?2.45:action==='Run'?6.4:0);
+   const run=clamp((speed-2.3)/4,0,1);
+   const turn=lastFacing==null?0:atan2(sin(facing-lastFacing),cos(facing-lastFacing));
+   if(dt>0){
+     lastFacing=facing;
+     lean+=(clamp(turn/dt,-3,3)*.064-lean)*(1-Math.exp(-dt*10));
+     impact*=Math.exp(-dt*13);
+     if(!body?.lift&&down<0)impact=clamp(-down/11,0,1);
+     down=body?.vy||0;
+     if(body&&gait)stride=(stride+speed*dt/(2.14+1.8*run))%1;
+   }
+   const t=body&&gait?stride:phase,w=t*2*Math.PI;
+   phaseOfStep=w;
+   rig.sample(gait?'Idle':action,t);
+   if(gait||action==='Idle'){
+     const amplitude=gait?clamp(speed/2,.16,1)*(.43+.46*run):0;
+     const bounce=sin(w)**2;
+     // Lower the pelvis as the feet separate. Keep the support leg within reach.
+     const spread=amplitude*cos(w);
+     m[1][13]=restHip-(gait?.009+.37*(1-cos(spread)):0)+bounce*run*.028-.055*impact;
+     twist(m[3],0,.17*amplitude+.22*impact);
+     twist(m[3],2,lean);
+     twist(m[3],1,-cos(w)*amplitude*.19);
+     twist(m[4],0,-.13*amplitude-.15*impact);
+     twist(m[4],2,-lean*.6);
+     for(const i of [7,19]){
+       const sign=i===7?1:-1,reach=sign*cos(w)*amplitude;
+       const lift=Math.max(0,-sign*sin(w));
+       const knee=.09+impact*.48+amplitude*(.11+lift*(.8+.41*run));
+       for(const j of [i,i+1,i+2,i+4,i+5,i+6]){
+         m[j].set([1,0,0,0,0,1,0,0,0,0,1,0]);
+       }
+       twist(m[i],0,-reach-.52*knee);
+       twist(m[i+1],0,knee);
+       twist(m[i+2],0,reach-.48*knee+lift*.18);
+       twist(m[i+4],0,reach*.91+.18*run);
+       twist(m[i+4],2,sign*(.055+.11*run));
+       twist(m[i+5],0,-.1-.61*run+.11*reach);
+       twist(m[i+5],2,sign*.08);
+     }
+   }else if(body&&(action==='Jump'||action==='Fall')){
+     const rise=clamp((body.vy||0)/8,-1,1);
+     m[1][13]=restHip;
+     twist(m[3],0,rise*.19);
+     for(const i of [7,19]){
+       twist(m[i],0,-.23*rise);twist(m[i+1],0,.28*Math.abs(rise));
+       twist(m[i+4],2,(i===7?1:-1)*(.32-.26*rise));
+     }
+   }
+ }
  let prior,transition,changeTime=1;
  const last=m.map(x=>x.slice()),from=m.map(x=>x.slice());
  return function step(action,phase,dt,focus,facing,base,sample,air,cast,body){
@@ -55,20 +111,25 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    // The glTF jump contains its own rise. Let physics carry the body
    // once and retain the authored tuck, arm swing and staff motion.
    let staff=true;
-   if(cast)gesture.prepare();
-   const legs=[1,7,8,9,10,19,20,21,22];
-   let gait;
-   if((cast||action==='Charge')&&(body?.speed||body?.swimming)){
-     const clip=body.swimming?'Swim':'Run';
-     rig.sample(clip,time*body.rate/rig.clips[clip].duration%1);
-     gait=legs.map(i=>m[i].slice());
+   if(cloth){
+     cast=null;staff=false;
+     move(action,phase,dt,body,facing);
+   }else{
+     if(cast)gesture.prepare();
+     const legs=[1,7,8,9,10,19,20,21,22];
+     let gait;
+     if((cast||action==='Charge')&&(body?.speed||body?.swimming)){
+       const clip=body.swimming?'Swim':'Run';
+       rig.sample(clip,time*body.rate/rig.clips[clip].duration%1);
+       gait=legs.map(i=>m[i].slice());
+     }
+     if(cast)rig.sample('Idle',time/rig.clips.Idle.duration%1);
+     else staff=sampleAction(rig,m,action,phase,twist,body?.action==='Walk');
+     if(gait)legs.forEach((i,j)=>m[i].set(gait[j]));
    }
-   if(cast)rig.sample('Idle',time/rig.clips.Idle.duration%1);
-   else staff=sampleAction(rig,m,action,phase,twist,body?.action==='Walk');
-   if(gait)legs.forEach((i,j)=>m[i].set(gait[j]));
    const state=cast?'magic':action==='Charge'?'Charge':body?.action||action;
    if(state!==prior){
-     if(prior&&(cast||prior==='magic'||prior==='Charge'||state==='Charge')){
+     if(prior&&(cloth||cast||prior==='magic'||prior==='Charge'||state==='Charge')){
        transition=true;changeTime=0;
        last.forEach((p,i)=>from[i].set(p));
      }else transition=false;
@@ -84,7 +145,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    }
    for(const i of [11,12,13,23,24,25])rig.bones[i].baseline=m[i].slice();
 
-   if(body?.action==='Walk'){
+   if(!cloth&&body?.action==='Walk'){
      for(const i of [1,3,7,8,9,19,20,21]){
        const rotation=rig.bones[i].rotation;
        const angle=2*Math.atan2(rotation[0],rotation[3]);
@@ -113,7 +174,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
        side=clamp(atan2(x*s-y*c,x*c+y*s),-.79,.79);
      }
    }
-   const motion=gesture.apply(cast,dt,{elevation,reach,side,wind:Math.tanh((u*s-v*c)/12),speed:clamp((body?.speed||0)/6,0,1)});
+   const motion=gesture?.apply(cast,dt,{elevation,reach,side,wind:Math.tanh((u*s-v*c)/12),speed:clamp((body?.speed||0)/6,0,1)});
    if(cast){
      const draw=staffPhase(cast);
      staff=drawStaff(m,draw,twist);
@@ -135,9 +196,9 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    for(let i=0;i<33;i++)last[i].set(m[i]);
    const head=world(4),local=localVector(head,[s*u-c*v,0,c*u+s*v]);
    const kick=motion?.kick||0;
-   hair(m,head,dt,action,s*u-c*v+kick*3,c*u+s*v-kick*8,body,facing);
+   if(!cloth)hair(m,head,dt,action,s*u-c*v+kick*3,c*u+s*v-kick*8,body,facing);
    contacts.length=0;
-   const grounded=!body?.swimming&&['Idle','Run','Shield','Attack','Spell','Draw','Charge'].includes(action)&&focus.range<190;
+   const grounded=!body?.swimming&&['Idle','Walk','Run','Shield','Attack','Spell','Draw','Charge'].includes(action)&&focus.range<190;
    if(grounded)for(const i of [7,19]){
      let [x,y,z]=pos(world(i+2));
      if(motion){
@@ -148,6 +209,10 @@ export function pose(C,actor,rig,hair=hairDynamics()){
          x+=.047*w;z+=.071*w;
          y+=.026*sin(Math.PI*w);
        }
+     }
+     if(cloth&&(action==='Walk'||action==='Run')){
+       const swing=Math.max(0,(i===7?-1:1)*sin(phaseOfStep));
+       y=.158+swing*(action==='Run'?.175:.085);
      }
      const heel=ground(x,z-.06),toe=ground(x,z+.17);
      const bank=ground(x+.069,z)-ground(x-.069,z);
@@ -169,8 +234,22 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      const sole=world(i+2);
      align(world(i+1),m[i+2],[sole[4],sole[5],sole[6]],[-sin(q.roll*weight),1,sin(q.pitch*weight)]);
    }
+   if(cloth){
+     const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
+       swimming:action==='Swim',vy:action==='Fall'?-8:0};
+     cloth(dt,s*u-c*v,c*u+s*v,preview,facing);
+   }
    nodes?.forEach((node,i)=>{node.matrix=C.Matrix4.fromArray(m[i])});
    const socket=([x,y,z])=>({...at(x,z),h:base+.025+y*scale});
+   if(cloth){
+     const joints={};
+     for(const i of [1,3,4,7,8,9,11,12,13,14,19,20,21,23,24,25,26]){
+       const [x,y,z]=pos(world(i));
+       joints[i]=[(s*x+c*z)*scale,(-c*x+s*z)*scale,y*scale];
+     }
+     const hands={left:socket(pos(world(26))),right:socket(pos(world(14)))};
+     return {contacts,hands,joints,staff:false,emitters:[],wind:[local[0],local[2]]};
+   }
    const ruby=socket(pos(world(32))),left=pos(world(26)),right=pos(world(14));
    const origin=motion?.emission==='center'?socket(left.map((n,i)=>(n+right[i])*.5)):
      motion?.emission==='palm'?socket(left):ruby;

@@ -48,7 +48,7 @@ export function volume(step,origin,width=32,depth=32){
 export function mageGrid(rig,bytes){
   const grid=volume(.05625,[-.9,0,-.9]);
   const {meshes,accessors,bufferViews}=rig.data;
-  const attr=meshes.find(m=>m.name==='Maga').primitives[0].attributes;
+  const attr=meshes.find(m=>m.name==='Errante'||m.name==='Maga').primitives[0].attributes;
   function view(name,T){
     const a=accessors[attr[name]],b=bufferViews[a.bufferView];
     return new T(bytes.buffer,bytes.byteOffset+rig.offset+b.byteOffset,b.byteLength/T.BYTES_PER_ELEMENT);

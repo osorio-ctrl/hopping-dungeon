@@ -1,3 +1,4 @@
+import {errantGlb} from '../mage/errant.js';
 import {canFloat,gait} from './birds.js';
 import {anatomy,ghostSize} from './anatomy.js';
 import {atlas,coatCount,coatLabel} from './coats.js';
@@ -109,8 +110,8 @@ async function getMage(){
  if(human||loading)return;
  loading=true;
  try{
-   const binary=new Uint8Array(await bytes('mage/maga.glb'));
-   const {data,offset}=readMage(binary),m=data.meshes.find(m=>m.name==='Maga').primitives[0];
+   const binary=errantGlb(new Uint8Array(await bytes('mage/maga.glb')),true);
+   const {data,offset}=readMage(binary),m=data.meshes.find(m=>m.name==='Errante').primitives[0];
    function array(id){
      const a=data.accessors[id],b=data.bufferViews[a.bufferView];
      const Type=({5126:Float32Array,5123:Uint16Array,5125:Uint32Array})[a.componentType];

@@ -1,27 +1,26 @@
 const cloak=[
- '        kk       ',
- '       kvvk      ',
- '      kvvlvkk    ',
- '     kvvllvvvk   ',
- '    kvllvvvkk    ',
- '    kllllvvk     ',
- '   klllwwllvk    ',
- '  krrrryyrrrvk   ',
- ' klllvvvvvvvvvk  ',
- 'kvvvvvvvvvvvvvvk ',
- ' kkkddddddddkkk  ',
- '   kddyddyddk    ',
- '   kddwddwddk    ',
- ' rrkddddddddk    ',
- 'rykrrrrryrrrk    ',
- ' kkklllyylvvk    ',
- '   klvllllvvk    ',
- '  kvvvvllvvvvk   ',
- '  kkkkkyykkkkk   ',
- '    kbbkkbbk     ',
- '    kkk  kkk     '
+ '  d           d  ',
+ '   y         y   ',
+ '   ddwwwwwwwdd   ',
+ '   wwwwwwwwwww   ',
+ '  wwwwwwwwwwwww  ',
+ '  wwwrrwwrrwww   ',
+ '  wwwkrwrkrwww   ',
+ '   wrrrrrrrrw    ',
+ '    wddyyddw     ',
+ '   bwbbddbbwbb   ',
+ '  bbwbbbybbwbbb  ',
+ '  bbbbbbbbbbbbb  ',
+ ' ybybybybybybyby ',
+ ' vvvvvvvvvvvvvvv ',
+ '  d yyddddddd d  ',
+ '     dd   dd     ',
+ '     dd   dd     ',
+ '     yy   yy     ',
+ '     dd   dd     ',
+ '    bbb   bbb    '
 ];
-const colors={k:'#221b36',d:'#312545',v:'#50379a',l:'#926af0',w:'#fbf9de',r:'#ed523e',y:'#ffd464',b:'#ab654a'};
+const colors={k:'#241e22',d:'#3c3231',v:'#57796f',w:'#f8ecd3',r:'#fbdabb',y:'#ecb46e',b:'#765745'};
 function block(c,x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h);}
 function shade(c,x,y,w){block(c,x-w+2,y-2,w*2-4,5,'#14223748');block(c,x-w,y-1,w*2,3,'#14223740');}
 

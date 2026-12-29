@@ -72,7 +72,7 @@ export async function controls(C,scene,state,query,mobile,setSpin){
   $('restoreSky').onclick=()=>{document.body.classList.remove('clean');$('restoreSky').hidden=true;};
   function cancel(){track=zoom=false;$('lens').setAttribute('aria-pressed','false');$('track').setAttribute('aria-pressed','false');}
   function frame(on){
-    framed=on;cancel();$('frameSky').textContent=on?'Volver a la maga':'Mirar arriba';
+    framed=on;cancel();$('frameSky').textContent=on?'Volver al Errante':'Mirar arriba';
   }
   frame(framed);
   $('frameSky').onclick=()=>{

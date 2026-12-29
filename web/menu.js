@@ -15,7 +15,6 @@ export function gameMenu(pause){
       pause();
       if(!$('skyPanel').hidden)$('closeSky').click();
       if(document.body.classList.contains('clean'))$('restoreSky').click();
-      $('spellnote').hidden=true;
     }
     panel.hidden=!on;toggle.setAttribute('aria-expanded',String(on));
     document.body.classList.toggle('in-menu',on);
@@ -31,10 +30,8 @@ export function gameMenu(pause){
     boss.setAttribute('aria-expanded',String(!choices.hidden));
     if(!choices.hidden)choices.scrollIntoView({block:'nearest'});
   };
-  $('openMagic').onclick=()=>$('grimoire').click();
-  $('writeMode').onclick=()=>$('aim').click();
   $('closeClimate').onclick=()=>$('weather').click();
-  for(const id of ['grimoire','writeMode','weather','cloud','inspect','seaView','birdView','whaleEntry','mothEntry','pickWhale','pickMoth','pickRabbit','rabbitEntry','leaves','freeCamera','help','near','far','travelHere'])
+  for(const id of ['weather','cloud','inspect','seaView','birdView','whaleEntry','mothEntry','pickWhale','pickMoth','pickRabbit','rabbitEntry','leaves','freeCamera','help','near','far','travelHere'])
     $(id).addEventListener('click',()=>show(false));
   return {get open(){return !panel.hidden},toggle:toggle.onclick};
 }

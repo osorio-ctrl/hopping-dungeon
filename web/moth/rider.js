@@ -1,3 +1,4 @@
+import {errantGlb} from '../mage/errant.js';
 import {plus,minus,times,normal,norm,dot,cross} from './steps.js';
 import {limit,unit,mix,smooth} from './pilot.js';
 import {sample,support} from './grip.js';
@@ -241,9 +242,10 @@ export function skeleton(data){
 
 
 export function skinRenderer(gl,binary){
+ binary=errantGlb(binary,true);
  const length=new DataView(binary.buffer,binary.byteOffset).getUint32(12,true),start=28+length;
  const data=JSON.parse(new TextDecoder().decode(binary.subarray(20,20+length)));
- const mesh=data.meshes.find(m=>m.name==='Maga').primitives[0];
+ const mesh=data.meshes.find(m=>m.name==='Errante').primitives[0];
  const program=gl.createProgram();
  const vert=`#version 300 es
  precision highp float;

@@ -1,3 +1,5 @@
+import {pose} from './procedural.js';
+import {actions as moves,duration as seconds} from './errant.js';
 import {tails,airborne} from './hair.js';
 // Keep the source performances for motion matching. Only bake the action
 // previews on demand, reusing the skin, geometry and track layout.
@@ -26,13 +28,16 @@ export function actionGlb(binary){
    const count=values.length/({SCALAR:1,VEC3:3,VEC4:4}[type]);
    return data.accessors.push({bufferView,componentType:5126,count,type,...bounds})-1;
  }
- const layout=data.animations[0].channels;
- data.animations=Object.keys(actions).map(name=>{
-   const duration=actionDuration(rig,name),n=Math.ceil(duration*48);
+ const errant=bones.length>41,layout=[...data.animations[0].channels];
+ if(errant)for(let node=41;node<bones.length;node++)layout.push({target:{node,path:"translation"}});
+ data.animations=Object.keys(errant?moves:actions).map(name=>{
+   const step=errant&&pose(null,null,rig);
+   const duration=errant?seconds(rig,name):actionDuration(rig,name),n=Math.ceil(duration*48);
    const times=Float32Array.from({length:n+1},(_,i)=>duration*i/n);
    const input=append(times,'SCALAR',{min:[0],max:[times[n]]});
    const frames=Array.from(times,(_,i)=>{
-     sampleAction(rig,m,name,i/n,twist);
+     if(errant)step(name,i/n,i?duration/n:0,{lon:0,lat:0,range:8},0,0,()=>0,{u:0,v:0});
+     else sampleAction(rig,m,name,i/n,twist);
      return m.map(decompose);
    });
    const samplers=[],channels=[];
@@ -52,7 +57,7 @@ export function actionGlb(binary){
    }
    return {name,samplers,channels};
  });
- data.nodes[31].scale=[.00001,.00001,.00001];
+ if(!errant)data.nodes[31].scale=[.00001,.00001,.00001];
  data.buffers[0].byteLength=length;
  const json=new TextEncoder().encode(JSON.stringify(data)),pad=(json.length+3)&~3;
  const glb=new Uint8Array(28+pad+length);

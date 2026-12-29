@@ -32,7 +32,7 @@ export function software(canvas,binary,data,offset){
      if(!visible(name))continue;
      for(let i=0,g=0;i<v.length;i+=3,g+=4){
        let X=0,Y=0,Z=0;
-       for(let a=g;a<g+2;a++){
+       for(let a=g;a<g+4;a++){
          if(!wgt[a])continue;
          const k=j[a]*16,f=40*wgt[a]/255,x=v[i],y=v[i+1],z=v[i+2];
          X+=f*(x*pose[k]+y*pose[k+4]+z*pose[k+8]+pose[k+12]);

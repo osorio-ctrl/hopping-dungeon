@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Hopping Dungeon · Maga de rubí</title>
+<title>Hopping Dungeon · Errante</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./mage/viewer.css">
 </head>
 <body data-initial="">
-<header><div><small>HOPPING DUNGEON</small><h1>Maga de rubí</h1></div>
-<a id="download" href="#download" download="Maga-Rubi-Animada.glb">Descargar GLB</a>
+<header><div><small>HOPPING DUNGEON</small><h1>Errante</h1></div>
+<a id="download" href="#download" download="Errante.glb">Descargar GLB</a>
 <a id="world" href="./index.html">Ver en el mapa</a></header>
 <main>
 <section id="stage">
 <canvas aria-label="Vista 3D. Arrastra para girar, pellizca para acercar." tabindex="0"></canvas>
 <svg id="skeleton" aria-hidden="true"></svg>
-<div role="status" id="msg">Preparando la maga…</div>
+<div role="status" id="msg">Preparando el Errante…</div>
 <div class="tools">
 <button id="spin" aria-pressed="false">Girar</button>
 <button id="face" aria-pressed="false">Rostro</button>
@@ -24,7 +24,6 @@
 </div>
 </section>
 <aside>
-<div class="modes"><button id="classic" aria-pressed="true">Acciones</button><button id="sorcery" aria-pressed="false">✦ Magia</button></div>
 <div class="line"><strong id="title">Reposo</strong><output id="time"></output></div>
 <input type="range" id="seek" min="0" max="1000" step="1" value="0" aria-label="Posición del clip">
 <div class="transport">
@@ -35,17 +34,11 @@
 <option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
 </select>
 </div>
-<label id="breeze" hidden>Viento lateral
+<label id="breeze">Viento lateral
 <input id="crosswind" type="range" min="-18" max="18" value="0" step="1" aria-label="Viento lateral en metros por segundo">
 <output id="windSpeed" for="crosswind">0 m/s</output></label>
-<nav id="clips" aria-label="Acciones de la maga"></nav>
-<section id="gestures" hidden>
-<div class="chooser"><select id="spell" aria-label="Hechizo"></select><select id="intensity" aria-label="Forma"><option value="1">I</option><option value="2">II</option><option selected value="3">III</option></select></div>
-<div id="poses"></div>
-<label>Dirección <input id="direction" type="range" min="-42" max="42" value="0"></label>
-<label>Altura <input id="altitude" type="range" min="-38" max="44" value="5"></label>
-<small id="source"></small>
-</section>
+<nav id="clips" aria-label="Acciones de el Errante"></nav>
+
 </aside>
 </main>
 <script type="module" src="./mage/viewer.js"></script>
