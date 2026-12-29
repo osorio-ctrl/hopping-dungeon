@@ -55,8 +55,8 @@ export function deckSPH(model){
    const span=Math.hypot(dx,dz)||1;
    return {x,y,z,dx:dx/span,dz:dz/span};
  });
- const occupied=new Uint8Array(420*111);
- const cell=(x,z)=>Math.round(x/30)+420*(55+Math.round(z/30));
+ const occupied=new Uint16Array(420*150);
+ const cell=(x,z)=>Math.round(x/30)+420*(75+Math.round(z/30));
  let nozzle=0,cursor=0,pulse=0;
  function spring(){
    if(!jets.length)return;
@@ -81,18 +81,29 @@ export function deckSPH(model){
    }
    // A submerged distribution pipe feeds the original wet bed. Check
    // only empty cells, never pin a wave or lift an escaping particle.
-   if(pulse%6||water.n>=water.initial||!wet.length)return;
+   if(pulse%6||!wet.length)return;
    occupied.fill(0);
-   for(let i=0;i<water.n;i++)if(water.life[i]<.24)occupied[cell(water.x[i],water.z[i])]=1;
-   const p=map.seed,budget=min(120,water.initial-water.n,water.x.length-water.n-free.n);
-   let added=0;
+   for(let i=0;i<water.n;i++)if(water.life[i]<.24)occupied[cell(water.x[i],water.z[i])]++;
+   // On steep descents the low end can contain the entire inventory.
+   // Draw excess from flooded bed cells, keeping their last layer intact.
+   // Scan backwards so swaps during removal never invalidate the next index.
+   const p=map.seed,budget=water.n<water.initial?120:70;
+   let added=0,intake=water.n;
    for(let n=0;n<wet.length&&added<budget;n++){
      const j=3*cursor;cursor=(cursor+1)%wet.length;
      const x=p[j],y=p[j+1],z=p[j+2];
      if(occupied[cell(x,z)])continue;
      frame(x,y,z);
      if(at[1]<=0)continue;
-     water.put(x,y,z,13,18,0);added++;stats.generated++;
+     if(water.n>=water.initial||water.n+free.n>=water.x.length){
+       while(--intake>=0){
+         const k=cell(water.x[intake],water.z[intake]);
+         if(water.life[intake]!==0||occupied[k]<2)continue;
+         occupied[k]--;erase(water,intake);stats.recycled++;break;
+       }
+       if(intake<0)break;
+     }else stats.generated++;
+     water.put(x,y,z,13,18,0);added++;
    }
  }
  function detach(i){
