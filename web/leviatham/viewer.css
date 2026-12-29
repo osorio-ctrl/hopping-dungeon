@@ -48,6 +48,9 @@ nav button{padding:0 7px;background:#152735}
  nav button,select{font-size:11px;min-height:31px;padding:0 3px}.status{padding:0 0 4px}
 }
 
+#disperse{width:auto;min-width:112px;padding:0 9px;font:600 12px system-ui;color:var(--ice);border-color:#9ce9de80}
+#disperse:disabled{cursor:default;color:var(--gold);border-color:var(--line)}
+@media(max-width:350px){.status:has(#disperse:not([hidden])){flex-wrap:wrap}}
 #skin{display:block;min-height:34px;width:auto;height:34px;font:600 12px system-ui;padding:0 6px;color:var(--ice)}
 @media(max-width:540px){#stage{display:none}#skin{max-width:105px}}
 .source{border:0;background:none;min-height:0;padding:0;display:inline-block;margin:6px 5px 0 0;font:11px system-ui;color:#bcddd9;pointer-events:auto;text-decoration:none}.source:hover{text-decoration:underline}
