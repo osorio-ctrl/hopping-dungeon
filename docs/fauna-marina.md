@@ -1,6 +1,6 @@
 # Fauna marina · Anatomía y comportamiento
 
-En **Bucear → Bestiario → Fauna marina**, el botón **Boca** mantiene la apertura para inspeccionarla y acerca la cámara si la comparación con la maga está desactivada. Otra pulsación restaura la vista. Gira el modelo para ver la superficie ventral. En el mapa, el hambre, la disponibilidad de alimento, la profundidad y el alcance de la presa determinan el gesto.
+En **Bucear → Bestiario → Fauna marina**, abre **Catálogo** y elige una de las 20 miniaturas. Pausa el movimiento para avanzar fotograma a fotograma. El botón **Boca** mantiene la apertura para inspeccionarla y acerca la cámara si la comparación con la maga está desactivada. Otra pulsación restaura la vista. Gira el modelo para ver la superficie ventral. En el mapa, el hambre, la disponibilidad de alimento, la profundidad y el alcance de la presa determinan el gesto.
 
 Las fotos se interpretan como referencias de forma y color. La especie representativa de cada modelo figura en el visor. La identificación exacta de un ejemplar a partir de la foto no está garantizada.
 
@@ -29,7 +29,7 @@ Las fotos se interpretan como referencias de forma y color. La especie represent
 
 ## Alcance y aproximaciones
 
-Los tiempos, radios, tamaño de los grupos, dientes visibles, colores y recorridos articulares están adaptados a los cubos y a la escala temporal y batimétrica del juego. Las reglas representan conductas típicas. No se distinguen ecotipos ni se ajustan parámetros con telemetría. Los intervalos geográficos son aproximados. El lecho y el plancton usan la reserva alimentaria de la celda. Los refugios y puntos de sujeción son posiciones, sin contacto individual con una anémona, alga o concha. Los ataques a peces y crustáceos sí emplean actores del mapa.
+Los tiempos, radios, tamaño de los grupos, dientes visibles, colores y recorridos articulares están adaptados a los cubos y a la escala temporal y batimétrica del juego. Las reglas representan conductas típicas. No se distinguen ecotipos ni se ajustan parámetros con telemetría. Los intervalos geográficos son aproximados. El lecho y el plancton usan la reserva alimentaria de la celda. Los refugios y puntos de sujeción son posiciones, sin contacto individual con una anémona, alga o concha. Los depredadores persiguen individuos del catálogo. Las presas pequeñas sin modelo propio, como los crustáceos, se representan mediante la reserva de la celda.
 
 Los lugares de descanso de las morsas usan individuos persistentes con un límite de 320 animales totales en la celda durante la creación de la colonia. El área de playa limita la cantidad generada. Se dibujan hasta 128 morsas en reposo en escritorio o 44 en móvil, con una malla más ligera a distancia. Cuando el hambre aumenta, las morsas regresan al mar por un punto de entrada registrado y comen al alcanzar el fondo. En la naturaleza se documentan concentraciones de miles.
 

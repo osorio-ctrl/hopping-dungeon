@@ -3,8 +3,6 @@ import {random} from './body.js';
 import {grid} from './landscape.js';
 import {boroughs} from './boroughs.js';
 import {fountain,thames} from './water.js';
-import {place} from './parks.js';
-import {species} from '../fauna/species.js';
 
 export const charts=['leviatham/valley.bin','leviatham/tq3280.bin'];
 async function download(path){
@@ -49,7 +47,7 @@ async function readChart(path,city,read){
  return {parts,roots:new Float32Array(bytes.slice(off))};
 }
 
-// Use the exported triangles for tree and animal heights, even after
+// Use the exported triangles for tree heights, even after
 // simplification. Bucket triangles so a query stays local to the shore.
 function ground({points:p,indices:idx}){
  const buckets=new Map(),cell=x=>Math.floor(x/64);
@@ -103,12 +101,6 @@ export async function loadDorsal(read=download){
      g.land.surface('falls',12350,-1,grid(16,42,(s,t)=>[
        12350+85*t,450-310*t*t,sign*((1+30*s)*(1+.45*t)+275*t),.31,.66,.75,5,s,t,0,0
      ]),80);
-   }
-   g.layer=9;g.detail=2;
-   for(const [i,id] of ['red-fox','roe-deer','red-deer-hind'].entries()){
-     const x=7210+i*36,z=840+18*i;
-     g.group(species[id].name+' · Lago',x);
-     place(g,id,x,floor(x,z),z,species[id].size*13,i%2?.52:2.7);
    }
    g.layer=0;g.detail=0;
    return {trees,city,floor,source:'AccuCities TQ3280'};

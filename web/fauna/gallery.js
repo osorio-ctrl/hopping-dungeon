@@ -1,13 +1,13 @@
 import {reefNames} from './soft.js';
 import {bytes} from '../assets.js';
-import {marine,tusk,mageHeight} from './marine.js';
-import {species} from './species.js';
+import {tusk,mageHeight} from './marine.js';
+import {catalog,species} from './species.js';
 import {decode,pose,bones} from './rig.js';
 import {decode as readMage} from '../mage/skin.js';
 import {aquarium} from './aquarium.js';
 
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
-const ids=Object.keys({...marine,...reefNames}),latin=['Balaenoptera musculus','Orcinus orca','Physeter macrocephalus','Tursiops truncatus','Monodon monoceros','Odobenus rosmarus','Trichechus manatus','Rhincodon typus','Carcharodon carcharias','Sphyrna lewini'];
+const ids=catalog.map(s=>s.id),latin=['Balaenoptera musculus','Orcinus orca','Physeter macrocephalus','Tursiops truncatus','Monodon monoceros','Odobenus rosmarus','Trichechus manatus','Rhincodon typus','Carcharodon carcharias','Sphyrna lewini'];
 const matrices=new Float32Array(bones*12),identity=matrices.slice();
 identity[0]=identity[5]=identity[10]=1;
 let gpu,model,actor,s,body,human,loading=false,request=0;
@@ -26,16 +26,22 @@ function motion(value){
  if(!playing)$('play').click();
  $('land').setAttribute('aria-pressed',String(actor.dry));dirty=true;
 }
+async function readModel(id){
+ const src=await bytes('fauna/models/'+id+'.bin');
+ const stream=new Blob([src]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const m=decode(await new Response(stream).arrayBuffer(),species[id]);
+ const img=await createImageBitmap(new Blob([m.texture],{type:'image/webp'}));
+ return {m,img};
+}
 async function select(id){
  const ticket=++request;
  $('notice').hidden=false;$('notice').textContent='Cargando…';
  try{
-   const src=await bytes('fauna/models/'+id+'.bin');
-   const data=await new Response(new Blob([src]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-   const m=decode(data,species[id]),img=await createImageBitmap(new Blob([m.texture],{type:'image/webp'}));
+   const {m,img}=await readModel(id);
    if(ticket!==request){img.close();return}
    const next=gpu.mesh(m.levels[0],img);img.close();body?.destroy();body=next;
    model=m;s=species[id];const i=ids.indexOf(id);
+   for(const b of $('entries').children)b.setAttribute('aria-current',String(b.value===id));
    $('name').textContent=s.name;$('latin').textContent=latin[i]??reefNames[id];
    $('number').textContent=String(i+1).padStart(2,'0')+' / '+ids.length;$('animal').value=id;
    $('scale').textContent=String(s.size).replace('.',',')+' m '+(id==='giant-manta-ray'?'de envergadura':id==='seahorse'||id==='sea-nettle'?'de alto':id==='sea-star'?'de diámetro':'de largo')+(id==='narwhal'?'  +  1,95 m de colmillo':'');
@@ -87,10 +93,49 @@ const oralViews={
  'leafy-seadragon':[-.55,-.19,2.85],clownfish:[-.78,-.15,1.9],
  'yellowfin-tuna':[-.68,-.19,2.4]
 };
-let last=0;
+// Draw the actual meshes with the inspection shader. Reuse one small
+// context and release each GPU buffer immediately after taking its view.
+const previews=document.createElement('canvas'),dialog=$('catalogue');
+previews.width=320;previews.height=180;
+let previewGPU,loadingCards=false;
+async function drawCards(){
+ if(loadingCards)return;
+ loadingCards=true;
+ try{
+   previewGPU??=aquarium(previews);
+   for(const b of $('entries').children){
+     if(!dialog.open)break;
+     if(b.querySelector('canvas'))continue;
+     const id=b.value;
+     try{
+       const {m,img}=await readModel(id);
+       const mesh=previewGPU.mesh(m.levels[0],img);img.close();
+       try{
+         const out=new Float32Array(bones*12);
+         pose(species[id],m.rig,{phase:0,variation:.3,turn:0,speed:0},0,out,0,.016);
+         const pitch=({'sea-star':1.4,'giant-manta-ray':1.15,'common-octopus':1.06,'hammerhead-shark':.59})[id]??.15;
+         const extra=id==='narwhal'?tusk/species[id].size:0;
+         const zoom=id==='giant-manta-ray'?2.65:Math.min(3.03/(1+extra),1.53/Math.max(.44,m.height,pitch>.85?1:0));
+         const paint=previewGPU.draw({time:1,yaw:.24,pitch,zoom,aspect:16/9,ground:0,land:0});
+         paint(mesh,out,1,[0,-extra/2,-m.height*.5]);
+         const card=document.createElement('canvas');card.width=320;card.height=180;
+         card.getContext('2d').drawImage(previews,0,0);
+         b.prepend(card);
+       }finally{mesh.destroy()}
+     }catch(e){console.warn('Miniatura',id,e)}
+     await new Promise(requestAnimationFrame);
+   }
+ }finally{loadingCards=false}
+}
+$('browse').onclick=()=>{
+ dialog.showModal();
+ $('entries').querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
+ drawCards().catch(console.warn);
+};
+let last=0,advance=false;
 function tick(now){
- const dt=playing?Math.min(.1,(now-last)*.001):0;last=now;
- if(model&&(dirty||playing)){
+ const dt=playing?Math.min(.1,(now-last)*.001):advance?1/60:0;last=now;advance=false;
+ if(model&&!dialog.open&&(dirty||playing)){
    dirty=false;time+=dt;
    const {sin,cos,min,max}=Math,v=Number($('pace').value)/100;
    const speed=actor.dry?1.2:min(4,s.size*1.26);
@@ -137,8 +182,9 @@ $('mouth').onclick=()=>{
  if(!playing)$('play').click();
  dirty=true;
 };
+$('frame').onclick=()=>{advance=true;dirty=true};
 $('play').onclick=()=>{
- playing=!playing;$('play').setAttribute('aria-label',playing?'Pausar':'Reproducir');
+ playing=!playing;$('frame').hidden=playing;$('play').setAttribute('aria-label',playing?'Pausar':'Reproducir');
  $('play').querySelector('path').setAttribute('d',playing?'M9 5v14m6-14v14':'M7 5l11 7-11 7Z');
 };
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{if(actor)motion(b.dataset.mode)};
@@ -159,14 +205,21 @@ canvas.onpointermove=e=>{
 };
 canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(-.0012*e.deltaY))};
 window.onkeydown=e=>{
- if(e.target.matches('select,input,button'))return;
+ if(dialog.open||e.target.matches('select,input,button'))return;
  if(e.key==='ArrowLeft')step(-1);
  if(e.key==='ArrowRight')step(1);
  if(e.key===' ')$('play').click();
 };
 try{
  gpu=aquarium(canvas);resize();
- ids.forEach(id=>$('animal').add(new Option(species[id].name,id)));
+ $('collection').textContent='Fauna marina · '+ids.length;
+ ids.forEach((id,i)=>{
+   const name=species[id].name,b=document.createElement('button');
+   $('animal').add(new Option(name,id));
+   b.value=id;b.textContent=name;b.title=latin[i]??reefNames[id];
+   b.onclick=()=>{dialog.close();select(id)};
+   $('entries').append(b);
+ });
  const start=new URLSearchParams(location.search).get('animal');
  select(ids.includes(start)?start:'orca');requestAnimationFrame(tick);
 }catch(e){error(e)}

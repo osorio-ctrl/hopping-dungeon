@@ -1,14 +1,13 @@
 import {contacts,hitAnimal,opacity} from './physics.js';
 import {populate,openingGroup} from './population.js';
 import {archive} from './archive.js';
-import {cellAt,vicinity,shift,delta,distance,seedCell,simulate,maturity} from './ecology.js';
+import {migrateCell,cellAt,vicinity,shift,delta,distance,seedCell,simulate,maturity} from './ecology.js';
 import {renderer} from './render.js';
 import {species} from './species.js';
 import {sample} from '../world.js';
 import {surfaceHeight} from '../grass/horizon.js';
 
-const modes={graze:'herbívoro',mixed:'omnívoro',hunt:'carnívoro',insects:'insectívoro',rot:'descomponedor',
-  carrion:'carroñero',decay:'detritívoro',nectar:'polinizador',plankton:'planctívoro'};
+const modes={graze:'herbívoro',mixed:'omnívoro',hunt:'carnívoro',plankton:'planctívoro'};
 export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact){
   const info={storage:'sesión',cells:0,population:0,models:0,submitted:0,errors:0};
   const tracks=scene.herdTracks=Array.from({length:8},()=>new C.Cartesian4());
@@ -76,6 +75,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     for(let n=0;n<3&&pending.length;n++){
       const p=pending.shift();
       let record=known.get(p.key);
+      if(record)migrateCell(record);
       if(!record){
         const g=ground(p),base=sample(data,p.lon,p.lat);
         if(!g&&t-loadTime<2500){pending.push(p);continue;}
@@ -86,7 +86,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         record.animals=record.animals.filter(a=>{
           const s=species[a.kind],floor=ground(a);
           if(floor)a.z=floor.h;
-          return !floor||s.air||floor.water===s.water;
+          return !floor||floor.water===s.water&&(!s.water||!floor.lake);
         });
       }
       const base=sample(data,p.lon,p.lat);
@@ -105,7 +105,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     const closest=new Map();
     for(const a of actors){
       const s=species[a.kind],d=Math.hypot(distance(a,observer),a.alt+(scene.diveDepth||0));
-      if(d>240||a.dead)continue;
+      if(d>240||a.dead||!s.water)continue;
       const key=a.kind;
       let record=closest.get(key);
       if(!record)closest.set(key,record={s,d:Infinity,count:0});
@@ -124,7 +124,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       b.onclick=()=>look(a);
       fragment.append(b);
     }
-    if(!ordered.length)fragment.append('Acércate a la superficie para buscar rastros.');
+    if(!ordered.length)fragment.append('Busca animales en el mar o en la costa ártica.');
     log.replaceChildren(fragment);
   }
   function tick(observer,floor,t,date,beam,player,first,dt=.016){
@@ -142,7 +142,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     begin(observer,t);
     fill(t,observer,first);
     const elapsed=Math.min(.28,(t-last)*.001);
-    if(first||elapsed>=(mobile?.14:.10)||actors.length===0){
+    if(first||elapsed>=(mobile?.14:.10)){
       last=t;
       // Detached cameras do not scare animals. Keep a local spatial index
       // around the observer but only flee from the physical player.
@@ -172,18 +172,16 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       v.action=a.action;v.biting=a.biting;v.flowX=a.flowX;v.flowY=a.flowY;v.turn=a.turn;v.speed=a.speed;v.dead=a.dead;v.mass=a.mass;
       if(t>v.next||step.d>(d<50?.12:2.5)){
         v.next=t+(d<36?90:365)+a.variation*50;
-        const g=d<42&&!s.air?localGround(v):ground(v);
+        const g=d<42?localGround(v):ground(v);
         v.g=g;
         if(!g)continue;
-        if(!s.air&&(!s.water||s.id==='walrus'&&!g.water)&&!s.small&&d<67){
+        if(s.id==='walrus'&&!g.water&&d<67){
           const r=Math.min(1.1,s.size*.52),probe=d<42?localGround:ground,east=probe(shift(v,r,0)),north=probe(shift(v,0,r));
           v.slopeX=east?(east.h-g.h)/r:0;v.slopeY=north?(north.h-g.h)/r:0;
           if(d<22&&!v.ragdoll)g.h=scree.top(v.lon,v.lat,g.h);
         }
       }
-      if(d<36&&v.g&&!s.small&&!s.air&&!s.water)near.push({v,d,s});
-      if(v.g?.water&&!s.water&&s.body!=='fungus'&&a.alt<.15)
-        v.alt=-Math.min(s.size*.43,.95)+.07*Math.sin(t*.002+a.phase);
+      if(d<36&&v.g&&!v.g.water&&s.id==='walrus')near.push({v,d,s});
       render.push(v);
     }
     near.sort((a,b)=>a.d-b.d);
@@ -196,7 +194,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     // Close groups and their models must be present before fading in.
     if(!first)return ready;
     if(!loadedAt||waiting&&cells.length<9)return t-loadTime>12000;
-    return ready||t-loadedAt>9000;
+    return ready||!actors.length||t-loadedAt>9000;
   }
   return {tick,info,save,get cells(){return cells;},get actors(){return actors;}};
 }

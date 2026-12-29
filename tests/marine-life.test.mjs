@@ -91,7 +91,7 @@ test('walrus colony respects shore and draw limits, a hungry walrus dives rather
  assert(hungry.energy<.26);
  tick(c,360,shore);assert(shore(hungry).water);
  const w=make('walrus',0);w.energy=.24;
- c.animals=[w,make('sardine-fish',1,2)];tick(c);
+ c.animals=[w,make('clownfish',1,2)];tick(c);
  assert.equal(w.action,'descenso');assert.equal(w.huntId,null);assert(w.alt< -2);
 });
 test('bottom, holdfast, free drift and regional habitats',()=>{
@@ -112,7 +112,7 @@ test('an established reef gains one local group once and empty saves stay empty'
  const p=cellAt(130,-14),env=()=>({realm:'A',biome:0});
  const c=seedCell(p,env(),0,25,false,utc);
  c.residents=1;c.marineSurvey=1;
- c.animals=[animal(species['sardine-fish'],'fish',p,utc,.4,0)];
+ c.animals=[animal(species['clownfish'],'fish',p,utc,.4,0)];
  populate(c,p,env,ground,25,utc);
  const n=c.animals.length;
  assert(n>1&&c.animals.slice(1).every(a=>reefNames[a.kind]));
@@ -127,7 +127,7 @@ test('nearby jellies share drift, and a seahorse holds near the seabed',()=>{
  assert(h.alt< -24&&h.action==='sujeción');
 });
 test('a predator cannot bite through several metres of water',()=>{
- const c=fresh(),a=make('cuttlefish',0),b=make('sardine-fish',0,.1);
+ const c=fresh(),a=make('cuttlefish',0),b=make('clownfish',0,.1);
  a.energy=.25;a.alt=-3;b.alt=-8;c.animals=[a,b];tick(c);
  assert.equal(a.huntId,b.id);assert(!a.biting);assert.equal(b.hp,1);
 });

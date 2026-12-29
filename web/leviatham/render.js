@@ -99,11 +99,6 @@ void main(){
  local=p;
  alpha=1.;
  ${organs}
- else if(layer==9){
-   float phase=clock*1.57+attach.x+floor((center.x-attach.x+16.)/41.)*1.5;
-   p.y+=.53*sin(phase);
-   p.z+=1.8*cos(phase*.5);
- }
  // Warp every corner on skin/ground, but keep one tangent for each house.
  float u=clamp(attach.x<0.?p.x:attach.x,0.,14400.);
  int n=min(${count-2},int(u*.005));
@@ -122,7 +117,6 @@ void main(){
  ${lighting}
  edges=corner*(1.-abs(normal));
  energy=pigment.a*pigment.a*.49;
- if(layer==9)light=light*1.32+vec3(.055,.039,.021);
  if(layer==4){light*=1.+contraction*.39;energy+=contraction*.64;}
  if(layer==1){
    light+=vec3(.015,.136,.159)*fres;

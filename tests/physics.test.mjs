@@ -11,7 +11,7 @@ import {uprooted} from '../web/flora/roots.js';
 const origin=cellAt(6.911,45.926),utc=Date.UTC(2026,6,1,13);
 const dry=()=>({h:22,water:false}),far=shift(origin,-100,0);
 const empty={sources:[],walls:[],cell:()=>({})};
-const make=(kind='chamois',id='a')=>animal(species[kind],id,shift(origin,0,0),utc,.51,0);
+const make=(kind='walrus',id='a')=>Object.assign(animal(species[kind],id,shift(origin,0,0),utc,.51,0),{alt:0,z:22});
 function run(a,n,field=empty,observer=origin){
   for(let i=0;i<n;i++)contacts([a],observer,far,1/60,utc,dry,field);
 }
@@ -19,7 +19,7 @@ test('weak forces cause flight, strong gusts throw a body, then it lands and rec
   const a=make(),s=species[a.kind];
   assert.equal(strike(a,resistance(s)-1,0,0,0,utc),false);
   assert.ok(!a.ragdoll&&a.panic>0);
-  run(a,1,{...empty,sources:[{}],affect:()=>({u:21,v:0,w:0})});
+  run(a,1,{...empty,sources:[{}],affect:()=>({u:30,v:0,w:4})});
   assert.ok(a.ragdoll);
   run(a,24);
   assert.ok(a.alt>1&&distance(a,origin)>3);
@@ -41,13 +41,13 @@ test('ignition, extinguishing, death and gradual disappearance leave remains for
   assert.ok(!a.ragdoll&&a.mass>0&&opacity(a)===0);
 });
 test('swept projectile hits closest body even when neither endpoint overlaps',()=>{
-  const a=make(),b=make('chamois','b');
+  const a=make(),b=make('walrus','b');
   Object.assign(b,shift(a,2,0));
   assert.ok(hitAnimal([b,a],shift(a,5,0),{rock:{},radius:.23,z:22.65,u:25,v:0,w:0},.4,utc,dry));
   assert.ok(a.ragdoll&&a.hp<1&&b.hp===1);
 });
 test('contacts exclude the player, a second animal, a tree and a moving stone',()=>{
-  const a=make(),b=make('chamois','b');
+  const a=make(),b=make('walrus','b');
   contacts([a,b],origin,far,.02,utc,dry,empty);
   assert.ok(distance(a,b)>1);
   const player={...a,walkZ:22};
@@ -60,9 +60,8 @@ test('contacts exclude the player, a second animal, a tree and a moving stone',(
   contacts([a],origin,far,.02,utc,dry,empty,[stone]);
   assert.ok(a.ragdoll&&a.hp<1);
 });
-test('every animal rig falls with finite bone transforms and articulated legs react to impact',()=>{
+test('every animal rig falls with finite bone transforms and articulated flippers react to impact',()=>{
   for(const s of catalog){
-    if(s.body==='fungus')continue;
     const bytes=gunzipSync(readFileSync('web/fauna/models/'+s.id+'.bin'));
     const {rig}=decode(Uint8Array.from(bytes).buffer,s);
     const a=make(s.id),buf=new Float32Array(bones*12);
@@ -72,22 +71,11 @@ test('every animal rig falls with finite bone transforms and articulated legs re
     a.ragdoll.w=-3;
     for(let n=0;n<8;n++)pose(s,rig,a,n/60,buf,0);
     assert.ok(buf.every(Number.isFinite),s.id);
-    if(s.id==='chamois'){
+    if(s.id==='walrus'){
       assert.notDeepEqual(old.slice(12,24),buf.slice(12,24));
       assert.notDeepEqual(old.slice(48,72),buf.slice(48,72));
     }
   }
-});
-test('a raven above food keeps flying during descent and escapes loaded tile edges',()=>{
-  const c=seedCell(origin,{biome:5,realm:'P'},22,0,false,utc);
-  const a=make('common-raven'),b=make();
-  b.dead=utc;b.mass=1;a.energy=.3;a.alt=14;c.animals=[a,b];
-  simulate([c],origin,utc,.12,dry,far);
-  assert.ok(a.alt<14&&a.speed>0&&distance(a,origin)>.01);
-  c.animals=[a];Object.assign(a,shift(origin,0,83.99),{heading:0,speed:7,alt:14,wait:10,target:shift(origin,0,160)});
-  const before={...a};
-  simulate([c],origin,utc,.12,dry,far);
-  assert.ok(distance(before,a)>.1&&a.speed>0);
 });
 test('excavation removes roots only at open surfaces and drops stones to their new bed',()=>{
   const cut={...origin,z:16,r:2,length:9,dir:0},p=shift(origin,0,1);
@@ -114,11 +102,12 @@ test('grass at an open portal is excluded while grass on the roof remains',async
   assert.equal(visibleRoots(roots,{x:0,y:0},100,[],out,1,[{x:0,y:0,z:16,c:1,s:0,length:9,r:2}]),11);
   assert.equal(out[2],22);
 });
-test('scavenging loose organic matter without a species keeps the simulation running',()=>{
-  const c=seedCell(origin,{biome:5,realm:'P'},22,0,false,utc),a=make('brown-rat');
+test('loose leaf litter does not attract marine predators on shore',()=>{
+  const c=seedCell(origin,{biome:5,realm:'P'},22,0,false,utc),a=make();
   c.animals=[a];a.energy=.35;
   c.detritus=[{...shift(a,1,0),mass:1}];
   simulate([c],origin,utc,.2,dry,far);
   assert.ok(Number.isFinite(a.speed));
-  assert.equal(a.action,'carroñeo');
+  assert.notEqual(a.action,'carroñeo');
+  assert.equal(c.detritus[0].mass,1);
 });

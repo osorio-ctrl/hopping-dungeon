@@ -16,7 +16,7 @@ const landmarks=[
  ['Cascada · salto',12340,0,570,.53,1.05,417],
  ['Cascada · desembocadura',12220,0,1140,.77,-.2,480],
  ['Fuente del lago',6910,-120,299,.34,-.77,991],
- ['Fauna del lago',7240,855,283,.49,-.14,1038],
+ ['Orilla del lago',7240,855,283,.49,-.14,1038],
  ['Pradera alpina',9520,450,461,.33,-.34,950],
  ['Paseo del Támesis',5305,-274,147,.35,-.52,1149],
  ['Calle de las tiendas',5285,-280,57,.17,.28,1138],

@@ -4,27 +4,19 @@ import {depthAt} from './depth.js';
 
 // The same ENU grid supplies sand, rooted models and submerged meadow stems.
 // Snap to geographical cells so turns and camera motion never reseed a reef.
-export const reefModels={
- 'brain-coral':1.4,'table-coral':2.65,'elkhorn-coral':2.1,'staghorn-coral':1.75,
- 'sea-fan-coral':2.3,'sea-pen-coral':1.38,'sea-anemone':.92,'purple-sea-urchin':.45,
- 'orange-starfish':.51,seaweed:2.4
-};
+export const reefModels={seaweed:2.4};
 export function reefAt(data,p,lake=false,shore){
   const items=[],j=Math.round(p.lat*111195/6);
-  const reef=!lake&&Math.abs(p.lat)<34;
   for(let y=j-10;y<=j+10;y++){
     const lat=y*6/111195,scale=Math.max(.0001,Math.cos(lat*Math.PI/180))*111195;
     const mid=Math.round(p.lon*scale/6);
     for(let x=mid-10;x<=mid+10;x++){
       if(seed(x,y,15)>.48)continue;
       const q={lon:x*6/scale,lat},depth=depthAt(data,q,lake,shore);
-      if(depth<2.4)continue;
-      const options=lake?['seaweed']:depth>52?
-        ['sea-fan-coral','sea-pen-coral','sea-anemone','purple-sea-urchin','orange-starfish','staghorn-coral']:
-        reef?Object.keys(reefModels):['seaweed','seaweed','sea-anemone','sea-pen-coral','orange-starfish','purple-sea-urchin'];
+      if(depth<2.4||depth>52)continue;
       for(let k=0;k<3;k++){
         const a=shift(q,4*seed(x,y,28+k)-2,4*seed(x,y,31+k)-2);
-        const kind=options[Math.floor(seed(x,y,48+k)*options.length)];
+        const kind='seaweed';
         if(shore&&shore.shoreDistance(a)<4)continue;
         items.push({...a,kind,variation:seed(x,y,52+k),heading:seed(x,y,60+k)*6.283,
           speed:0,phase:seed(x,y,70+k)*6.283,turn:0,alt:-depthAt(data,a,lake,shore),fixed:true});

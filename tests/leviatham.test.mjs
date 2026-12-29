@@ -78,12 +78,12 @@ test('La envolvente contiene las vísceras y los huesos axiales, con las aletas 
      }
    }
  }
- for(const layer of [1,2,3,4,5,9,10,12])assert(n[layer]>0);
- for(const layer of [6,7,8,11])assert.equal(n[layer],0);
+ for(const layer of [1,2,3,4,5,10,12])assert(n[layer]>0);
+ for(const layer of [6,7,8,9,11])assert.equal(n[layer],0);
  assert.equal(city.groups.filter(o=>o.name.startsWith('05 · Pulmón')).length,2);
  assert.equal(city.groups.filter(o=>o.name.startsWith('Cascada')).length,2);
  assert.deepEqual([city.plots.length,city.bakeries,city.bridges,city.churches],[497,38,24,17]);
- for(const animal of ['Zorro rojo','Corzo','Ciervo rojo'])assert(city.groups.some(o=>o.name.startsWith(animal)));
+ for(const animal of ['Zorro rojo','Corzo','Ciervo rojo'])assert(!city.groups.some(o=>o.name.startsWith(animal)));
 });
 
 test('La mirada sigue a un observador lejano desde ambos flancos, incluso al invertir el lomo',async()=>{

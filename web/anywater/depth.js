@@ -40,20 +40,18 @@ export function buoyancy(body,axis,depth,dt,fast=false){
 
 export function swimTarget(a,s,depth,dt){
   const bottom=Math.max(.3,depth-s.size*.18-.12);
-  if(s.body==='shore'||s.body==='lobster'||s.id==='blue-crab')return -bottom;
   // A slow dive cycle, phase-offset by individual. Whale cycles include a
   // surface interval for breathing. Reef grazers forage close to the bed.
   const speed=s.body==='whale'?.12:s.body==='octopus'?.23:.18;
   a.dive=((a.dive??a.phase)+dt*speed*(.76+a.variation*.48))%(2*Math.PI);
   const wave=.5-.5*Math.cos(a.dive);
   const custom=marineDepth(a,s,depth,wave,bottom);
-  if(custom!=null&&!a.benthic)return custom;
-  if(a.benthic)return -Math.max(.4,bottom-1.2-Math.min(6,bottom*.3)*(.27+.73*wave));
+  if(custom!=null)return custom;
   if(s.body==='whale')return -Math.min(bottom,s.size*.087+bottom*.72*Math.max(0,(wave-.19)/.81)**1.8);
   if(s.body==='octopus')return -bottom+Math.min(3,bottom*.42)*wave**3;
   const top=Math.min(bottom,Math.max(.36,s.size*.18));
   const frac=s.habitats.includes('reef')&&!s.habitats.includes('ocean')?.58+.41*wave:
-    s.id==='flying-fish'?.05*wave:wave*(.55+.44*a.variation);
+    wave*(.55+.44*a.variation);
   return -Math.min(bottom,top+(bottom-top)*frac);
 }
 

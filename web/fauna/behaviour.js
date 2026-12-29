@@ -16,17 +16,17 @@ export const baseSpeed={'sea-star':.006,'sea-nettle':.075,'common-octopus':.14,
  'yellowfin-tuna':3.2,manatee:.68,walrus:1.3,'giant-manta-ray':1.55};
 export const colonyFood=new Set(['walrus','sea-star','common-octopus','cuttlefish','longfin-squid']);
 export function dietMatch(s,t){
- const fish=t.body==='fish',squid=t.id.includes('squid'),crab=t.body==='shore'||t.body==='lobster';
+ const fish=t.body==='fish',squid=t.id.includes('squid');
  switch(s.id){
    case 'walrus':case 'sea-star':case 'clownfish':return false;
-   case 'narwhal':return fish&&t.size<1.3||squid||crab;
+   case 'narwhal':return fish&&t.size<1.3||squid;
    case 'sperm-whale':return squid||t.body==='octopus'||fish&&t.size>.24&&t.size<2.8;
-   case 'orca':return fish&&t.size<4||squid||['walrus','bottlenose-dolphin','beluga-whale','narwhal'].includes(t.id);
+   case 'orca':return fish&&t.size<4||squid||['walrus','bottlenose-dolphin','narwhal'].includes(t.id);
    case 'bottlenose-dolphin':return fish&&t.size<.95||squid&&t.size<1;
    case 'great-white-shark':return (fish||t.body==='fin'||t.body==='octopus'||t.body==='whale')&&t.size>.18&&t.size<3.6;
-   case 'hammerhead-shark':return (fish||crab||t.body==='fin'||t.body==='octopus')&&t.size<1.4;
-   case 'common-octopus':case 'cuttlefish':return (crab||fish)&&t.size<s.size*.75;
-   case 'longfin-squid':case 'yellowfin-tuna':return (fish||squid||crab)&&t.size<s.size*.62;
+   case 'hammerhead-shark':return (fish||t.body==='fin'||t.body==='octopus')&&t.size<1.4;
+   case 'common-octopus':case 'cuttlefish':return fish&&t.size<s.size*.75;
+   case 'longfin-squid':case 'yellowfin-tuna':return (fish||squid)&&t.size<s.size*.62;
  }
 }
 // Stable slots and one target per local pod, independent of render order.
@@ -67,7 +67,7 @@ export function marineDepth(a,s,depth,wave,bottom){
    case 'common-octopus':return safe(bottom-.08);
    case 'cuttlefish':return safe(bottom-.18-.6*wave);
    case 'longfin-squid':return safe(.8+bottom*(.19+.53*wave));
-   case 'sea-nettle':return safe(.66+minDepth(bottom,6)*(.18+.37*wave)+.08*Math.sin((a.drift??a.phase??0)*4.1));
+   case 'sea-nettle':return safe(.66+Math.min(bottom,6)*(.18+.37*wave)+.08*Math.sin((a.drift??a.phase??0)*4.1));
    case 'seahorse':return safe(Math.max(.15,bottom-.2-.18*wave));
    case 'leafy-seadragon':return safe(Math.max(.2,bottom-.47-.32*wave));
    case 'clownfish':return safe(Math.max(.15,bottom-.14-.25*wave));
@@ -79,7 +79,6 @@ export function marineDepth(a,s,depth,wave,bottom){
    case 'whale-shark':case 'giant-manta-ray':return safe(.45+bottom*.32*wave**3);
  }
 }
-const minDepth=(b,d)=>Math.min(b,d);
 // Horizontal drift in a spatially continuous current, shared by neighbours.
 export function drift(a,dt,utc){
  a.drift=(a.drift??a.phase)+dt;

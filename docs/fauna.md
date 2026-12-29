@@ -6,140 +6,14 @@ El mundo mantiene hasta 25 celdas próximas de unos 168 metros de lado. El regis
 
 El hábitat, la región, la época y el grupo influyen en la presencia y el comportamiento. Los desplazamientos, la alimentación, la depredación y el cortejo se simulan en las celdas activas. Las rutas migratorias y la reproducción son aproximaciones para el juego. La edad y la descomposición se actualizan al regresar.
 
-Durante la carga inicial se preparan los modelos próximos y un grupo residente en el campo de visión de la cámara. Se priorizan puntos con terreno despejado. El grupo pasa al registro de la zona y puede dispersarse. Al caminar, las celdas se preparan por delante del límite de dibujo. Cada celda se divide en 16 áreas de alimentación y tiene hasta tres grupos aéreos adicionales según el hábitat. Las partidas anteriores reciben la nueva distribución una sola vez por celda y conservan los individuos existentes.
+## Catálogo de animales
 
-La simulación actualiza con más frecuencia los animales cercanos. Se dibujan como máximo 18 animales en móvil y 32 en ordenador. A menos de 32 m de la cámara, el límite es de 5 y 8 respectivamente. El relieve, la vegetación y la dirección de la vista determinan cuántos se ven.
+El mundo y el [bestiario marino](fauna-marina.md) comparten las 20 especies de cubos de `web/fauna/species.js`. Para inspeccionarlas abre **Bucear → Bestiario → Fauna marina → Catálogo**. Las miniaturas se dibujan a partir de las mismas mallas articuladas del mapa. Cada animal tiene dos niveles de detalle.
 
-## Modelos y animación
+Al cargar una celda se retiran los animales antiguos y sus objetivos de caza obsoletos. Los individuos conservados mantienen su identidad. Los lagos y el interior terrestre quedan sin animales hasta disponer de modelos propios. Las morsas pueden salir a la costa ártica. Leviatham se mantiene como jefe con su propio visor.
 
-El juego usa la misma conversión de escala que la maga. Para los mamíferos terrestres se ajusta la altura adulta estimada por especie a la altura de la malla. La edad y la variación individual cambian la talla. Las articulaciones se ajustan a los vértices de cada pata y se comparten entre los dos niveles de detalle. El cuello y la cabeza reaccionan al paso, al giro y a la alimentación.
+Al incorporar otra especie, añade su geometría al generador de cubos, registra su hábitat y conducta y comprueba los dos niveles de detalle en el mapa y en el visor. Ejecuta `node --test tests/fauna.test.mjs tests/population.test.mjs tests/marine*.test.mjs` para verificar la correspondencia del catálogo con los archivos.
 
-Los modelos originales proceden de colecciones de Mint con licencia CC0. Incluyen fauna de bosque, sabana, zonas polares y marinas, aves, insectos y hongos. Cada archivo de `web/fauna/models` contiene dos niveles de detalle, geometría cuantizada y una textura comprimida. El juego aplica un esqueleto procedural según el tipo anatómico y mezcla hasta dos influencias por vértice. El buitre, el ganso, el cuervo y la gaviota usan alas adaptadas del modelo de halcón en vuelo. Las animaciones son aproximaciones por grupo anatómico.
+## Vegetación y hongos
 
-### Modelos originales
-
-- [Elefante africano](https://mint.gg/free-3d-models/african-elephant)
-- [León](https://mint.gg/free-3d-models/african-lion)
-- [Bisonte](https://mint.gg/free-3d-models/american-bison)
-- [Antílope](https://mint.gg/free-3d-models/antelope)
-- [Zorro ártico](https://mint.gg/free-3d-models/arctic-fox)
-- [Liebre ártica](https://mint.gg/free-3d-models/arctic-hare)
-- [Lobo ártico](https://mint.gg/free-3d-models/arctic-wolf)
-- [Bacalao](https://mint.gg/free-3d-models/atlantic-cod)
-- [Salmón atlántico](https://mint.gg/free-3d-models/atlantic-salmon)
-- [Beluga](https://mint.gg/free-3d-models/beluga-whale)
-- [Tigre de Bengala](https://mint.gg/free-3d-models/bengal-tiger)
-- [Oso negro](https://mint.gg/free-3d-models/black-bear)
-- [Tiburón de arrecife](https://mint.gg/free-3d-models/blacktip-reef-shark)
-- [Cangrejo azul](https://mint.gg/free-3d-models/blue-crab)
-- [Cirujano azul](https://mint.gg/free-3d-models/blue-tang-fish)
-- [Ñu azul](https://mint.gg/free-3d-models/blue-wildebeest)
-- [Atún rojo](https://mint.gg/free-3d-models/bluefin-tuna)
-- [Bongo](https://mint.gg/free-3d-models/bongo-antelope)
-- [Delfín mular](https://mint.gg/free-3d-models/bottlenose-dolphin)
-- [Cucaracha](https://mint.gg/free-3d-models/brown-cockroach)
-- [Hiena parda](https://mint.gg/free-3d-models/brown-hyena)
-- [Champiñón silvestre](https://mint.gg/free-3d-models/brown-mushroom)
-- [Rata parda](https://mint.gg/free-3d-models/brown-rat)
-- [Ganso canadiense](https://mint.gg/free-3d-models/canada-goose)
-- [Caribú](https://mint.gg/free-3d-models/caribou)
-- [Rebeco](https://mint.gg/free-3d-models/chamois)
-- [Pez payaso](https://mint.gg/free-3d-models/clownfish)
-- [Carpa común](https://mint.gg/free-3d-models/common-carp)
-- [Mosca doméstica](https://mint.gg/free-3d-models/common-housefly)
-- [Cuervo](https://mint.gg/free-3d-models/common-raven)
-- [Dromedario](https://mint.gg/free-3d-models/dromedary-camel)
-- [Escarabajo pelotero](https://mint.gg/free-3d-models/dung-beetle)
-- [Tejón europeo](https://mint.gg/free-3d-models/european-badger)
-- [Liebre europea](https://mint.gg/free-3d-models/european-brown-hare)
-- [Gamo](https://mint.gg/free-3d-models/fallow-deer)
-- [Fénec](https://mint.gg/free-3d-models/fennec-fox)
-- [Águila calva](https://mint.gg/free-3d-models/flying-bald-eagle)
-- [Busardo de cola roja](https://mint.gg/free-3d-models/flying-red-tailed-hawk)
-- [Gacela](https://mint.gg/free-3d-models/gazelle)
-- [Oso hormiguero](https://mint.gg/free-3d-models/giant-anteater)
-- [Jirafa](https://mint.gg/free-3d-models/giraffe)
-- [Lobo gris](https://mint.gg/free-3d-models/gray-wolf)
-- [Tiburón blanco](https://mint.gg/free-3d-models/great-white-shark)
-- [Tortuga verde](https://mint.gg/free-3d-models/green-sea-turtle)
-- [Cebra de Grévy](https://mint.gg/free-3d-models/grevys-zebra)
-- [Buitre leonado](https://mint.gg/free-3d-models/griffon-vulture)
-- [Grizzly](https://mint.gg/free-3d-models/grizzly-bear)
-- [Guanaco](https://mint.gg/free-3d-models/guanaco)
-- [Tiburón martillo](https://mint.gg/free-3d-models/hammerhead-shark)
-- [Abeja](https://mint.gg/free-3d-models/honey-bee)
-- [Colibrí](https://mint.gg/free-3d-models/hovering-hummingbird)
-- [Ballena jorobada](https://mint.gg/free-3d-models/humpback-whale)
-- [Jaguar](https://mint.gg/free-3d-models/jaguar)
-- [Leopardo](https://mint.gg/free-3d-models/leopard)
-- [Aguará guazú](https://mint.gg/free-3d-models/maned-wolf)
-- [Marmota](https://mint.gg/free-3d-models/marmot)
-- [Mariposa monarca](https://mint.gg/free-3d-models/monarch-butterfly)
-- [Alce](https://mint.gg/free-3d-models/moose)
-- [Muflón](https://mint.gg/free-3d-models/mouflon)
-- [Cabra de las Rocosas](https://mint.gg/free-3d-models/mountain-goat)
-- [Liebre de montaña](https://mint.gg/free-3d-models/mountain-hare)
-- [Puma](https://mint.gg/free-3d-models/mountain-lion)
-- [Buey almizclero](https://mint.gg/free-3d-models/musk-ox)
-- [Orca](https://mint.gg/free-3d-models/orca)
-- [Seta de ostra](https://mint.gg/free-3d-models/oyster-mushroom)
-- [Pangolín](https://mint.gg/free-3d-models/pangolin)
-- [Oso polar](https://mint.gg/free-3d-models/polar-bear)
-- [Mapache](https://mint.gg/free-3d-models/raccoon)
-- [Trucha arcoíris](https://mint.gg/free-3d-models/rainbow-trout)
-- [Ciervo rojo](https://mint.gg/free-3d-models/red-deer-hind)
-- [Zorro rojo](https://mint.gg/free-3d-models/red-fox)
-- [Canguro rojo](https://mint.gg/free-3d-models/red-kangaroo)
-- [Reno](https://mint.gg/free-3d-models/reindeer)
-- [Corzo](https://mint.gg/free-3d-models/roe-deer)
-- [Sardina](https://mint.gg/free-3d-models/sardine-fish)
-- [Gaviota](https://mint.gg/free-3d-models/seagull)
-- [Leopardo de las nieves](https://mint.gg/free-3d-models/snow-leopard)
-- [Raya águila](https://mint.gg/free-3d-models/spotted-eagle-ray)
-- [Tapir](https://mint.gg/free-3d-models/tapir)
-- [Vicuña](https://mint.gg/free-3d-models/vicuna)
-- [Oso pardo](https://mint.gg/free-3d-models/walking-brown-bear)
-- [Ualabí](https://mint.gg/free-3d-models/wallaby)
-- [Albatros viajero](https://mint.gg/free-3d-models/wandering-albatross)
-- [Ciervo de cola blanca](https://mint.gg/free-3d-models/white-tailed-deer-buck)
-- [Jabalí](https://mint.gg/free-3d-models/wild-boar)
-- [Coyote](https://mint.gg/free-3d-models/wild-coyote)
-- [Yak](https://mint.gg/free-3d-models/wild-yak)
-
-## Vida bajo el agua
-
-El relieve submarino se adapta a la escala del juego con una profundidad máxima habitual de 196 m. Ocho cuencas permanentes en mar abierto permiten las inmersiones de Leviatham y alcanzan unos 5.300 m o más en su zona central. La maga y los animales terrestres flotan. Los animales acuáticos eligen su profundidad según la especie y el espacio hasta el fondo. Los cangrejos se desplazan entre la arena y el agua. Los corales y las plantas tienen un límite de dibujo separado.
-
-### Modelos marinos de Mint
-
-- [American lobster](https://mint.gg/free-3d-models/american-lobster)
-- [Blue ringed octopus](https://mint.gg/free-3d-models/blue-ringed-octopus)
-- [Blue shark](https://mint.gg/free-3d-models/blue-shark)
-- [Brain coral](https://mint.gg/free-3d-models/brain-coral)
-- [Bull shark](https://mint.gg/free-3d-models/bull-shark)
-- [Common octopus](https://mint.gg/free-3d-models/common-octopus)
-- [Dungeness crab](https://mint.gg/free-3d-models/dungeness-crab)
-- [Elkhorn coral](https://mint.gg/free-3d-models/elkhorn-coral)
-- [Fiddler crab](https://mint.gg/free-3d-models/fiddler-crab)
-- [Flying fish](https://mint.gg/free-3d-models/flying-fish)
-- [Giant manta ray](https://mint.gg/free-3d-models/giant-manta-ray)
-- [Giant pacific octopus](https://mint.gg/free-3d-models/giant-pacific-octopus)
-- [Giant squid](https://mint.gg/free-3d-models/giant-squid)
-- [Hermit crab](https://mint.gg/free-3d-models/hermit-crab)
-- [Lemon shark](https://mint.gg/free-3d-models/lemon-shark)
-- [Mahi mahi fish](https://mint.gg/free-3d-models/mahi-mahi-fish)
-- [Nurse shark](https://mint.gg/free-3d-models/nurse-shark)
-- [Orange starfish](https://mint.gg/free-3d-models/orange-starfish)
-- [Pufferfish](https://mint.gg/free-3d-models/pufferfish)
-- [Purple sea urchin](https://mint.gg/free-3d-models/purple-sea-urchin)
-- [Red crab](https://mint.gg/free-3d-models/red-crab)
-- [Sea anemone](https://mint.gg/free-3d-models/sea-anemone)
-- [Sea fan coral](https://mint.gg/free-3d-models/sea-fan-coral)
-- [Sea pen coral](https://mint.gg/free-3d-models/sea-pen-coral)
-- [Seaweed](https://mint.gg/free-3d-models/seaweed)
-- [Spiny lobster](https://mint.gg/free-3d-models/spiny-lobster)
-- [Staghorn coral](https://mint.gg/free-3d-models/staghorn-coral)
-- [Swordfish](https://mint.gg/free-3d-models/swordfish)
-- [Table coral](https://mint.gg/free-3d-models/table-coral)
-- [Tiger shark](https://mint.gg/free-3d-models/tiger-shark)
-- [Whale shark](https://mint.gg/free-3d-models/whale-shark)
+Se conservan tres modelos de entorno de Mint con licencia CC0. Son el [champiñón](https://mint.gg/free-3d-models/brown-mushroom), la [seta de ostra](https://mint.gg/free-3d-models/oyster-mushroom) y las [algas](https://mint.gg/free-3d-models/seaweed). Están fuera del catálogo de animales.

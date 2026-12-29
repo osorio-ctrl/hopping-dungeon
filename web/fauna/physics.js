@@ -4,7 +4,7 @@ import {clamp} from '../world.js';
 import {shove} from '../rocks/dynamics.js';
 
 const radius=s=>clamp(s.size*worldScale*.24,.035,3.5);
-export const resistance=s=>clamp((s.air?5.2:7)+Math.sqrt(s.size)*5.2,6,25);
+export const resistance=s=>clamp(7+Math.sqrt(s.size)*5.2,6,25);
 export const opacity=a=>a.dead?clamp(1-((a.corpseAge||0)-7)/13,0,1):1;
 const airAt=(field,a)=>field.affect({u:0,v:0,w:0,temp:15,rh:60,pressure:1000,cloud:0,turb:0},a.lon,a.lat);
 
@@ -46,7 +46,7 @@ export function hitAnimal(actors,q,b,dt,utc,ground){
     if(d>r+Math.hypot(u,v))continue;
     const z=ground(a)?.h;
     if(!Number.isFinite(z))continue;
-    const dz=z+a.alt+(s.air||s.water?0:radius(s))-b.z;
+    const dz=z+a.alt+(s.water?0:radius(s))-b.z;
     const t=clamp(1+(dx*u+dy*v+dz*w)/Math.max(.0001,u*u+v*v+w*w),0,1);
     if(t<earliest&&Math.hypot(dx+(1-t)*u,dy+(1-t)*v,dz+(1-t)*w)<r){
       earliest=t;first=a;
@@ -158,7 +158,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       const cell=field.cell(a);
       let heat=a.alt<2.4?Math.max(0,cell.heat||0):0;
       for(const e of field.walls)if(e.burn&&Math.hypot(delta(e,a).d,e.z-g.h-a.alt-r)<e.r+r)heat=Math.max(heat,e.burn);
-      if(heat>.07&&!s.water){
+      if(heat>.07&&!g.water){
         a.burning=Math.max(a.burning||0,heat*2.6);
         a.panic=2;a.escape=a.heading;
       }
@@ -169,7 +169,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       if(!a.hp)die(a,utc);
     }
     if(a.dead&&!a.ragdoll)strike(a,0,0,0,0,utc);
-    if(!a.ragdoll&&!a.steady&&!s.water&&force>resistance(s)){
+    if(!a.ragdoll&&!a.steady&&!g.water&&force>resistance(s)){
       strike(a,wind.u,wind.v,Math.min(12,3.4+force*.21+wind.w),0,utc);
     }
     if(a.ragdoll){
@@ -183,14 +183,14 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       }
       if(a.ragdoll.rest<2.2||!a.dead)tumble(a,s,dt,ground,wind);
       if(!a.hp&&!a.dead)die(a,utc);
-    }else if(!s.water&&(s.air||force>5)){
-      const drift=s.air?.29:.065;
+    }else if(!g.water&&force>5){
+      const drift=.065;
       const p=shift(a,wind.u*dt*drift,wind.v*dt*drift);
       const next=ground(p);
-      if(s.air||next&&!next.water&&Math.abs(next.h-g.h)<.4)Object.assign(a,p);
+      if(next&&!next.water&&Math.abs(next.h-g.h)<.4)Object.assign(a,p);
     }
     if(s.small||a.dead&&a.ragdoll?.rest>2.2)continue;
-    const z=g.h+a.alt+(s.air||s.water?0:r);
+    const z=g.h+a.alt+(s.water?0:r);
     if(Math.abs(z-(player.walkZ+(player.body?.lift||0)+1.25))<1.27+r)
       separate(a,player,r+.48,1);
     const bucket=key(dx,dy);

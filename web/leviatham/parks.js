@@ -4,23 +4,10 @@ import {guidedGrid,noise} from '../terrain/procedural-terrain.js';
 import {plantBuffer} from '../grass/plants.js';
 import {createGrassNoise} from '../grass/noise.js';
 import {candidates} from '../flora/habitat.js';
-import {habitat,suitable} from '../fauna/ecology.js';
-import {species} from '../fauna/species.js';
 import {seed} from '../world.js';
-import {specimens} from './specimens.js';
 
 const {abs,round,max,min,cos,sin,hypot,sqrt}=Math;
-const grass=createGrassNoise(),cells={};
-export function place(g,key,x,y,z,size,heading){
- const [n,base]=specimens[key],scale=size/n;
- const data=cells[key]??=Uint8Array.from(atob(base),c=>c.charCodeAt(0));
- const a=cos(heading),b=sin(heading);
- for(let j=0;j<data.length;j+=6){
-   const u=(data[j]-128)*scale,v=(data[j+2]-128)*scale;
-   const color=(data[j+3]<<16)+(data[j+4]<<8)+data[j+5];
-   g.box(x+u*a+v*b,y+(data[j+1]-127.54)*scale,z+v*a-u*b,scale*1.04,scale*1.04,scale*1.04,color,0,heading);
- }
-}
+const grass=createGrassNoise();
 export function treeModel(g,x,y,z,d,id){
  g.land.plant(id,x,y-.4,z,d,seed(round(x),round(z))*6.28,g.pin<0?x:g.pin);
 }
@@ -135,17 +122,6 @@ export function park(g,x,y,z,radius,type,tree){
        const id=env.biome*10+5+Math.floor(seed(i,cx,cy)*5);
        g.land.plant(id,x+u,top,z+v,height*(1.55+seed(cx,i,cy)),blade[i+8]*15,root);
      }
-   }
- }
- g.layer=0;
- if(big){
-   g.detail=2;
-   const group=Object.keys(specimens).filter(id=>species[id]&&suitable(species[id],habitat(env,240,{lat,lon}),env.realm,{lat,lon}));
-   for(const [i,id] of group.entries()){
-     const u=-41+42*i,v=lake?119:90,h=floor(u,v);
-     if(!h)continue;
-     g.group(species[id].name+' · '+x,x);g.layer=9;
-     place(g,id,x+u,h,z+v,species[id].size*13,i%2?.52:2.7);
    }
  }
  g.detail=0;g.layer=0;

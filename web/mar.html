@@ -10,14 +10,20 @@
 <h1 id="name"></h1><em id="latin"></em>
 <div id="scale"></div>
 </header>
+<dialog id="catalogue" aria-labelledby="collection">
+<div class="collectionHead"><h2 id="collection">Fauna marina</h2><form method="dialog"><button aria-label="Cerrar catálogo">×</button></form></div>
+<div id="entries"></div>
+</dialog>
 <div class="top">
 <a href="./index.html" id="exit" aria-label="Volver al mapa" title="Volver al mapa"><svg viewBox="0 0 24 24"><path d="M4 12h16M11 5l-7 7 7 7"/></svg></a>
 <button id="reset" aria-label="Centrar vista" title="Centrar vista"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/><circle cx="12" cy="12" r="3"/></svg></button>
+<button id="frame" aria-label="Avanzar un fotograma" title="Avanzar un fotograma" hidden><svg viewBox="0 0 24 24"><path d="M5 5l10 7-10 7zM19 5v14"/></svg></button>
 <button id="play" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3"/></svg></button>
 </div>
 <div id="notice" role="status">Preparando el océano…</div>
 <footer>
 <div class="tools">
+<button id="browse" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>Catálogo</button>
 <button id="skeleton" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 14a3 3 0 1 0 0 6 3 3 0 1 0 5-2l8-8a3 3 0 1 0 1-6 3 3 0 1 0-5 2l-8 8Z"/></svg>Huesos</button>
 <button id="mouth" aria-pressed="false" title="Acercar la cámara y mantener la boca abierta">Boca</button>
 <button id="human" aria-pressed="false">Maga · 1,70 m</button>

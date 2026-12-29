@@ -149,7 +149,7 @@ export function renderer(C,scene,mobile,info){
     const garden=[];
     for(const a of scene.reef?[...actors,...scene.reef]:actors){
       const s=a.fixed?{id:a.kind,body:'fixed',size:reefModels[a.kind],water:true}:species[a.kind],d=distance(a,observer);
-      const max=a.fixed?49:s.small?(s.body==='fungus'?35:Math.max(5,s.size*135)):s.air?318:s.water?278:288;
+      const max=a.fixed?49:s.small?35:278;
       if(d>max+48)continue;
       const model=cache.get(s.id);
       if(!model&&!loads.has(s.id))queue.set(s.id,Math.min(d,queue.get(s.id)??Infinity));
@@ -157,19 +157,19 @@ export function renderer(C,scene,mobile,info){
       if(!model||d>max)continue;
       model.used=t;
       const g=a.fixed?{h:floor,water:true}:ground(a);
-      if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&s.body!=='shore'&&s.id!=='walrus')continue;
+      if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&s.id!=='walrus')continue;
       const size=a.fixed?s.size*(.63+.91*a.variation):displaySize(s,model.height)*(.92+.16*a.variation)*(.37+.63*Math.sqrt(maturity(a,utc)))*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
       a.dry=s.id==='walrus'&&!g.water&&!a.ragdoll;
       const alt=a.alt;
-      const rooted=!a.ragdoll&&(s.body==='star'||s.id==='common-octopus'&&a.action!=='huida'&&a.alt< -g.depth+.5||s.body==='shore'||s.body==='lobster');
+      const rooted=!a.ragdoll&&(s.body==='star'||s.id==='common-octopus'&&a.action!=='huida'&&a.alt< -g.depth+.5);
       const height=g.h+(a.dry?0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
         Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
       const ex=pos.x-eye.x,ey=pos.y-eye.y,ez=pos.z-eye.z;
       const length=Math.sqrt(ex*ex+ey*ey+ez*ez);
-      // Above-water birds and far silhouettes must not displace nearby
+      // Distant silhouettes must not displace nearby
       // swimmers from the limited underwater draw budget.
       if(scene.diveDepth&&(!s.water&&height>g.h||length>94+size))continue;
       const facing=ex*dir.x+ey*dir.y+ez*dir.z;
@@ -185,7 +185,7 @@ export function renderer(C,scene,mobile,info){
       load(id);
     }
     info.loading=loads.size+queue.size;
-    info.ready=!pending&&actors.length>0;
+    info.ready=!pending;
     for(const [id,b] of cache)if(cache.size>(mobile?24:38)&&t-b.used>22000){dispose(b);cache.delete(id);}
     list.sort((a,b)=>a.priority-b.priority);
     live.clear();
@@ -198,19 +198,14 @@ export function renderer(C,scene,mobile,info){
       const {a,s,model,x,y,z,length,size,fade,depth}=chosen[i];
       const level=model.levels[+(length>(a.haulout?14:size*(mobile?15:23)+4))];
       if(!live.has(level)){level.count=0;live.add(level);}
-      const freq=s.body==='fly'?10:s.air?1.6:s.water?.65:Math.min(3.5,a.speed/Math.max(.15,model.height*size*.91));
-      const eating=['carroñeo','alimentación','caza'].includes(a.action)&&a.speed<.16;
-      a.browse=(a.browse||0)+(+eating-(a.browse||0))*(1-Math.exp(-dt*4));
-      if(!a.dead)a.phase=(a.phase+dt*6.283*freq)%6.2831853;
       pose(s,model.rig,a,t/1000,data,i*bones*12,dt);
       const jet=['longfin-squid','cuttlefish','common-octopus'].includes(s.id)&&a.action==='huida';
-      const h=a.heading+(jet?Math.PI:0)+(s.body==='shore'?Math.PI/2:0),cs=Math.cos(h),sn=Math.sin(h);
+      const h=a.heading+(jet?Math.PI:0),cs=Math.cos(h),sn=Math.sin(h);
       const tilt=clamp((a.slopeX||0)*cs-(a.slopeY||0)*sn,-.78,.78);
       const pitch=clamp((a.slopeX||0)*sn+(a.slopeY||0)*cs,-.85,.85);
-      const hop=s.body==='hop'&&a.speed>.14&&!a.dead?Math.max(0,Math.sin(a.phase))*size*.28:0;
       const l=level.count++*stride,p=level.packed;
-      p[l]=x;p[l+1]=y;p[l+2]=z+hop;p[l+3]=size;p[l+4]=h;
-      p[l+5]=s.air?-a.turn*.29:tilt;p[l+6]=s.air?0:s.water&&!a.dry?(a.pitch||0):pitch;p[l+7]=i;
+      p[l]=x;p[l+1]=y;p[l+2]=z;p[l+3]=size;p[l+4]=h;
+      p[l+5]=tilt;p[l+6]=s.water&&!a.dry?(a.pitch||0):pitch;p[l+7]=i;
       p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;p[l+11]=a.dead?1:-Math.min(1,a.burning||0);
     }
     info.submitted=wildlife;info.reef=count-wildlife;info.models=cache.size;
