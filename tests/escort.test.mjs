@@ -2,16 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gunzipSync} from 'node:zlib';
 import {readFileSync} from 'node:fs';
-import {catalog,species,worldScale} from '../web/fauna/species.js';
+import {ghostCatalog,hasGhost,species,worldScale} from '../web/fauna/species.js';
 import {decode,bones,pose} from '../web/fauna/rig.js';
 import {anatomy,ghostSize} from '../web/fauna/anatomy.js';
 import {escort,orbit,guard,lifeCycle,wound,hitEscort} from '../web/leviatham/escort.js';
 const chain=new Float32Array(73*16);
 for(let i=0;i<73;i++)chain.set([1,0,0,0,0,1,0,0,0,0,1,0,i*200-7000,0,0,1],16*i);
 const p={lon:0,lat:0,z:6800,pitch:0,heading:0};
-test('every animal, never scenery, with valid anatomy bindings in both poses',()=>{
+test('preserved spirits, never new profiles or scenery, with valid anatomy bindings in both poses',()=>{
  const group=escort();
- assert.equal(group.length,catalog.length);
+ assert.equal(group.length,152);
+ assert.deepEqual(group.map(a=>a.kind),ghostCatalog.map(s=>s.id));
+ assert(!hasGhost({id:'new-bird',body:'bird',water:true}));
+ assert(hasGhost(species.scarlet)&&hasGhost(species.orca));
  assert.equal(new Set(group.map(a=>a.kind)).size,group.length);
  for(const a of group){
    const s=species[a.kind];

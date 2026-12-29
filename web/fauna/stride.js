@@ -133,7 +133,8 @@ export function coastPose(s,rig,a,dt){
        break;
      }
      case 'toes':angle=a.afloat?.41*cos(q.walk+d):-.8*(q.angle[j.parent]+q.twist[0]);break;
-     case 'fan':angle=q.fold*(s.habit==='macaw'?-.37:s.habit==='tap'?-.42:s.habit==='duck'?.04:.13)+.043*sin(t*3);
+     case 'fan':if(rig.tail)break;
+       angle=q.fold*(s.habit==='macaw'?-.37:s.habit==='tap'?-.42:s.habit==='duck'?.04:.13)+.043*sin(t*3);
        yaw=-q.bank*.24+.05*sin(t*1.7);break;
      case 'crest':angle=(s.habit==='crest'?.16+.9*(1-max(q.step,q.effort,g)):.13)+.075*sin(3*t);break;
      case 'leg':angle=-d*.16*e*max(0,wave);yaw=d*e*.16*cos(step);break;

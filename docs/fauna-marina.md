@@ -107,6 +107,10 @@ La vista previa muestra las mallas del juego con encuadres independientes. El mo
 
 En `mar.html?grupo=aves` se pueden explorar 107 fichas, incluidos los cinco pingüinos y las cinco aves marinas del conjunto inicial. En **Catálogo** se puede filtrar por grupo o elegir **Con variantes**. El botón con el nombre del plumaje recorre las paletas disponibles. Cada ejemplar conserva su sexo y su variación individual. La edad y la estación local intervienen en especies con muda o plumaje juvenil. Los intervalos de muda son aproximaciones de juego, al igual que el color y el área de distribución. Los colores domésticos se aplican a razas domésticas y poblaciones urbanas.
 
+Para inspeccionar una cola larga, elige **Guacamayo escarlata** o **Tijereta sabanera**, activa **Viraje** y pulsa **Huesos**. Al pausar puedes avanzar un fotograma. Las plumas comparten una cadena de longitud fija que sigue el cambio de rumbo y de inclinación. Las dos ramas de una cola bifurcada comparten los nodos a la misma distancia de la base. La cámara puede girar independientemente.
+
+**Fantasma** y la escolta de Leviatham conservan los perfiles ya creados. Los nuevos animales quedan fuera de la escolta por defecto.
+
 Las fichas 80 a 152 de `web/fauna/aviary.js` incorporan las siguientes familias. El guacamayo escarlata ya estaba incluido. Las fotos sin leyenda se interpretaron como turpial venezolano, tórtola huilota, paloma picazuró, tero, golondrina pechigrís, tordo renegrido y tucán toco.
 
 | Fichas | Grupo | Movimiento |

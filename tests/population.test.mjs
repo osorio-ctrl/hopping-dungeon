@@ -5,6 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {catalog,displaySize,worldScale, fungi,species} from '../web/fauna/species.js';
 import {decode} from '../web/fauna/rig.js';
 import {cellAt,animal,migrateCell,seedCell,simulate,shift,vicinity} from '../web/fauna/ecology.js';
+import {canSpawn} from '../web/fauna/ranges.js';
 import {openingGroup,populate} from '../web/fauna/population.js';
 
 const utc=Date.UTC(2026,6,3,14);
@@ -48,19 +49,28 @@ test('coastal schools use wet patches, persist on reload and leave depleted cell
   openingGroup(saved,center,lookup,shore,utc,()=>1);
   assert.equal(saved.animals.length,0);
 });
-test('alpine terrain and lakes never spawn wildlife, all marine biomes use the viewer roster',()=>{
+test('alpine terrain and lakes admit suitable birds only, all marine biomes use the viewer roster',()=>{
   for(const [lon,lat,g] of [[6.9,45.9,dry()],[20,47,{...water(),lake:true}],
     [120,15,{...water(),depth:32}],[-70,16,water()],[10,72,water()]]){
-    let count=0;
+    let count=0,marine=0;
     for(const local of vicinity({lon,lat})){
       const c=seedCell(local,lookup(),g.h,g.depth??0,!!g.lake,utc);
       populate(c,local,lookup,()=>g,g.depth??0,utc);
       openingGroup(c,{...local,heading:0},lookup,()=>g,utc,()=>1);
       for(const a of c.animals){
         if(fungi.includes(species[a.kind]))continue;
-        assert.ok(catalog.includes(species[a.kind]));count++;
+        const s=species[a.kind];
+        assert.ok(catalog.includes(s));count++;
+        if(!s.habit)marine++;
+        if(!g.water||g.lake){
+          assert.equal(s.body,'bird',s.id);
+          assert.ok(canSpawn(s,a,g),s.id);
+          if(g.lake)assert.ok(s.surface&&(a.afloat||a.alt>0),s.id);
+          else assert.ok(s.habitats.includes('alpine'),s.id);
+        }
       }
     }
-    assert.equal(count>0,g.water&&!g.lake);
+    assert.ok(count>0);
+    assert.equal(marine>0,g.water&&!g.lake);
   }
 });

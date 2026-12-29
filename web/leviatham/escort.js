@@ -2,14 +2,14 @@ import {onStreet,patrol,footing} from './residents.js';
 import {streetFrame} from './footing.js';
 import {mul,add,cross,unit} from './geometry.js';
 import {damage,contact,mend,mobility,bodyFrame} from '../combat/injury.js';
-import {catalog,worldScale,species} from '../fauna/species.js';
+import {ghostCatalog,worldScale,species} from '../fauna/species.js';
 import {delta,shift,die} from '../fauna/ecology.js';
 import {ghostSize} from '../fauna/anatomy.js';
 import {section} from './body.js';
 
 const {min,max,cos,sin,hypot,abs,atan2,exp,PI}=Math;
 const clamp=(x,a,b)=>max(a,min(x,b));
-export const escort=()=>catalog.map((s,i)=>({
+export const escort=()=>ghostCatalog.map((s,i)=>({
  kind:s.id,resident:onStreet(s),id:'spirit-'+s.id,index:i,variation:(i*.61803399+.317)%1,
  size:ghostSize(s)*worldScale,hp:1,phase:i*2.39996,turn:0,pitch:0,age:0,
  mode:'orbit',cool:0,speed:s.pace||min(4,s.size*1.26),action:'explorar',flight:'flap'

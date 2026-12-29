@@ -38,6 +38,29 @@ export const species=Object.fromEntries(entries.map(s=>[s.id,s]));
 
 // Fungi remain in the scenery, outside the animal roster.
 export const catalog=entries.filter(s=>s.water);
+// Keep the original escort in its original order. Adding a wildlife profile
+// must not also create a ghost, an anatomy mesh or a new London resident.
+const spirits=new Set(`
+blue-whale orca sperm-whale bottlenose-dolphin narwhal walrus manatee whale-shark great-white-shark
+hammerhead-shark giant-manta-ray sea-star sea-nettle cuttlefish longfin-squid common-octopus yellowfin-tuna leafy-seadragon
+seahorse clownfish spider-crab tasmanian-crab coconut-crab red-king mud-crab blue-king med-spider
+pink-slug gold-slug orange-tips dark-rim violet-slug blue-dragon dancer spot-slug lattice-slug
+anna-slug striped-slug lettuce-slug flabellina green-turtle sea-snake adelie humboldt emperor
+emperor-chick rockhopper albatross fanfin giant-siphonophore vampire-squid black-browed giant-petrel fulmar
+wilson australian-pelican arctic-tern pekin muscovy runner cayuga rouen crested-duck
+aylesbury mallard mandarin sparrow forktail kiskadee red-cardinal blue-gold scarlet
+green-wing hyacinth military blue-throated red-fronted cockatoo woodpecker troupial rock-pigeon
+wood-pigeon nicobar victoria white-crowned band-tail nicobar-imperial enggano speckled mourning
+picazuro lapwing martin cowbird toco grey-parrot eclectus amazon pink-cockatoo
+kakapo alexandrine sun-conure ringneck rosella lorikeet maximilian senegal cockatiel
+budgie lovebird forpus fig-parrot hanging white-backed lammergeier griffon turkey-vulture
+king-vulture condor teratornis argentavis aiolornis bee-hummer giant-hummer ruby-throat anna
+swordbill racket-tail violet-crown rivoli raven thick-bill white-neck pied-crow chihuahuan
+australian-raven eagle-owl snowy great-horned blakiston barn-owl tawny harpy golden
+bald philippine crowned iberian martial osprey spotted-eagle short-toed
+`.trim().split(/\s+/));
+export const hasGhost=s=>spirits.has(s.id);
+export const ghostCatalog=Array.from(spirits,id=>species[id]).filter(Boolean);
 export const fungi=entries.filter(s=>!s.water);
 export const worldScale=2.15;
 export const displaySize=s=>worldScale*s.size;

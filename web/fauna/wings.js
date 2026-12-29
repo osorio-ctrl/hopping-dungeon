@@ -98,7 +98,7 @@ export function flockModel(s,g,feet){
    }
  }
  const tail=joint('fan',0,0,1-l,0);
- const long=mark==='ring'||id==='cockatiel'||id==='troupial';
+ const long=mark==='ring'||['cockatiel','troupial','sun-conure','rosella','lorikeet','budgie'].includes(id);
  const tailLen=long?13:mark==='racket'?14:mark==='fork'?9:owl?4:tiny?5:parrot&&s.size<.27?4:crow||id==='mourning'||bill?9:7;
  for(let i=0;i<=tailLen;i++){
    const t=i/tailLen,tw=round((soar||eagle?3:2)*(1-(long||mark==='wedge'?.91:.33)*t));

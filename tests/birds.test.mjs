@@ -148,3 +148,59 @@ test('land, range, thermal flight, suspended feeding and daytime rest',()=>{
  assert(dietMatch(species.harpy,species.sparrow));
  assert(!dietMatch(species.condor,species.sparrow));
 });
+
+test('long rectrices keep their spacing, track turns and stay welded across both LODs',()=>{
+ const long=birds.map(s=>[s,decode(null,s).rig.tail]).filter(([,tail])=>tail);
+ for(const id of ['forktail','hyacinth','scarlet','troupial','ringneck','racket-tail','martin','budgie'])
+   assert(long.some(([s])=>s.id===id),id);
+ for(const id of ['pekin','sparrow','snowy'])assert(!decode(null,species[id]).rig.tail);
+ for(const [s] of long){
+   const m=decode(null,s),{ids,ds}=m.rig.tail;
+   const b=new Float32Array(bones*12),a={heading:0,pitch:0,speed:s.pace,turn:0,flight:'glide'};
+   const tick=dt=>pose(s,m.rig,a,0,b,0,dt);
+   const sample=(i,row)=>{
+     const j=m.rig.joints[ids[i]],k=ids[i]*12+row*4;
+     return b[k]*j.x+b[k+1]*j.y+b[k+2]*j.z+b[k+3];
+   };
+   tick(1/60);
+   const tip=ids.length-1,initial=sample(tip,2);
+   for(let k=1;k<=10;k++){
+     a.heading=.066*k;a.pitch=.032*k;tick(1/60);
+     for(let i=1;i<=tip;i++){
+       const distance=Math.hypot(...[0,1,2].map(r=>sample(i,r)-sample(i-1,r)));
+       assert(Math.abs(distance-ds)<1e-6,s.id+' '+distance);
+     }
+   }
+   assert(sample(tip,0)>tip*ds*.06&&sample(tip,2)>initial+.003,s.id);
+   assert((sample(tip,0)-sample(tip-1,0))>sample(1,0),s.id);
+   const snap=b.slice();tick(0);assert.deepEqual(b,snap);
+   for(let i=0;i<135;i++)tick(1/60);
+   assert(Math.abs(sample(tip,0))<1e-4,s.id);
+   const shared=new Map();
+   for(const {vertices:v} of m.levels){
+     for(let k=0;k<v.length;k+=11){
+       if(!ids.includes(v[k+8]))continue;
+       const position=v.slice(k,k+3).join(','),pair=v.slice(k+8,k+11).join(',');
+       if(shared.has(position))assert.equal(shared.get(position),pair,s.id);
+       shared.set(position,pair);
+     }
+   }
+   assert(shared.size>10);
+ }
+});
+test('tail transport crosses north continuously and converges at 30, 60 and 120 Hz',()=>{
+ const s=species.hyacinth,m=decode(null,s),b=new Float32Array(12*bones);
+ function simulateTurn(fps){
+   const a={heading:3,turn:0,pitch:0,flight:'glide',speed:s.pace};
+   pose(s,m.rig,a,0,b,0,0);
+   for(let i=1;i<=fps;i++){
+     const angle=3+i/fps;
+     a.heading=Math.atan2(Math.sin(angle),Math.cos(angle));
+     a.pitch=.4*i/fps;
+     pose(s,m.rig,a,0,b,0,1/fps);
+   }
+   return a.coast.trail.p;
+ }
+ const p=simulateTurn(120);
+ for(const fps of [30,60])assert(simulateTurn(fps).every((x,i)=>Math.abs(x-p[i])<.001));
+});

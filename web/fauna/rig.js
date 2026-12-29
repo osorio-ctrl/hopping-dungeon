@@ -1,3 +1,4 @@
+import {followTail} from './tail.js';
 import {coastModel} from './voxel.js';
 import {coastPose,snakeFrame} from './stride.js';
 import {unpackReef,softPose,softTransform} from './soft.js';
@@ -127,6 +128,8 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
       for(const p of j.ends)bottom=Math.min(bottom,buf[k]*p.x+buf[k+1]*p.y+buf[k+2]*p.z+buf[k+3]);
     }
   }
+  if(rig.tail&&swim&&!body)followTail(rig,swim,a,clamp(dt,0,.2),buf,base,bottom);
+  else if(rig.tail&&a.coast)a.coast.trail=null;
   if(!body&&swim?.fold)tuck(rig,swim,buf,base);
   if(swim&&a.dry&&Number.isFinite(bottom)){
     for(let i=0;i<rig.joints.length;i++)buf[base+i*12+11]+=swim.lift/s.size-bottom;

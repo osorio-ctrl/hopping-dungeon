@@ -5,7 +5,7 @@ import {rangeLabel} from './ranges.js';
 import {reefNames} from './soft.js';
 import {bytes} from '../assets.js';
 import {tusk,mageHeight} from './marine.js';
-import {catalog,species} from './species.js';
+import {catalog,species,hasGhost} from './species.js';
 import {decode,pose,bones} from './rig.js';
 import {decode as readMage} from '../mage/skin.js';
 import {aquarium} from './aquarium.js';
@@ -27,7 +27,7 @@ function ghostLabel(){
  if(location.protocol.startsWith('http'))history.replaceState(null,'','?animal='+s.id+(group?'&grupo='+encodeURIComponent(group):'')+(spectral?'&ghost=1':''));
  dirty=true;
 }
-$('ghost').onclick=()=>{if(s){spectral=!spectral;ghostLabel()}};
+$('ghost').onclick=()=>{if(s&&inside){spectral=!spectral;ghostLabel()}};
 function error(e){$('notice').hidden=false;$('notice').textContent=e.message;console.error(e)}
 function framing(s){
  switch(s.body){
@@ -77,8 +77,10 @@ async function select(id){
  try{
    const {m,img}=await readModel(id);
    if(ticket!==request){img.close();return}
-   const organs=anatomy(species[id],m),next=gpu.mesh(m.levels[0],img);
-   inside?.destroy();inside=gpu.mesh(organs);description=organs.label;img.close();body?.destroy();body=next;
+   const organs=hasGhost(species[id])?anatomy(species[id],m):null,next=gpu.mesh(m.levels[0],img);
+   inside?.destroy();inside=organs?gpu.mesh(organs):null;description=organs?.label;img.close();body?.destroy();body=next;
+   $('ghost').hidden=!inside;
+   if(!inside)spectral=false;
    model=m;s=species[id];const i=ids.indexOf(id);
    for(const b of $('entries').children)b.setAttribute('aria-current',String(b.value===id));
    $('name').textContent=s.name;$('latin').textContent=species[id].latin??reefNames[id]??latin[catalog.indexOf(species[id])];
@@ -237,6 +239,8 @@ function tick(now){
      actor.pitch=.061*sin(time*.92)+.042*actor.flowY;
    }
    land+=(Number(actor.dry||s.body==='bird')-land)*(1-Math.exp(-dt*6));
+   // Only the bird's turn drives the tail. Dragging the camera is independent.
+   if(model.rig.tail)actor.heading=-actor.turn*.84;
    pose(s,model.rig,actor,time,matrices,0,dt);
    const aspect=canvas.width/canvas.height,L=spectral?ghostSize(s):s.size,extra=s.id==='narwhal'?tusk:0;
    const width=L*(model.dimensions?max(1,model.dimensions[0]):1)+extra+(compare?1.87:0),h=max(L*(s.procedural?max(.81,model.height*1.1):mode==='dive'?1.12:reefNames[s.id]?max(.8,model.height*1.14):s.id==='walrus'?.72:.61),compare?2.12:0);

@@ -1,5 +1,6 @@
 // Integer voxel grid in the same right / forward / up frame as HDW2.
 // Mesh exposed faces, but retain both faces at articulated seams.
+import {tailRig} from './tail.js';
 import {sculptCoast} from './sculpt-coast.js';
 const axes=[0,1,2],signs=[-1,1],strides=[1,256,65536];
 const key=(x,y,z)=>x+256*y+65536*z;
@@ -36,7 +37,7 @@ function grid(){
 }
 // Skin by position, independent of the voxel that owns each exposed
 // face. Coincident vertices must get identical weights on both LODs.
-function flexibleSkin(s,joints,center,extent){
+function flexibleSkin(s,joints,center,extent,tail){
  if(s.body==='vampire'){
    const base=joints.findIndex(j=>j.name==='cloak');
    return (bone,x,y,z)=>{
@@ -56,7 +57,13 @@ function flexibleSkin(s,joints,center,extent){
  }
  if(s.body==='bird'){
    const shoulders=signs.map(side=>joints.findIndex(j=>j.name==='wing'&&j.side===side));
-   return (bone,x)=>{
+   return (bone,x,y)=>{
+     if(tail&&bone===tail.ids[0]){
+       // Both branches use the same pair of nodes at a given distance.
+       const f=Math.max(0,Math.min(tail.ids.length-1,(tail.start-y)/tail.stride));
+       const i=Math.min(tail.ids.length-2,Math.floor(f));
+       return [tail.ids[i],tail.ids[i+1],f-i];
+     }
      if(!['wing','elbow','wrist','primaries'].includes(joints[bone].name))return [bone,bone,0];
      const r=Math.abs(x),start=shoulders[+(x>0)];
      for(let i=0;i<4;i++){
@@ -117,8 +124,9 @@ export function coastModel(s){
  }
  const axis=s.body==='penguin'?2:['crab','bird'].includes(s.body)?0:1;
  const extent=hi[axis]-lo[axis],center=lo.map((x,i)=>i===2?x:(x+hi[i])/2);
+ const tail=s.body==='bird'?tailRig(g,extent):null;
  for(const j of joints)for(const [i,k] of ['x','y','z'].entries())j[k]=(j[k]-center[i])/extent;
- const skin=flexibleSkin(s,joints,center,extent);
+ const skin=flexibleSkin(s,joints,center,extent,tail);
  // Remove internal faces inside a continuous skin, keeping jaw seams.
  if(skin)for(const cell of cells.values()){
    const j=joints[cell.bone];
@@ -130,5 +138,5 @@ export function coastModel(s){
    for(let i=0;i<v.length;i+=11)if(Math.floor(16*v[i+6])===5)v[i+7]=-.5;
  }
  const dimensions=hi.map((x,i)=>(x-lo[i])/extent);
- return {levels,rig:{joints,coast:true},height:dimensions[2],dimensions,colors};
+ return {levels,rig:{joints,coast:true,tail},height:dimensions[2],dimensions,colors};
 }
