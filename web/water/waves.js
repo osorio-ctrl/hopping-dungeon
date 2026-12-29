@@ -1,3 +1,4 @@
+import {windSea,waveAmplitude} from './swell.js';
 import {SPH} from './sph.js';
 import {offset,point} from '../magic/coordinates.js';
 import {clamp} from '../world.js';
@@ -5,11 +6,12 @@ import {clamp} from '../world.js';
 // A moving window, aligned to whole cells. Its vertical velocity and foam
 // are advected with the window so a wake stays in world coordinates.
 export const size=129,cell=.25,mid=size>>1,span=cell*mid;
-const dt=1/40,tau=2*Math.PI;
+const dt=1/40;
 export function amplitude(speed,lake=false){
-  return (lake?.36:1)*Math.min(.76,.0028*speed*speed);
+  return waveAmplitude(speed,lake);
 }
 export function waveField(){
+  const sea=windSea(),swell=sea.state;
   const n=size,total=n*n,arr=()=>new Float32Array(total);
   const h=arr(),v=arr(),foam=arr(),drive=arr(),wet=arr(),edge=arr();
   const pixels=new Uint8Array(total*4),tmp=arr(),white=arr();
@@ -17,14 +19,18 @@ export function waveField(){
   // and the wind probes are interpolated. Integrate the parcels at 40 Hz.
   const stride=mid+1,particles=new SPH(stride*stride);
   const sx=arr(),sy=arr(),ux=arr(),uy=arr(),spacing=2*cell;
-  let anchor,ox=0,oy=0,carry=0,time=0,windAge=1;
+  let anchor,carry=0,time=0,windAge=1;
   const meteo=[];
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-    edge[x+y*n]=clamp(Math.min(x,y,n-1-x,n-1-y)/12,0,1);
+    // The square grid is storage only. Keep a full zero-weight border
+    // so bilinear samples never expose the last row, even diagonally.
+    const r=Math.hypot(x-mid,y-mid)*cell;
+    const t=clamp((15-r)/6,0,1);
+    edge[x+y*n]=t*t*(3-2*t);
   }
   function reset(){
     for(const f of [h,v,foam,sx,sy,ux,uy])f.fill(0);
-    anchor=null;ox=oy=carry=0;windAge=1;
+    anchor=null;carry=0;windAge=1;
   }
   function center(q,level,isWet,refresh=false){
     let shift=!anchor;
@@ -44,7 +50,6 @@ export function waveField(){
           }
           field.set(tmp);
         }
-        ox=warp?0:ox+x*cell;oy=warp?0:oy+y*cell;
         anchor=warp?null:point(anchor,x*cell,y*cell);shift=true;
       }
     }
@@ -91,22 +96,19 @@ export function waveField(){
       foam[j]=Math.min(1,foam[j]+w*Math.abs(force)*.22);
     }
   }
-  function step(elapsed,q,windAt,lake,coast){
+  function step(elapsed,q,windAt,lake,coast,wind){
     if(!anchor)return;
     carry+=Math.min(elapsed,.16);windAge+=elapsed;
     const [ax,ay]=offset(q,anchor);
+    sea.advance(elapsed,anchor,wind??windAt(0,0),lake);
     if(windAge>.12){
       windAge=0;
       for(let y=0;y<n;y+=4)for(let x=0;x<n;x+=4){
         const i=x+y*n,a=(x-mid)*cell,b=(y-mid)*cell;
         const wind=windAt(ax+a,ay+b),s=Math.hypot(wind.u,wind.v);
-        const ux=wind.u/Math.max(.01,s),uy=wind.v/Math.max(.01,s);
-        const fx=ox+a,fy=oy+b;
         const bank=coast?.(point(anchor,a,b));
         const m=meteo[i]??={};
-        m.phase=(ux*fx+uy*fy)*tau/9+.36*Math.sin(fy*.56-fx*.37);
-        m.cross=((ux-.56*uy)*fx+(uy+.56*ux)*fy)*tau/4.2+.32*Math.cos(fx*.54+fy*.71);
-        m.height=amplitude(s,lake);m.bank=bank?.level||0;
+        m.x=a;m.y=b;m.strength=amplitude(s,lake);m.bank=bank?.level||0;
         white[i]=bank?.foam||0;
       }
       interpolate(white,4);
@@ -115,7 +117,10 @@ export function waveField(){
       carry-=dt;time+=dt;
       for(let y=0;y<n;y+=4)for(let x=0;x<n;x+=4){
         const i=x+y*n,m=meteo[i];
-        drive[i]=m.bank+m.height*(Math.sin(m.phase-2.617*time)+.33*Math.sin(m.cross-3.83*time));
+        // The atmosphere drives a continuous pressure wave. Local wind
+        // and the coast modulate it without rotating every cell separately.
+        const energy=.72+.28*Math.min(2,m.strength/Math.max(.015,swell.height));
+        drive[i]=m.bank+energy*sea.sample(m.x,m.y);
       }
       interpolate(drive,4);
       const p=particles;
@@ -135,8 +140,8 @@ export function waveField(){
         uy[i]=.84*(uy[i]+dt*(p.ay[k]-94*sy[i]));
         sx[i]=clamp(sx[i]+dt*ux[i],-.07*spacing,.07*spacing);
         sy[i]=clamp(sy[i]+dt*uy[i],-.07*spacing,.07*spacing);
-        const a=p.az[k]+12*(drive[i]-h[i]);
-        v[i]=clamp((v[i]+a*dt)*(.972-.16*(1-edge[i])),-14,14);
+        const a=p.az[k]+35*(drive[i]-h[i]);
+        v[i]=clamp((v[i]+a*dt)*(.937-.12*(1-edge[i])),-14,14);
         h[i]=clamp(h[i]+dt*v[i],-1.6,1.6);
         foam[i]=wet[i]<.5?0:Math.max(white[i],Math.min(1,foam[i]*.968+.025*Math.max(0,Math.abs(v[i])-1.2)));
       }
@@ -147,12 +152,12 @@ export function waveField(){
   function encode(){
     for(let i=0;i<total;i++){
       const k=i*4,blend=clamp((wet[i]-.55)*2.22,0,1)*edge[i];
-      const p=Math.round(32768+h[i]*blend*18000);
-      pixels[k]=p>>8;pixels[k+1]=p&255;pixels[k+2]=255*foam[i];pixels[k+3]=255*blend;
+      const p=Math.round(32768+h[i]*18000);
+      pixels[k]=p>>8;pixels[k+1]=p&255;pixels[k+2]=255*foam[i]*blend;pixels[k+3]=255*blend;
     }
     return pixels;
   }
-  return {particles,reset,center,step,impulse,encode,index,h,v,foam,wet,
+  return {particles,sea,reset,center,step,impulse,encode,index,h,v,foam,wet,
     height(q){const i=index(q);return i<0?0:h[i]*edge[i]*clamp((wet[i]-.55)*2.22,0,1)},
     get anchor(){return anchor},get time(){return time}};
 }

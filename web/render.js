@@ -86,7 +86,9 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   if(submerged>.001&&original>.5)discard;
   if(awLive==2.&&original>.5){
     vec2 nearXY=awCamera-vec2(dot(eyeWorld,awEast),dot(eyeWorld,awSouth));
-    if(max(abs(nearXY.x),abs(nearXY.y))<16.&&textureLod(uDisp0,.5+nearXY*vec2(1.,-1.)/32.25,0.).a>.035)discard;
+    // Only open the globe for troughs inside the fully wet core. Outside
+    // it, keep the continuous globe under the fading displaced surface.
+    if(dot(nearXY,nearXY)<81.&&textureLod(uDisp0,.5+nearXY*vec2(1.,-1.)/32.25,0.).a>.98)discard;
   }
   vec4 fluid=vec4(0.);
   float cover=original;

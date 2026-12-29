@@ -55,12 +55,28 @@ export function deckSPH(model){
    free.foam[free.n-1]=a.foam[i];
    erase(a,i);
  }
+ let wx=0,wz=0,phase=0;
  function tick(hit){
-   if(water.time>=wave){water.wave(7240);wave=water.time+7}
+   // The original local impulse is a breaker, in addition to continuous
+   // travelling pressure driven by the two horizontal wind components.
+   const speed=Math.hypot(wx,wz),power=min(1,speed/12);
+   const dx=wx/max(.01,speed),dz=wz/max(.01,speed);
+   phase=(phase+step*(1.15+1.3*power))%(2*Math.PI);
+   if(water.time>=wave){
+     if(speed>1)water.wave(7240);
+     wave=water.time+7;
+   }
    // Tangential gravity from the moving spine. The solver integrates
    // the normal component, contacts, pressure, viscosity and white water.
    for(let i=0;i<water.n;i++){
      const x=water.x[i],slope=sample(spine,x,1)*c-sample(spine,x,0)*s;
+     if(power>0&&water.life[i]<.23){
+       const angle=((x-7240)*dx+water.z[i]*dz)*.0112-phase;
+       const pressure=power*(Math.sin(angle)+.23*Math.sin(2*angle+.4));
+       water.u[i]+=step*105*pressure*dx;
+       water.w[i]+=step*105*pressure*dz;
+       water.v[i]+=step*245*pressure;
+     }
      water.u[i]-=530*step*slope;
      water.v[i]+=530*step*(1-sample(spine,x,5)*c+sample(spine,x,4)*s);
    }
@@ -86,7 +102,9 @@ export function deckSPH(model){
  }
  function update(dt,bones,pose,wind,hit){
    spine=bones;base=pose.z;c=cos(pose.pitch);s=sin(pose.pitch);
-   water.wind=max(-1,min(1,wind[1]/35));
+   const gain=1-Math.exp(-1.65*dt);
+   wx+=(wind[0]-wx)*gain;wz+=(wind[1]-wz)*gain;
+   water.wind=max(-1,min(1,wz/35));
    carry=min(.1,carry+dt);
    if(base<5000||wet.includes(1))recharge();
    while(carry+1e-10>=step){tick(hit);carry-=step}

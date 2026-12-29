@@ -122,6 +122,9 @@ void main(){
     float energy=daylight*(.16+.84*exp(-diveDepth*.017))+.31*deepView;
     vec3 fog=mix(vec3(.018,.105,.213),vec3(.035,.49,.59),smoothstep(-.6,.85,incidence))*energy;
     vec3 transmission=exp(-metres*vec3(.058,.032,.0255));
+    // Dissolve the finite seafloor into the same scattering colour as
+    // open water before its shortest edge can enter the view.
+    transmission*=1.-smoothstep(42.,62.,metres);
     float deep=smoothstep(32.,98.,diveDepth);
     float nearLight=deep*(1.-smoothstep(4.,28.,metres));
     vec3 c=raw*vec3(.91,1.,1.)*(.6+.76*energy+.57*nearLight)*transmission+fog*(1.-transmission);
