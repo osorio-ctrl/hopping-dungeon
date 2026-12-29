@@ -392,7 +392,7 @@ export function hydraulics(model,deck=null){
        const weight=clamp(min(midX-abs(x)-3,midZ-abs(z)-3)/3);
        const y=(sea.h[i]-depth+plume)*weight;
        const skirt=view?1+12*clamp(1-min(midX-abs(x),midZ-abs(z))/3)**2:1;
-       vertex(data,i*11,origin+x*dx*skirt,y+(view?0:1.2),center+z*dx*skirt,sea.foam[i]*weight,30);
+       vertex(data,i*11,origin+x*dx*skirt,y,center+z*dx*skirt,sea.foam[i]*weight,30);
        data[i*11+10]=fade;
      }
    }
@@ -441,7 +441,11 @@ export function hydraulics(model,deck=null){
      deck.update(dt,bones,pose,wind,(x,side)=>{
        // The detached solver uses horizontal distance. Transform the
        // sea impact back to the mesh station before exchanging volume.
-       exchange(seaIndex(x*cos(angle)+z*sin(angle),side),parcel);
+       // Drain spring water into the deep reservoir, never a second
+       // elevated water surface. Keep only local foam at the impact.
+       const i=seaIndex(x*cos(angle)+z*sin(angle),side);
+       reservoir+=parcel;
+       sea.foam[i]=min(1,sea.foam[i]+.12);
        stats.returned+=parcel;
      });
      reservoir-=(deck.stats.filled-before)*parcel;

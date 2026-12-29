@@ -1,3 +1,4 @@
+import {whaleLight} from '../leviatham/shadow.js';
 // Rays, density and lighting are evaluated in Earth-fixed kilometres.
 // The scaled ellipsoid keeps the shell above the poles at the same altitude.
 export const common=`
@@ -139,7 +140,7 @@ float density(vec3 p,float h,float k,float cover){
   return (1.-.985*cavity)*smoothstep(-.045,.142,f+.23*lip)*smoothstep(.0,.10,z)*(1.-smoothstep(.91,1.,z))*optical*liquid;
 }
 `;
-export const volumeSource=cloudMedium+`
+export const volumeSource=cloudMedium+whaleLight+`
 vec2 hits(float height,float proj,float eye2){
   float r=radius+height;
   float disc=proj*proj+r*r-eye2;
@@ -204,7 +205,8 @@ void main(){
     if(wakeOn>1.5)optical*=mix(.032,1.,smoothstep(.86,1.06,t/max(.1,length(o-(wake0+wake1)*.5))));
     float opacity=1.-exp(-optical);
     float shadow=farView<1.?density(p+beam.xyz*.31,z+dot(up,beam.xyz)*.31/width,kind,cover):.08;
-    float direct=exp(-2.48*shadow-.98*rho);
+    float blocked=whaleShade(p/scaleEarth);
+    float direct=exp(-2.48*shadow-.98*rho)*(1.-blocked);
     float solarHeight=sun+sqrt(max(0.,2.*height/radius));
     float day=smoothstep(-.115,.19,solarHeight);
     float dusk=smoothstep(-.135,-.025,solarHeight)*(1.-smoothstep(.018,.27,solarHeight))*(1.-.82*farView);
@@ -220,6 +222,9 @@ void main(){
     c+=day*rim*vec3(.73,.60,.38);
     c*=mix(vec3(1.),rimTint,sat(direct+.48*rim));
     c=mix(c,atmosphere(rd,up,sun),(.87-.87*farView)*(1.-exp(-t*.052)));
+    // Attenuate the illuminated volume, preserving ambient scatter
+    // and the existing density/opacity of the cloud itself.
+    c*=1.-.58*blocked;
     light+=T*opacity*c;
     T*=1.-opacity;
   }

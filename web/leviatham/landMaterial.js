@@ -85,9 +85,13 @@ export function landVertex(globe){
    surfaceView=transpose(frame)*(cam-world);
    tint=color;
    ${globe?`
+   #ifdef WHALE_CAST
+   gl_Position=projectCaster(basis*world);
+   #else
    vec4 ec=czm_modelView*vec4(basis*world,1.);
    ec.xy+=offset;
-   gl_Position=czm_projection*ec;`:`
+   gl_Position=czm_projection*ec;
+   #endif`:`
    vec3 v=world-eye+right*offset.x+up*offset.y;
    float depth=dot(v,look),nearZ=max(.65,range*.0004);
    gl_Position=vec4(dot(v,right)*size.y/size.x/zoom,dot(v,up)/zoom,depth*(1.+nearZ/66000.)-2.*nearZ,depth);`}
@@ -109,6 +113,7 @@ export function landFragment(globe){
    vec3 col=tint;
    vec3 sun=normalize(vec3(-.48,.82,.38));
    vec3 V=normalize(surfaceView);
+   float crestAlpha=.95;
    if(kind==1||kind==2){
      vec4 leaf=texture(leafSheet,detail.xy);
      if(leaf.a<.36)discard;
@@ -169,8 +174,14 @@ export function landFragment(globe){
      vec3 normal=normalize(cross(dFdx(chart),dFdy(chart)));
      float lighting=.5+.5*dot(normal*sign(normal.y),sun);
      float breakup=texture(waterTile,chart.xz/162.+detail.y*.002-clock*.071).r;
-     ${globe?'if(detail.w<.12||abs(detail.y)<1.4&&cap<.08)discard;':''}
+
      col=mix(vec3(.018,.11,.21)+vec3(.025,.095,.12)*bubbles,vec3(.70,.94,1.)*(.48+.49*lighting+.19*breakup),cap);
+     ${globe?`
+     // Only breaking whitewater overlays the existing FFT ocean.
+     float activity=max(detail.x,smoothstep(1.5,24.,detail.y));
+     crestAlpha=.82*smoothstep(.04,.55,activity)*detail.w*(.32+.68*cap);
+     if(crestAlpha<.015)discard;
+     col=vec3(.70,.94,1.)*(.63+.30*lighting+.13*breakup);`:''}
    }else if(kind==32){
      vec2 uv=vec2(chart.x*.006,detail.y*.00092+clock*.23);
      float flow=texture(waterTile,uv).r+.38*texture(waterTile,uv*2.6).r;
@@ -184,7 +195,7 @@ export function landFragment(globe){
      if(mist>cloud.a)discard;
      col=cloud.rgb;
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
-   float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?.95:1.;
+   float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?'out_FragColor=vec4(col,opacity);':`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);
    col=mix(col,vec3(.084,.274,.319),fog*.59);

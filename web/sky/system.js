@@ -1,3 +1,4 @@
+import {whaleLighting} from '../leviatham/shadow.js';
 import {wakePath} from '../leviatham/migration.js';
 import {localLights} from '../magic/radiance.js';
 import {bytes} from '../assets.js';
@@ -25,13 +26,14 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const planets=[1,2,4,5,6,7,8];
   for(const i of planets)light['wanderer'+i]=new V();
   const link=obj=>Object.fromEntries(Object.keys(obj).map(k=>[k,()=>obj[k]]));
+  const whale=whaleLighting(C,scene);
   const volume=new C.PostProcessStage({name:'HDClouds',fragmentShader:volumeSource,
-    textureScale:mobile?.56:.67,uniforms:{...link(shared),...link(cloud)}});
+    textureScale:mobile?.56:.67,uniforms:{...link(shared),...link(cloud),...whale.uniforms}});
   const transmission=new C.PostProcessStage({name:'HDTransmission',fragmentShader:transmissionSource,
     textureScale:mobile?.24:.29,uniforms:{...link(shared),...link(cloud)}});
   scene.localLights=localLights(C,scene);
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:lightSource,
-    uniforms:{...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
+    uniforms:{...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
     stages:[volume,transmission,composite],inputPreviousStageTexture:false}));
   for(const element of [scene.sun,scene.moon,scene.skyAtmosphere])if(element)element.show=false;
@@ -77,6 +79,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     const phase=.5-.5*V.dot(moonDirection,mat.uniforms.sunWorld);
     const source=sourceLight(elevation,lunar,phase);
     D.fromElements(...apparent[source.moon?9:0].direction,source.power,shared.beam);
+    whale.update(shared.beam);
     info.source=source;
     const colors=[shared.upperTint,shared.horizonTint,shared.towardTint,shared.awayTint,shared.litTint,shared.shadeTint,shared.rimTint];
     for(let i=0;i<colors.length;i++)V.fromArray(p.tint[i],0,colors[i]);

@@ -2,6 +2,7 @@ import {leviathamGrid} from '../combat/volume.js';
 import {cutSheet,cutGLSL} from '../combat/skin.js';
 import {bindBody,contact,damage,mend,mobility} from '../combat/injury.js';
 import {offset} from '../magic/coordinates.js';
+import {shadowPass} from './shadow.js';
 import {inkSurface} from './inkSurface.js';
 import {gardenGlobe} from './landRenderer.js';
 import {gazeAt,moveIris,toWhaleFrame} from './gaze.js';
@@ -56,6 +57,9 @@ void main(){
  vec3 Y=back*course.z+vec3(0.,0.,course.w);
  mat3 orient=mat3(X,Y,cross(X,Y));
  vec3 offset=orient*world;
+ #ifdef WHALE_CAST
+ gl_Position=projectCaster(offset);
+ #else
  vec3 v=world-transpose(orient)*czm_inverseModelView[3].xyz;
  vec3 N=normalize(spine*basis*faceNormal);
  vec3 light;
@@ -65,6 +69,7 @@ void main(){
  edges=corner*(1.-abs(faceNormal));
  paint=vec4(light,layer==1?.46:1.);
  gl_Position=czm_modelViewProjection*vec4(offset,1.);
+ #endif
 }`;
 const fragment=`
 in vec4 paint;
@@ -103,8 +108,9 @@ function buffers(C,scene,model,uniformMap){
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index<2?24:76,instanceDivisor:index<2?0:1});
    return new C.VertexArray({context,attributes:[attr(0,0),attr(1,3),attr(2,0),attr(3,3),attr(4,6),attr(5,9),attr(6,12,4),attr(7,16)]});
  }
+ const attributes={corner:0,faceNormal:1,centre:2,axisX:3,axisY:4,axisZ:5,pigment:6,joint:7};
  const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:vertex,fragmentShaderSource:fragment,
-  attributeLocations:{corner:0,faceNormal:1,centre:2,axisX:3,axisY:4,axisZ:5,pigment:6,joint:7}});
+   attributeLocations:attributes});
  const boundingVolume=new C.BoundingSphere(),modelMatrix=new C.Matrix4();
  function pass(vertexArray,instanceCount,state={}){
    return new C.DrawCommand({vertexArray,shaderProgram,uniformMap,count:36,instanceCount,
@@ -122,7 +128,8 @@ function buffers(C,scene,model,uniformMap){
      depthMask:false,blending:C.BlendingState.ALPHA_BLEND})
  ];
  const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume);
- return {commands,props,gardens,boundingVolume,modelMatrix,destroy(){for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
+ const shadow=shadowPass(C,context,{source:vertex,attributes,draws:commands.slice(0,2)},gardens.island);
+ return {commands,props,gardens,shadow,boundingVolume,modelMatrix,destroy(){shadow.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
  const heading=p.heading-(p.yaw||0)*.72+2.13;
@@ -150,6 +157,10 @@ export function worldBoss(C,scene,water){
  }
 
  const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
+   castShadow(u,v,l,origin){
+     C.Cartesian4.fromElements(centre.x*.001,centre.y*.001,centre.z*.001,0,origin);
+     return cmd.shadow.draw(inverse,u,v,l);
+   },
    hit(q,r,power,path){
      if(!visible||!grid||boss.dead||Math.abs(q.z-boss.pose.z)>16500||Math.hypot(...offset(boss.pose,q))>16500)return false;
      const h=contact(boss,q,r,path);
@@ -220,9 +231,8 @@ export function worldBoss(C,scene,water){
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
      if(range<56000){
-       // The secondary mesh carries a 1.2 m z-fighting offset, not depth.
        const level=cmd.gardens.flow.seaAt(along,side)[0];
-       if(Math.abs(level)>=1.4)boss.crest=level-1.2;
+       if(Math.abs(level)>=.2)boss.crest=level;
      }
      station=along+7000;
      distance=Math.hypot(up-780,side);

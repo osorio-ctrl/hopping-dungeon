@@ -1,10 +1,11 @@
+import {whaleLight} from '../leviatham/shadow.js';
 import {pointSource} from '../magic/radiance.js';
 import {scatterSource} from './scatter.js';
 import {woodlandSource} from '../flora/light.js';
 import {common} from './volume.js';
 // Port of SpaceTime shaders/scene.frag photosphere and planet branches.
 // Surface models are evaluated only inside their projected sphere.
-export const lightSource=common+`
+export const lightSource=common+whaleLight+`
 uniform sampler2D colorTexture;
 uniform float diveDepth;
 uniform vec2 waterSlope;
@@ -234,6 +235,14 @@ void main(){
     float elevation=dot(here,solarDisk.xyz);
     if(weather.w<.5)col*=ambientVisibility(distanceKm,ray);
     col=forestHills(col,(skyEye+ray*distanceKm)*1000.,distanceKm*1000.,abs(dot(plane,here))/max(1.e-14,length(plane)));
+    // The global ocean follows the WGS84 zero-height surface. Apply
+    // before haze and cloud composition, never to the sky or the falls.
+    if(whaleOrigin.w>0.){
+      vec3 surface=skyEye+hit;
+      float height=length(surface*scaleEarth)-radius;
+      float sea=1.-smoothstep(.002,.008,abs(height));
+      if(sea>0.)col*=1.-sea*whaleShade(surface);
+    }
     vec3 baseColor=col;
     float day=smoothstep(-.16,.14,elevation);
     float gold=exp(-abs(elevation-.044)*8.)*day;

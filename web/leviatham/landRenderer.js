@@ -1,3 +1,4 @@
+import {castsIsland} from './shadow.js';
 import {deckSPH} from './deckSPH.js';
 import {addTraffic,motorStride} from './traffic.js';
 import {hydraulics} from './hydraulics.js';
@@ -95,7 +96,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
  tile.generateMipmap();
  const uniformMap={...uniforms,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
- const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,
+ const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:false,
    blending:C.BlendingState.ALPHA_BLEND,cull:{enabled:false}});
  const buffers=new Map();
  function buffer(data,dynamic=false){
@@ -115,6 +116,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    return {p,cmd};
  });
  return {
+   island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>castsIsland(p)).map(b=>b.cmd)},
    flow,cars,
    draw(list,station,distance){
      if(distance>52000)return;
