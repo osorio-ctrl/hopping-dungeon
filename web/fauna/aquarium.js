@@ -125,10 +125,20 @@ void main(){
  float rim=pow(1.-abs(n.x),3.);
  vec2 p=world.xy*34./scale+world.z*9./scale;
  float c=sin(p.x+time*.72+sin(p.y))+sin(p.y-time*.6+cos(p.x));
+ if(tex.x<0.){
+   int c=int(-tex.x+.0);
+   vec3 pigment=vec3((c>>16)&255,(c>>8)&255,c&255)/255.;
+   color=vec4(pigment*(.71+.38*key)+vec3(.08,.15,.18)*rim,1.);return;
+ }
  vec3 rgb=texture(coat,vec2(tex.x,(abs(tex.y)+page.x)/page.y)).rgb;
  rgb*=vec3(.43,.54,.67)+vec3(.73,.71,.65)*key;
  rgb+=vec3(.04,.17,.21)*rim+vec3(.14,.25,.245)*smoothstep(1.4,2.,c)*max(0.,n.z)*step(1.1,scale);
  if(tex.y<0.)rgb+=vec3(.32,.48,.53)*(.73+.27*sin(time*3.+world.y*1.7));
+ if(opacity<.33){
+   float a=dot(rgb,vec3(.21,.71,.08));
+   vec3 glow=mix(vec3(.03,.43,.58),vec3(.42,1.,.94),clamp(a+.48*rim,0.,1.));
+   color=vec4(glow,opacity+rim*.32+min(.14,a*.17));return;
+ }
  color=vec4(rgb,opacity);
 }`;
 export function aquarium(canvas){
@@ -154,7 +164,8 @@ export function aquarium(canvas){
    attr(0,3,0);attr(1,3,3);attr(2,2,6);attr(3,3,8);
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,e);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
    gl.bindTexture(gl.TEXTURE_2D,texture);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+   if(image)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+   else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
    for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
    gl.bindVertexArray(null);
    return {vao,v,e,texture,length:indices.length,type:indices.BYTES_PER_ELEMENT===4?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,
@@ -171,19 +182,20 @@ export function aquarium(canvas){
    gl.drawArrays(gl.TRIANGLES,0,3);
    gl.useProgram(body);gl.enable(gl.DEPTH_TEST);
    for(const [k,v] of Object.entries({time,yaw,pitch,zoom,aspect}))gl.uniform1f(u[k],v);
-   function paint(m,pose,scale,shift,bank=0,rig=null,variant=0,count=1,localYaw=0){
+   function paint(m,pose,scale,shift,bank=0,rig=null,variant=0,count=1,localYaw=0,spectral=false){
      gl.uniform1f(u.localYaw,localYaw);
      gl.uniform2f(u.page,variant,count);
      gl.uniform3fv(u.shift,shift);gl.uniform1f(u.scale,scale);gl.uniform4fv(u.bones,pose);gl.uniform1f(u.bank,bank);
-     gl.uniform1f(u.opacity,rig?.37:1);
+     gl.uniform1f(u.opacity,spectral?.23:rig?.37:1);
      gl.bindTexture(gl.TEXTURE_2D,m.texture);gl.bindVertexArray(m.vao);
-     if(rig){
+     if(rig||spectral){
        gl.colorMask(false,false,false,false);gl.drawElements(gl.TRIANGLES,m.length,m.type,0);gl.colorMask(true,true,true,true);
        gl.depthFunc(gl.EQUAL);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
      }
      gl.drawElements(gl.TRIANGLES,m.length,m.type,0);
+     if(rig||spectral){gl.disable(gl.BLEND);gl.depthFunc(gl.LESS)}
      if(rig){
-       gl.disable(gl.BLEND);gl.depthFunc(gl.LESS);gl.disable(gl.DEPTH_TEST);
+       gl.disable(gl.DEPTH_TEST);
        const points=[];
        function point(i){
          const {x,y,z}=rig.joints[i];points.push(x,y,z,0,0,0,0,0,i,i,0);

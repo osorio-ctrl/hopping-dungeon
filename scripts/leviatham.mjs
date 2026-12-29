@@ -1,6 +1,11 @@
+import {catalog} from '../web/fauna/species.js';
 import {build} from 'esbuild';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 const charts={};
+for(const animal of catalog.filter(s=>!s.procedural)){
+ const path='fauna/models/'+animal.id+'.bin';
+ charts[path]='data:application/octet-stream;base64,'+(await readFile('web/'+path)).toString('base64');
+}
 for(const file of ['valley','tq3280']){
  const path='leviatham/'+file+'.bin';
  charts[path]='data:application/octet-stream;base64,'+(await readFile('web/'+path)).toString('base64');

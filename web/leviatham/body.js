@@ -118,18 +118,4 @@ export function whale(g){
    }
  }
  g.layer=0;
- // Pale pilot fish circling the bones. The shader phases each shoal independently.
- g.group('Ánimas');
- for(let j=0;j<36;j++){
-   const x=1350+10900*r(),s=j%2?1:-1,y=-(460+1190*r()),z=s*(section(x)[0]+380+r()*1330);
-   const a=15+29*r();
-   g.fin=j+2;
-   box(x,y,z,3.4*a,1.5*a,1.2*a,0x92f3ec,.73);
-   box(x+a*2,y,z,1.2*a,a,a,0x528da1,.45);
-   for(const e of [-1,1]){
-     box(x+a*3,y+a*.5*e,z,a,a,a*.5,0xa3e2de,.77);
-     box(x,y-.54*a,z+a*e,1.3*a,.4*a,a,0x55a9b0,.68);
-   }
-   g.fin=0;
- }
 }

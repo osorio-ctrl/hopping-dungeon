@@ -1,5 +1,6 @@
+import {spiritWorld} from './leviatham/spiritWorld.js';
 import {liveOcean} from './water/live.js';
-import {nextPassage} from './leviatham/migration.js';
+import {migration,nextPassage} from './leviatham/migration.js';
 import {worldBoss,followPose} from './leviatham/world.js';
 import {depthAt,buoyancy} from './anywater/depth.js';
 import {seabed} from './anywater/bed.js';
@@ -288,6 +289,7 @@ async function boot(){
   $('minus').onclick=()=>zoom(goal+.95);
   $('near').onclick=()=>{flight.toggle(false);delete state.map;dome.ui.reset();zoom(Math.log(11));};
   $('travelHere').onclick=()=>{if(state.map){go(state.map.lon,state.map.lat);zoom(Math.log(11))}};
+  const escortTick=spiritWorld(C,scene,field);
   const menu=gameMenu(()=>{stopControls();flight.stopInput()});
   let watching;
   const fauna=wildlife(C,scene,mobile,data,flora,lakes,field,scree,a=>{
@@ -348,6 +350,15 @@ async function boot(){
     menu.toggle();document.body.classList.add('loading');
     $('message').hidden=false;delete canvas.dataset.ready;
   }
+  $('visitEscort').onclick=()=>{
+    // Intercept the actual migration, including a descent from orbit.
+    const now=Date.now();let p;
+    for(let n=10;n<=116;n++){
+      p=migration(now+n*1000);
+      if(Math.abs(p.z)<10500)break;
+    }
+    diveAt(p.lon,p.lat);diveStart=false;state.heading=p.heading+Math.PI;
+  };
   $('visitReef').onclick=()=>diveAt(-38.6,-3.5);
   $('visitDeep').onclick=()=>diveAt(-70,16);
   $('far').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(MAX));};
@@ -656,6 +667,8 @@ async function boot(){
       flora.tick(observer,floor,t,dome.info.shared.beam);
     }
     const animalsReady=ready&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
+    escortTick(boss,ready&&!first?fauna.actors:[],playing&&!first?state:null,
+      a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // A detached view can evict the player's terrain tile. Retain her floor.
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);

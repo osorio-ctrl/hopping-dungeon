@@ -139,7 +139,7 @@ export function worldBoss(C,scene,water){
    },
    locate(ms){utc=ms;boss.pose=migration(ms);},
    draw(player,dt){
-     ink.hide();
+     ink.hide();boss.spine=null;
      boss.crest=0;
      const p=boss.pose;
      C.Cartesian3.fromDegrees(p.lon,p.lat,p.z,C.Ellipsoid.WGS84,centre);
@@ -158,7 +158,7 @@ export function worldBoss(C,scene,water){
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      beat=p.beat;
      clock=(utc%86400000)*.001;
-     const spine=solve(beat,p.pitch,p);
+     const spine=boss.spine=solve(beat,p.pitch,p);
      if(range<56000){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];

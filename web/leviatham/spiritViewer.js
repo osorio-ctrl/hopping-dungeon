@@ -1,0 +1,43 @@
+import {spectral,spectralIn,spectralOut} from './spectral.js';
+import {orbit} from './escort.js';
+import {unit,cross,sub} from './geometry.js';
+
+export function spiritViewer(gl,program,camera){
+ const batch=spectral();
+ const shader=program(gl,'#version 300 es\n'+camera+spectralIn+`
+ void main(){
+   vec3 v=motePosition-eye;
+   float depth=dot(v,look),nearZ=max(.65,range*.0004);
+   gl_Position=vec4(dot(v,right)*size.y/size.x/zoom,dot(v,up)/zoom,depth*(1.+nearZ/66000.)-2.*nearZ,depth);
+   tint=moteColor;dotSize=moteSize;gl_PointSize=moteSize;
+ }`,'#version 300 es\nprecision highp float;\n'+spectralOut+'out vec4 col;void main(){col=spiritColor();}');
+ const vao=gl.createVertexArray(),buf=gl.createBuffer();
+ gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+ for(const [name,n,offset] of [['motePosition',3,0],['moteColor',4,12],['moteSize',1,28]]){
+   const i=gl.getAttribLocation(shader,name);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,32,offset);
+ }
+ gl.bindVertexArray(null);
+ let last=0;
+ return (use,sim,eye)=>{
+   const t=sim.time,dt=Math.min(.12,t-last);last=t;batch.clear(t);
+   for(const a of sim.escort){
+     const {pos}=orbit(a,sim.spine,t),d=Math.hypot(...sub(pos,eye));
+     const next=orbit(a,sim.spine,t+.16).pos;
+     const F=unit(sub(next,pos)),R=unit(cross(F,[0,1,0])),U=cross(R,F);
+     batch.put(a,pos,R,F,U,d,t,dt);
+   }
+   use(shader);gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+   for(let i=0;i<3;i++){
+     const data=batch.layers[i].data;if(!data.length)continue;
+     gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
+     if(i===1){
+       gl.colorMask(false,false,false,false);gl.drawArrays(gl.TRIANGLES,0,data.length/8);
+       gl.colorMask(true,true,true,true);gl.depthFunc(gl.EQUAL);
+     }
+     if(i)gl.enable(gl.BLEND);
+     if(i===2)gl.depthMask(false);
+     gl.drawArrays(i===2?gl.POINTS:gl.TRIANGLES,0,data.length/8);
+     gl.depthMask(true);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);
+   }
+ };
+}

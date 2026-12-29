@@ -1,3 +1,4 @@
+import {spiritViewer} from './spiritViewer.js';
 import {gardenViewer} from './landRenderer.js';
 import {gazeAt,moveIris} from './gaze.js';
 import {organs,fins,lighting} from './appearance.js';
@@ -226,6 +227,7 @@ export function renderer(canvas,model){
  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,64,64,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(atob(waves),x=>x.charCodeAt(0)));
  gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
  const gardens=gardenViewer(gl,model,program,camera,bones);
+ const spirits=spiritViewer(gl,program,camera);
  const uniforms=new Map();
  return (actor,{eye,aim,vertical,zoom,station,opacity,cut})=>{
    const look=unit(sub(aim,eye)),right=unit(cross(look,vertical)),up=unit(cross(right,look)),range=Math.hypot(...sub(aim,eye));
@@ -269,6 +271,7 @@ export function renderer(canvas,model){
      gl.enable(gl.BLEND);pass(1);gl.depthFunc(gl.LESS);
    }
    gl.disable(gl.BLEND);
+   if(!cut&&actor.escort)spirits(use,actor,eye);
    gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);use(post);gl.drawArrays(gl.TRIANGLES,0,3);
  };

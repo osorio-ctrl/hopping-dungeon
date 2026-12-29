@@ -17,7 +17,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
   const active=new Map(),point=new C.Cartographic(),visual=new Map();
   const journal=document.getElementById('wildlife'),log=document.getElementById('wildlifeLog');
   let anchor,waiting,sequence=0,loadTime=0,last=0,lastSaved=0,nextList=0,actors=[],cells=[],utc;
-  field.hitAnimal=(q,b,dt)=>hitAnimal(actors,q,b,dt,utc,ground);
+  field.hitAnimal=(q,b,dt)=>field.hitSpirit?.(q,b,dt)||hitAnimal(actors,q,b,dt,utc,ground);
   field.hitStones=(q,b)=>scree.hit(q,b.z,b.radius,b.u,b.v,b.w);
   const save=()=>ledger.save(cells);
   window.addEventListener('pagehide',save);

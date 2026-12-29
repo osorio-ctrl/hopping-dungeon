@@ -1,3 +1,4 @@
+import {anatomy,ghostSize} from './anatomy.js';
 import {atlas,coatCount} from './coats.js';
 import {rangeLabel} from './ranges.js';
 import {reefNames} from './soft.js';
@@ -14,6 +15,15 @@ const matrices=new Float32Array(bones*12),identity=matrices.slice();
 identity[0]=identity[5]=identity[10]=1;
 let variant=0,gpu,model,actor,s,body,human,loading=false,request=0;
 let focus=null,previous=null,yaw,pitch,k,mode='swim',playing=true,showBones=false,compare=false,land=0,time=0,dirty=true;
+let spectral=new URLSearchParams(location.search).get('ghost')==='1',inside,description,scaleText;
+function ghostLabel(){
+ $('ghost').setAttribute('aria-pressed',String(spectral));
+ $('habitat').textContent=spectral?description:rangeLabel(s);
+ $('scale').textContent=spectral?'Ánima · '+String(ghostSize(s)).replace('.',',')+' m'+(s.size<2?' · ampliada':''):scaleText;
+ if(location.protocol.startsWith('http'))history.replaceState(null,'','?animal='+s.id+(spectral?'&ghost=1':''));
+ dirty=true;
+}
+$('ghost').onclick=()=>{if(s){spectral=!spectral;ghostLabel()}};
 function error(e){$('notice').hidden=false;$('notice').textContent=e.message;console.error(e)}
 function framing(s){
  switch(s.body){
@@ -58,14 +68,15 @@ async function select(id){
  try{
    const {m,img}=await readModel(id);
    if(ticket!==request){img.close();return}
-   const next=gpu.mesh(m.levels[0],img);img.close();body?.destroy();body=next;
+   const organs=anatomy(species[id],m),next=gpu.mesh(m.levels[0],img);
+   inside?.destroy();inside=gpu.mesh(organs);description=organs.label;img.close();body?.destroy();body=next;
    model=m;s=species[id];const i=ids.indexOf(id);
    for(const b of $('entries').children)b.setAttribute('aria-current',String(b.value===id));
    $('name').textContent=s.name;$('latin').textContent=latin[i]??reefNames[id]??species[id].latin;
    $('number').textContent=String(i+1).padStart(2,'0')+' / '+ids.length;$('animal').value=id;
    $('name').classList.toggle('long',s.name.length>17);
    $('habitat').textContent=rangeLabel(s);
-   $('scale').textContent=(s.size<.2?Number((s.size*100).toFixed(1)).toLocaleString('es')+' cm ':String(s.size).replace('.',',')+' m ')+(s.measure??(id==='giant-manta-ray'?'de envergadura':id==='seahorse'||id==='sea-nettle'?'de alto':id==='sea-star'?'de diámetro':'de largo'))+(id==='narwhal'?'  +  1,95 m de colmillo':'');
+   scaleText=(s.size<.2?Number((s.size*100).toFixed(1)).toLocaleString('es')+' cm ':String(s.size).replace('.',',')+' m ')+(s.measure??(id==='giant-manta-ray'?'de envergadura':id==='seahorse'||id==='sea-nettle'?'de alto':id==='sea-star'?'de diámetro':'de largo'))+(id==='narwhal'?'  +  1,95 m de colmillo':'');
    actor={phase:1.4,turn:0,pitch:0,speed:0,variation:.37,action:'explorar'};
    $('mouth').setAttribute('aria-pressed','false');
    $('land').textContent='Tierra';
@@ -77,7 +88,7 @@ async function select(id){
    modes[2].textContent=s.body==='vampire'?'Defensa':s.body==='siphon'?'Captura':air?'Planeo':'Inmersión';
    modes[2].hidden=s.landOnly||crawl||id==='blue-dragon';
    land=+(walking||air);reset();motion(walking&&!s.landOnly?'land':'swim');$('notice').hidden=true;
-   if(location.protocol.startsWith('http'))history.replaceState(null,'','?animal='+id);
+   ghostLabel();
  }catch(e){if(ticket===request)error(e)}
 }
 // Rest mesh of the actual mage. Convert glTF Y-up to the fauna's Z-up basis.
@@ -184,12 +195,12 @@ function tick(now){
    }
    land+=(Number(actor.dry||s.body==='bird')-land)*(1-Math.exp(-dt*6));
    pose(s,model.rig,actor,time,matrices,0,dt);
-   const aspect=canvas.width/canvas.height,L=s.size,extra=s.id==='narwhal'?tusk:0;
+   const aspect=canvas.width/canvas.height,L=spectral?ghostSize(s):s.size,extra=s.id==='narwhal'?tusk:0;
    const width=L*(model.dimensions?max(1,model.dimensions[0]):1)+extra+(compare?1.87:0),h=max(L*(s.procedural?max(.81,model.height*1.1):mode==='dive'?1.12:reefNames[s.id]?max(.8,model.height*1.14):s.id==='walrus'?.72:.61),compare?2.12:0);
    const spread=s.body==='vampire'?max(0,actor.coast?.defence||0):0;
    const zoom=(compare?1:k)*min(1.68*aspect/width,1.06/max(h,spread*L*1.11));
    const center=compare&&actor.dry?max(mageHeight,model.height*L)*.5:model.height*L*.5;
-   const habitat=s.body==='bird'?2:['siphon','vampire','angler'].includes(s.body)?3:['humboldt','rockhopper','coconut-crab'].includes(s.id)?1:0;
+   const habitat=spectral?3:s.body==='bird'?2:['siphon','vampire','angler'].includes(s.body)?3:['humboldt','rockhopper','coconut-crab'].includes(s.id)?1:0;
    const paint=gpu.draw({time,habitat,yaw:compare?0:yaw+actor.turn*.84,land,pitch:compare?0:pitch,zoom,aspect,ground:.522-center*zoom*.5});
    if(compare&&human)paint(human,identity,1,[0,width*.5-.83,-mageHeight*.5*(1-land)-center*land]);
    let offset=[0,-(extra+(compare?1.87:0))*.5,-center];
@@ -200,7 +211,9 @@ function tick(now){
        return -L*(matrices[p]*x+matrices[p+1]*y+matrices[p+2]*z+matrices[p+3]);
      });
    }
-   paint(body,matrices,L,offset,actor.pitch,showBones?model.rig:null,variant,coatCount(s.id),compare&&['crab','bird'].includes(s.body)?-Math.PI/2:0);
+   const angle=compare&&['crab','bird'].includes(s.body)?-Math.PI/2:0;
+   if(spectral)paint(inside,matrices,L,offset,actor.pitch,null,0,1,angle);
+   paint(body,matrices,L,offset,actor.pitch,showBones?model.rig:null,variant,coatCount(s.id),angle,spectral);
  }
  requestAnimationFrame(tick);
 }

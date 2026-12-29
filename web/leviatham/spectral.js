@@ -1,0 +1,112 @@
+import {bytes} from '../assets.js';
+import {decode,pose,bones} from '../fauna/rig.js';
+import {species} from '../fauna/species.js';
+import {anatomy} from '../fauna/anatomy.js';
+
+const {cos,sin,min,max,hypot}=Math;
+export async function spiritModel(id){
+ const s=species[id];let data;
+ if(!s.procedural){
+   data=await bytes('fauna/models/'+id+'.bin');
+   if(new DataView(data).getUint16(0)===0x1f8b)
+     data=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ }
+ const m=decode(data,s);
+ return {skin:m.levels[1],rig:m.rig,inside:anatomy(s,m),height:m.height};
+}
+// The two renderers stream only resolved silhouettes. At map scale a much
+// smaller bioluminescent wake remains visible instead of enlarging the animal.
+function stream(){
+ let data=new Float32Array(8192),n=0;
+ return {clear(){n=0},get data(){return data.subarray(0,n)},
+   add(x,y,z,r,g,b,a,size=1){
+     if(n+8>data.length){const old=data;data=new Float32Array(n*2);data.set(old)}
+     data[n++]=x;data[n++]=y;data[n++]=z;data[n++]=r;data[n++]=g;data[n++]=b;data[n++]=a;data[n++]=size;
+   }};
+}
+export function spectral(){
+ const cache=new Map(),layers=[stream(),stream(),stream()],mat=new Float32Array(12*bones);
+ let temp=new Float32Array(0),pending=0;
+ function load(id,t){
+   let entry=cache.get(id);
+   if(!entry&&pending<2){
+     entry={};cache.set(id,entry);pending++;
+     spiritModel(id).then(m=>entry.model=m).catch(e=>{console.warn('Ánima',id,e);entry.error=true}).finally(()=>pending--);
+   }
+   if(entry){entry.t=t;return entry.model}
+ }
+ function clear(t){
+   for(const layer of layers)layer.clear();
+   if(cache.size>10)for(const [id,e] of cache)if(e.t<t-5)cache.delete(id);
+ }
+ // Right, forward, up in the caller's coordinate frame.
+ function put(a,p,R,F,U,d,t,dt){
+   const [x,y,z]=p,L=a.size,wake=layers[2],danger=a.mode==='chase',fade=a.mode==='forming'?min(1,max(0,a.age-1)*1.5):1;
+   if(a.mode==='lost')return;
+   if(a.drops)for(const drop of a.drops){
+     const {x:r,y:f,z:u}=drop;
+     wake.add(x+L*(R[0]*r+F[0]*f+U[0]*u),y+L*(R[1]*r+F[1]*f+U[1]*u),z+L*(R[2]*r+F[2]*f+U[2]*u),
+       .36,.92,1,a.mode==='burst'?max(0,1-a.age):1-fade,Math.min(20,4+L*42/(d+1)));
+   }
+   if(a.mode==='burst'||!fade)return;
+   const m=d<L*143?load(a.kind,t):null;
+   if(!m||d>L*70){
+     const h=max(1,d/1000),n=9;
+     for(let i=0;i<n;i++){
+       const k=i/n,r=sin(t*2+a.phase+i*.62)*h*2*k,l=i*h*1.95;
+       wake.add(x-F[0]*l+R[0]*r,y-F[1]*l+R[1]*r,z-F[2]*l+R[2]*r,
+         danger?1:.34,danger?.42:1,1,(1-k)*.83,i?4:8);
+     }
+     if(!m||d>L*115)return;
+   }
+   const s=species[a.kind];
+   a.turn=sin(a.phase+t*1.27)*.53;a.flowX=sin(t*.67+a.phase)*.39;a.flowY=.47*cos(t*.74);
+   a.openMouth=a.biting||danger&&a.cool<.25;a.speed=s.pace??min(4,s.size*1.26);
+   a.drift=t;a.afloat=false;
+   pose(s,m.rig,a,t,mat,0,dt);
+   for(const [layer,mesh] of [[0,m.inside],[1,m.skin]]){
+     const {vertices:v,indices}=mesh,needed=v.length/11*7;
+     if(temp.length<needed)temp=new Float32Array(needed);
+     for(let i=0,k=0;i<v.length;i+=11,k+=7){
+       const j=v[i+8]*12,j2=v[i+9]*12,w=v[i+10];
+       for(let n=0;n<3;n++){
+         const b=j+4*n,c=j2+4*n;
+         const q=mat[b]*v[i]+mat[b+1]*v[i+1]+mat[b+2]*v[i+2]+mat[b+3];
+         temp[k+n]=w?q+(mat[c]*v[i]+mat[c+1]*v[i+1]+mat[c+2]*v[i+2]+mat[c+3]-q)*w:q;
+       }
+       const r=temp[k]*L,f=temp[k+1]*L,u=(temp[k+2]-m.height*.5)*L;
+       temp[k]=x+R[0]*r+F[0]*f+U[0]*u;temp[k+1]=y+R[1]*r+F[1]*f+U[1]*u;temp[k+2]=z+R[2]*r+F[2]*f+U[2]*u;
+       const c=-v[i+6],light=.84+.16*v[i+5]+.08*v[i+3],hit=a.flash>0;
+       temp[k+3]=hit?1:layer?(danger?.44:.14)*light:((c>>16)&255)*light/255;
+       temp[k+4]=hit?1:layer?.96*light:((c>>8)&255)*light/255;
+       temp[k+5]=hit?1:layer?1:(c&255)*light/255;
+       temp[k+6]=layer?.33:.99;
+     }
+     for(const index of indices){
+       const k=index*7;layers[layer].add(temp[k],temp[k+1],temp[k+2],temp[k+3],temp[k+4],temp[k+5],temp[k+6]*fade);
+     }
+   }
+ }
+ return {layers,clear,put};
+}
+export const spectralIn=`
+in vec3 motePosition;
+in vec4 moteColor;
+in float moteSize;
+out vec4 tint;
+out float dotSize;
+`;
+export const spectralOut=`
+in vec4 tint;
+in float dotSize;
+vec4 spiritColor(){
+ vec4 col=tint;
+ if(dotSize>1.){
+   float r=length(gl_PointCoord-.5);
+   if(r>.5)discard;
+   col.a*=1.-smoothstep(.06,.5,r);
+   col.rgb+=.35*(1.-smoothstep(.01,.27,r));
+ }
+ return col;
+}
+`;

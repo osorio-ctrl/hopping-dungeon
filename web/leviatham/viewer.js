@@ -1,3 +1,5 @@
+import {escort,orbit,wound,lifeCycle} from './escort.js';
+import {species} from '../fauna/species.js';
 import {fleet} from './vehicles.js';
 import {worldScale} from '../fauna/species.js';
 import {leviatham} from './motion.js';
@@ -64,10 +66,20 @@ const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 if(parent!==window)$('live').onclick=e=>{e.preventDefault();parent.postMessage({trackLeviatham:true},'*')};
 else if(location.protocol==='file:')$('live').hidden=true;
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+sim.escort=escort();
+let spirit;
 let lift, tissueY=95,playing=true,yaw=-.56,elev=.47,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;
 const names={runup:'Preparando el salto',takeoff:'Salto desde el agua',roll:'Giro dorsal',reentry:'Regreso al agua',splash:'Reinmersión',submerge:'Inmersión',surface:'Emergiendo',Dive:'Océano',Drift:'Vuelo libre',Left:'Viraje a la izquierda',Right:'Viraje a la derecha',Side:'De lado',Back:'Boca arriba',Space:'Ascenso orbital',Peaks:'Entre cumbres',dive:'Inmersión',rise:'Salto entre nubes',invert:'Giro dorsal',plunge:'Descenso invertido',right:'Recuperación'};
 function camera(){
  const aspect=canvas.width/canvas.height,zoom=.39;
+ if(spirit){
+   const {pos,x}=orbit(spirit,sim.spine,sim.time);
+   const {X,Y,Z}=sim.at(x);
+   const radius=distance*Math.max(1,1.38/aspect);
+   const dir=add(mul(add(mul(X,sin(yaw)),Z,cos(yaw)),cos(elev)),Y,sin(elev));
+   const aim=add(pos,Y,-radius*.035);
+   return {eye:add(aim,dir,radius),aim,vertical:Y,zoom,station:x,opacity:.46,cut:0};
+ }
  const car=targetCar();
  if(car){
    station=car.x;across=car.z;
@@ -101,11 +113,14 @@ function camera(){
  return {opacity:Math.max(0,skin),cut:skin<0?-skin:0,eye:add(aim,dir,radius),aim,vertical,zoom,station};
 }
 function focus(i){
+ spirit=i<=-10?sim.escort[-10-i]:null;
+ $('disperse').hidden=!spirit;$('skin').hidden=!!spirit;
  followType=vehicleViews.get(i);tracked=null;
  city=i>=0;eyeView=i===-2||i<=-4;
  $('skin').value=(i===-4||i===-5)?'-1':eyeView?'.84':'.46';
  tissueY=95;lift=undefined;
- if(city){
+ if(spirit){distance=spirit.size*1.98;yaw=.43;elev=.24;station=orbit(spirit,sim.spine,sim.time).x}
+ else if(city){
    [,station,across,distance,elev,yaw,lift]=landmarks[i];
    if(followType!=null){distance=fleet[followType].l*1.91;yaw=-.73;elev=.24}
  }else if(i===-4){station=4560;tissueY=-36;distance=3640;across=0;yaw=-.23;elev=-.19}
@@ -122,13 +137,16 @@ $('skin').onchange=()=>{
 };
 landmarks.forEach(([name],i)=>$('place').add(new Option(name,i)));
 $('place').add(new Option('Recorrido por Londres',-3));
+const shoal=document.createElement('optgroup');shoal.label='Escolta fantasmal';
+for(const a of sim.escort)shoal.append(new Option('Ánima · '+species[a.kind].name,-10-a.index));
+$('place').append(shoal);
 $('place').onchange=()=>{const i=+$('place').value;if(i===-3)$('along').oninput();else focus(i)};
 $('along').oninput=()=>{
- followType=tracked=null;
+ spirit=null;$('disperse').hidden=true;$('skin').hidden=false;followType=tracked=null;
  if(!city){$('skin').value='.84';elev=.58;yaw=.32;distance=1500}
  lift=undefined;station=+$('along').value;across=0;city=true;eyeView=false;dirty=true;$('place').value=-3;
 };
-function zoom(k){distance=clamp(distance*k,followType!=null?fleet[followType].l*.87:city||eyeView?12:.22,city||eyeView?9700:2.3);dirty=true}
+function zoom(k){distance=clamp(distance*k,spirit?spirit.size*.64:followType!=null?fleet[followType].l*.87:city||eyeView?12:.22,city||eyeView?9700:2.3);dirty=true}
 $('near').onclick=()=>zoom(.73);$('away').onclick=()=>zoom(1.37);
 function play(on){
  playing=on;
@@ -136,6 +154,7 @@ function play(on){
  $('play').ariaLabel=$('play').title=on?'Pausar':'Continuar';
 }
 $('play').onclick=()=>play(!playing);
+$('disperse').onclick=()=>{if(spirit&&wound(spirit,1))play(true)};
 function hide(on){document.querySelector('header').hidden=document.querySelector('footer').hidden=on;$('restore').hidden=!on;dirty=true}
 $('hide').onclick=()=>hide(true);$('restore').onclick=()=>hide(false);
 const buttons=[...document.querySelectorAll('nav button')];
@@ -152,7 +171,7 @@ canvas.onlostpointercapture=e=>points.delete(e.pointerId);
 canvas.oncontextmenu=e=>e.preventDefault();
 const span=()=>{const [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y)};
 function pan(dx,dy){
- followType=tracked=null;
+ spirit=null;followType=tracked=null;
  lift=undefined;const k=distance*.0015;
  station=clamp(station-k*(dx*cos(yaw)+dy*sin(yaw)),550,12350);
  across=clamp(across+k*(dx*sin(yaw)-dy*cos(yaw)),-width(station),width(station));
@@ -189,16 +208,21 @@ async function start(){
    if(playing)sim.step(dt*Number($('speed').value));
    if(playing||dirty){
      model.advance(playing?dt*Number($('speed').value):0,sim.spine);
+     for(const a of sim.escort)if(!a.hp&&playing)lifeCycle(a,dt*Number($('speed').value),{});
+     if(spirit){
+       $('disperse').disabled=!spirit.hp;
+       $('disperse').textContent=spirit.hp?'Disipar':spirit.mode==='forming'?'Renaciendo…':spirit.mode==='burst'?'Espuma…':'Retorno · '+Math.ceil(6+spirit.variation*3-spirit.age)+' s';
+     }
      draw(sim,camera());dirty=false;
      $('altura').textContent=(sim.height/1000).toFixed(1).replace('.',',')+' km';
      const car=targetCar();
-     const detail=car?(car.state==='road'?Math.round(Math.max(0,car.speed)*3.6/worldScale)+' km/h':car.state==='fall'?'En caída':'Flotando'):
+     const detail=spirit?'Escolta fantasmal':car?(car.state==='road'?Math.round(Math.max(0,car.speed)*3.6/worldScale)+' km/h':car.state==='fall'?'En caída':'Flotando'):
        followType!=null?'Esperando vía libre':$('place').value==='26'?traffic.cars.filter(c=>c.state==='road').length+' en circulación':'';
      $('stage').textContent=[names[sim.stage||sim.mode],detail].filter(Boolean).join(' · ');
      if(active!==sim.mode){
+       active=sim.mode;
        const leap=buttons.find(b=>b.dataset.mode==='Breach');
        leap.textContent=sim.mode==='Dive'?'Salto marino':'Salto';
-       active=sim.mode;
        for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===active));
      }
    }
