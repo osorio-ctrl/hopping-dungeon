@@ -1,6 +1,6 @@
 import {spectral,spectralIn,spectralOut} from './spectral.js';
 import {orbit} from './escort.js';
-import {unit,cross,sub} from './geometry.js';
+import {sub} from './geometry.js';
 
 export function spiritViewer(gl,program,camera){
  const batch=spectral();
@@ -21,9 +21,7 @@ export function spiritViewer(gl,program,camera){
  return (use,sim,eye)=>{
    const t=sim.time,dt=Math.min(.12,t-last);last=t;batch.clear(t);
    for(const a of sim.escort){
-     const {pos}=orbit(a,sim.spine,t),d=Math.hypot(...sub(pos,eye));
-     const next=orbit(a,sim.spine,t+.16).pos;
-     const F=unit(sub(next,pos)),R=unit(cross(F,[0,1,0])),U=cross(R,F);
+     const {pos,F,R,U}=orbit(a,sim.spine,t),d=Math.hypot(...sub(pos,eye));
      batch.put(a,pos,R,F,U,d,t,dt);
    }
    use(shader);gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buf);

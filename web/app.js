@@ -1,3 +1,4 @@
+import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
 import {mobility,canCast} from './combat/injury.js';
 import {spiritWorld} from './leviatham/spiritWorld.js';
@@ -196,7 +197,7 @@ async function boot(){
     $('grid').textContent=block+'×';
   }
   pixelSize();
-  function zoom(log){goal=clamp(log,Math.log(MIN),Math.log(MAX));}
+  function zoom(log){goal=clamp(log,Math.log(MIN),Math.log(state.deck?65:MAX));}
   let rotating=false;
   function setSpin(on){
     if(rotating===on)return;
@@ -281,7 +282,16 @@ async function boot(){
     if((dx||dy)&&dome.ui.rotate(dy))return;
     state.tilt=clamp(state.tilt+dy*.23,-89.95,89.95);
   }
+  function unboard(){
+    if(!state.deck)return;
+    const old=state.deck.home;
+    delete state.deck;Object.assign(state,old);
+    state.body=locomotion();rig={};walking=null;goal=Math.log(state.range);
+    $('boardCity').textContent='Caminar por Londres';
+    camera.lookAtTransform(C.Matrix4.IDENTITY);
+  }
   function go(lon,lat){
+    unboard();
     flight.toggle(false);
     dome.ui.reset();
     stopControls();diveStart=false;state.body=locomotion();state.travel=0;state.walkZ=undefined;rig={};
@@ -303,8 +313,22 @@ async function boot(){
     }
     menu.toggle();
   },ground);
-  const wounds=combat(C,scene,mobile,state,field,spells,fauna,boss,scree,lakes,stepHeight,()=>go(state.lon,state.lat));
+  const wounds=combat(C,scene,mobile,state,field,spells,fauna,boss,scree,lakes,stepHeight,()=>{if(state.deck){Object.assign(state.deck,passenger(state.deck.offset));state.body=locomotion()}else go(state.lon,state.lat)});
+  function boardCity(action){
+    if(state.deck){unboard();if(menu.open)menu.toggle();return}
+    if(boss.dead)return;
+    const offset=action?nextPassage(Date.now(),action):watching?.offset||0;
+    flight.toggle(false);watching=null;stopControls();dome.ui.reset();delete state.map;
+    const {lon,lat,range,heading,tilt,walkZ,travel}=state;
+    state.deck={...passenger(offset),home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
+    state.travel=state.heading=.188;state.tilt=16;state.range=11;zoom(Math.log(11));
+    state.body=locomotion();diveStart=false;$('action').value='';
+    $('boardCity').textContent='Volver a tierra';
+    if(menu.open)menu.toggle();
+  }
+  $('boardCity').onclick=()=>boardCity();
   function trackBoss(action){
+    unboard();
     flight.toggle(true);
     if(!state.free)return;
     delete state.free.initialAGL;
@@ -364,7 +388,7 @@ async function boot(){
   };
   $('visitReef').onclick=()=>diveAt(-38.6,-3.5);
   $('visitDeep').onclick=()=>diveAt(-70,16);
-  $('far').onclick=()=>{flight.toggle(false);dome.ui.reset();zoom(Math.log(MAX));};
+  $('far').onclick=()=>{unboard();flight.toggle(false);dome.ui.reset();zoom(Math.log(MAX));};
   $('distance').oninput=()=>zoom(Math.log(distanceAt(+$('distance').value/1000)));
   $('grid').onclick=()=>{block=block%4+1;pixelSize();};
   $('tilt').onclick=()=>{dome.ui.reset();state.tilt=state.tilt<28?43:state.tilt<60?72:21;};
@@ -443,7 +467,9 @@ async function boot(){
   canvas.onpointerup=e=>{
     spells.ink.up(e);
     if(tap&&inGame()&&e.pointerType==='touch'&&!spells.ui.aim&&wounds.aim(e.clientX,e.clientY))tap=null;
-    if(tap&&!state.free){
+    if(tap&&!state.free&&state.deck){
+      walking=streetTap(C,state.deck,camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY)),state.body.lift);
+    }else if(tap&&!state.free){
       const ray=camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY));
       let point=ray&&globe.pick(ray,scene);
       if(point&&field.edits.length&&scene.pickPositionSupported&&state.range<300){
@@ -517,11 +543,20 @@ async function boot(){
       let strength=Math.hypot(x,y),direction=state.heading+Math.atan2(x,y),remaining;
       if(strength)walking=null;
       if(walking){
-        const east=wrap(walking.lon-state.lon)*Math.cos(state.lat*rad),north=walking.lat-state.lat;
-        remaining=Math.hypot(east,north)*111195;
+        const east=state.deck?walking.x-state.deck.x:wrap(walking.lon-state.lon)*Math.cos(state.lat*rad)*111195;
+        const north=state.deck?state.deck.z-walking.z:(walking.lat-state.lat)*111195;
+        remaining=Math.hypot(east,north);
         direction=Math.atan2(east,north);strength=1;
       }
       if(strength||input.jump||input.dodge)$('action').value='';
+      if(state.deck){
+        if(!boss.streets)return false;
+        const moved=strideOnDeck(boss.streets,state.deck,state.body,{...input,direction,strength,remaining,
+          run:input.run||keys.has('shift'),mobility:mobility(state),factor:spells.speed},dt);
+        if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
+        state.travel=state.deck.travel;
+        return moved;
+      }
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
       const moved=advance(state.body,state,{...input,jump:input.jump&&(!state.body.swimming||strength>0),direction,strength,remaining,
         run:input.run||keys.has('shift'),mobility:mobility(state),factor:spells.speed},dt,support);
@@ -544,6 +579,7 @@ async function boot(){
   function update(t){
     const dt=Math.min(.08,(t-last)/1000);last=t;
 
+    if(state.deck&&(boss.dead||state.free||state.map))unboard();
     const delta=state.free?0:goal-Math.log(state.range);
     // Limit travel in log-space. Never gate a frame on network or tile readiness.
     const step=clamp(delta*(1-Math.exp(-7*dt)),-3.7*dt,3.7*dt);
@@ -556,10 +592,19 @@ async function boot(){
     if(playing&&field.walls.length)field.alignWalls(ground,state);
     if(menu.open||spells.ui.open||help.open){
       pad.read();
-      if(playing)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
+      if(playing&&!state.deck)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
     const moving=!menu.open&&!state.free&&!spells.ui.open&&!help.open&&move(dt);
-    boss.locate(Date.now()+(watching?.offset||0));boss.tracking=false;
+    boss.locate(Date.now()+(state.deck?.offset||watching?.offset||0));boss.tracking=false;
+    if(state.deck){
+      boss.draw(state,dt);
+      if(!boss.spine){
+        const p=boss.pose;
+        camera.lookAt(C.Cartesian3.fromDegrees(p.lon,p.lat,p.z),new C.HeadingPitchRange(p.heading,-.45,15000));
+        return;
+      }
+      deckCamera(C,camera,boss,state,state.tilt*rad);
+    }
     observe();
     const status=$('bossStatus'),p=boss.pose;
     if((menu.open||boss.tracking)&&frames%12===0){
@@ -602,7 +647,7 @@ async function boot(){
     terrain.stream.tick();
     if(state.free||rig.map!==state.map||range>3000||first)rig={map:state.map};
     camera.frustum.near=range<3000?.10:1;
-    if(!state.free){
+    if(!state.free&&!state.deck){
       const pond=spells.simulation.water.at(state);
       const supportHeight=state.map?floor:pond&&(pond.depth>.75||pond.ice>.04)?pond.level:passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
       if(!state.map){
@@ -633,11 +678,12 @@ async function boot(){
       if(!first&&view.elevation!==undefined&&range<26000)
         camera.lookUp((viewPitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
-    boss.draw(playing?state:null,dt);
+    if(!state.deck)boss.draw(playing?state:null,dt);
     let eyeDepth=0,inPool=false;
     const geo=camera.positionCartographic;
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
-    if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
+    if(state.deck)eyeDepth=immersion(geo.height,0,scene.diveDepth);
+    else if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
     else if((state.free||playing)&&geo.height<floor+3+Math.max(0,boss.crest)){
       const pool=runoff().at(sampleEye);
       const top=ground(sampleEye.lon,sampleEye.lat);
@@ -668,19 +714,19 @@ async function boot(){
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     const ready=!first||Number.isFinite(h)&&readyAt(lon,lat,range,t);
-    if(ready){
+    if(ready&&!state.deck){
       scree.tick(observer,floor,t,state,dt);
       grass.tick(observer,floor,t);
       flora.tick(observer,floor,t,dome.info.shared.beam);
     }
-    const animalsReady=ready&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
-    escortTick(boss,ready&&!first?fauna.actors:[],playing&&!first?state:null,
+    const animalsReady=ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
+    escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],playing&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // A detached view can evict the player's terrain tile. Retain her floor.
     const standing=state.walkZ??surface;
-    const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
+    const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
     wounds.tick(dt,observer,playing&&!first);
-    shadows(state,standing,character.debug,dome.info,t,hasModel);
+    shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
     // No terrain cutaway or duplicate foliage-silhouette draw while swimming.
     placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
     spells.render(observer,floor,character.debug?.origin,hasModel?character.debug.emitters:[]);
@@ -699,7 +745,8 @@ async function boot(){
         if(query.get('magia')==='1'&&!query.has('free')&&!spells.ui.aim&&!spells.ui.open){
           $('aim').click();$('spellnote').hidden=true;
         }
-        if(query.get('leviatham')==='1')requestAnimationFrame(()=>trackBoss(query.get('maniobra')));
+        if(query.get('leviatham')==='ciudad')requestAnimationFrame(()=>boardCity(query.get('maniobra')));
+        else if(query.get('leviatham')==='1')requestAnimationFrame(()=>trackBoss(query.get('maniobra')));
         else if(query.has('free'))requestAnimationFrame(()=>{
           if(state.free)return;
           flight.toggle(true);

@@ -1,3 +1,5 @@
+import {patrol} from './residents.js';
+import {streetMap} from './footing.js';
 import {escort,orbit,wound,lifeCycle} from './escort.js';
 import {species} from '../fauna/species.js';
 import {fleet} from './vehicles.js';
@@ -77,7 +79,7 @@ function camera(){
    const {X,Y,Z}=sim.at(x);
    const radius=distance*Math.max(1,1.38/aspect);
    const dir=add(mul(add(mul(X,sin(yaw)),Z,cos(yaw)),cos(elev)),Y,sin(elev));
-   const aim=add(pos,Y,-radius*.035);
+   const aim=add(pos,Y,spirit.resident?spirit.size*.25:-radius*.035);
    return {eye:add(aim,dir,radius),aim,vertical:Y,zoom,station:x,opacity:.46,cut:0};
  }
  const car=targetCar();
@@ -200,6 +202,8 @@ new ResizeObserver(()=>dirty=true).observe(canvas);
 async function start(){
  try{
  const model=build(await loadDorsal());
+ const streets=streetMap(model);
+ for(const a of sim.escort)if(a.resident)patrol(a,streets,0,0);
  floor=model.floor;obstacle=model.city.obstacle;
  const draw=renderer(canvas,model);traffic=model.traffic;
  let last=0,active;
@@ -207,6 +211,7 @@ async function start(){
    const dt=last?Math.min(.105,(t-last)/1000):0;last=t;
    if(playing)sim.step(dt*Number($('speed').value));
    if(playing||dirty){
+     for(const a of sim.escort)if(a.resident&&playing)patrol(a,streets,sim.time,dt*Number($('speed').value));
      model.advance(playing?dt*Number($('speed').value):0,sim.spine);
      for(const a of sim.escort)if(!a.hp&&playing)lifeCycle(a,dt*Number($('speed').value),{});
      if(spirit){
@@ -216,7 +221,7 @@ async function start(){
      draw(sim,camera());dirty=false;
      $('altura').textContent=(sim.height/1000).toFixed(1).replace('.',',')+' km';
      const car=targetCar();
-     const detail=spirit?'Escolta fantasmal':car?(car.state==='road'?Math.round(Math.max(0,car.speed)*3.6/worldScale)+' km/h':car.state==='fall'?'En caída':'Flotando'):
+     const detail=spirit?(spirit.resident?'Londres · Guardia fantasmal':'Escolta fantasmal'):car?(car.state==='road'?Math.round(Math.max(0,car.speed)*3.6/worldScale)+' km/h':car.state==='fall'?'En caída':'Flotando'):
        followType!=null?'Esperando vía libre':$('place').value==='26'?traffic.cars.filter(c=>c.state==='road').length+' en circulación':'';
      $('stage').textContent=[names[sim.stage||sim.mode],detail].filter(Boolean).join(' · ');
      if(active!==sim.mode){

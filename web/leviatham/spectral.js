@@ -1,3 +1,4 @@
+import {silhouette} from './school.js';
 import {bindBody} from '../combat/injury.js';
 import {wildlifeGrid} from '../combat/volume.js';
 import {bytes} from '../assets.js';
@@ -16,8 +17,7 @@ export async function spiritModel(id){
  const m=decode(data,s);
  return {grid:wildlifeGrid(s,m),skin:m.levels[1],rig:m.rig,inside:anatomy(s,m),height:m.height};
 }
-// The two renderers stream only resolved silhouettes. At map scale a much
-// smaller bioluminescent wake remains visible instead of enlarging the animal.
+// Common streaming buffers for the two cameras. Points are reserved for water.
 function stream(){
  let data=new Float32Array(8192),n=0;
  return {clear(){n=0},get data(){return data.subarray(0,n)},
@@ -51,26 +51,23 @@ export function spectral(emit){
        .36,.92,1,a.mode==='burst'?max(0,1-a.age):1-fade,Math.min(20,4+L*42/(d+1)));
    }
    if(a.mode==='burst'||!fade)return;
+   if(a.resident&&d>L*115)return;
    const m=d<L*143?load(a.kind,t):null;
    if(!m||d>L*70){
-     const h=max(1,d/1000),n=9;
-     for(let i=0;i<n;i++){
-       const k=i/n,r=sin(t*2+a.phase+i*.62)*h*2*k,l=i*h*1.95;
-       wake.add(x-F[0]*l+R[0]*r,y-F[1]*l+R[1]*r,z-F[2]*l+R[2]*r,
-         danger?1:.34,danger?.42:1,1,(1-k)*.83,i?4:8);
-     }
-     if(!m||d>L*115)return;
+     if(!a.resident)silhouette(layers[1],a,p,R,F,U,d,t,fade);
+     return;
    }
+   dt*=.53;t*=.53;
    const s=species[a.kind];
    a.turn=sin(a.phase+t*1.27)*.53;a.flowX=sin(t*.67+a.phase)*.39;a.flowY=.47*cos(t*.74);
-   a.openMouth=a.biting||danger&&a.cool<.25;a.speed=s.pace??min(4,s.size*1.26);
-   a.drift=t;a.afloat=false;
+   a.openMouth=a.biting||danger&&a.cool<.25;a.speed=a.streetSpeed??s.pace??min(4,s.size*1.26);
+   a.drift=t;a.afloat=false;a.dry=a.resident;
    pose(s,m.rig,a,t,mat,0,dt);
    if(emit){
      const palette=mat.slice(0,m.rig.joints.length*12);
      bindBody(a,m.grid,{lon:a.lon,lat:a.lat,z:a.z},L,c=>{
        const row=i=>palette[i]*c.x+palette[i+1]*c.y+palette[i+2]*c.z+palette[i+3];
-       const b=c.joint*12,r=row(b),f=row(b+4),u=row(b+8)-m.height*.5;
+       const b=c.joint*12,r=row(b),f=row(b+4),u=row(b+8)-(a.resident?0:m.height*.5);
        return [0,1,2].map(i=>L*(R[i]*r+F[i]*f+U[i]*u));
      },emit);
    }
@@ -84,7 +81,7 @@ export function spectral(emit){
          const q=mat[b]*v[i]+mat[b+1]*v[i+1]+mat[b+2]*v[i+2]+mat[b+3];
          temp[k+n]=w?q+(mat[c]*v[i]+mat[c+1]*v[i+1]+mat[c+2]*v[i+2]+mat[c+3]-q)*w:q;
        }
-       const r=temp[k]*L,f=temp[k+1]*L,u=(temp[k+2]-m.height*.5)*L;
+       const r=temp[k]*L,f=temp[k+1]*L,u=(temp[k+2]-(a.resident?0:m.height*.5))*L;
        temp[k]=x+R[0]*r+F[0]*f+U[0]*u;temp[k+1]=y+R[1]*r+F[1]*f+U[1]*u;temp[k+2]=z+R[2]*r+F[2]*f+U[2]*u;
        const c=-v[i+6],light=.84+.16*v[i+5]+.08*v[i+3],hit=a.flash>0;
        temp[k+3]=hit?1:layer?(danger?.44:.14)*light:((c>>16)&255)*light/255;

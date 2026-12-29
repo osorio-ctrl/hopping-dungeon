@@ -185,5 +185,16 @@ export function boroughs(g,parts){
    const i=floor((x-3000)/step),j=floor((z+1300)/step);
    return i>=0&&i<n&&j>=0&&j<n&&heights[i+j*n]>y-2;
  }
- return {obstacle,lanes:paths,plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
+ function pavement(x,z){
+   const i=floor((x-3000)/step),j=floor((z+1300)/step),k=i+n*j;
+   if(heights[k])return heights[k];
+   // Interpolate within a walkable slope, never across a building.
+   const base=k=>max(ground[k],green[k],road[k]);
+   const y=base(k);
+   const u=(x-xAt(k))/step,v=(z-zAt(k))/step;
+   function adjacent(j){const h=base(j);return abs(h-y)<4?h:y}
+   const a=k+Math.sign(u),b=k+n*Math.sign(v);
+   return (1-abs(v))*(y+abs(u)*(adjacent(a)-y))+abs(v)*(adjacent(b)+abs(u)*(adjacent(b+a-k)-adjacent(b)));
+ }
+ return {pavement,obstacle,lanes:paths,plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
 }

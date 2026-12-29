@@ -100,7 +100,7 @@ export function mage(C,scene,query,widget,inLake){
     const aim=cast?.dir,charging=cast?.action==='Charge';
     if(charging)cast=null;
     if(!actor||failed)return false;
-    const water=!frozen&&(state.body.swimming||surface<.2||inLake(lon,lat));
+    const water=!state.deck&&!frozen&&(state.body.swimming||surface<.2||inLake(lon,lat));
     const body=range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
     const action=charging?'Charge':cast?.action||(water&&menu.value==='Idle'?'Swim':menu.value)||(motion==='Walk'?'Run':motion);
@@ -110,7 +110,8 @@ export function mage(C,scene,query,widget,inLake){
     cuts.sync(state.wound);
     actor.show=!state.dead&&(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
     if(!actor.show)return false;
-    C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
+    if(state.deck?.frame)C.Matrix4.clone(state.deck.frame,frame);
+    else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
     const goal=rotationForTravel(aim??travel,heading,action);
     recovery=aim==null?Math.max(0,recovery-dt):.26;

@@ -1,3 +1,4 @@
+import {streetMap} from './footing.js';
 import {leviathamGrid} from '../combat/volume.js';
 import {cutSheet,cutGLSL} from '../combat/skin.js';
 import {bindBody,contact,damage,mend,mobility} from '../combat/injury.js';
@@ -192,7 +193,7 @@ export function worldBoss(C,scene,water){
      C.Cartesian3.fromDegrees(p.lon,p.lat,p.z,C.Ellipsoid.WGS84,centre);
      const range=C.Cartesian3.distance(scene.camera.positionWC,centre);
      const wasVisible=visible;
-     visible=range<370000;
+     visible=!!player?.deck||range<370000;
      if(!visible)return;
      if(!cmd&&!populate){
        if(!loading)loading=loadDorsal().then(make=>{populate=make}).catch(error=>{
@@ -203,7 +204,7 @@ export function worldBoss(C,scene,water){
      }
      if(!cmd){
        const model=build(populate);
-       grid=leviathamGrid(model);
+       grid=leviathamGrid(model);boss.streets=streetMap(model);
        cmd=buffers(C,scene,model,{whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
      }
      if(boss.wound)sheet.sync(boss.wound);
@@ -212,7 +213,7 @@ export function worldBoss(C,scene,water){
      clock=(utc%86400000)*.001;
      const spine=boss.spine=solve(beat,p.pitch,p);
      attach(spine,p);
-     if(range<56000){
+     if(range<56000||player?.deck){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
        cmd.gardens.flow.update(dt,spine,p,[-u*course.x-v*course.y,v*course.x-u*course.y]);
@@ -226,16 +227,18 @@ export function worldBoss(C,scene,water){
        C.Cartesian3.fromArray(spine,i*16+12,centres[i]);
      }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
+     boss.chart=cmd.modelMatrix;
      if(range<56000)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
-     if(range<56000){
+     if(range<56000||player?.deck){
        const level=cmd.gardens.flow.seaAt(along,side)[0];
        if(Math.abs(level)>=.2)boss.crest=level;
      }
      station=along+7000;
      distance=Math.hypot(up-780,side);
+     if(player?.deck){station=player.deck.x;distance=player.range}
      // In third person look at the mage, not at the orbiting camera.
      // The detached camera becomes the observer during a spectator visit.
      if(player)C.Cartesian3.fromDegrees(player.lon,player.lat,(player.walkZ??0)+1.4,C.Ellipsoid.WGS84,target);

@@ -73,7 +73,12 @@ export function bindMage(state,grid,height,facing,matrices,emit){
     const j=p.joint*16,m=matrices;
     const row=i=>p.x*m[j+i]+p.y*m[j+i+4]+p.z*m[j+i+8]+m[j+i+12];
     const x=row(0),y=row(1),z=row(2);
-    return [(s*x+c*z)*2.15,(-c*x+s*z)*2.15,y*2.15];
+    const local=[(s*x+c*z)*2.15,(-c*x+s*z)*2.15,y*2.15];
+    if(!state.deck?.rotate)return local;
+    const lift=state.body.lift+.025;
+    const rotated=state.deck.rotate(local[0],local[1],local[2]+lift);
+    rotated[2]-=lift;
+    return rotated;
   },emit);
 }
 export function bindWildlife(a,model,s,z,scale,h,tilt,pitch,palette,emit){

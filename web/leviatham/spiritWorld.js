@@ -1,6 +1,7 @@
+import {courseVector} from './footing.js';
 import {contact} from '../combat/injury.js';
 import {delta} from '../fauna/ecology.js';
-import {guard,hitEscort,wound} from './escort.js';
+import {guard,hitEscort,wound,orbit} from './escort.js';
 import {spectral,spectralIn,spectralOut} from './spectral.js';
 
 export function spiritWorld(C,scene,field){
@@ -62,22 +63,36 @@ export function spiritWorld(C,scene,field){
    const spine=boss.visible?boss.spine:null;
    if(boss.dead){active=false;hud.hidden=true;return}
    if(!spine&&!active){hud.hidden=true;return}
-   realm.update(p,spine,animals,player,ground,dt,utc);
+   realm.update(p,spine,animals,player,ground,dt,utc,boss.streets);
    active=!!spine||group.some(a=>a.mode==='chase'||a.mode==='burst');
-   const locked=group.filter(a=>a.mode==='chase'&&a.target===player);
+   const locked=group.filter(a=>a.hp&&(a.mode==='chase'&&a.target===player||a.resident&&a.pursuing&&player?.deck));
    hud.hidden=!player||!locked.length||!!player.dead;
    if(!hud.hidden)hud.textContent='Ánimas × '+locked.length;
    if(!active)return;
    batch.clear(realm.clock);
    C.Transforms.eastNorthUpToFixedFrame(eye,C.Ellipsoid.WGS84,frame);M.inverseTransformation(frame,inverse);
    V.clone(eye,sphere.center);sphere.radius=1;
+   const toEye=boss.chart&&M.multiply(inverse,boss.chart,new M());
+   const localAxis=v=>{
+     const axis=M.multiplyByPointAsVector(toEye,V.fromArray(courseVector(p,v)),new V());
+     return [axis.x,axis.y,axis.z];
+   };
    for(const a of group){
      if(a.mode==='lost'||!spine&&a.mode!=='chase'&&a.mode!=='burst'||!Number.isFinite(a.lon))continue;
-     V.fromDegrees(a.lon,a.lat,a.z,C.Ellipsoid.WGS84,place);
+     const fixed=spine&&toEye&&['orbit','forming'].includes(a.mode)?orbit(a,spine,realm.clock):null;
+     if(fixed){
+       M.multiplyByPoint(boss.chart,V.fromArray(courseVector(p,fixed.pos)),place);
+       const g=C.Cartographic.fromCartesian(place);
+       a.lon=g.longitude*180/Math.PI;a.lat=g.latitude*180/Math.PI;a.z=g.height;
+     }else V.fromDegrees(a.lon,a.lat,a.z,C.Ellipsoid.WGS84,place);
      const d=V.distance(eye,place);
      if(d>57000||scene.diveDepth&&d>155+a.size&&!boss.tracking)continue;
      sphere.radius=Math.max(sphere.radius,d+2*a.size+100);
      M.multiplyByPoint(inverse,place,local);
+     if(fixed){
+       batch.put(a,[local.x,local.y,local.z],localAxis(fixed.R),localAxis(fixed.F),localAxis(fixed.U),d,realm.clock,dt);
+       continue;
+     }
      const h=a.heading,u=Math.sin(h),v=Math.cos(h),c=Math.cos(a.pitch),s=Math.sin(a.pitch);
      batch.put(a,[local.x,local.y,local.z],[v,-u,0],[u*c,v*c,s],[-u*s,-v*s,c],d,realm.clock,dt);
    }

@@ -112,7 +112,16 @@ function pinnacle(b,x,y,z,r){
 export const bridgeAngle=-Math.atan(.19);
 function bridge(g){
  g.group('London Bridge · Portal de las mareas');
- const b=local(g,5092,1150,0,bridgeAngle);
+ const piece=local(g,5092,1150,0,bridgeAngle);
+ // Bend pavement and parapets at short intervals, so the tops of the
+ // rendered boxes stay against the curved street during a barrel roll.
+ function b(x,y,z,w,h,d,...finish){
+   if(y>10||finish[2]||Math.max(w,d)<=12)return piece(x,y,z,w,h,d,...finish);
+   const nx=Math.ceil(w/10),nz=Math.ceil(d/10);
+   for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
+     piece(x+w*((i+.5)/nx-.5),y,z+d*((j+.5)/nz-.5),w/nx,h,d/nz,...finish);
+   }
+ }
  b(0,-6,0,88,11.7,598,slate);b(0,-1,0,68,2,607,0x454356);
  for(let i=-22;i<=22;i++)b(0,.13,i*13,1.18,.28,6,ivory);
  for(const s of sides){

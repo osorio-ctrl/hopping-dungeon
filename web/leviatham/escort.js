@@ -1,3 +1,6 @@
+import {onStreet,patrol,footing} from './residents.js';
+import {streetFrame} from './footing.js';
+import {mul,add,cross,unit} from './geometry.js';
 import {damage,contact,mend,mobility,bodyFrame} from '../combat/injury.js';
 import {catalog,worldScale,species} from '../fauna/species.js';
 import {delta,shift,die} from '../fauna/ecology.js';
@@ -7,7 +10,7 @@ import {section} from './body.js';
 const {min,max,cos,sin,hypot,abs,atan2,exp,PI}=Math;
 const clamp=(x,a,b)=>max(a,min(x,b));
 export const escort=()=>catalog.map((s,i)=>({
- kind:s.id,id:'spirit-'+s.id,index:i,variation:(i*.61803399+.317)%1,
+ kind:s.id,resident:onStreet(s),id:'spirit-'+s.id,index:i,variation:(i*.61803399+.317)%1,
  size:ghostSize(s)*worldScale,hp:1,phase:i*2.39996,turn:0,pitch:0,age:0,
  mode:'orbit',cool:0,speed:s.pace||min(4,s.size*1.26),action:'explorar',flight:'flap'
 }));
@@ -15,16 +18,18 @@ export const escort=()=>catalog.map((s,i)=>({
 // Irregular, bounded motion around the moving rib cage. Use the same chain
 // for both cameras, including the delayed caudal wave and roll.
 export function orbit(a,spine,t){
- const i=a.index,f=a.phase,w=t*(.12+.09*a.variation),side=i%2?1:-1;
- const x=1200+(i*1721%10700)+534*sin(w+f)+198*cos(.53*w+3*f);
+ if(a.resident&&a.street)return footing(a,spine);
+ const i=a.index,f=a.phase,w=t*(.029+.019*a.variation),side=i%2?1:-1;
+ const bird=species[a.kind].body==='bird';
+ const x=910+(i*1721%11300)+327*sin(w+f)+106*cos(.53*w+3*f);
  const [width,height,center]=section(x);
- const angle=.74*sin(.49*w+f)+.58*cos(w*.71-f)+.26*sin(1.26*w+f)-.26;
- const r=530+240*sin(w*1.1+f)+114*sin(1.56*w-f);
- const y=center+(height+r)*sin(angle),z=side*(width+r)*cos(angle);
- const k=x/200,n=Math.floor(k),u=k-n;
- const point=idx=>spine[idx+12]+y*spine[idx+4]+z*spine[idx+8];
- const pos=[0,1,2].map(l=>point(n*16+l)*(1-u)+point(n*16+16+l)*u);
- return {x,pos,angle,side};
+ const angle=.58*sin(.49*w+f)+.52*cos(w*.71-f)+.22*sin(1.26*w+f)-.24;
+ const r=1110+510*sin(w*1.1+f)+218*sin(1.56*w-f);
+ const y=bird?height+1040+480*sin(w+f):center+(height+r)*sin(angle);
+ const z=side*(width+r)*cos(angle);
+ const frame=streetFrame(spine,x,y,z),U=frame.Y;
+ const F=unit(add(mul(frame.X,-1),frame.Z,.25*sin(w+f)));
+ return {...frame,F,R:cross(F,U),U,angle,side};
 }
 export function home(a,spine,t,p){
  const {pos:[x,y,z]}=orbit(a,spine,t);
@@ -113,15 +118,15 @@ export function hunt(a,target,dt,utc){
  a.biting=false;
  const {dx,dy}=delta(a,target),dz=target.z-a.z,d=hypot(dx,dy,dz);
  const reach=clamp(a.size*.2,.86,3.6)+target.radius;
- const move=min(d,dt*mobility(a)*min(4500,11+max(0,d-11)*2.7));
- const dodge=a.cool>.79?-min(dt*6,1):move;
+ const move=min(d,dt*mobility(a)*min(1250,4.2+max(0,d-7)*1.42));
+ const dodge=a.cool>1.03?-min(dt*2.6,1):move;
  const k=dodge/max(.001,d);
  const side=sin(a.age*4+a.phase)*min(3,d*.16)*dt;
  Object.assign(a,shift(a,dx*k+side*dy/(d||1),dy*k-side*dx/(d||1)));
  a.z+=dz*k;a.heading=atan2(dx,dy);a.pitch=atan2(dz,hypot(dx,dy));
  a.action='caza';
  if(d<=reach&&!a.cool){
-   a.cool=1.42;a.biting=true;
+   a.cool=2.15;a.biting=true;
    const hit=contact(victim,a);
    if(target.player){
      target.hurt?.(hit,.14,[sin(a.heading)*2,cos(a.heading)*2,1]);
@@ -134,12 +139,12 @@ export function hunt(a,target,dt,utc){
 export function guard(hurt){
  const group=escort();
  let clock=0,next=0;
- function update(p,spine,animals,player,ground,dt,utc){
+ function update(p,spine,animals,player,ground,dt,utc,streets){
    clock+=dt;
    const near=p&&spine&&abs(p.z)<15500;
    const playing=player&&Number.isFinite(player.walkZ);
    const targets=[];
-   if(playing&&!player.dead)targets.push({lon:player.lon,lat:player.lat,z:player.walkZ+(player.body?.lift||0)+1.41,actor:player,player:true,radius:.5,hurt});
+   if(playing&&!player.dead&&!player.deck)targets.push({lon:player.lon,lat:player.lat,z:player.walkZ+(player.body?.lift||0)+1.41,actor:player,player:true,radius:.5,hurt});
    if(near||group.some(a=>a.mode==='chase'))for(const a of animals){
      const s=species[a.kind];
      if(a.dead||!s?.water||!Number.isFinite(a.alt))continue;
@@ -149,11 +154,24 @@ export function guard(hurt){
    let count=0;const claims=new Map();
    for(const a of group){
      if(!spine&&!a.mode.match(/^(chase|burst|lost)$/))continue;
+     if(a.resident&&spine&&streets)patrol(a,streets,clock,dt,player?.dead?null:player?.deck);
      const anchor=spine?home(a,spine,clock,p):null;
      if(a.mode==='lost'&&!anchor)continue;
      if(!lifeCycle(a,dt,anchor))continue;
      if(a.mode==='orbit'){
        Object.assign(a,anchor);a.heading=p.heading+.32*sin(clock*.5+a.phase);a.pitch=p.pitch+.21*cos(clock*.34-a.phase);
+     }
+     if(a.resident){
+       a.biting=false;
+       if(a.pursuing&&player?.deck&&!player.dead&&player.body.lift<1.1){
+         const d=hypot(a.street.x-player.deck.x,a.street.z-player.deck.z);
+         if(d<2.1&&!a.cool&&count<2){
+           a.cool=2.45;a.biting=true;
+           hurt?.(contact(player,a),.09,[0,0,.4]);
+         }
+         if(d<2.1)count++;
+       }
+       continue;
      }
      if(a.mode==='chase'){
        const target=targets.find(o=>o.actor===a.target);
@@ -166,7 +184,7 @@ export function guard(hurt){
      if(a.mode==='return'){
        if(!anchor){transition(a,'orbit');a.lon=undefined;continue}
        const {dx,dy}=delta(a,anchor),dz=anchor.z-a.z,d=hypot(dx,dy,dz);
-       const f=min(1,dt*6200/max(.01,d));
+       const f=min(1,dt*3200/max(.01,d));
        Object.assign(a,shift(a,dx*f,dy*f));a.z+=dz*f;a.heading=atan2(dx,dy);a.pitch=atan2(dz,hypot(dx,dy));
        if(f===1)transition(a,'orbit');
      }
@@ -178,7 +196,7 @@ export function guard(hurt){
      for(const target of targets){
        if((claims.get(target.actor)||0)>=(target.player?2:1)||delta(p,target).d>12000)continue;
        for(const a of group){
-         if(a.mode!=='orbit'||a.cool)continue;
+         if(a.resident||a.mode!=='orbit'||a.cool)continue;
          const d=hypot(delta(a,target).d,a.z-target.z);
          const score=d*(target.player?.25:1);
          if(d<16500&&score<best){best=score;pair={a,target}}

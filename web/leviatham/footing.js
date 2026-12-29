@@ -1,0 +1,116 @@
+import {add,mul,cross,unit} from './geometry.js';
+import {advance} from '../mage/motion.js';
+
+const {sin,cos,min,max,abs,hypot,floor}=Math;
+const metre=6371000*Math.PI/180;
+const key=(x,z)=>floor(x/24)*256+floor(z/24);
+
+// Same normalised triad and 200 m knots as landMaterial. The street's
+// east/north/up directions are X, -Z, Y in the whale's chart.
+export function streetFrame(chain,x,y,z){
+ const n=min(71,max(0,floor(x/200))),i=n*16,f=x/200-n;
+ const mix=k=>[0,1,2].map(j=>chain[i+k+j]*(1-f)+chain[i+16+k+j]*f);
+ const X=unit(mix(0)),Z=unit(cross(X,mix(4))),Y=cross(Z,X);
+ return {pos:add(add(mix(12),Y,y),Z,z),X,Y,Z,x};
+}
+export function courseVector(p,[x,y,z]){
+ const back=x*cos(p.pitch)+y*sin(p.pitch),u=sin(p.heading),v=cos(p.heading);
+ return [-u*back-v*z,-v*back+u*z,y*cos(p.pitch)-x*sin(p.pitch)];
+}
+
+// The same bridge slabs, pavements and railings the renderer instances.
+// Keep overhead spans separate so the player can pass through an arch.
+export function streetMap(model){
+ const cells=new Map(),{city}=model;
+ for(const {layer,values:v} of model.batches){
+   if(layer!==6)continue;
+   for(let i=0;i<v.length;i+=18){
+     const x=v[i],z=v[i+2],y=v[i+1],h=v[i+7]*.5;
+     if(h<.25||y-h>1200||y+h<1110||x<2950||x>5650||v[i+4]||v[i+10])continue;
+     const w=hypot(v[i+3],v[i+5]),d=hypot(v[i+9],v[i+11]);
+     if(!w||!d)continue;
+     const dx=(abs(v[i+3])+abs(v[i+9]))*.5+1,dz=(abs(v[i+5])+abs(v[i+11]))*.5+1;
+     const block={x,z,top:y+h,base:y-h,w:w/2,d:d/2,c:v[i+3]/w,s:v[i+5]/w};
+     for(let u=floor((x-dx)/24);u<=floor((x+dx)/24);u++)for(let b=floor((z-dz)/24);b<=floor((z+dz)/24);b++){
+       const k=u*256+b;
+       if(!cells.has(k))cells.set(k,[]);
+       cells.get(k).push(block);
+     }
+   }
+ }
+ function sample(x,z,feet=1150,radius=.43){
+   if(x<3001||x>5599||abs(z)>1299)return {height:Infinity};
+   let height=city.pavement(x,z),ceiling=Infinity;
+   for(const b of cells.get(key(x,z))||[]){
+     const dx=x-b.x,dz=z-b.z;
+     if(abs(dx*b.c+dz*b.s)>b.w+radius||abs(dz*b.c-dx*b.s)>b.d+radius)continue;
+     if(b.base>feet+3.7)ceiling=min(ceiling,b.base);
+     else height=max(height,b.top);
+   }
+   if(!Number.isFinite(height)||height<1110)return {height:Infinity};
+   return {height,ceiling};
+ }
+ return {sample,lanes:city.lanes};
+}
+
+export function passenger(offset=0){
+ // Start in the southbound footway between the bridge towers.
+ return {x:5100,z:1.52,y:1150,offset};
+}
+export function strideOnDeck(map,q,body,input,dt){
+ // Reuse the mage's jump, gravity, wall sliding and dodge solver on a
+ // tangent chart. A changing altitude or roll can never create a fall.
+ const place={lon:0,lat:0,travel:q.travel};
+ const probe=(u,v)=>{
+   const h=map.sample(q.x+u*metre,q.z-v*metre,q.y+body.lift);
+   if(h.height<q.y-3||h.height===Infinity)return {height:q.y+100};
+   return {...h,ceiling:h.ceiling-1.4};
+ };
+ const moved=advance(body,place,input,dt,probe);
+ q.x+=place.lon*metre;q.z-=place.lat*metre;q.travel=place.travel;
+ const next=map.sample(q.x,q.z,q.y+body.lift);
+ if(Number.isFinite(next.height))q.y=next.height;
+ return moved;
+}
+export function deckCamera(C,camera,boss,state,pitch){
+ const q=state.deck,h=state.heading,range=state.range;
+ const base=streetFrame(boss.spine,q.x,q.y,q.z);
+ const V=C.Cartesian3,M=C.Matrix4;
+ const transform=v=>V.fromArray(courseVector(boss.pose,v));
+ const local=M.fromRotationTranslation(MToRotation(),transform(base.pos));
+ function MToRotation(){
+   const m=new C.Matrix3();
+   [base.X,mul(base.Z,-1),base.Y].forEach((axis,i)=>C.Matrix3.setColumn(m,i,transform(axis),m));
+   return m;
+ }
+ const world=M.multiply(boss.chart,local,new M());
+ const foot=M.getTranslation(world,new V()),g=C.Cartographic.fromCartesian(foot);
+ state.lon=g.longitude*180/Math.PI;state.lat=g.latitude*180/Math.PI;state.walkZ=g.height;
+ const enu=M.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(foot),new M());
+ q.axes=M.multiply(enu,world,new M());
+ q.rotate=(x,y,z)=>{const v=M.multiplyByPointAsVector(q.axes,new V(x,y,z),new V());return [v.x,v.y,v.z]};
+ q.frame=M.multiplyByTranslation(world,new V(0,0,state.body.lift+.025),new M());
+ let arm=range;
+ const pivot=2.35+state.body.lift;
+ for(let d=.45;d<range;d+=.32){
+   const x=q.x-sin(h)*cos(pitch)*d,z=q.z+cos(h)*cos(pitch)*d,y=q.y+pivot+sin(pitch)*d;
+   const hit=boss.streets.sample(x,z,y,.2);
+   if(hit.height+.24>y||hit.ceiling-.24<y){arm=max(.4,d-.35);break}
+ }
+ const focus=M.multiplyByTranslation(world,new V(0,0,pivot),new M());
+ camera.lookAtTransform(focus,new C.HeadingPitchRange(h,-pitch,arm));
+ state.aimView={heading:h,pitch};
+}
+
+// Intersect the tap ray with the moving tangent plane. Save a city
+// destination, independent of the whale's subsequent displacement.
+export function streetTap(C,q,ray,lift){
+ if(!ray||!q.frame)return null;
+ const M=C.Matrix4,V=C.Cartesian3,local=M.inverseTransformation(q.frame,new M());
+ const o=M.multiplyByPoint(local,ray.origin,new V());
+ const v=M.multiplyByPointAsVector(local,ray.direction,new V());
+ if(v.z>=-.001)return null;
+ const t=-(o.z+lift+.025)/v.z;
+ if(t<=0||t>220)return null;
+ return {x:q.x+o.x+t*v.x,z:q.z-o.y-t*v.y};
+}
