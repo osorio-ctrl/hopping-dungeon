@@ -1,5 +1,5 @@
 import {coastModel} from './voxel.js';
-import {coastPose} from './stride.js';
+import {coastPose,snakeFrame} from './stride.js';
 import {unpackReef,softPose,softTransform} from './soft.js';
 import {marineRig,driveMarine} from './marine.js';
 import {clamp} from '../world.js';
@@ -74,7 +74,21 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
       else theta=Math.atan2(Math.sin(body.roll),Math.cos(body.roll))*body.blend;
       scale+=(1-scale)*body.blend;
     }
+    if(swim?.chain&&!body&&j.name!=='jaw'){
+      snakeFrame(swim.chain,j,i,buf,base);
+      continue;
+    }
     rotate(buf,base,body&&!i?{...j,axis:1}:j,i,theta,scale);
+    if(!body&&swim?.heave&&!i)buf[base+11]+=swim.heave;
+    if(!body&&swim?.twist?.[i]){
+      // Pitch the aerofoil about the local span without moving the pivot.
+      const u=swim.twist[i],c=Math.cos(u),sn=Math.sin(u);
+      for(let k=base+i*12;k<base+i*12+12;k+=4){
+        const y=buf[k+1],z=buf[k+2];
+        buf[k+1]=y*c+z*sn;buf[k+2]=z*c-y*sn;
+        buf[k+3]+=(y-buf[k+1])*j.y+(z-buf[k+2])*j.z;
+      }
+    }
     // Apply a second DOF in local space around the same pivot.
     if(swim&&swim.yaw[i]&&!body){
       const u=swim.yaw[i],c=Math.cos(u),sn=Math.sin(u);

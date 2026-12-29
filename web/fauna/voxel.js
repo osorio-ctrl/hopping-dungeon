@@ -34,7 +34,35 @@ function grid(){
  }
  return {cells,joints,joint,dot,oval,line};
 }
-function surface(cells,center,extent,step){
+// Skin by position, independent of the voxel that owns each exposed
+// face. Coincident vertices must get identical weights on both LODs.
+function flexibleSkin(s,joints,center,extent){
+ if(s.body==='snake'){
+   const last=joints.findLastIndex(j=>j.name==='spine');
+   const head=joints[0].y*extent+center[1];
+   return (bone,x,y)=>{
+     if(joints[bone].name==='jaw')return [bone,bone,0];
+     const f=Math.max(0,Math.min(last,(head-y)/2)),a=Math.floor(f);
+     return [a,Math.min(a+1,last),f-a];
+   };
+ }
+ if(s.body==='bird'){
+   const shoulders=signs.map(side=>joints.findIndex(j=>j.name==='wing'&&j.side===side));
+   return (bone,x)=>{
+     if(bone!==0&&!joints[bone].side)return [bone,bone,0];
+     const r=Math.abs(x),start=shoulders[+(x>0)];
+     for(let i=0;i<4;i++){
+       const b=start+i,pivot=Math.abs(joints[b].x*extent+center[0]),radius=i===0?2:4;
+       if(r<=pivot+radius){
+         const t=Math.max(0,(r-pivot+radius)/(radius*2));
+         return [i===0?0:b-1,b,t*t*(3-2*t)];
+       }
+     }
+     return [start+3,start+3,0];
+   };
+ }
+}
+function surface(cells,center,extent,step,skin){
  const v=[],idx=[];
  if(step>1){
    const lod=new Map();
@@ -50,12 +78,12 @@ function surface(cells,center,extent,step){
    for(const [k,c] of faces){
      const match=i=>{const t=faces.get(i);return t&&t.bone===c.bone&&t.color===c.color};
      let start=k;
-     while(match(start-du))start-=du;
+     while(!skin&&match(start-du))start-=du;
      let width=1,height=1;
-     while(match(start+width*du))width++;
+     while(!skin&&match(start+width*du))width++;
      const row=i=>{for(let j=0;j<width;j++)if(!match(i+j*du))return false;return true};
-     while(row(start-dv))start-=dv;
-     while(row(start+height*dv))height++;
+     while(!skin&&row(start-dv))start-=dv;
+     while(!skin&&row(start+height*dv))height++;
      const p=faces.get(start).p.map((x,i)=>x*step-.5-center[i]);
      for(let i=0;i<height;i++)for(let j=0;j<width;j++)faces.delete(start+i*dv+j*du);
      const first=v.length/11,normal=[0,0,0];normal[a]=dir;
@@ -63,7 +91,8 @@ function surface(cells,center,extent,step){
      for(const f of [0,1,2,3]){
        const q=p.slice();if((f===1||f===2)===(dir>0))q[u]+=step*width;
        if(f>=2)q[w]+=step*height;
-       v.push(q[0]/extent,q[1]/extent,q[2]/extent,...normal,(c.color+.5)/16,.5,c.bone,c.bone,0);
+       const [b0,b1,weight]=skin?skin(c.bone,q[0]+center[0],q[1]+center[1]):[c.bone,c.bone,0];
+       v.push(q[0]/extent,q[1]/extent,q[2]/extent,...normal,(c.color+.5)/16,.5,b0,b1,weight);
      }
      idx.push(first,first+1,first+2,first+2,first+3,first);
    }
@@ -81,7 +110,13 @@ export function coastModel(s){
  const axis=s.body==='penguin'?2:['crab','bird'].includes(s.body)?0:1;
  const extent=hi[axis]-lo[axis],center=lo.map((x,i)=>i===2?x:(x+hi[i])/2);
  for(const j of joints)for(const [i,k] of ['x','y','z'].entries())j[k]=(j[k]-center[i])/extent;
- const levels=[1,2].map(step=>surface(cells,center,extent,step));
+ const skin=flexibleSkin(s,joints,center,extent);
+ // Remove internal faces inside a continuous skin, keeping jaw seams.
+ if(skin)for(const cell of cells.values()){
+   const j=joints[cell.bone];
+   if(j.name==='spine'||s.body==='bird'&&j.side)cell.bone=0;
+ }
+ const levels=[1,2].map(step=>surface(cells,center,extent,step,skin));
  const dimensions=hi.map((x,i)=>(x-lo[i])/extent);
  return {levels,rig:{joints,coast:true},height:dimensions[2],dimensions,colors};
 }

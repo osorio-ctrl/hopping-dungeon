@@ -1,20 +1,96 @@
 // Per-animal state; the solver has no shared playhead or clips.
-const {min,max,sin,cos,exp,PI}=Math;
+const {min,max,sin,cos,exp,PI,abs}=Math;
+const limit=(x,a,b)=>max(a,min(x,b));
+
+// Pull the spine through water in the animal's moving frame. As on
+// Leviatham the guiding path and the propulsive wave are separate:
+// each link trails the previous one, then gets its local swimming bend.
+function swimSnake(q,a,rig,h,flow){
+ const n=rig.joints.length-1; // head + spine, jaw inherits the head frame
+ const chain=q.chain??={course:new Float64Array(n),incline:new Float64Array(n),
+   roll:new Float64Array(n),yaw:new Float64Array(n),pitch:new Float64Array(n),
+   points:new Float64Array(3*n),heading:a.heading??0,slope:a.pitch||0};
+ const {course,incline,roll,yaw,pitch,points}=chain;
+ const e=min(1.35,q.effort),f=q.beat;
+ const steps=Math.ceil(h*120),dt=steps?h/steps:0;
+ const heading=a.heading??0,slope=a.pitch||0;
+ const diff=heading-chain.heading;
+ // On the globe use the actual turn since the previous frame. The
+ // stationary inspection view supplies a turn command instead.
+ const turn=a.heading==null?q.bank*1.55:limit(Math.atan2(sin(diff),cos(diff))/max(h,1e-6),-2.6,2.6);
+ const climb=limit((slope-chain.slope)/max(h,1e-6),-2,2);
+ if(h){chain.heading=heading;chain.slope=slope}
+ const ds=rig.joints[0].y-rig.joints[1].y;
+ const follow=1-exp(-dt*(.21+.46*e)/ds);
+ for(let k=0;k<steps;k++){
+   roll[0]+=(.24*q.bank+.08*flow-roll[0])*(1-exp(-dt*9));
+   for(let i=1;i<n;i++){
+     course[i]=limit(course[i]+turn*dt+(course[i-1]-course[i])*follow,-1.05,1.05);
+     incline[i]=limit(incline[i]-climb*dt+(incline[i-1]-incline[i])*follow,-.64,.64);
+     roll[i]+=(roll[i-1]-roll[i])*follow;
+   }
+ }
+ const head=rig.joints[0];
+ points[0]=head.x;points[1]=head.y;points[2]=head.z;
+ for(let i=0;i<n;i++){
+   const u=i/(n-1),phase=f-u*PI*3.12;
+   const drive=(.13+.88*Math.pow(u,.78))*(.2+.87*e);
+   yaw[i]=course[i]+drive*sin(phase)+.09*flow*u;
+   pitch[i]=incline[i]+(.012+.068*u)*sin(phase-.95)+.045*u*flow;
+   if(!i)continue;
+   // Integrate unit tangents, so faster beating never stretches the tail.
+   const y=(yaw[i]+yaw[i-1])*.5,p=(pitch[i]+pitch[i-1])*.5,r=i*3;
+   points[r]=points[r-3]+ds*sin(y)*cos(p);
+   points[r+1]=points[r-2]-ds*cos(y)*cos(p);
+   points[r+2]=points[r-1]-ds*sin(p);
+ }
+}
+
+// Place rest vertices in the transported orthonormal frame of the joint.
+// Columns are lateral, forward, up. The same matrix skin runs on both GPUs.
+export function snakeFrame(chain,j,i,buf,base){
+ const y=chain.yaw[i],p=chain.pitch[i],r=chain.roll[i]+.09*sin(y);
+ const cy=cos(y),sy=sin(y),cp=cos(p),sp=sin(p),cr=cos(r),sr=sin(r);
+ const n=base+12*i;
+ buf[n]=cy*cr-sy*sp*sr;buf[n+1]=-sy*cp;buf[n+2]=cy*sr+sy*sp*cr;
+ buf[n+4]=sy*cr+cy*sp*sr;buf[n+5]=cy*cp;buf[n+6]=sy*sr-cy*sp*cr;
+ buf[n+8]=-cp*sr;buf[n+9]=sp;buf[n+10]=cp*cr;
+ for(let k=0;k<3;k++){
+   const m=n+4*k;
+   buf[m+3]=chain.points[i*3+k]-buf[m]*j.x-buf[m+1]*j.y-buf[m+2]*j.z;
+ }
+}
+
+function flight(q,a,h){
+ const e=q.effort;
+ const clear=a.alt==null?1:limit((a.alt-.2)/1.35,0,1);
+ const active=a.flight==='flap'||a.flight!=='glide'&&a.action!=='planeo';
+ const power=active?clear*limit(.85+.28*(1-e)+.15*abs(q.bank)+.2*max(0,a.pitch||0),.6,1.1):0;
+ q.stroke=(q.stroke??0)+(power-(q.stroke??0))*(1-exp(-h*(active?9:4)));
+ q.twist??=new Float32Array(q.angle.length);
+ q.heave=-.012*q.stroke*sin(q.beat-.65);
+}
+
 export function coastPose(s,rig,a,dt){
  const n=rig.joints.length;
  const q=a.coast??={angle:new Float32Array(n),yaw:new Float32Array(n),time:a.phase||0,
    beat:a.phase||0,gape:0,effort:0,bank:0,water:a.dry?0:1,lift:0};
  const crab=s.body==='crab',bird=s.body==='penguin',fly=s.body==='bird',snake=s.body==='snake';
- const stride=bird?(a.dry?2.1:1.55):fly?.53:crab?1.05:snake?1.45:s.body==='turtle'?.45:.65;
+ const stride=bird?(a.dry?2.1:1.55):fly?1.8:crab?1.05:snake?1.24:s.body==='turtle'?.45:.65;
  const reach=a.openMouth||a.biting||a.action==='alimentación'||a.action==='carroñeo';
  const speed=max(0,min(1.55,(a.speed||0)/(bird&&a.dry&&!s.chick?.42:s.pace)));
  const h=min(.2,max(0,dt)),blend=1-exp(-h*8);
+ const prior=q.effort;
  q.time+=h;q.effort+=(speed-q.effort)*blend;q.bank+=((a.turn||0)-q.bank)*blend;
  q.water+=((a.dry?0:1)-q.water)*blend;
  q.gape+=((reach?(a.openMouth?1:.55+.45*sin(q.time*8)):0)-q.gape)*(1-exp(-h*14));
  const e=q.effort,t=q.time,g=q.gape,w=q.water;
- q.beat+=h*2*PI*stride*(crab||bird&&a.dry?e:.14+e*.86);
+ // Integrate the exponential speed response independently of frame rate.
+ const travel=h*speed+(prior-speed)*blend/8;
+ q.beat+=2*PI*stride*(fly?.33*h+.67*travel:snake?.22*h+.78*travel:h*(crab||bird&&a.dry?e:.14+e*.86));
  const f=q.beat,flow=(a.flowX||0)*cos(a.heading||0)-(a.flowY||0)*sin(a.heading||0);
+ if(snake)swimSnake(q,a,rig,h,flow);
+ if(fly)flight(q,a,h);
  q.lift=bird&&a.dry?min(1,e)*s.size*(s.id==='rockhopper'?.31*max(0,sin(f)):.02*absSin(f)):0;
  for(let i=0;i<n;i++){
    const j=rig.joints[i],d=j.side,k=j.phase,step=f+PI*(k+(d<0?1:0)),wave=sin(step);
@@ -23,7 +99,8 @@ export function coastPose(s,rig,a,dt){
      case 'root':
        if(bird)angle=-PI*.5*w;
        else if(crab)yaw=.035*e*sin(f*2);
-       else if(fly)angle=.38*q.bank+.08*flow;
+       else if(fly)angle=.35*q.bank+.065*flow;
+       else if(snake)angle=q.chain.yaw[0];
        else angle=.04*sin(t*1.7)+q.bank*.17;
        break;
      case 'leg':angle=-d*.16*e*max(0,wave);yaw=d*e*.16*cos(step);break;
@@ -43,9 +120,29 @@ export function coastPose(s,rig,a,dt){
        yaw=d*.29*cos(f)*e;break;
      case 'tip':angle=d*.42*e*sin(f-.84);break;
      case 'rudder':yaw=-q.bank*.49+d*.12*sin(f-.82);break;
-     case 'wing':angle=d*(.08+.07*sin(f)+.11*flow+.51*max(0,1-e)*sin(f*4));break;
-     case 'wrist':angle=d*.13*sin(f-.57);break;
-     case 'spine':angle=(.08+.22*min(1,e))*sin(f-k*.65)+q.bank*.084;break;
+     // A downstroke extends the span, recovery folds the outer wing.
+     // Delayed elbow, wrist and feather twist keep both tips trailing.
+     case 'wing':{
+       const a1=f+.14*cos(f);
+       angle=-d*(.09+q.stroke*(.71*sin(a1)+.09)+.045*flow)+.072*q.bank;
+       yaw=-d*.09*q.stroke*cos(f);
+       q.twist[i]=.12*q.stroke*cos(f);break;
+     }
+     case 'elbow':{
+       const recovery=max(0,cos(f-.32));
+       angle=d*q.stroke*(.34*recovery-.12*sin(f-.44));
+       yaw=-d*q.stroke*.31*recovery;
+       q.twist[i]=.1*q.stroke*cos(f-.37);break;
+     }
+     case 'wrist':
+       angle=d*(.095+q.stroke*(.37*cos(f-.46)-.09*sin(f-.68)));
+       yaw=d*q.stroke*.23*max(0,cos(f-.67));
+       q.twist[i]=.16*q.stroke*cos(f-.68);break;
+     case 'primaries':
+       angle=d*(.05+.28*q.stroke*cos(f-.94)+.042*flow);
+       yaw=-d*.14*q.stroke*cos(f-.9);
+       q.twist[i]=.13*q.stroke*cos(f-1.05);break;
+     case 'spine':angle=q.chain.yaw[i]-q.chain.yaw[i-1];break;
      case 'footwave':angle=(s.id==='dancer'&&a.action==='huida'?.23:.033)*sin(f*2-k*.85);yaw=.046*sin(f-k*.64)+.055*q.bank;break;
      case 'feeler':case 'cerata':angle=.14*flow+d*.16*sin(t*2-k*.65+d);break;
      case 'gill':angle=.18*sin(t*2)+.19*flow;break;

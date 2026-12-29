@@ -127,3 +127,78 @@ test('emperor hatching waits for a return to shore',()=>{
  assert.equal(c.animals[1].kind,'emperor-chick');
  assert.equal(c.animals[1].alt,0);
 });
+
+test('albatross beats at cruise speed, bends its wrists, then settles into a glide',()=>{
+ const s=species.albatross,{rig}=decode(null,s),buf=new Float32Array(bones*12);
+ const a={speed:s.pace,action:'aleteo',phase:.2},motion=[];
+ const id=name=>rig.joints.findIndex(j=>j.name===name&&j.side===1);
+ const shoulder=id('wing'),wrist=id('wrist'),tip=id('primaries');
+ for(let i=0;i<240;i++){
+   pose(s,rig,a,0,buf,0,1/120);
+   if(i>80)motion.push(a.coast.angle[shoulder]);
+   assert(Math.abs(a.coast.angle[shoulder]+a.coast.angle[shoulder-4])<1e-6);
+ }
+ assert(Math.max(...motion)>.37&&Math.min(...motion)<-.69);
+ assert(a.coast.twist[tip]!==0&&a.coast.angle[wrist]!==a.coast.angle[shoulder]);
+ a.action='planeo';
+ for(let i=0;i<120;i++)pose(s,rig,a,0,buf,0,1/60);
+ assert(a.coast.stroke<.001);
+ assert(Math.abs(a.coast.angle[shoulder]+.09)<.002);
+});
+test('wild albatross alternates propulsion and soaring without bestiary commands',()=>{
+ const s=species.albatross,p=cellAt(60,-50),g={water:true,h:0,depth:140,metres:3050};
+ const c=seedCell(p,lookup(),0,g.metres,false,utc),a=animal(s,'flight',p,utc,.5,0);
+ a.alt=4;a.energy=.95;a.depthReady=true;c.animals=[a];
+ const actions=new Set();
+ for(let i=0;i<150;i++){
+   simulate([c],p,utc,.1,()=>g,shift(p,400,0));
+   actions.add(a.action);
+ }
+ assert(actions.has('planeo')&&actions.has('aleteo'));
+});
+test('snake steers progressively, preserving length and jaw attachment across frame rates',()=>{
+ const s=species['sea-snake'],{rig}=decode(null,s),joints=rig.joints;
+ const last=joints.findLastIndex(j=>j.name==='spine');
+ assert.equal(last,38);
+ const tick=hz=>{
+   const a={speed:s.pace,phase:.4,turn:0,heading:0,pitch:0};
+   const buf=new Float32Array(2*bones*12),base=bones*12;
+   function position(i,j=joints[i]){
+     return [0,1,2].map(r=>{
+       const k=base+i*12+r*4;
+       return buf[k]*j.x+buf[k+1]*j.y+buf[k+2]*j.z+buf[k+3];
+     });
+   }
+   const dist=(x,y)=>Math.hypot(...x.map((v,k)=>v-y[k]));
+   for(let i=0;i<2*hz;i++){
+     a.heading+=.54/hz;a.pitch+=.08/hz;
+     pose(s,rig,a,0,buf,base,1/hz);
+     for(let j=1;j<=last;j++){
+       assert(Math.abs(dist(position(j),position(j-1))-(joints[j-1].y-joints[j].y))<1e-6);
+     }
+     assert(dist(position(last+1),position(0,joints[last+1]))<1e-6);
+   }
+   const q=a.coast.chain;
+   assert(q.course[last]>.4&&q.course[last]>q.course[2]*4);
+   assert(Math.abs(q.incline[last])>.06);
+   assert.equal(q.points.length,117);
+   const old=buf.slice();pose(s,rig,a,0,buf,base,0);assert.deepEqual(old,buf);
+   return q.points;
+ };
+ const slow=tick(30),fast=tick(120);
+ assert(slow.every((v,k)=>Math.abs(v-fast[k])<.005));
+});
+test('the snake skin has identical influences at shared positions, near and far',()=>{
+ const {levels,rig}=decode(null,species['sea-snake']);
+ for(const {vertices:v} of levels){
+   const shared=new Map(),weights=new Set();
+   for(let i=0;i<v.length;i+=11){
+     if(rig.joints[v[i+8]].name==='jaw')continue;
+     const key=v.slice(i,i+3).join(),pair=v.slice(i+8,i+11).join();
+     if(shared.has(key))assert.equal(pair,shared.get(key));
+     shared.set(key,pair);
+     weights.add(v[i+8]);if(v[i+10]>0)weights.add(v[i+9]);
+   }
+   assert.equal(weights.size,39);
+ }
+});

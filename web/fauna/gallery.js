@@ -18,11 +18,11 @@ function error(e){$('notice').hidden=false;$('notice').textContent=e.message;con
 function framing(s){
  switch(s.body){
    case 'crab':return [-1.21,.54,1.07];
-   case 'bird':return [-1.16,.42,1.46];
+   case 'bird':return [-1.22,.32,1.22];
    case 'penguin':return [-.58,.12,1];
    case 'turtle':return [-.79,.86,1.06];
    case 'slug':return [-.5,.91,1.03];
-   case 'snake':return [-.23,.57,1.28];
+   case 'snake':return [-.21,1.06,1.25];
    case 'angler':return [-.38,.12,.94];
  }
 }
@@ -71,8 +71,9 @@ async function select(id){
    variant=0;$('coat').hidden=coatCount(id)===1;$('coat').textContent='Color 1';
    $('land').hidden=id!=='walrus'&&!(s.body==='penguin'&&!s.chick);
    const modes=document.querySelectorAll('[data-mode]');
-   modes[0].textContent=air?'Planeo':s.landOnly?'Marcha':crawl?'Avance':id==='fanfin'?'Acecho':id==='blue-dragon'?'Deriva':'Nado';
-   modes[2].hidden=s.landOnly||air||crawl||id==='blue-dragon';
+   modes[0].textContent=air?'Aleteo':s.landOnly?'Marcha':crawl?'Avance':id==='fanfin'?'Acecho':id==='blue-dragon'?'Deriva':'Nado';
+   modes[2].textContent=air?'Planeo':'Inmersión';
+   modes[2].hidden=s.landOnly||crawl||id==='blue-dragon';
    land=+(walking||air);reset();motion(walking&&!s.landOnly?'land':'swim');$('notice').hidden=true;
    if(location.protocol.startsWith('http'))history.replaceState(null,'','?animal='+id);
  }catch(e){if(ticket===request)error(e)}
@@ -167,7 +168,8 @@ function tick(now){
    const speed=actor.dry&&s.body==='penguin'&&!s.chick?.42:s.pace??(actor.dry?1.2:min(4,s.size*1.26));
    actor.speed=v*speed;actor.action=actor.openMouth?'alimentación':'explorar';
    actor.turn=mode==='turn'?.98*sin(time*1.55):.074*sin(.74*time);
-   actor.pitch=mode==='dive'&&!compare?-.55*cos(time*1.35):0;
+   if(s.body==='bird')actor.flight=mode==='dive'?'glide':'flap';
+   actor.pitch=mode==='dive'&&s.body!=='bird'&&!compare?-.55*cos(time*1.35):0;
    // Supply local current to the same procedural solver as the open sea.
    actor.flowX=.38*sin(.73*time+.4);actor.flowY=.26*cos(.51*time);
    land+=(Number(actor.dry||s.body==='bird')-land)*(1-Math.exp(-dt*6));

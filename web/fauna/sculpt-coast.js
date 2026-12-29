@@ -35,7 +35,7 @@ const {abs,max,min,round,sin,cos,PI}=Math;
 const sides=[-1,1];
 const speck=(x,y,z)=>(abs(x)*17+y*13+z*7+777)%23;
 export function sculptCoast(s,g){
- g.joint('root',-1,0,0,s.body==='penguin'?24:0,s.body==='penguin'?0:1);
+ g.joint('root',-1,0,s.body==='snake'?37.5:0,s.body==='penguin'?24:0,s.body==='penguin'?0:1);
  ({crab,slug,penguin,bird,turtle,snake,angler})[s.body](s.id,g);
  return (swatches[s.id]+' 55192b 070c18 fffaf0 ef9491 857970').split(' ').map(c=>parseInt(c,16));
 }
@@ -113,10 +113,12 @@ function turtle(id,{joint,oval,line,dot}){
 function snake(id,{joint,oval,dot}){
  let parent=0;
  for(let i=0;i<19;i++){
-   const y=37-i*4,b=joint('spine',parent,0,y,0,2,0,i);parent=b;
+   const y=37-i*4;
    for(let k=0;k<4;k++){
+     // Two grid units per link. The last pivot is at the tail edge.
+     if(k%2===0)parent=joint('spine',parent,0,y-k-1.5,0,2,0,2*i+k/2+1);
      const r=i<15?2.1+.55*sin(i*.24):1.1;
-     oval(0,y-k,0,r,.6,i<15?r:i===18?2:3.5,(x,j,z)=>i>=15?(j+z+(z<0?3:0))%7< -3?4:0:z>=0?1:z===-1?4:5,b);
+     oval(0,y-k,0,r,.6,i<15?r:i===18?2:3.5,(x,j,z)=>i>=15?(j+z+(z<0?3:0))%7< -3?4:0:z>=0?1:z===-1?4:5,parent);
    }
  }
  oval(0,40,.5,3.1,5.4,2.4,(x,y,z)=>z<0?5:1);
@@ -180,11 +182,14 @@ function bird(id,{joint,oval,line,dot}){
  line([0,18,4],[0,25,4],1,5,jaw,.7);
  for(const s of sides){
    dot(s*3,17,7,8,neck);
-   const b=joint('wing',0,s*3,3,2,1,s),wrist=joint('wrist',b,s*28,5,5,1,s);
+   const b=joint('wing',0,s*4,3,2,1,s);
+   const elbow=joint('elbow',b,s*17,4.7,4,1,s);
+   const wrist=joint('wrist',elbow,s*30,5,5,1,s);
+   const primaries=joint('primaries',wrist,s*44,0,3,1,s);
    for(let i=3;i<=58;i++){
      const y=i<28?3+i*.1:6-(i-28)*.38,z=i<28?2+i*.12:5-(i-28)*.13;
      const w=i<28?6-i*.04:5-(i-28)*.143;
-     oval(s*i,y,z,.95,max(w,1),1.5,(x,j,k)=>i>46||k>z||abs(j-y)>w-1?0:4,i<28?b:wrist);
+     oval(s*i,y,z,.95,max(w,1),1.5,(x,j,k)=>i>46||k>z||abs(j-y)>w-1?0:4,i<17?b:i<30?elbow:i<44?wrist:primaries);
    }
    line([s*2,-6,-2],[s*2,-14,-3],1,10);
  }

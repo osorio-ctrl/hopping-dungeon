@@ -417,7 +417,14 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         if(s.body==='bird'){
           alt=action==='caza'||action==='alimentación'||action==='carroñeo'?.12:2+6*wave;
           if(action==='explorar'){
-            action='planeo';heading+=.35*a.flowX;v=pace*(.92+.22*a.flowY);
+            // Regain speed and height in short bouts. A faster crossing
+            // needs fewer strokes before the next soaring interval.
+            const cycle=(a.drift+7*a.variation)%(6.4+2.1*a.variation);
+            const climbing=alt>a.alt+.55;
+            const flap=cycle<(climbing?2.85:1.75)||a.speed<pace*.68||alt>a.alt+1.65;
+            action=flap?'aleteo':'planeo';
+            heading+=.35*a.flowX;
+            v=pace*clamp((flap?1.09:.92)+.12*a.flowY,.75,1.22);
           }
         }else if(s.bottom){
           const rise=s.id==='dancer'&&action==='huida';
