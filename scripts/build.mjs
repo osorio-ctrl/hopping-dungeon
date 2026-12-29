@@ -1,9 +1,26 @@
-import {cp,mkdir} from 'node:fs/promises';
+import {cp,mkdir,readdir,readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 const site='outputs/site';
 await mkdir(site,{recursive:true});
 await cp('web',site,{
   recursive:true,
   filter:path=>!path.endsWith('.test.mjs')&&!path.endsWith('.md')&&!/[\\/]tiles$/.test(path)
 });
+// Keep shader code and its Cesium uniform providers on the same revision.
+// The import map also covers relative imports in nested ES modules. Leave
+// the paths intact so import.meta.url still resolves local game assets.
+const modules=(await readdir('web',{recursive:true})).filter(p=>p.endsWith('.js')).sort();
+const imports={};
+for(const file of modules){
+  const key='./'+file.replaceAll('\\','/');
+  const hash=createHash('sha256').update(await readFile(site+'/'+file)).digest('hex').slice(0,16);
+  imports[key]=key+'?v='+hash;
+}
+const html=await readFile(site+'/index.html','utf8');
+const entry='<script type="module" src="./app.js"></script>';
+if(!html.includes(entry))throw Error('Missing game entry point');
+await writeFile(site+'/index.html',html.replace(entry,
+  '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
+  '<script type="module" src="'+imports['./app.js']+'"></script>'));
 await cp('node_modules/cesium/Build/Cesium',site+'/cesium',{recursive:true});
 await cp('node_modules/cesium/LICENSE.md',site+'/cesium/LICENSE.md');
