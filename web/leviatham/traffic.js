@@ -1,4 +1,4 @@
-import {fleet,vehicleMesh} from './vehicles.js';
+import {fleet,vehicleMesh,paintShop} from './vehicles.js';
 import {random} from './body.js';
 import {gravity} from '../water/basin.js';
 import {add,sub,mul,cross,dot,unit} from './geometry.js';
@@ -63,6 +63,7 @@ export function impact(a,b){
 }
 
 export function traffic(lanes,flow,capacity=224){
+ const choosePaint=paintShop();
  const cars=[],rand=random(91738),stats={contacts:0,falls:0,floats:0,removed:0,spawned:0,waiting:0};
  let clock=0,next=0,serial=0,version=0,spine,pose;
  const lights=[[876,306],[275,874],[455,178],[302,719],[910,169],[718,830]];
@@ -86,11 +87,18 @@ export function traffic(lanes,flow,capacity=224){
    const c={lane,d,type,spec:fleet[type],id:++serial,offset:0,slip:0,speed:0,stun:0,age:0,
      state:'road',wheel:0,braking:false,want:speed(type)*(.83+rand()*.26)};
    locate(c);c.speed=c.want*.67;
-   if(cars.some(a=>a.state==='road'&&hypot(c.x-a.x,c.z-a.z)<(c.spec.l+a.spec.l)/2+8))return;
+   const nearby=[];
+   for(const a of cars){
+     if(a.state!=='road')continue;
+     const distance=hypot(c.x-a.x,c.z-a.z);
+     if(distance<(c.spec.l+a.spec.l)/2+8)return;
+     if(distance<145)nearby.push(a.paint[0]);
+   }
    if(spine){
      mount(c,spine);
      if(altitude(c.pos)<sea(c.pos)[0]+c.spec.h||dot(c.up,vertical())<.84)return;
    }
+   c.paint=choosePaint(type,nearby);
    cars.push(c);stats.spawned++;return c;
  }
  // Start with a full working rush hour, including all nine silhouettes.
@@ -251,7 +259,9 @@ export function traffic(lanes,flow,capacity=224){
  return {cars,stats,update,capacity,get clock(){return clock},get version(){return version}};
 }
 
-// Shared immutable body meshes. Only the rigid frames, wheels and lights
+// XYZ, wheel phase, brake, clock, body RGB24, roof RGB24, forward and up.
+export const motorStride=14;
+// Shared immutable body meshes. Rigid frames, wheels, paint and lights
 // are streamed, in two resolutions, to both renderers.
 export function addTraffic(model,flow){
  if(!model.city?.lanes)return;
@@ -259,11 +269,11 @@ export function addTraffic(model,flow){
  const groups=[];
  for(const {type,name} of fleet)for(const far of [false,true]){
    const patch={name:'Tráfico · '+name,x:4300,reach:1400,motor:true,mesh:vehicleMesh(type,far),
-     roots:new Float32Array(12*sim.capacity),until:far?6500:1500,from:far?1500:0,instances:0};
+     roots:new Float32Array(motorStride*sim.capacity),until:far?6500:1500,from:far?1500:0,instances:0};
    groups.push(patch);model.landscape.push(patch);
  }
  const signals={name:'Semáforos · London Bridge',x:5092,reach:140,motor:true,mesh:vehicleMesh(9),
-   roots:new Float32Array(24),until:2400,instances:2};
+   roots:new Float32Array(2*motorStride),until:2400,instances:2};
  model.landscape.push(signals);
  const advance=sim.update;
  sim.update=(dt,spine,pose)=>{
@@ -273,13 +283,13 @@ export function addTraffic(model,flow){
      const x=5092+t*(26*cos(a)+270*sin(a)),z=t*(270*cos(a)-26*sin(a));
      const {P,X,Y,Z}=poseAt(spine,x);
      const pos=add(add(P,Y,1161),Z,z);
-     signals.roots.set([...pos,0,0,sim.clock,...add(mul(X,sin(a)),Z,cos(a)),...Y],t<0?0:12);
+     signals.roots.set([...pos,0,0,sim.clock,0,0,...add(mul(X,sin(a)),Z,cos(a)),...Y],t<0?0:motorStride);
    }
    for(const g of groups)g.instances=0;
    for(const c of sim.cars){
-     const data=[...c.pos,c.wheel,c.braking?1:0,sim.clock+c.id*.03,...c.forward,...c.up];
+     const data=[...c.pos,c.wheel,c.braking?1:0,sim.clock+c.id*.03,...c.paint,...c.forward,...c.up];
      for(let i=2*c.type;i<2*c.type+2;i++){
-       const g=groups[i];g.roots.set(data,g.instances++*12);
+       const g=groups[i];g.roots.set(data,g.instances++*motorStride);
      }
    }
  };

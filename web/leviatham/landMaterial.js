@@ -11,7 +11,7 @@ export function landVertex(globe){
  in vec4 tone;
  in vec4 spray;
  in vec4 base;
- in vec2 placement;
+ in vec4 placement;
  in vec3 carForward,carUp;
  ${globe?`uniform vec4 course;
  uniform vec3 centres[${count}],tangents[${count}];
@@ -45,6 +45,11 @@ export function landVertex(globe){
      p.z+=spray.y*(1.3*sin(p.x*1.78-clock*3.)+.6*sin(p.y*.2+clock*4.));
    }
    if(kind==33){
+     if(spray.z<0.){
+       // RGB24 fits exactly in a single float input.
+       float rgb=spray.z==-1.?placement.z:placement.w;
+       color=mod(floor(rgb/vec3(65536.,256.,1.)),256.)/255.;
+     }
      if(spray.z==5.){
        float a=base.w;
        p.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*(p.yz-spray.xy)+spray.xy;

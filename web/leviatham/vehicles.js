@@ -2,8 +2,8 @@
 // Dimensions below are design estimates from the references, in metres.
 import {worldScale as S} from '../fauna/species.js';
 export const fleet=[
- ['Compacto blanco',4.18,1.79,1.46,0xede9df,1.3],
- ['Berlina azul',4.72,1.84,1.42,0x2473df,1.6],
+ ['Compacto',4.18,1.79,1.46,0xede9df,1.3],
+ ['Berlina',4.72,1.84,1.42,0x2473df,1.6],
  ['Todoterreno',4.97,1.99,1.85,0xe8edf1,2.3],
  ['Deportivo',4.43,1.81,1.17,0xfff1d8,1.4],
  ['Autobús de dos pisos',11.3,2.52,4.39,0xe62736,12],
@@ -16,12 +16,57 @@ export const fleet=[
 const tyre=0x171625,trim=0x303144,metal=0x99aabd,white=0xfff7de,glass=0x172b49,shine=0x5182a0,
  gold=0xffba28,red=0xff172d,blue=0x1954bc,lime=0xe6fa32;
 const sides=[-1,1];
+// Pairs of enamel and roof colours. Keep emergency and London service
+// liveries intact. The original paint remains available in every set.
+const ivory=0xffeed2,graphite=0x262736;
+const finishes={
+ 0:[[fleet[0].paint,graphite],[0xe9524d,ivory],[0x48b9a7,ivory],[0xf0ae2e,graphite],
+    [0x6582cf],[0xb7cdd6],[0x782948],[0x95bd51,graphite],[0xb596dc,ivory],[0x434f64]],
+ 1:[[fleet[1].paint],[0x8c2d47],[0xc9d4da],[0x303749],[0x1b776c],[0xd8b37b],
+    [0x563774],[0xc94533,graphite],[0xefe7dc],[0x3c577e]],
+ 2:[[fleet[2].paint,tyre],[0x385e47,ivory],[0xc97736,tyre],[0x354e79,tyre],
+    [0xa8afb5,tyre],[0x7d2036,tyre],[0xb59a6e,ivory],[0x424454,tyre]],
+ 3:[[fleet[3].paint,tyre],[0xee263b,tyre],[0xffbb19,tyre],[0x109daa,tyre],
+    [0x8b49d9,tyre],[0xff6825,tyre],[0x3365d3,tyre],[0xb5cf38,tyre]],
+ 6:[[fleet[6].paint],[0xefe8d8],[0x1a847d,ivory],[0xef9d36,ivory],
+    [0x994954],[0x8598b8],[0x426a48,ivory],[0x525365]]
+};
+// Shuffle independently of route selection, braking and collision physics.
+// Deal all finishes of a model before repeating any of them.
+export function paintShop(random=Math.random){
+ const bags=fleet.map(()=>[]),last=[];
+ return (type,nearby=[])=>{
+   const choices=finishes[type],bag=bags[type];
+   if(!choices)return [fleet[type].paint,fleet[type].paint];
+   if(!bag.length){
+     bag.push(...choices);
+     for(let i=bag.length-1;i>0;i--){
+       const j=Math.floor(random()*(i+1));
+       [bag[i],bag[j]]=[bag[j],bag[i]];
+     }
+     if(bag.at(-1)===last[type])bag.unshift(bag.pop());
+   }
+   // Prefer a distinct hue when two different models spawn side by side.
+   for(let i=bag.length-1;i>=0;i--){
+     const [rgb]=bag[i];
+     if(bag[i]===last[type]||nearby.some(other=>
+       Math.abs((rgb>>16)-(other>>16))+Math.abs((rgb>>8&255)-(other>>8&255))+
+       Math.abs((rgb&255)-(other&255))<110))continue;
+     [bag[i],bag[bag.length-1]]=[bag[bag.length-1],bag[i]];
+     break;
+   }
+   const [body,roof=body]=last[type]=bag.pop();
+   return [body,roof];
+ };
+}
 export function vehicleMesh(type,far=false){
  const spec=fleet[type]??fleet[0],w=spec.w/S,h=spec.h/S,l=spec.l/S,r=spec.r/S,paint=spec.paint;
  const a=w/2,b=l/2,p=[],indices=[];
+ // Negative channels select body (-1) or roof (-2) paint per instance.
  // Animation channels: 1 running light, 2 brakes, 3/4 beacons, 5 tyres,
  // 6 road contact, 7/8 crossing signals. Wheel pivots stay in model space.
  function box(x,y,z,dx,dy,dz,c,channel=0,pivot=0){
+   if(!channel&&finishes[type]&&c===paint)channel=-1;
    for(let k=0;k<3;k++)for(const sign of sides){
      const light=[.85,sign>0?1.12:.48,sign>0?1:.78][k],i=p.length/11;
      const d=[dx,dy,dz];
@@ -144,13 +189,13 @@ export function vehicleMesh(type,far=false){
      }
    }
    const roof=van?paint:sport||type===2?tyre:paint;
-   box(0,h-.064,(rear+front-.11)*b*.5,w*.86,.13,b*(front-rear-(tall?.23:.545)),roof);
+   box(0,h-.064,(rear+front-.11)*b*.5,w*.86,.13,b*(front-rear-(tall?.23:.545)),roof,finishes[type]?-2:0);
    if(sport){box(0,.82,-b+.21,w,.063,.32,paint);for(const s of sides)box(s*.61,.7,-b+.2,.09,.23,.13,trim)}
    for(const s of sides){
      panel(s,.34,0,.1,l*.54,trim);
      panel(s,hood-.09,.11,.047,.23,metal);
      if(van){
-       panel(s,1.27,-1.25,.61,2.03,0x21569b,-.063);panel(s,1.25,-1.17,.054,1.55,trim);
+       panel(s,1.27,-1.25,.61,2.03,paint,-.063);panel(s,1.25,-1.17,.054,1.55,trim);
        box(0,h+.03,s*.91,w,.091,.1,trim);
        box(s*.57,h+.123,-.44,.13,.11,3.38,metal);
      }
@@ -170,7 +215,7 @@ export function vehicleMesh(type,far=false){
          panel(s,.74,b*.36,.12,.39,trim);
          panel(s,.75,b*.36,.03,.31,metal,.041);
        }
-       if(type===0)box(0,h-.052,b*rear,.94,.058,.23,paint);
+       if(type===0)box(0,h-.052,b*rear,.94,.058,.23,paint,-2);
        if(type===1||sport){
          for(let j=0;j<3;j++)box(s*(a-.09),hood-.04-j*.043,b-.29+j*.087,.16,.09,.29,paint);
          box(s*.58,hood*.45,b+.039,.31,.103,.074,tyre);

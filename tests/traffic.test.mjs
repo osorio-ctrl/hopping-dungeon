@@ -5,8 +5,9 @@ import {loadDorsal} from '../web/leviatham/dorsal.js';
 import {build} from '../web/leviatham/geometry.js';
 import {leviatham,migratingSpine} from '../web/leviatham/motion.js';
 import {worldScale} from '../web/fauna/species.js';
-import {fleet,vehicleMesh} from '../web/leviatham/vehicles.js';
-import {addTraffic,contact,impact,traffic} from '../web/leviatham/traffic.js';
+import {random} from '../web/leviatham/body.js';
+import {fleet,vehicleMesh,paintShop} from '../web/leviatham/vehicles.js';
+import {addTraffic,contact,impact,traffic,motorStride} from '../web/leviatham/traffic.js';
 import {hydraulics} from '../web/leviatham/hydraulics.js';
 
 const model=build(await loadDorsal(async path=>new Blob([await readFile('web/'+path)]).stream()));
@@ -83,19 +84,30 @@ test('Al invertir el lomo se sueltan, caen y caducan. La flota se recupera en se
 });
 test('Inmersión del bestiario con la superficie del solver y las instancias de dibujo',()=>{
  const flow=hydraulics(model),t=addTraffic(model,flow),sim=leviatham();
- const bus=t.cars[0];
+ const bus=t.cars[0],compact=t.cars.find(c=>c.type===0);
+ const original=compact.paint.slice();
  sim.command('Dive');
  const advance=n=>{for(let i=0;i<n;i++){
    sim.step(.1);flow.update(.1,sim.spine);t.update(.1,sim.spine);
  }};
  advance(240);
  assert.equal(bus.state,'float');
+ assert.equal(compact.state,'float');
+ assert.deepEqual(compact.paint,original);
  assert(t.stats.floats>100);
  const [x,y,z]=bus.pos,level=flow.seaAt(x,z)[0];
  assert(Math.abs(y-level)<bus.spec.h*1.5);
  const patches=model.landscape.filter(p=>p.motor&&p.name.startsWith('Tráfico'));
  assert.equal(patches.reduce((sum,p)=>sum+p.instances,0),t.cars.length*2);
  assert(patches.every(p=>p.roots.every(Number.isFinite)));
+ for(const patch of patches.slice(0,2)){
+   const cars=t.cars.filter(c=>c.type===0);
+   assert.equal(patch.instances,cars.length);
+   cars.forEach((c,i)=>{
+     const j=i*motorStride;
+     assert.deepEqual([...patch.roots.slice(j+6,j+8)],c.paint);
+   });
+ }
  advance(160);
  assert.equal(t.cars.length,0);
  advance(240);
@@ -120,5 +132,24 @@ test('Los cruces compartidos siguen dando paso tras varios ciclos de semáforo',
    for(let i=0;i<300;i++)t.update(.2,spine);
    assert(t.stats.removed>start+10);
    assert(t.cars.filter(c=>c.speed>1).length>t.capacity*.25);
+ }
+});
+
+test('Cada modelo agota su paleta antes de repetir y las señales de servicio conservan sus colores',()=>{
+ const next=paintShop(random(1815));
+ const firstChoice=paintShop(random(27))(0)[0];
+ assert.notEqual(paintShop(random(27))(0,[firstChoice])[0],firstChoice);
+ for(const [type,count] of [10,10,8,8,1,1,8,1,1].entries()){
+   const first=Array.from({length:count},()=>next(type));
+   assert.equal(new Set(first.map(([body])=>body)).size,count);
+   assert(first.some(([body])=>body===fleet[type].paint));
+   if(count>1)assert.notDeepEqual(first.at(-1),next(type));
+   else assert.deepEqual(first[0],next(type));
+   for(const far of [false,true]){
+     const {points}=vehicleMesh(type,far),channels=new Set();
+     for(let i=9;i<points.length;i+=11)channels.add(points[i]);
+     assert.equal(channels.has(-1),count>1);
+     assert.equal(channels.has(-2),count>1);
+   }
  }
 });

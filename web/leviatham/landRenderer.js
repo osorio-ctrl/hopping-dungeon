@@ -1,4 +1,4 @@
-import {addTraffic} from './traffic.js';
+import {addTraffic,motorStride} from './traffic.js';
 import {hydraulics} from './hydraulics.js';
 import {leafPixels} from '../flora/leaves.js';
 import {waves} from './waves.js';
@@ -8,7 +8,7 @@ import {withinPatch} from './landscape.js';
 // [position, tint/material, normal or leaf card] plus [root/scale, yaw/pin].
 // Non-vehicle draws alias the unused axes to the root to keep attribute
 // locations consistent on WebGL and Cesium without padding the plant data.
-const layout=motor=>[[3,0],[4,3],[4,7],[4,0],[2,4],[3,motor?6:0],[3,motor?9:0]];
+const layout=motor=>[[3,0],[4,3],[4,7],[4,0],[motor?4:2,4],[3,motor?8:0],[3,motor?11:0]];
 
 export function gardenViewer(gl,model,program,camera,bones){
  const flow=hydraulics(model),cars=addTraffic(model,flow);
@@ -43,7 +43,7 @@ export function gardenViewer(gl,model,program,camera,bones){
      const instanced=i>2,slot=slots[i];
      gl.bindBuffer(gl.ARRAY_BUFFER,instanced?instances.get(roots):meshes.get(mesh));
      gl.enableVertexAttribArray(slot);
-     gl.vertexAttribPointer(slot,n,gl.FLOAT,false,instanced?(p.motor?48:24):44,4*offset);
+     gl.vertexAttribPointer(slot,n,gl.FLOAT,false,instanced?(p.motor?motorStride*4:24):44,4*offset);
      gl.vertexAttribDivisor(slot,instanced?1:0);
    });
    if(mesh.indices)buffer(mesh.indices,gl.ELEMENT_ARRAY_BUFFER);
@@ -58,7 +58,7 @@ export function gardenViewer(gl,model,program,camera,bones){
      if(!withinPatch(p,station,range)||p.count===0||p.instances===0)continue;
      if(p.motor){
        gl.bindBuffer(gl.ARRAY_BUFFER,instances.get(p.roots));
-       gl.bufferSubData(gl.ARRAY_BUFFER,0,p.roots,0,p.instances*12);
+       gl.bufferSubData(gl.ARRAY_BUFFER,0,p.roots,0,p.instances*motorStride);
      }
      if(p.dynamic&&p.uploaded!==flow.version){
        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.get(p.mesh));
@@ -103,7 +103,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
      typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;
    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor).map(([n,offset],index)=>({
      index,vertexBuffer:buffer(index>2?roots:mesh.points,index>2?p.motor:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
-     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor?48:24):44,instanceDivisor:index>2?1:0}))});
+     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
    const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:roots.length/6});
    return {p,cmd};
@@ -115,7 +115,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
      for(const {p,cmd} of batches)if(withinPatch(p,station,distance)&&p.count!==0&&p.instances!==0){
        if(p.motor){
          cmd.instanceCount=p.instances;
-         buffers.get(p.roots).copyFromArrayView(p.roots.subarray(0,p.instances*12));
+         buffers.get(p.roots).copyFromArrayView(p.roots.subarray(0,p.instances*motorStride));
        }
        if(p.dynamic&&p.uploaded!==flow.version){
          const data=p.mesh.points;
