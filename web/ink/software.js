@@ -21,7 +21,7 @@ export function software(canvas,model,blocks){
  }
  parts.push([verts,ids,6]);
  const q=new Float32Array(max(...parts.map(([p,id,k])=>p.length/k))*3);
- let w,h,sky,base,depth,out,img,density,foam,touched,prev='';
+ let w,h,sky,base,depth,out,img,density,foam,front,tmp,touched,prev='';
  const rgb=(r,g,b)=>0xff000000|(min(255,b)<<16)|(min(255,g)<<8)|min(255,r);
  function init(W,H){
    w=canvas.width=W;h=canvas.height=H;prev='';
@@ -44,7 +44,7 @@ export function software(canvas,model,blocks){
    }
    img=ctx.getImageData(0,0,w,h);out=new Uint32Array(img.data.buffer);
    sky=out.slice();base=sky.slice();depth=new Float32Array(w*h);
-   density=new Float32Array(w*h);foam=new Float32Array(w*h);touched=new Int32Array(w*h);
+   density=new Float32Array(w*h);foam=new Float32Array(w*h);front=new Float32Array(w*h).fill(-1e9);tmp=new Float32Array(w*h);touched=new Int32Array(w*h);
  }
  function mesh(p,id,k,X,Y,Z,px,py,pz,ux,uy,uz,fx,fy,fz,scale){
    for(let i=0,j=0;i<p.length;i+=k,j+=3){
@@ -91,6 +91,7 @@ export function software(canvas,model,blocks){
    out.set(base);
    const radius=max(cam.grains?1.15:1.55,(cam.grains?10:34)*m),inv=1/(radius*radius);
    let count=0;
+   const physical=sim.sph&&!cam.grains;
    for(let i=0;i<sim.n;i++){
      const x=sim.x[i]-cam.x,y=sim.y[i]-c*cam.y+s*cam.z,z=sim.z[i]-s*cam.y-c*cam.z;
      const X=w/2+(A*x-B*z)*m,Y=h/2+(B*D*x-C*y+A*D*z)*m,Z=(B*C*x+D*y+A*C*z)*m;
@@ -100,9 +101,29 @@ export function software(canvas,model,blocks){
        for(let l=max(0,ceil(X-radius));l<=min(w-1,X+radius);l++){
          const idx=r*w+l,d=t-(l-X)*(l-X)*inv;
          if(d<=.01||depth[idx]>Z+radius*sqrt(d))continue;
+         if(physical)front[idx]=max(front[idx],Z+radius*sqrt(d));
          if(!density[idx])touched[count++]=idx;
          density[idx]+=.46*d*d;
          foam[idx]+=.46*d*d*(cam.grains?.55+(X+Y-r-l)*.33/radius:f);
+       }
+     }
+   }
+   // Separable depth-aware smoothing, with a capped sample count for CPU.
+   if(physical){
+     const zScale=1/(68*m)**2, stride=max(1,Math.round(radius*.45));
+     for(const step of [1,w]){
+       const src=step===1?front:tmp,dest=step===1?tmp:front;
+       for(let i=0;i<count;i++){
+         const j=touched[i],z=src[j];
+         let sum=0,weights=1;
+         for(let k=-3;k<=3;k++){
+           if(!k)continue;
+           const t=j+k*step*stride;
+           if(!density[t])continue;
+           const dz=src[t]-z,weight=Math.exp(-k*k*.22-dz*dz*zScale);
+           sum+=dz*weight;weights+=weight;
+         }
+         dest[j]=z+sum/weights;
        }
      }
    }
@@ -120,19 +141,28 @@ export function software(canvas,model,blocks){
      const v=sin(px*.041-py*.27+time*1.1+u*1.5);
      const crest=sin(py*.56+px*.13-time*2.1+v*1.6);
      const calm=min(1,max(0,(d-.21)/.34)),weight=.82-.66*calm;
-     const dx=((density[j+1]||0)-(density[j-1]||0))*weight+calm*(.023*u+.014*v);
-     const dy=((density[j+w]||0)-(density[j-w]||0))*weight+calm*(.042*v+.028*crest+.024*u);
+     let dx=((density[j+1]||0)-(density[j-1]||0))*weight+calm*(.023*u+.014*v);
+     let dy=((density[j+w]||0)-(density[j-w]||0))*weight+calm*(.042*v+.028*crest+.024*u);
+     if(physical){
+       const off=max(1,Math.round(m*8)),z=front[j],r=.057/off;
+       const L=front[j-off]-z,R=front[j+off]-z,U=front[j-off*w]-z,D=front[j+off*w]-z;
+       dx=r*((abs(L)<95*m?L:0)-(abs(R)<95*m?R:0));
+       dy=r*((abs(D)<95*m?D:0)-(abs(U)<95*m?U:0));
+       // Fine capillary detail only perturbs lighting. The crest is SPH.
+       dx+=.017*u+.012*v;
+       dy+=.023*v+.017*crest+.013*u;
+     }
      const invNorm=1/sqrt(.013+dx*dx+dy*dy);
-     const l=max(0,(dx*.49+dy*.66+.068)*invNorm);
+     const l=min(1,max(0,(dx*(physical?.36:.49)+dy*.66+(physical?.075:.068))*invNorm));
      const bend=min(6,max(1,m*15))*invNorm;
      const offset=j-Math.round(dx*bend)-w*Math.round(dy*bend);
      const bed=density[offset]>.015 && depth[offset]>-1e9 && depth[j]>-1e9 ? base[offset]:base[j];
-     const thick=min(1.55,d*1.25);
+     const thick=min(1.55,d*(physical?.82:1.25));
      const transmission=max(.0001,cam.clarity)**(.28+1.32*thick);
      const t=min(1,thick*.88);
      const reflection=.08+.32*(1-.114*invNorm)**2;
      const spray=.83*max(0,(f-.36)/.64);
-     const shine=135*l**24;
+     const shine=physical?100*l**30:135*l**24;
      const edge=min(1,(d-.006)/.104);
      const k=edge*edge*(3-2*edge);
      const through=k*(1-spray)*(1-reflection)*transmission;
@@ -146,7 +176,23 @@ export function software(canvas,model,blocks){
        ((here>>16)&255)*a+((bed>>16)&255)*b+(232-56*t)*tint+255*skyWeight+high+k*31*l
      );
    }
-   for(let i=0;i<count;i++)density[touched[i]]=foam[touched[i]]=0;
+   for(let i=0;i<(sim.whiteN||0);i++){
+     const t=i*8,p=sim.white,x=p[t]-cam.x,y=p[t+1]-c*cam.y+s*cam.z,z=p[t+2]-s*cam.y-c*cam.z;
+     const X=w/2+(A*x-B*z)*m,Y=h/2+(B*D*x-C*y+A*D*z)*m,Z=(B*C*x+D*y+A*C*z)*m;
+     const r=max(.9,m*6*p[t+7])*min(1,4*p[t+6]);
+     for(let a=max(0,ceil(Y-r));a<=min(h-1,Y+r);a++)for(let b=max(0,ceil(X-r));b<=min(w-1,X+r);b++){
+       const j=a*w+b;
+       if((b-X)**2+(a-Y)**2<=r*r&&Z>depth[j]&&Z>front[j]-45*m)
+         {
+           const blend=.86-.52*((b-X)**2+(a-Y)**2)/(r*r);
+           const back=out[j],cold=p[t+7]<.5;
+           out[j]=rgb((back&255)*(1-blend)+blend*(cold?141:230),((back>>8)&255)*(1-blend)+blend*251,((back>>16)&255)*(1-blend)+blend*255);
+         }
+     }
+   }
+   for(let i=0;i<count;i++){
+     const j=touched[i];density[j]=foam[j]=0;front[j]=-1e9;
+   }
    ctx.putImageData(img,0,0);
  };
 }

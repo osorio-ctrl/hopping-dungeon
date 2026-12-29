@@ -51,3 +51,53 @@ test('Vertido adicional, límite de capacidad y gravedad sin anclajes',()=>{
   assert.equal(s.n,s.x.length);
   assert.equal(s.poured,s.n+s.lost);
 });
+
+import {SPH} from '../web/ink/sph.js';
+
+test('SPH e Ink empiezan con las mismas posiciones y reciben el mismo impulso',()=>{
+  const a=new Ink(map),b=new SPH(map);
+  assert.deepEqual(a.pack(),b.pack());
+  a.wave();b.wave();
+  for(const k of ['u','v','w'])assert.deepEqual(a[k],b[k]);
+  advance(a,4);advance(b,4);
+  assert.notDeepEqual(a.u,b.u);
+});
+
+test('SPH usa densidad propia, presión simétrica y viscosidad disipativa',()=>{
+  const s=new SPH({seed:[]});
+  s.put(0,0,0,0,0,0);s.put(15,0,0,0,0,0);
+  s.put(250,0,0,0,0,0);
+  s.solve(1/60);
+  assert.ok(s.rho[0]>s.rho[2]&&s.near[0]>s.near[2]);
+  assert.ok(s.u[0]<0 && s.u[0]===-s.u[1]);
+  assert.equal(s.u[2],0);
+  s.v[0]=1;s.v[1]=-1;
+  s.solve(1/60);
+  assert.ok(s.v[0]<1&&s.v[0]>0);
+});
+
+for(const sign of [-1,1])test('SPH con viento, ola y vuelco de '+sign*180+'°',()=>{
+  const s=new SPH(map);
+  advance(s,78);
+  const before=s.whiteN;
+  s.wave();
+  s.wind=.25*sign;
+  advance(s,42);
+  let crest=0;
+  for(let i=0;i<s.n;i++)if(Math.abs(s.x[i]-7300)<500)crest=Math.max(crest,s.y[i]);
+  assert.ok(crest>985);
+  assert.ok(s.whiteN>before);
+  assert.equal(s.pack().length,(s.n+s.whiteN)*4);
+  s.pour();
+  const total=s.poured;
+  s.goal=sign*Math.PI;
+  advance(s,840);
+  assert.equal(s.lost,total);
+  assert.equal(s.whiteN,0);
+  s.goal=0;
+  advance(s,720);
+  assert.equal(s.n,0);
+  s.reset();
+  assert.equal(s.n,s.initial);
+  assert.equal(s.whiteN,0);
+});

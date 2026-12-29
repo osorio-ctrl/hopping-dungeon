@@ -46,7 +46,7 @@ export class Ink {
     this.first=new Int32Array(65536);this.next=new Int32Array(capacity);
     this.buf=new Float32Array(capacity*4);
     this.curl=[new Float32Array(128),new Float32Array(128),new Float32Array(128)];
-    this.cohesion=.54;this.energy=.43;this.reset();
+    this.wind=0;this.cohesion=.54;this.energy=.43;this.reset();
   }
   random(){this.state=(Math.imul(1664525,this.state)+1013904223)>>>0;return this.state/4294967296}
   put(X,Y,Z,U,V,L){
@@ -91,6 +91,19 @@ export class Ink {
       const h=hash(a,b,c);next[i]=first[h];first[h]=i;
     }
   }
+  wave(cx=7300){
+    // Impulse at one bank. Only the initial local velocity is prescribed.
+    const c=cos(this.angle),s=sin(this.angle);
+    for(let i=0;i<this.n;i++){
+      const reach=cx>10500?10:cx<5500?155:330;
+      const a=(this.x[i]-cx)/685,b=(this.z[i]*c-this.y[i]*s+reach)/(cx>10500?72:158);
+      const power=Math.exp(-a*a*a*a-b*b);
+      if(this.life[i]>.23||power<.002)continue;
+      this.w[i]+=power*(440*c+307*s);
+      this.v[i]+=power*(307*c-440*s);
+      this.foam[i]=max(this.foam[i],.37*power);
+    }
+  }
   step(dt){
     this.time+=dt;
     const time=this.time;
@@ -114,6 +127,10 @@ export class Ink {
       const X=x[i],Y=y[i],Z=z[i],A=a[(64+X*.016)&127],B=b[(64+Y*.016)&127],C=c[(64+Z*.016)&127];
       const force=energy*42;
       let U=u[i]+dt*force*(B-C*.51),V=v[i]+dt*(force*(C+A*.68)-530),L=w[i]+dt*force*(A-B*.8);
+      if(this.wind&&life[i]<.38){
+        const gust=.6+.4*sin(time*2.35+X*.0012);
+        L+=dt*this.wind*gust*102;
+      }
       let xx=X+U*dt,yy=Y+V*dt,zz=Z+L*dt;
       // Contact in the moving chart; transform the impulse back to the
       // inertial frame. Never rotate the airborne grains with the terrain.
@@ -132,6 +149,8 @@ export class Ink {
             ny=0;
             if(max(floorY[side],roof[side])>=py-11){nx=xx>X?-1:1;xx=X}
             else {nz=pz>oz?-1:1;pz=oz}
+            // Prevent tunnelling at corners of buildings and steep banks.
+            if(this.sph&&this.map.height(xx,pz)>py+2){xx=X;pz=oz;py=max(py,oldH+11)}
           }else if(gap> -46||oy>=h-4){
             const t=key(xx,pz),cx=clamp((floorY[t-1]-floorY[t+1])/32,-1.55,1.55);
             const cz=clamp((floorY[t-W]-floorY[t+W])/32,-1.55,1.55);
@@ -144,8 +163,10 @@ export class Ink {
             yy=py*cs-pz*sn;zz=pz*cs+py*sn;
             const sy=-omega*zz,sz=omega*yy;
             const impact=min(0,nx*U+gy*(V-sy)+gz*(L-sz));
-            const friction=1/(1+dt*(.78+this.cohesion*.41));
-            const r=impact*(1.03+min(.14,-impact*.00027));
+            const friction=1/(1+dt*(this.sph?.32:.78+this.cohesion*.41));
+            // Fluid-Planet, ResolveCollisionsSDF adapted to a height field.
+            // Project away the inward velocity in the moving surface frame.
+            const r=this.sph?impact:impact*(1.03+min(.14,-impact*.00027));
             U=(U-r*nx)*friction;V=(V-sy-r*gy)*friction+sy;L=(L-sz-r*gz)*friction+sz;
             foam[i]=max(foam[i],min(1,-impact*.004));
           }

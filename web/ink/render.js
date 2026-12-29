@@ -93,7 +93,7 @@ out float frost;
 ${common}
 void main(){
  gl_Position=project(state.xyz);
- gl_PointSize=clamp(ppm*radius*2.,1.8,144.);
+ gl_PointSize=clamp(ppm*radius*2.*(state.w<0.?-.20*state.w:1.),1.8,144.);
  frost=state.w;
 }`;
 const dropFS=`#version 300 es
@@ -105,14 +105,51 @@ out vec4 outColor;
 void main(){
  vec2 p=gl_PointCoord*2.-1.;
  float h=1.-dot(p,p);if(h<0.)discard;
- float front=gl_FragCoord.z-(radius*sqrt(h))/66000.;
+ float front=gl_FragCoord.z-(radius*sqrt(h)*(frost<0.?-.20*frost:1.))/66000.;
+ gl_FragDepth=front;
  if(texelFetch(solid,ivec2(gl_FragCoord.xy),0).r<front-.000003)discard;
  float amount=h*h*.46;
- outColor=vec4(amount,amount*frost,amount*clamp(.6+p.y*.45-p.x*.34,0.,1.),h*.15);
+ outColor=vec4(amount,amount*(frost<0.?4.:frost),amount*clamp(.6+p.y*.45-p.x*.34,0.,1.),h*.15);
+}`;
+// Fluid-Sim BilateralPass.hlsl, adapted to orthographic depth. Pack the
+// intermediate depth for targets without floating-point colour attachments.
+const unpackDepth=`
+float unpackZ(vec4 t){return dot(t.rgb,vec3(1.,1./255.,1./65025.));}
+`;
+const blurFS=`#version 300 es
+precision highp float;
+uniform highp sampler2D src;
+uniform vec2 axis;
+uniform float ppm;
+uniform bool first;
+in vec2 uv;
+out vec4 outColor;
+${unpackDepth}
+float readZ(vec2 v){vec4 t=texture(src,v);return first?t.r:unpackZ(t);}
+void main(){
+ float z=readZ(uv);
+ if(z>=.999){outColor=vec4(1.,0.,0.,1.);return;}
+ float sum=0.,weights=0.;
+ float size=clamp(ppm*33.,1.6,17.);
+ for(int i=-4;i<=4;i++){
+   float off=float(i)*size*.35;
+   float d=readZ(uv+axis*off);
+   float delta=(d-z)*66000./68.;
+   float w=exp(-float(i*i)*.135-delta*delta);
+   sum+=(d-z)*w;weights+=w;
+ }
+ vec3 e=fract((z+sum/weights)*vec3(1.,255.,65025.));
+ outColor=vec4(e-vec3(e.yz,0.)/255.,1.);
 }`;
 const finalFS=`#version 300 es
 precision highp float;
-uniform sampler2D land,water;
+uniform sampler2D land,water,frontMap;
+uniform bool sph;
+${unpackDepth}
+float zDelta(vec2 coord,float z){
+ float d=(unpackZ(texture(frontMap,coord))-z)*66000.;
+ return abs(d)>95.?0.:d;
+}
 uniform vec2 viewport;
 uniform float ppm,clock,clarity;
 uniform bool grains;
@@ -157,14 +194,21 @@ void main(){
    slope*=mix(.82,.16,calm);
    slope+=calm*vec2(.044*u+.028*v,.081*v+.054*crest+.046*u);
    vec3 normal=normalize(vec3(slope,.22));
-   float light=dot(normal,normalize(vec3(.42,.64,.68)));
+   if(sph){
+     float z=unpackZ(texture(frontMap,uv));
+     vec2 grad=vec2(zDelta(uv+du,z)-zDelta(uv-du,z),zDelta(uv+dv,z)-zDelta(uv-dv,z));
+     float stepSize=du.x*viewport.x/ppm;
+     vec2 capillary=vec2(.15*u+.10*v,.20*v+.15*crest+.11*u);
+     normal=normalize(vec3(grad/(2.*stepSize)+capillary,1.));
+   }
+   float light=dot(normal,normalize(vec3(sph?.36:.42,.64,.68)));
    float foam=clamp(waterData.g/d,0.,1.);
    if(grains){
      vec3 color=mix(vec3(.05,.51,.87),vec3(.72,1.,1.),waterData.b/d);
      base=mix(base,color,.95*smoothstep(.015,.1,d));
    }else{
      // Absorption increases with accumulated particle thickness.
-     float depth=clamp(.6*d+1.55*waterData.a,0.,1.55);
+     float depth=clamp((.6*d+1.55*waterData.a)*(sph?.77:1.),0.,1.55);
      float passThrough=pow(max(.0001,clarity),.28+1.32*depth);
      vec2 bent=uv+normal.xy*clamp(ppm*15.,1.,6.)/viewport;
      vec4 bed=texture(land,bent);
@@ -195,7 +239,7 @@ export function makeRenderer(canvas,model){
    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
    return p;
  }
- const land=program(landVS,landFS),drops=program(dropVS,dropFS),final=program(quad,finalFS);
+ const blur=program(quad,blurFS),land=program(landVS,landFS),drops=program(dropVS,dropFS),final=program(quad,finalFS);
  function attr(data,spec,stride,divisor=0){
    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
    for(const [id,size,offset] of spec){
@@ -216,7 +260,7 @@ export function makeRenderer(canvas,model){
  const box=array();
  attr(new Float32Array(blocks),[[0,3,0],[3,3,3],[4,3,6],[5,3,9],[1,3,12],[2,1,15]],16,1);
  attr(new Float32Array(cube),[[6,3,0]],3);
- const ink=array(),positions=attr(16000*16,[[0,4,0]],4);
+ const ink=array(),positions=attr(20200*16,[[0,4,0]],4);
  const unit=(i,t)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)};
  function tex(i){
    const t=gl.createTexture();unit(i,t);
@@ -224,16 +268,16 @@ export function makeRenderer(canvas,model){
    for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
    return t;
  }
- const color=tex(0),depth=tex(1),water=tex(2);
- const island=gl.createFramebuffer(),fluid=gl.createFramebuffer();
+ const color=tex(0),depth=tex(1),water=tex(2),front=tex(3),tmp=tex(4),smooth=tex(5);
+ const island=gl.createFramebuffer(),fluid=gl.createFramebuffer(),scratch=gl.createFramebuffer(),filtered=gl.createFramebuffer();
  let W=0,H=0,previous='';
  function resize(w,h){
    W=canvas.width=w;H=canvas.height=h;previous='';
    gl.viewport(0,0,W,H);
-   for(const [i,frame,t] of [[0,island,color],[1,island,depth],[2,fluid,water]]){
+   for(const [i,frame,t] of [[0,island,color],[1,island,depth],[2,fluid,water],[3,fluid,front],[4,scratch,tmp],[5,filtered,smooth]]){
      unit(i,t);gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
-     gl.texImage2D(gl.TEXTURE_2D,0,i===1?gl.DEPTH_COMPONENT24:gl.RGBA8,W,H,0,i===1?gl.DEPTH_COMPONENT:gl.RGBA,i===1?gl.UNSIGNED_INT:gl.UNSIGNED_BYTE,null);
-     gl.framebufferTexture2D(gl.FRAMEBUFFER,i===1?gl.DEPTH_ATTACHMENT:gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+     gl.texImage2D(gl.TEXTURE_2D,0,(i===1||i===3)?gl.DEPTH_COMPONENT24:gl.RGBA8,W,H,0,(i===1||i===3)?gl.DEPTH_COMPONENT:gl.RGBA,(i===1||i===3)?gl.UNSIGNED_INT:gl.UNSIGNED_BYTE,null);
+     gl.framebufferTexture2D(gl.FRAMEBUFFER,(i===1||i===3)?gl.DEPTH_ATTACHMENT:gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
    }
  }
  const loc=(p,s)=>gl.getUniformLocation(p,s);
@@ -266,10 +310,26 @@ export function makeRenderer(canvas,model){
    gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
    draw(drops);gl.uniform1i(loc(drops,'solid'),1);gl.uniform1f(loc(drops,'radius'),cam.grains?10:34);
    gl.bindVertexArray(ink);gl.bindBuffer(gl.ARRAY_BUFFER,positions);
-   gl.bufferSubData(gl.ARRAY_BUFFER,0,sim.pack());gl.drawArrays(gl.POINTS,0,sim.n);
+   gl.bufferSubData(gl.ARRAY_BUFFER,0,sim.pack());gl.drawArrays(gl.POINTS,0,sim.n+(sim.whiteN||0));
+   if(sim.sph&&!cam.grains){
+     gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);
+     gl.clear(gl.DEPTH_BUFFER_BIT);gl.colorMask(false,false,false,false);
+     gl.drawArrays(gl.POINTS,0,sim.n);
+     gl.colorMask(true,true,true,true);gl.disable(gl.DEPTH_TEST);
+     gl.bindVertexArray(null);gl.useProgram(blur);
+     gl.uniform1f(loc(blur,'ppm'),ppm);
+     for(const i of [0,1]){
+       gl.bindFramebuffer(gl.FRAMEBUFFER,i?filtered:scratch);
+       gl.uniform1i(loc(blur,'first'),i===0);
+       gl.uniform1i(loc(blur,'src'),3+i);
+       gl.uniform2f(loc(blur,'axis'),i?0:1/W,i?1/H:0);
+       gl.drawArrays(gl.TRIANGLES,0,3);
+     }
+   }
    gl.disable(gl.BLEND);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);
    gl.useProgram(final);gl.uniform1i(loc(final,'land'),0);gl.uniform1i(loc(final,'water'),2);
    gl.uniform1f(loc(final,'ppm'),ppm);gl.uniform1f(loc(final,'clock'),sim.time);
+   gl.uniform1i(loc(final,'frontMap'),5);gl.uniform1i(loc(final,'sph'),!!sim.sph);
    gl.uniform1f(loc(final,'clarity'),cam.clarity);
    gl.uniform1i(loc(final,'grains'),cam.grains);gl.uniform2f(loc(final,'viewport'),W,H);
    gl.drawArrays(gl.TRIANGLES,0,3);
