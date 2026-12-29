@@ -797,7 +797,7 @@ async function boot(){
     // A detached view can evict the player's terrain tile. Retain her floor.
     const standing=state.walkZ??surface;
     equipment.beforePose();
-    const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,field.cell(state).heat<-.1);
+    const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);

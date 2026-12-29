@@ -1,10 +1,11 @@
+import {W,H,plane,expression,paint} from './face.js';
 // One design grid unit = 1/40 model unit. The animation library supplies
 // the skeleton, equipment and takes only. No old character surface is kept.
 const {sin,cos,PI,abs,hypot,floor,round,atan2,max,min}=Math;
 const limit=x=>max(0,min(1,x)),tau=2*PI;
 const tones={
  snow:0xfffae6,ivory:0xf4e9cc,flax:0xe4d5b7,shade:0xc5b496,
- face:0xffefd9,blush:0xf3c2a0,ink:0x281e22,iris:0x9e5b36,honey:0xe6a459,
+ cheek:0xffdfc3,face:0xffefd9,blush:0xf3c2a0,ink:0x281e22,iris:0x9e5b36,honey:0xe6a459,
  umber:0x634a40,bark:0x795c4d,fold:0x57423b,trim:0x382c2b,sole:0x242126,
  gold:0xd5985c,light:0xffda97,leather:0x9e6942,boot:0x4a3835,
  coal:0x31282b,pants:0x392f31,teal:0x54716c,moss:0x75958b,deep:0x374a4a,
@@ -57,70 +58,38 @@ function sculpture(mesh,step){
  }
  return {shape,finish};
 }
-// The face is a continuous shaded surface. Thin curved panels follow its
-// contour, with the eyes weighted to the original blinking joint.
+// A continuous, flush front on the voxel shell. Bake a neutral print into
+// the vertex colors as well for GLB readers with no runtime shader.
 function portrait(mesh){
- const pow=(x,n)=>Math.sign(x)*abs(x)**n;
- const rgb=c=>[16,8,0].map(b=>linear(((c>>b)&255)/255));
- function patch(nx,ny,bone,at,paint,reverse=false){
-   const first=mesh.p.length/3;
-   for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
-     const u=i/nx,v=j/ny,p=at(u,v),q=at(u+.0001,v),r=at(u,v+.0001);
-     const a=q.map((x,k)=>x-p[k]),b=r.map((x,k)=>x-p[k]);
-     const n=a.map((x,k)=>a[(k+1)%3]*b[(k+2)%3]-a[(k+2)%3]*b[(k+1)%3]);
-     const l=(hypot(...n)||1)*(reverse?-1:1);
-     const color=paint(u,v,p);
-     for(let k=0;k<3;k++){
-       const x=p[k]/40;mesh.p.push(x);mesh.n.push(n[k]/l);
-       mesh.c.push(round(65535*limit(color[k])));
-       mesh.min[k]=min(mesh.min[k],x);mesh.max[k]=max(mesh.max[k],x);
-     }
-     mesh.c.push(65535);mesh.j.push(bone,0,0,0);mesh.w.push(255,0,0,0);
-     if(i&&j){
-       const d=first+j*(nx+1)+i,c=d-1,b=d-nx-1,a=b-1;
-       mesh.ix.push(...(reverse?[a,d,b,a,c,d]:[a,b,d,a,d,c]));
-     }
+ const pixels=paint(expression()(0));
+ for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+   const inset=j<2?14:j<4?9:j<7?5:j<10?2:0;
+   if(i<inset||i>=W-inset)continue;
+   const offset=4*(j*W+i),start=mesh.p.length/3;
+   const rgb=[0,1,2].map(k=>round(65535*linear(pixels[offset+k]/255)));
+   for(const [x,y] of [[0,0],[1,0],[1,1],[0,1]]){
+     mesh.p.push(((i+x)/6-6)/40,(43+(j+y)/6)/40,plane/40);
+     mesh.n.push(0,0,1);mesh.c.push(...rgb,65535);
+     mesh.j.push(4,0,0,0);mesh.w.push(255,0,0,0);
    }
+   mesh.ix.push(start,start+1,start+2,start,start+2,start+3);
  }
- const width=y=>7.66*(1-.12*limit((48-y)/6));
- const front=(x,y)=>.65+6.84*max(.001,1-abs(x/width(y))**3-abs((y-49.64)/7.69)**3)**(1/3);
- const skin=rgb(0xffefdb);
- patch(80,44,4,(u,v)=>{
-   const a=tau*u,t=(v-.5)*PI,y=49.64+7.69*pow(sin(t),2/3),r=pow(cos(t),2/3);
-   return [width(y)*pow(sin(a),2/3)*r,y,.65+6.84*pow(cos(a),2/3)*r];
- },(u,v,[x,y,z])=>{
-   const blush=Math.exp(-((abs(x)-4.48)**2+(y-46.08)**2*3)/2.1);
-   const light=.80+.21*limit(z/6.2)-.11*limit((y-49)/2)-.08*limit((44-y)/2);
-   return skin.map((c,i)=>c*(light-blush*[0,.16,.20][i]));
- });
- function panel(x,y,w,h,z,c,bone=6,tilt=0,corner=.16){
-   const base=rgb(c);
-   patch(16,10,bone,(u,v)=>{
-     const a=u*2-1,b=v*2-1;
-     const X=x+w*a*(1-corner*abs(b)**4),Y=y+h*b+tilt*a;
-     return [X,Y,front(X,Y)+z];
-   },(u,v)=>base.map(k=>k*(bone===6?.99-.1*v:1)));
- }
- for(const s of [-1,1]){
-   const x=s*3.5;
-   panel(x,48.03,2.01,1.87,.075,0xfffcf3,6,-s*.025,.22);
-   panel(x-.21*s,48,1.42,1.83,.127,0x57372b,6,0,.21);
-   const amber=rgb(0xe4a657),brown=rgb(0x65361e);
-   patch(16,10,6,(u,v)=>{
-     const X=x-.21*s+1.23*(2*u-1)*(1-.23*(2*v-1)**4),Y=46.36+3.26*v;
-     return [X,Y,front(X,Y)+.17];
-   },(u,v)=>amber.map((a,i)=>a+(brown[i]-a)*v));
-   panel(x-.2*s,48.12,.91,.22,.23,0x291c1b,6,0,.25);
-   panel(x-.84,48.85,.17,.18,.29,0xfff4d8);
-   panel(x,49.72,2.14,.35,.22,0x2b2024,6,-s*.12,.07);
-   panel(x+1.94*s,49.3,.18,.43,.21,0x2b2024);
-   panel(x-.19*s,50.73,1.38,.105,.12,0x987d67,4,-s*.2);
- }
- panel(.16,44.5,.48,.105,.075,0x87574a,4,-.055);
- panel(-.12,45.76,.19,.09,.07,0xfff9e8,4);
 }
 function head(mesh){
  portrait(mesh);
+ // Stepped jaw, full cheeks and temples, with the front recessed below the print.
+ const begin=mesh.p.length;
+ const shell=sculpture(mesh,.8);
+ for(let j=53;j<=69;j++){
+   const half=[3,5,7,8,9,9,9,9,9,9,9,9,9,9,8,7,6][j-53];
+   for(let i=-half;i<=half;i++){
+     const depth=8-max(0,abs(i)-7)**2-(j===53?1:0);
+     for(let k=-depth+2;k<=depth;k++)
+       shell.shape(i*.8,j*.8,k*.8,.41,.41,.41,4,k===depth&&abs(i)>7?'cheek':'face',4);
+   }
+ }
+ shell.finish();
+ for(let i=begin+2;i<mesh.p.length;i+=3)if(mesh.p[i]>0)mesh.p[i]*=(plane-.018)/6.8;
  const {shape:q,finish}=sculpture(mesh,.65);
  // A tapered cup below each horn, with a rolled rim and recessed concha.
  for(const s of [-1,1]){
@@ -137,7 +106,7 @@ function head(mesh){
    q(s*7.6,46.4,4.2,1.24,.37,1,3,'light',4);
  }
  // Layered hair cap, staggered fringe, winged locks and a short nape.
- q(0,52,-1,8.8,7.55,8.15,2.65,(x,y,z)=>z>2&&y<50.7&&abs(x)<6.5?null:y<47?'shade':y<50?'flax':y>56?'snow':'ivory',4);
+ q(0,52,-1,8.8,7.55,8.15,2.85,(x,y,z)=>z>2&&y<50.7&&abs(x)<6.5?null:y<47?'shade':y<50?'flax':y>56?'snow':'ivory',4);
  for(const s of [-1,1]){
    for(let j=0;j<3;j++)for(let k=0;k<8;k++){
      const t=k/7;
@@ -151,7 +120,7 @@ function head(mesh){
  }
  for(let j=-2;j<=2;j++)for(let k=0;k<=10;k++){
    const t=k/10;
-   q(3.2*j+1-2.3*t,54.7-(j===0?7.8:j===1?5.8:5.1)*t,6.25+2.15*t-.38*abs(j),
+   q(3.2*j+1-2.3*t,55.4-(j===0?7.7:j===1?4.25:3.9)*t,6.25+2.15*t-.38*abs(j),
      2.8-2.38*t,2.6-2.15*t,1.53-.82*t,3,k===10?'flax':j%2?'ivory':'snow',4);
  }
  for(const s of [-1,1])for(let i=0;i<=16;i++){

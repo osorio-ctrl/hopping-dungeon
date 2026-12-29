@@ -39,6 +39,12 @@
 <output id="windSpeed" for="crosswind">0 m/s</output></label>
 <nav id="clips" aria-label="Acciones de el Errante"></nav>
 
+<div class="mimic">
+<label for="mood">Expresión</label>
+<select id="mood"><option value="auto">Automática</option><option value="joy">Alegría</option><option value="sad">Tristeza</option><option value="startle">Sorpresa</option><option value="anger">Rabia</option><option value="effort">Esfuerzo</option><option value="neutral">Neutral</option></select>
+<button id="shut" aria-pressed="false">Cerrar ojos</button>
+<label for="intensity">Intensidad</label><input id="intensity" type="range" min="0" max="100" value="100">
+</div>
 </aside>
 </main>
 <script type="module" src="./mage/viewer.js"></script>

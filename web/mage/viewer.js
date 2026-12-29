@@ -1,3 +1,4 @@
+import {W,H,plane,expression,paint} from './face.js';
 import {toolbelt} from './toolbelt.js';
 import {weaponMesh,swordGrip,bowLine,forward,shot,fly} from './weapons.js';
 import {errantGlb,actions as labels,duration as actionDuration} from './errant.js';
@@ -23,6 +24,18 @@ const belt=gl?toolbelt($('stage')):null,tools=weaponMesh();
 const tool=belt?.tool;
 if(tool)tool.preview=true;
 let report,projectile;
+const animate=expression(),pixels=paint(animate(0));
+let look,closed=false;
+canvas.addEventListener('pointermove',e=>{
+ const r=canvas.getBoundingClientRect();
+ look={x:((e.clientX-r.left)/r.width-.5)*2.65,y:(.5-(e.clientY-r.top)/r.height)*2.45};
+ dirty=true;
+});
+canvas.addEventListener('pointerleave',()=>{look=null});
+$('mood').onchange=$('intensity').oninput=()=>{dirty=true};
+$('shut').onclick=()=>{
+ closed=!closed;$('shut').setAttribute('aria-pressed',String(closed));dirty=true;
+};
 function gpu(){
 function shader(type,source){let s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 const pr=gl.createProgram();
@@ -38,17 +51,19 @@ uniform vec3 center;
 uniform vec4 cam;
 uniform vec2 ratio;
 out vec3 col,n,p,v;
+out float printed;
 vec3 turn(vec3 a){
  vec3 b=vec3(cam.x*a.x+cam.y*a.z,a.y,-cam.y*a.x+cam.x*a.z);
  return vec3(b.x,cam.z*b.y-cam.w*b.z,cam.w*b.y+cam.z*b.z);
 }
 void main(){
+ printed=0.;
  if(kind==-1){
    v=turn(vec3(-pos.y,pos.z,pos.x)*(40./2.15)-center);
    gl_Position=vec4(v.xy*ratio+vec2(0.,.032),-v.z/130.,1.);
    col=color.rgb;return;
  }
- p=pos*40.;
+ p=pos*40.;printed=abs(p.z-${plane})<.004?1.:0.;
  mat4 bone=skin[int(joints.x)]*weights.x;
  bone+=skin[int(joints.y)]*weights.y+skin[int(joints.z)]*weights.z+skin[int(joints.w)]*weights.w;
  v=turn((bone*vec4(pos,1.)).xyz*40.-center);
@@ -59,16 +74,24 @@ void main(){
 gl.attachShader(pr,shader(gl.FRAGMENT_SHADER,`#version 300 es
 precision highp float;
 in vec3 col,n,p,v;
+in float printed;
 uniform highp int kind;
+uniform sampler2D portraitMap;
 out vec4 frag;
 void main(){
  vec3 rgb=col;
  if(kind==2)rgb=col*1.32+.07;
  if(kind==1)rgb+=vec3(.06,.005,.015);
+ if(printed>.99)rgb=texture(portraitMap,(p.xy-vec2(-6.,43.))/vec2(12.,9.)).rgb;
  frag=vec4(rgb,1.);
 }`))
 gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));gl.useProgram(pr);
 const loc=name=>gl.getUniformLocation(pr,name),cam=loc("cam"),ratio=loc("ratio"),kind=loc("kind")
+const ink=gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D,ink);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,W,H,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
 const mesh=data.meshes.map(m=>{
  const q=m.primitives[0],vao=gl.createVertexArray();gl.bindVertexArray(vao);
  function buffer(i,target){
@@ -85,6 +108,7 @@ gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE)
 const palette=loc('skin[0]'),centerLoc=loc('center');
 return (pose,center,cx,sx,cy,sy,unit,visible)=>{
  const w=canvas.width,h=canvas.height;
+ gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
  gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.uniform4f(cam,cx,sx,cy,sy);
  gl.uniform3fv(centerLoc,center);
@@ -102,7 +126,7 @@ return (pose,center,cx,sx,cy,sy,unit,visible)=>{
  }
 };
 }
-const render=gl?gpu():software(canvas,binary,data,offset);
+const render=gl?gpu():software(canvas,binary,data,offset,pixels);
 function visible(name){
  return name!=='Asiento'||action==='Sit';
 }
@@ -157,6 +181,7 @@ function draw(dt=0){
  const cx=Math.cos(yaw),sx=Math.sin(yaw),cy=Math.cos(pitch),sy=Math.sin(pitch);
  const center=[0,centers[action]||36,0];
  previewAction(dt);
+ paint(animate(dt||.05,{action,tool,look:look&&{x:look.x*cx,y:look.y},closed,mood:$('mood').value,strength:+$('intensity').value/100}),pixels);
  tools.clear();
  const joints=report.joints;
  if(tool?.shield)tools.shield(joints[26],Math.PI/2,tool.block);
@@ -252,7 +277,7 @@ $('bones').onclick=()=>{
  showBones=!showBones;$('bones').setAttribute('aria-pressed',String(showBones));
  $('skeleton').style.display=showBones?'block':'none';dirty=true;
 };
-$('face').onclick=()=>{portrait=!portrait;$('face').setAttribute('aria-pressed',String(portrait));zoom=1;dirty=true;};
+$('face').onclick=()=>{portrait=!portrait;if(portrait){manual=true;rotate(false);yaw=0;pitch=0}$('face').setAttribute('aria-pressed',String(portrait));zoom=1;dirty=true;};
 $('reset').onclick=()=>{portrait=false;$('face').setAttribute('aria-pressed','false');manual=false;rotate(false);yaw=angle[action]??.52;pitch=.14;zoom=1;dirty=true;};
 const points=new Map(),lim=(x,a,b)=>Math.min(b,Math.max(x,a));
 function distance(){let [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y);}
@@ -299,6 +324,8 @@ window.onkeydown=e=>{
  if(e.key==='-')scale(.91);
 };
 change(Object.hasOwn(labels,query.get('action'))?query.get('action'):'Idle',false);
+if(query.get('face')==='1')$('face').click();
+if([...$('mood').options].some(o=>o.value===query.get('mood')))$('mood').value=query.get('mood');
 $('msg').hidden=true;resize();draw();requestAnimationFrame(tick);
 }
 start().catch(e=>{$('msg').textContent='No se pudo abrir el personaje. '+e.message;console.error(e);});

@@ -1,6 +1,7 @@
+import {W,plane} from './face.js';
 // Same GLB, bone palette, weights and orthographic projection as the GPU path.
 // Render only when WebGL2 is not available.
-export function software(canvas,binary,data,offset){
+export function software(canvas,binary,data,offset,ink){
  const ctx=canvas.getContext('2d');
  let image,zbuffer;
  function read(index){
@@ -53,13 +54,15 @@ export function software(canvas,binary,data,offset){
        const x0=Math.max(0,Math.ceil(Math.min(ax,q[b],q[c])-.5)),x1=Math.min(w-1,Math.floor(Math.max(ax,q[b],q[c])-.5));
        if(x0>x1)continue;
        const y0=Math.max(0,Math.ceil(Math.min(ay,q[b+1],q[c+1])-.5)),y1=Math.min(h-1,Math.floor(Math.max(ay,q[b+1],q[c+1])-.5));
+       const print=Math.abs(v[a+2]*40-plane)<.004;
+       const color=print?4*(Math.round((v[a+1]*40-43)*6)*W+Math.round((v[a]*40+6)*6)):0;
        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
          const u=((x+.5-ax)*cy-(y+.5-ay)*cx)/det,t=((y+.5-ay)*bx-(x+.5-ax)*by)/det;
          if(u<-.00001||t<-.00001||u+t>1.00001)continue;
          const f=1-u-t,depth=q[a+2]*f+q[b+2]*u+q[c+2]*t,p=y*w+x;
          if(depth<=zbuffer[p])continue;
          zbuffer[p]=depth;
-         for(let k=0;k<3;k++)pixels[4*p+k]=rgb[a+k]*f+rgb[b+k]*u+rgb[c+k]*t;
+         for(let k=0;k<3;k++)pixels[4*p+k]=print?ink[color+k]:rgb[a+k]*f+rgb[b+k]*u+rgb[c+k]*t;
          pixels[4*p+3]=255;
        }
      }

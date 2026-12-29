@@ -62,3 +62,9 @@ aside{max-height:100%;min-height:0;overflow:auto}
 #breeze{display:flex;align-items:center;gap:10px;margin-top:12px;color:#cee2d8;font-size:12px}
 #crosswind{min-width:56px;flex:1;width:auto;margin:0;accent-color:var(--gold)}
 #windSpeed{font-size:11px;letter-spacing:0;text-align:right;min-width:66px}
+
+
+.mimic{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:7px;margin-top:12px;border-top:1px solid #ffffff20;padding-top:10px;font-size:12px;color:#cee2d8}
+.mimic :is(button,select){font-size:12px;padding:7px 5px;min-width:0}
+.mimic input{grid-column:2/-1;min-width:0;margin:3px 0}
+#shut[aria-pressed=true]{background:var(--gold);color:#211822}

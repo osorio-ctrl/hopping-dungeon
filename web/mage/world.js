@@ -1,3 +1,4 @@
+import {gaze} from './face.js';
 import {mageGrid} from '../combat/volume.js';
 import {bindAttribute,mageCuts,bindMage} from '../combat/skin.js';
 import {errantGlb,actions as labels,duration as actionDuration} from './errant.js';
@@ -102,7 +103,7 @@ export function mage(C,scene,query,widget,inLake){
       silhouette(C,scene,actor,cuts.silhouette);
       actor.errorEvent.addEventListener(unavailable);
     }).catch(unavailable);
-  function tick(state,surface,moving,dt,sample,air,frozen){
+  function tick(state,surface,moving,dt,sample,air,frozen,animals){
     const {lon,lat,range,heading,travel}=state,free=state.free||state.map;
     if(!actor||failed)return false;
     const water=!state.deck&&!frozen&&(state.body.swimming||surface<.2||inLake(lon,lat));
@@ -134,6 +135,8 @@ export function mage(C,scene,query,widget,inLake){
     clock=(clock+dt*(body?.rate??1))%duration;
     debug=step(action,body?.phase??clock/duration,dt,state,facing,base,sample,air,null,body);
     bindMage(state,grid,height,facing,rig.palette(),scene.fragment);
+    debug.face=cuts.express(dt,{action,tool,look:gaze(state,animals,height,Math.PI/2-facing),
+      danger:state.danger,wound:state.wound?.version,parry:state.parry});
     debug.height=height;
     debug.swimming=action==='Swim'||!!state.body.swimming;
     return true;

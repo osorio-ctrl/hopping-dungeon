@@ -1,3 +1,4 @@
+import {W,H,plane,paint,expression} from '../mage/face.js';
 import {bindBody} from './injury.js';
 import {wildlifeGrid} from './volume.js';
 
@@ -43,20 +44,32 @@ export function bindAttribute(bytes){
 }
 export function mageCuts(C,scene){
   const sheet=cutSheet(C,scene.context);
+  const animate=expression(),pixels=paint(animate(0));
+  const portrait=new C.Texture({context:scene.context,width:W,height:H,flipY:false,
+    sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.NEAREST,magnificationFilter:C.TextureMagnificationFilter.NEAREST})});
+  const source={width:W,height:H,arrayBufferView:pixels};
+  portrait.copyFrom({source});
   const shader=new C.CustomShader({
-    uniforms:{u_wounds:{type:C.UniformType.SAMPLER_2D,value:new C.TextureUniform({typedArray:new Uint8Array(4),width:1,height:1})},
+    uniforms:{u_portrait:{type:C.UniformType.SAMPLER_2D,value:new C.TextureUniform({typedArray:new Uint8Array(4),width:1,height:1})},
+      u_wounds:{type:C.UniformType.SAMPLER_2D,value:new C.TextureUniform({typedArray:new Uint8Array(4),width:1,height:1})},
       u_injured:{type:C.UniformType.FLOAT,value:0}},
-    varyings:{v_bindRest:C.VaryingType.VEC3},
+    varyings:{v_paint:C.VaryingType.FLOAT,v_bindRest:C.VaryingType.VEC3},
     vertexShaderText:`void vertexMain(VertexInput vsInput,inout czm_modelVertexOutput vsOutput){
       v_bindRest=vsInput.attributes.bindrest;
+      v_paint=abs(v_bindRest.z*40.-${plane})<.004?1.:0.;
     }`,
     fragmentShaderText:cutGLSL+`
     void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material){
+      if(v_paint>.99){
+        vec2 uv=(v_bindRest.xy*40.-vec2(-6.,43.))/vec2(12.,9.);
+        material.diffuse=pow(texture(u_portrait,uv).rgb,vec3(2.2));
+      }
       if(u_injured>.5&&missingBlock(u_wounds,(v_bindRest+vec3(.9,0.,.9))/.05625,0,ivec2(32)))discard;
     }`
   });
+  shader.uniformMap.u_portrait=()=>portrait;
   shader.uniformMap.u_wounds=()=>sheet.texture;
-  scene.primitives.add({update(){},isDestroyed:()=>false,destroy(){sheet.destroy();shader.destroy()}});
+  scene.primitives.add({update(){},isDestroyed:()=>false,destroy(){sheet.destroy();portrait.destroy();shader.destroy()}});
   const silhouette=cutGLSL+`
     uniform sampler2D u_wounds;
     uniform float u_injured;
@@ -65,7 +78,11 @@ export function mageCuts(C,scene){
       if(u_injured>.5&&missingBlock(u_wounds,(v_bindRest+vec3(.9,0.,.9))/.05625,0,ivec2(32)))discard;
       out_FragColor=vec4(.56,.43,.28,1.);
     }`;
-  return {shader,silhouette,sync(w){shader.setUniform('u_injured',w?1:0);if(w)sheet.sync(w)}};
+  return {shader,silhouette,express(dt,input){
+    const current=animate(dt,input);
+    if(dt>0){paint(current,pixels);portrait.copyFrom({source})}
+    return current;
+  },sync(w){shader.setUniform('u_injured',w?1:0);if(w)sheet.sync(w)}};
 }
 export function bindMage(state,grid,height,facing,matrices,emit){
   const s=Math.sin(facing),c=Math.cos(facing);
