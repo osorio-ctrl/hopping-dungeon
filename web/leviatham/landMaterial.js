@@ -15,7 +15,7 @@ export function landVertex(globe){
  in vec4 placement;
  in vec3 carForward,carUp;
  ${globe?`uniform vec4 course;
- uniform vec3 centres[${count}],tangents[${count}];
+ uniform vec3 centres[${count}],tangents[${count}],dorsals[${count}];
  uniform float clock;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
  uniform sampler2D waterTile;
  out vec3 tint,chart,surfaceView;
@@ -65,7 +65,7 @@ export function landVertex(globe){
    float f=x*.005-float(n);
    ${globe?`
    vec3 dir=normalize(mix(tangents[n],tangents[n+1],f));
-   vec3 lateral=normalize(cross(dir,vec3(0.,1.,0.)));
+   vec3 lateral=normalize(cross(dir,mix(dorsals[n],dorsals[n+1],f)));
    mat3 frame=mat3(dir,cross(lateral,dir),lateral);
    vec3 origin=mix(centres[n],centres[n+1],f);
    vec3 back=vec3(-course.xy,0.);

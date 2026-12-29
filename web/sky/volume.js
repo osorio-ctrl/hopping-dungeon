@@ -29,6 +29,21 @@ float pathLimit(){
   vec4 q=czm_windowToEyeCoordinates(gl_FragCoord.xy,z);
   return length(q.xyz/q.w)*.001;
 }
+// Shared by the reduced cloud pass and the full-resolution composite.
+// x = cloud base, y = thickness, z = transition to orbital weather.
+vec3 cloudBand(float alt){
+  float farView=smoothstep(40.,260.,alt);
+  return vec3(mix(band.xy,vec2(2.,6.),farView),farView);
+}
+// The closest approach of the *visible* ray segment to the ellipsoid.
+// A sample from a neighbouring sky pixel must not cover a nearer object.
+bool beforeClouds(vec3 o,vec3 ray,float distanceKm,float top){
+  vec3 v=ray*scaleEarth;
+  float t=clamp(-dot(o,v)/dot(v,v),0.,distanceKm);
+  vec3 closest=o+v*t;
+  float r=radius+top;
+  return dot(closest,closest)>r*r;
+}
 float field3(vec3 p){
   vec3 i=mod(floor(p),256.),f=fract(p);f=f*f*(3.-2.*f);
   vec2 v=textureLod(turbulence,(i.xy+vec2(37.,17.)*i.z+f.xy+.5)/256.,0.).rg;
@@ -141,12 +156,11 @@ void main(){
   float limit=pathLimit()*length(rd*scaleEarth);
   float proj=dot(o,v),eye2=dot(o,o),alt=length(o)-radius;
   if(limit<.04||alt+limit<band.x)return;
-  float farView=smoothstep(40.,260.,alt);
-  float base=mix(band.x,2.,farView),width=mix(band.y,6.,farView);
+  vec3 layerBounds=cloudBand(alt);
+  float base=layerBounds.x,width=layerBounds.y,farView=layerBounds.z;
   vec2 outer=hits(base+width,proj,eye2),inner=hits(base,proj,eye2);
-  // Each reduced pixel covers several terrain depths. At orbital scale
-  // use the analytic limb rather than a neighbouring depth sample.
-  if(alt>40.)limit=mix(limit,outer.y,farView);
+  // Always stop at the first opaque hit. For sky pixels pathLimit()
+  // already returns infinity, so the far limb still bounds the volume.
   float start=max(0.,outer.x),end=min(outer.y,limit);
   if(inner.x<0.&&inner.y>0.)start=max(start,inner.y);
   if(inner.x>=0.)end=min(end,inner.x);

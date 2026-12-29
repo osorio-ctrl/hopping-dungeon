@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PNG} from 'pngjs';
-import {migration,period,wakePath,basinDistance,basinWeight} from '../web/leviatham/migration.js';
+import {migration,period,wakePath,basinDistance,basinWeight,nextPassage,dives as sites} from '../web/leviatham/migration.js';
 import {leviatham,migratingSpine,spacing,count} from '../web/leviatham/motion.js';
+import {section} from '../web/leviatham/body.js';
 import {followPose} from '../web/leviatham/world.js';
 import {depthAt} from '../web/anywater/depth.js';
 import {sample} from '../web/world.js';
@@ -55,7 +56,7 @@ test('World displacement matches the 1x bestiary in all four modes',()=>{
  assert(events.Space>40&&events.Breach>80);
 });
 
-test('second-by-second positions clear terrain, with eight offshore dives and room for the camera',()=>{
+test('second-by-second positions clear terrain, with charted offshore dives and room for the camera',()=>{
  const data=PNG.sync.read(readFileSync('web/maps/terrain.png')).data;
  let dives=0,below=migration(start-1000).z<0;
  for(let h=0;h*1000<period;h++){
@@ -73,7 +74,8 @@ test('second-by-second positions clear terrain, with eight offshore dives and ro
      if(p.z< -2300)assert.ok(camera.altitude<0);
    }
  }
- assert.equal(dives,8);
+ assert.equal(dives,sites.length+Math.floor(sites.length/2));
+ assert(sites.length>=50);
  assert.equal(basinWeight(basinDistance(-38.6,-3.5)),0);
  assert.ok(depthAt(data,migration(start),true)<20);
 });
@@ -104,4 +106,84 @@ test('migrating and bestiary rigs share the same neutral pose and articulated sp
    const delta=[0,1,2].map(k=>moved[n+k]-moved[n+k-16]);
    assert.ok(Math.abs(Math.hypot(...delta)-spacing)<.002);
  }
+});
+
+test('The live route rolls its spine, banks into real turns and recovers',()=>{
+ const solve=migratingSpine();
+ function at(action,t){
+   const p=migration(start+nextPassage(start,action)+t*1000);
+   const bones=solve(p.beat,p.pitch,p).slice();
+   assert(bones.every(Number.isFinite));
+   for(let i=16;i<bones.length;i+=16){
+     const dx=[12,13,14].map(k=>bones[i+k]-bones[i+k-16]);
+     assert(Math.abs(Math.hypot(...dx)-spacing)<.002);
+   }
+   return {p,bones,head:bones[5],city:bones[16*22+5],tail:bones[16*72+5]};
+ }
+ const jump=at('Breach',13),apex=at('Breach',17);
+ assert(jump.head<-.9&&jump.tail>.25);
+ assert(apex.p.z>=17300-1&&apex.city<-.8);
+ assert(at('Breach',26).head>.95);
+ assert(Math.abs(at('Side',14).city)<.08);
+ assert(at('Back',14).city<-.9&&at('Back',26).city>.9);
+ const l=at('Left',4),r=at('Right',4);
+ assert(l.p.angular<-.15&&r.p.angular>.15);
+ assert(l.bones[14]<-800&&r.bones[14]>800);
+ assert(l.p.bank>.35&&r.p.bank<-.35);
+ assert(at('Space',39).p.z>=83500);
+});
+test('A dive carries the full body and tracking camera below sea level before surfacing',()=>{
+ const t=start+nextPassage(start,'Dive'),solve=migratingSpine();
+ assert(migration(t).z>6000);
+ assert(migration(t+39000).vertical<0);
+ assert(migration(t+88000).vertical>0);
+ assert(migration(t+127000).z>6000);
+ const p=migration(t+64000),bones=solve(p.beat,p.pitch,p);
+ assert(followPose(p,1.78).altitude<0);
+ for(let i=0;i<count;i++){
+   const [,half,centre]=section(Math.min(13600,i*spacing));
+   const y=p.z+bones[16*i+13]+centre;
+   assert(y+half<0&&y-half> -5300);
+   if(i>=14&&i<=29)assert(y+1700<0);
+ }
+});
+
+test('Marine breaches clear the water, invert in air and re-enter the same deep basin',()=>{
+ const data=PNG.sync.read(readFileSync('web/maps/terrain.png')).data;
+ const solve=migratingSpine();
+ let utc=start;
+ for(let n=0;n<Math.floor(sites.length/2);n++){
+   utc+=nextPassage(utc,'WaterBreach');
+   assert(utc<start+period);
+   let crossings=0,under=true;
+   for(let j=0;j<=44;j+=.5){
+     const p=migration(utc+j*1000),s=solve(p.beat,p.pitch,p);
+     const floor=depthAt(data,p);
+     assert(floor>5000);
+     if((p.z<0)!==under){crossings++;under=!under}
+     for(let i=0;i<count;i++){
+       const [,half,c]=section(Math.min(13600,i*spacing));
+       const h=p.z+Math.cos(p.pitch)*s[16*i+13]-Math.sin(p.pitch)*s[16*i+12];
+       assert(h-half-Math.abs(c)>-floor);
+       if(j===0||j===44)assert(h+half+Math.abs(c)<0);
+       if(j===22)assert(h-half-Math.abs(c)>0);
+     }
+     if(j===22)assert(s[22*16+5]<-.9);
+   }
+   assert(under&&crossings===2);
+   utc+=45000;
+ }
+});
+test('Bestiary Salto during Océano goes back below water after the dorsal roll',()=>{
+ const sim=leviatham();
+ sim.command('Dive');sim.step(8);sim.command('Breach');
+ const stages=new Set();
+ let inverted=false,submergedAgain=false;
+ for(let i=0;i<430;i++){
+   sim.step(.2);stages.add(sim.stage);
+   if(sim.height>5000&&sim.at(4600).Y[1]<-.8)inverted=true;
+   if(inverted&&sim.height< -2700&&sim.at(14400).p[1]< -1500)submergedAgain=true;
+ }
+ assert(stages.has('takeoff')&&stages.has('splash')&&inverted&&submergedAgain);
+ assert.equal(sim.mode,'Drift');
 });

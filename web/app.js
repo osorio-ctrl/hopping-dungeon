@@ -1,4 +1,5 @@
 import {liveOcean} from './water/live.js';
+import {nextPassage} from './leviatham/migration.js';
 import {worldBoss,followPose} from './leviatham/world.js';
 import {depthAt,buoyancy} from './anywater/depth.js';
 import {seabed} from './anywater/bed.js';
@@ -298,13 +299,16 @@ async function boot(){
     }
     menu.toggle();
   },ground);
-  function trackBoss(){
+  function trackBoss(action){
     flight.toggle(true);
     if(!state.free)return;
     delete state.free.initialAGL;
-    watching={boss:true};setSpin(false);dome.ui.reset();
+    const offset=nextPassage(Date.now(),action);
+    if(offset)$('bossAction').value=action;
+    watching={boss:true,offset};setSpin(false);dome.ui.reset();
   }
   if($('inkView'))$('inkView').onclick=()=>location.assign('./leviatham-ink.html');
+  $('seeBossAction').onclick=()=>{trackBoss($('bossAction').value);if(menu.open)menu.toggle()};
   $('trackBoss').onclick=()=>{trackBoss();if(menu.open)menu.toggle()};
   // Observe a real member of the population. The first camera input releases
   // tracking, and returning to the mage leaves her exactly where she was.
@@ -537,11 +541,11 @@ async function boot(){
       if(playing)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
     const moving=!menu.open&&!state.free&&!spells.ui.open&&!help.open&&move(dt);
-    boss.locate(Date.now());boss.tracking=false;
+    boss.locate(Date.now()+(watching?.offset||0));boss.tracking=false;
     observe();
     const status=$('bossStatus'),p=boss.pose;
     if((menu.open||boss.tracking)&&frames%12===0){
-      status.textContent=p.stage+' · '+p.lat.toFixed(3)+'°, '+p.lon.toFixed(3)+'° · hacia '+p.next;
+      status.textContent=(watching?.offset?'Vista previa · ':'')+p.stage+' · '+p.lat.toFixed(3)+'°, '+p.lon.toFixed(3)+'° · hacia '+p.next;
     }
     const observer=state.free??state.map??state;
     $('travelHere').hidden=!state.map||!!state.free;
@@ -674,7 +678,7 @@ async function boot(){
         if(query.get('magia')==='1'&&!query.has('free')&&!spells.ui.aim&&!spells.ui.open){
           $('aim').click();$('spellnote').hidden=true;
         }
-        if(query.get('leviatham')==='1')requestAnimationFrame(trackBoss);
+        if(query.get('leviatham')==='1')requestAnimationFrame(()=>trackBoss(query.get('maniobra')));
         else if(query.has('free'))requestAnimationFrame(()=>{
           if(state.free)return;
           flight.toggle(true);

@@ -1,4 +1,4 @@
-import {speeds,beatRate} from './flight.js';
+import {speeds,beatRate,turnRate,bankGain,tiltFor,breach} from './flight.js';
 // All observers sample the same UTC journey, even after the tab was asleep.
 const epoch=Date.UTC(2026,0,5);
 const rad=Math.PI/180;
@@ -31,11 +31,24 @@ function position(d){
 }
 // Deep-water windows selected offshore, away from coastal shelves. The
 // basins are permanent terrain features, even when the whale is elsewhere.
-const dives=new Set([0,51,95,111,164,246,305,332]);
-const basins=route.filter(([d])=>dives.has(d)).map(([,x,y])=>[x,y,111.195*Math.cos(y*rad)]);
+// Chart survey along the spline. Additional sites require a bottom
+// deeper than 1100 m throughout the 80 km approach and camera envelope.
+export const dives=[0,18,51,66,74,79,83,86,89,92,95,98,101,104,107,111,115,118,
+ 121,124,127,130,134,138,147,152,156,160,164,167,170,173,176,241,246,250,
+ 260,275,281,286,290,294,298,305,309,312,315,318,322,325,328,332,338,348];
+const byLatitude=new Map();
+for(const d of dives){
+ const {lon,lat}=position(d),entry=[lon,lat,111.195*Math.cos(lat*rad)];
+ for(let i=Math.floor(lat-1.25);i<=Math.floor(lat+1.25);i++){
+   if(!byLatitude.has(i))byLatitude.set(i,[]);
+   byLatitude.get(i).push(entry);
+ }
+}
 export function basinDistance(lon,lat){
  let km=Infinity;
- for(const [x,y,scale] of basins){
+ const candidates=byLatitude.get(Math.floor(lat));
+ if(!candidates)return km;
+ for(const [x,y,scale] of candidates){
    if(Math.abs(lat-y)>1.25||Math.abs(lon-x)>3)continue;
    km=Math.min(km,Math.hypot((lon-x)*scale,(lat-y)*111.195));
  }
@@ -70,23 +83,46 @@ function phase(m){
 // Integrate the horizontal part of the 3D speed once for each manoeuvre.
 // Smooth takeoff and landing prevent abrupt camera or fluid impulses.
 const hz=16,cruise=6800;
-function profile(mode,duration,height){
+function profile(mode,duration,height,action=mode,entry=speeds.Drift,exit=entry){
+ const sign=action==='Left'?-1:action==='Right'?1:0;
+ // An S turn leaves and rejoins the route with zero cross-track speed.
+ const k=2*Math.PI/duration;
+ const yaw=t=>sign*turnRate/(1.155*k)*Math.sin(k*t)**3;
+ const lateral=new Float64Array(duration*hz+1);
  const dist=new Float64Array(duration*hz+1),beats=new Float64Array(dist.length);
  for(let i=1;i<dist.length;i++){
    const t=(i-.5)/hz;
-   const speed=speeds.Drift+(speeds[mode]-speeds.Drift)*ease(Math.min(t,duration-t)/3);
+   const edge=t<duration/2?entry:exit;
+   const speed=edge+(speeds[mode]-edge)*ease(Math.min(t,duration-t)/3);
    const vz=hz*(height(i/hz)-height((i-1)/hz));
-   dist[i]=dist[i-1]+Math.sqrt(speed*speed-vz*vz)/hz;
+   const horizontal=Math.sqrt(speed*speed-vz*vz)/hz,theta=yaw(t);
+   dist[i]=dist[i-1]+horizontal*Math.cos(theta);
+   lateral[i]=lateral[i-1]+horizontal*Math.sin(theta);
    beats[i]=beats[i-1]+beatRate(speed)/hz;
  }
- return {mode,duration,height,dist,beats,metres:dist.at(-1),angle:beats.at(-1)};
+ return {mode,action,duration,height,dist,beats,lateral,yaw,metres:dist.at(-1),angle:beats.at(-1)};
 }
 const lift=(t,begin,end)=>ease((t-begin)/(end-begin));
-const dive=profile('Dive',166,t=>cruise-9150*(lift(t,6,63)-lift(t,103,160)));
+const dive=profile('Dive',128,t=>cruise-9300*(lift(t,3,55)-lift(t,73,125)));
+// Below the surface both ends of a breach must join the dive at swim
+// speed. Accelerate underwater and decelerate only after re-entry.
+const approach=profile('Dive',64,dive.height,'Submerge',speeds.Drift,speeds.Dive);
+const depart=profile('Dive',64,t=>dive.height(t+64),'Surface',speeds.Dive,speeds.Drift);
+const breachWater=profile('Breach',44,t=>-2500+10300*(lift(t,3,21)-lift(t,23,41)),
+ 'WaterBreach',speeds.Dive);
 const jump=profile('Breach',27,t=>cruise-3000*lift(t,1,5)+13500*lift(t,5,16)-10500*lift(t,17,26));
-const orbit=profile('Space',88,t=>cruise+76700*(lift(t,3,38)-lift(t,50,85)));
+const orbit=profile('Space',78,t=>cruise+76700*(lift(t,3,36)-lift(t,42,75)));
 // A slow vertical wave on open stretches, ending level for the next move.
-const glide=profile('Drift',28,t=>cruise+1700*Math.sin(Math.PI*t/14)**3);
+const glideHeight=t=>cruise+1700*Math.sin(Math.PI*t/14)**3;
+const glide=profile('Drift',28,glideHeight);
+const moves=['Left','Side','Right','Back'].map(action=>profile('Drift',28,glideHeight,action));
+const ports=route.filter(r=>r[3]).map(([d])=>arc[d*resolution]);
+let manoeuvre=0;
+function openFlight(){
+ const move=moves[manoeuvre++%moves.length];
+ // Straight passes over the named ports keep their exact coordinates.
+ return ports.some(x=>x>=metres&&x<=metres+glide.metres)?glide:move;
+}
 const legs=[];
 let metres=-dive.metres/2,seconds=0,angle=0,seed=7219;
 const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -103,15 +139,20 @@ function coast(end){
 // Only dive in the charted ocean basins. Seeded choices keep the globe
 // consistent between visits, with upper bounds on consecutive missed turns.
 let sinceJump=0,sinceSpace=0;
-for(const d of [...dives].slice(1).concat(365)){
- addLeg(dive);
- const end=arc[d*resolution]-dive.metres/2;
+// Alternate complete underwater transits and surfacing jumps. Reserve
+// the full run-up for both sides so each splash stays in its deep basin.
+for(let i=0;i<dives.length;i++){
+ if(i%2){
+   addLeg(approach);addLeg(breachWater);addLeg(depart);
+ }else addLeg(dive);
+ const d=dives[i+1]??365;
+ const end=arc[d*resolution]-(dive.metres+(i%2?0:breachWater.metres))/2;
  while(end-metres>glide.metres+jump.metres){
-   addLeg(glide);
+   addLeg(openFlight());
    const roll=random();
-   const move=sinceSpace>=5?orbit:sinceJump>=3?jump:roll<.52?jump:roll<.78?orbit:glide;
+   const move=sinceSpace>=5?orbit:sinceJump>=3?jump:roll<.42?jump:roll<.94?orbit:glide;
    const chosen=move.metres<=end-metres?move:jump;
-   addLeg(chosen);
+   addLeg(chosen===glide?openFlight():chosen);
    sinceJump=chosen===jump?0:sinceJump+1;
    sinceSpace=chosen===orbit?0:sinceSpace+1;
  }
@@ -123,18 +164,61 @@ function interpolate(a,k){
  const i=Math.min(a.length-2,Math.floor(k));
  return a[i]+(a[i+1]-a[i])*(k-i);
 }
+// Sample each vertebra at its own delayed travel time. Angles remain
+// continuous through 180 degrees and the recovery finishes at 360.
+export function attitude(t){
+ t=(t%seconds+seconds)%seconds;
+ const leg=legs[lower(legs,t,'seconds')],m=leg.move,u=t-leg.seconds;
+ const action=m.action||'Drift',yaw=m.yaw?.(u)||0;
+ const angular=m.yaw?(m.yaw(u+.025)-m.yaw(u-.025))*20:0;
+ let bank=-angular*bankGain;
+ if(action==='WaterBreach'){
+   // Turn over only after the head has broken the surface, then roll
+   // upright before the nose re-enters and the tail follows.
+   bank=Math.PI*(lift(u,11,17)+lift(u,24,30));
+ }else if(action==='Breach'){
+   const h=m.height(u);
+   const rise=u<16?ease((h-breach.invert)/(breach.plunge-breach.invert)):1;
+   const right=u>17?ease((breach.right-h)/(breach.right-cruise)):0;
+   bank=Math.PI*(rise+right);
+ }else if(tiltFor[action]){
+   bank=tiltFor[action]*(lift(u,1,6)-lift(u,17,22));
+ }
+ const vz=m.height?(m.height(Math.min(u+.025,m.duration))-m.height(Math.max(0,u-.025)))*20:0;
+ const pitch=Math.asin(Math.max(-1,Math.min(1,vz/speeds[m.mode])));
+ return {leg,u,action,bank,angular,yaw,pitch};
+}
 function point(ms){
  const t=((ms%period+period)%period)*seconds/period;
- const leg=legs[lower(legs,t,'seconds')],m=leg.move,u=t-leg.seconds;
+ const {leg,u,action,bank,yaw,angular}=attitude(t),m=leg.move;
  const x=leg.metres+(m.dist?interpolate(m.dist,u*hz):u*speeds.Drift);
  const beat=leg.angle+(m.beats?interpolate(m.beats,u*hz):u*beatRate(speeds.Drift));
  const d=phase(x),p=position(d);
  const inland=ease((d-198)/10)*ease((239-d)/9);
  p.z=(m.height?m.height(u):cruise)+inland*5900;
- p.phase=d;p.mode=m.mode;
+ const side=m.lateral?interpolate(m.lateral,u*hz):0;
+ if(side){
+   const a=position(d-.001),b=position(d+.001);
+   const lonScale=Math.cos(p.lat*rad),bearing=Math.atan2((b.lon-a.lon)*lonScale,b.lat-a.lat);
+   p.lon+=side*Math.cos(bearing)/(111195*lonScale);
+   p.lat-=side*Math.sin(bearing)/111195;
+ }
+ p.phase=d;p.mode=m.mode;p.action=action;p.bank=bank;p.yaw=yaw;p.angular=angular;p.flightTime=t;
  // Carry the fractional wing and spine phases through the lap boundary.
  p.beat=(beat+Math.floor(ms/period)*angle)%cycle;
  return p;
+}
+// Inspect the next actual passage on the route without moving the live
+// clock or the player. Return a time offset only for the spectator camera.
+export function nextPassage(utc,action){
+ const now=((utc-epoch+dive.duration*500)%period+period)%period;
+ let wait=period;
+ for(const leg of legs){
+   if(leg.move.action!==action)continue;
+   const delta=(leg.seconds*period/seconds-now+period)%period;
+   wait=Math.min(wait,delta);
+ }
+ return wait===period?0:Math.ceil(wait)+1;
 }
 export function migration(utc){
  const ms=utc-epoch+Math.round(dive.duration*500);
@@ -143,9 +227,17 @@ export function migration(utc){
  const speed=Math.hypot(east,north),vertical=(b.z-a.z)*10;
  const heading=Math.atan2(east,north),pitch=Math.atan2(vertical,speed);
  const next=route.find(([t,,,name])=>t>p.phase&&name)??route[0];
- const stage=p.mode==='Space'?(vertical>1?'Ascenso orbital':vertical< -1?'Regreso del espacio':'En el espacio'):
-   p.mode==='Breach'?'Salto entre nubes':p.z< -1950?'En inmersión':Math.abs(p.z)<1200?'En superficie':
-   vertical<-.62?'Descendiendo':vertical>.62?'Ascendiendo':p.z<0?'En inmersión':'En vuelo';
+ const turn=p.action==='Left'||p.action==='Right';
+ const manoeuvre=turn?(p.angular<0?'Viraje a la izquierda':'Viraje a la derecha'):
+   p.action==='Side'?'De lado':p.action==='Back'?'Boca arriba':null;
+ let stage=manoeuvre||(vertical<-.62?'Descendiendo':vertical>.62?'Ascendiendo':'En vuelo');
+ if(p.mode==='Dive')stage=p.z< -1950?'En inmersión':vertical<0?'Sumergiéndose':vertical>0?'Emergiendo':'En superficie';
+ if(p.mode==='Space')stage=vertical>1?'Ascenso orbital':vertical< -1?'Regreso del espacio':'En el espacio';
+ if(p.mode==='Breach')stage=p.bank>Math.PI?'Recuperación':p.bank>0?'Salto · giro dorsal':'Salto entre nubes';
+ if(p.action==='WaterBreach'){
+   stage=p.z<0?(p.bank<Math.PI?'Impulso bajo el agua':'Reinmersión'):
+     vertical<0?'Regreso al agua':'Salto desde el agua';
+ }
  return {...p,heading,pitch,speed,vertical,stage,next:next[3]};
 }
 

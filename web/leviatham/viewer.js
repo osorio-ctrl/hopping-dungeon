@@ -65,7 +65,7 @@ if(parent!==window)$('live').onclick=e=>{e.preventDefault();parent.postMessage({
 else if(location.protocol==='file:')$('live').hidden=true;
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let lift, tissueY=95,playing=true,yaw=-.56,elev=.47,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;
-const names={submerge:'Inmersión',surface:'Emergiendo',Dive:'Océano',Drift:'Vuelo libre',Left:'Viraje a la izquierda',Right:'Viraje a la derecha',Side:'De lado',Back:'Boca arriba',Space:'Ascenso orbital',Peaks:'Entre cumbres',dive:'Inmersión',rise:'Salto entre nubes',invert:'Giro dorsal',plunge:'Descenso invertido',right:'Recuperación'};
+const names={runup:'Preparando el salto',takeoff:'Salto desde el agua',roll:'Giro dorsal',reentry:'Regreso al agua',splash:'Reinmersión',submerge:'Inmersión',surface:'Emergiendo',Dive:'Océano',Drift:'Vuelo libre',Left:'Viraje a la izquierda',Right:'Viraje a la derecha',Side:'De lado',Back:'Boca arriba',Space:'Ascenso orbital',Peaks:'Entre cumbres',dive:'Inmersión',rise:'Salto entre nubes',invert:'Giro dorsal',plunge:'Descenso invertido',right:'Recuperación'};
 function camera(){
  const aspect=canvas.width/canvas.height,zoom=.39;
  const car=targetCar();
@@ -196,6 +196,8 @@ async function start(){
        followType!=null?'Esperando vía libre':$('place').value==='26'?traffic.cars.filter(c=>c.state==='road').length+' en circulación':'';
      $('stage').textContent=[names[sim.stage||sim.mode],detail].filter(Boolean).join(' · ');
      if(active!==sim.mode){
+       const leap=buttons.find(b=>b.dataset.mode==='Breach');
+       leap.textContent=sim.mode==='Dive'?'Salto marino':'Salto';
        active=sim.mode;
        for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===active));
      }

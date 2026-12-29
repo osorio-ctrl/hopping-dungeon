@@ -136,17 +136,23 @@ export function deckSPH(model){
        water.w[i]+=step*105*pressure*dz;
        water.v[i]+=step*245*pressure;
      }
+     // Project gravity onto the rolled lateral axis too. Otherwise a
+     // sideways lake keeps clinging to the street at ninety degrees.
+     water.w[i]-=530*step*(sample(spine,x,9)*c-sample(spine,x,8)*s);
      water.u[i]-=530*step*slope;
      water.v[i]+=530*step*(1-sample(spine,x,5)*c+sample(spine,x,4)*s);
    }
    water.step(step);
    for(let i=water.n-1;i>=0;i--){
      const x=water.x[i],y=water.y[i],z=water.z[i];
-     if(y>=175&&abs(z)<2100&&x>220&&x<12400&&base>4600+7600*abs(s))continue;
+     const inverted=sample(spine,x,5)*c-sample(spine,x,4)*s<0;
+     const clear=inverted&&water.life[i]>.23&&y>map.height(x,z)+55;
+     const spill=clear||y<175||abs(z)>=2100||x<=220||x>=12400;
+     if(!spill&&base>4600+7600*abs(s))continue;
      frame(x,y,z);
      if(at[1]<=0){
        hit(at[0],at[2]);erase(water,i);stats.returned++;
-     }else if(y<175||abs(z)>=2100||x<=220||x>=12400)detach(i);
+     }else if(spill)detach(i);
    }
    // Once clear of the deck, solve in the sea frame. A tail movement
    // must not pull a falling drop back toward the spine.

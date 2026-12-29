@@ -21,7 +21,7 @@ in vec4 pigment;
 in vec3 joint;
 uniform vec4 course,gaze;
 uniform vec3 centres[${count}];
-uniform vec3 tangents[${count}];
+uniform vec3 tangents[${count}],dorsals[${count}];
 uniform float beat,clock;
 out vec4 paint;
 out vec3 edges;
@@ -37,7 +37,7 @@ void main(){
  int n=min(${count-2},int(x*.005));
  float f=x*.005-float(n);
  vec3 tangent=normalize(mix(tangents[n],tangents[n+1],f));
- vec3 side=normalize(cross(tangent,vec3(0.,1.,0.)));
+ vec3 side=normalize(cross(tangent,mix(dorsals[n],dorsals[n+1],f)));
  mat3 spine=mat3(tangent,cross(side,tangent),side);
  ${fins}
  vec3 world=mix(centres[n],centres[n+1],f)+spine*vec3(p.x-x,p.yz);
@@ -115,7 +115,7 @@ function buffers(C,scene,model,uniformMap){
  return {commands,props,gardens,boundingVolume,modelMatrix,destroy(){for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
- const heading=p.heading+2.13;
+ const heading=p.heading-(p.yaw||0)*.72+2.13;
  const r=Math.min(47000,Math.max(16900,16500/aspect,7800*aspect));
  const [lon,lat]=destination(p.lon,p.lat,heading+Math.PI,r);
  const altitude=p.z+Math.min(r*.24,960+Math.max(0,p.z+1950)*.63);
@@ -126,7 +126,7 @@ export function worldBoss(C,scene,water){
  const solve=migratingSpine(),gaze=new C.Cartesian4(),offsets=new Float32Array(4);
  const target=new C.Cartesian3(),inverse=new C.Matrix4();
  const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
- const centres=vectors(),tangents=vectors();
+ const centres=vectors(),tangents=vectors(),dorsals=vectors();
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const ink=inkSurface(C,scene);
  const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
@@ -154,11 +154,11 @@ export function worldBoss(C,scene,water){
        });
        return;
      }
-     if(!cmd)cmd=buffers(C,scene,build(populate),{riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents});
+     if(!cmd)cmd=buffers(C,scene,build(populate),{riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      beat=p.beat;
      clock=(utc%86400000)*.001;
-     const spine=solve(beat,p.pitch);
+     const spine=solve(beat,p.pitch,p);
      if(range<56000){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
@@ -169,6 +169,7 @@ export function worldBoss(C,scene,water){
      }
      for(let i=0;i<count;i++){
        C.Cartesian3.fromArray(spine,i*16,tangents[i]);
+       C.Cartesian3.fromArray(spine,i*16+4,dorsals[i]);
        C.Cartesian3.fromArray(spine,i*16+12,centres[i]);
      }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);

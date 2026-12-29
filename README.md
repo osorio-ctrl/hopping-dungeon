@@ -49,11 +49,13 @@ Con las dependencias instaladas, `node tools/marine/build.mjs` regenera los diez
 
 [**Seguir a Leviatham en vivo**](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?leviatham=1) o abre **☰ → Leviatham → Seguir en vivo**. Mueve la cámara para soltar el seguimiento. Pulsa **F** o **Maga** para regresar al personaje.
 
-Leviatham completa una vuelta en unas **6 h 15 min reales**. Conserva la ruta Antártida, Caribe, Londres y Hawái, con regreso por el Pacífico. El reloj UTC mantiene la misma posición al reabrir el juego. En el mapa usa las velocidades del bestiario a 1×, con 1.160 m/s en vuelo, 660 m/s en inmersión, 2.470 m/s durante el salto y 4.200 m/s en viaje espacial. La ruta intercala saltos y viajes al espacio entre las ocho inmersiones. Es una ruta fantástica que reúne zonas de distintas [poblaciones de jorobadas](https://www.fisheries.noaa.gov/species/humpback-whale).
+Leviatham completa una vuelta en unas **7 h 30 min reales**. Conserva la ruta Antártida, Caribe, Londres y Hawái, con regreso por el Pacífico. El reloj UTC mantiene la misma posición al reabrir el juego. En el mapa usa las velocidades del bestiario a 1×, con 1.160 m/s en vuelo, 660 m/s en inmersión, 2.470 m/s durante el salto y 4.200 m/s en viaje espacial. Durante el recorrido se ladea, gira en ambas direcciones, se pone boca arriba y alterna saltos y ascensos orbitales. Es una ruta fantástica que reúne zonas de distintas [poblaciones de jorobadas](https://www.fisheries.noaa.gov/species/humpback-whale).
 
 Los ojos siguen a la maga desde lejos. Con la cámara libre o en el bestiario miran al observador. En [Ojo espectral](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html?view=-2) arrastra la cámara para ver cómo se mueve la pupila.
 
-En ocho tramos de mar abierto se sumerge hasta unos 2,35 km. Al atravesar una nube abre un surco, desplaza vapor hacia los bordes y modifica la sombra. La estela se reconstruye con los últimos 140 segundos de trayectoria y se disipa gradualmente.
+En 54 zonas de mar abierto se sumerge hasta 2,5 km. En 27 de ellas toma impulso bajo la superficie, [salta fuera del mar](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/?leviatham=1&maniobra=WaterBreach), gira y vuelve a sumergirse. En **Leviatham → Ver maniobra** la cámara adelanta la vista al siguiente tramo elegido. **Seguir en vivo** restablece el reloj compartido. En el bestiario pulsa **Océano** y después **Salto marino** para ejecutar el salto desde el agua.
+
+Al atravesar una nube abre un surco, desplaza vapor hacia los bordes y modifica la sombra. La estela se reconstruye con los últimos 140 segundos de trayectoria y se disipa gradualmente.
 
 [Explorar la ballena y Londres](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham.html) o abre **☰ → Leviatham → Bestiario**. El visor muestra la maqueta 3D del primer jefe y su nivel dorsal. Puedes volver a la partida con la flecha. Requiere WebGL 2.
 

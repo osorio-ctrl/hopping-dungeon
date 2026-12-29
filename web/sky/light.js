@@ -253,6 +253,12 @@ void main(){
   vec2 uv=(floor(texel)+.5)/grid,delta=1./grid,f=fract(texel);
   vec4 cloud=mix(mix(texture(vapor,uv),texture(vapor,uv+vec2(delta.x,0.)),f.x),
                  mix(texture(vapor,uv+vec2(0.,delta.y)),texture(vapor,uv+delta),f.x),f.y);
+  // Reject bilinear leakage across silhouettes using this pixel's own
+  // depth. Keep clouds in front of the terrain or a descending animal.
+  if(distanceKm<99999.&&alt>band.x){
+    vec3 bounds=cloudBand(alt);
+    if(alt>bounds.x+bounds.y&&beforeClouds(o,ray,distanceKm,bounds.x+bounds.y))cloud=vec4(0.);
+  }
   float direct;
   col=aerialLight(col,cloud,ray,distanceKm,alt,direct);
   col=shafts(col,ray,distanceKm*1000.,sun,direct);
