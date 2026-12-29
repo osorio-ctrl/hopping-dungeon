@@ -8,7 +8,7 @@ const landmarks=[
  ['Londres · AccuCities',4380,0,5290,.89,-.30,1160],
  ['The Shard',5350,970,1720,.42,-.57,1490],
  ['Tate Modern',3190,-35,1380,.56,.48,1190],
- ['London Bridge',5030,5,1960,.69,-.7,1155],
+ ['London Bridge',5092,0,1020,.42,.93,1214],
  ['Támesis y lago',5790,-50,7630,.93,-.41,1120],
  ['Lago de los ecos',7370,-65,2980,.88,-.33,965],
  ['Bosque de luto',8850,420,1100,.59,.43,1025],
@@ -17,7 +17,12 @@ const landmarks=[
  ['Cascada · desembocadura',12220,0,1140,.77,-.2,480],
  ['Fuente del lago',6910,-120,299,.34,-.77,991],
  ['Fauna del lago',7240,855,283,.49,-.14,1038],
- ['Pradera alpina',9520,450,461,.33,-.34,950]
+ ['Pradera alpina',9520,450,461,.33,-.34,950],
+ ['Paseo del Támesis',5305,-274,147,.35,-.52,1149],
+ ['Calle de las tiendas',5285,-280,57,.17,.28,1138],
+ ['Reloj del puente',5062,156,172,.17,2.93,1228],
+ ['Autobús de dos pisos',5095,42,60,.18,-.59,1157],
+ ['Torre en espiral',4587,-983,590,.26,-.76,1390]
 ];
 let floor;
 const width=x=>Math.min(1930,Math.max(180,(13100-x)*.25));

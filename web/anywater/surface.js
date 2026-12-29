@@ -72,9 +72,7 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
   float sl2 = mix( 0.75, 1.0, slick ), sl3 = mix( 0.4, 1.0, slick );
   s2.xy *= sl2; s2.zw *= sl2 * sl2; s3.xy *= sl3; s3.zw *= sl3 * sl3;
   vec2 gradient=(s0.xy+s1.xy)*ocean+(s2.xy+s3.xy)*ripple*(1.-.58*breaker.z)+breaker.xy;
-  vec2 dir=localWind*vec2(1.,-1.)/max(.2,length(localWind));
-  float phase=dot(vXZ,dir)*5.2-uTime*(3.+.45*length(localWind));
-  gradient+=dir*min(.22,.007*length(localWind))*(sin(phase)+.43*sin(1.61*phase+vXZ.y));
+  gradient+=windRipples(vXZ,localWind,uTime);
   vec2 variance = max( s0.zw - s0.xy * s0.xy, 0.0 ) + max( s1.zw - s1.xy * s1.xy, 0.0 ) + max( s2.zw - s2.xy * s2.xy, 0.0 ) + max( s3.zw - s3.xy * s3.xy, 0.0 );
   Nrm = normalize( vec3( - gradient.x, 1.0, - gradient.y ) );
   // a normal that turns a lot across one pixel is more roughness too

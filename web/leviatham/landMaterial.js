@@ -1,3 +1,4 @@
+import {brickwork} from './brickwork.js';
 import {waterLighting} from '../anywater/lighting.js';
 // Same surface and botanical materials in WebGL and Cesium. Only the
 // projection and the packing of the articulated spine differ.
@@ -39,9 +40,6 @@ export function landVertex(globe){
        color*=.66+.46*p.y+.14*p.x;
      }
      p=base.xyz+base.w*p;
-   }else if(kind==4){
-     p.y+=1.8*(textureLod(waterTile,p.xz/51.+clock*vec2(.062,.029),0.).r-.5)
-        +.23*sin(.19*p.x+.26*p.z+clock*1.83);
    }else if(kind==5){
      p.z+=spray.y*(1.3*sin(p.x*1.78-clock*3.)+.6*sin(p.y*.2+clock*4.));
    }
@@ -78,12 +76,14 @@ export function landVertex(globe){
 
 export function landFragment(globe){
  return `
- uniform sampler2D leafSheet,waterTile;
+ uniform sampler2D leafSheet,waterTile,riverSlopes;
+ uniform float rippleStrength;
  ${globe?'uniform float clock;':'out vec4 frag;'}
  in vec3 tint,chart,surfaceView;
  in vec4 detail;
  flat in int kind;
  ${waterLighting}
+ ${brickwork}
  void main(){
    vec3 col=tint;
    vec3 sun=normalize(vec3(-.48,.82,.38));
@@ -93,7 +93,7 @@ export function landFragment(globe){
      if(leaf.a<.36)discard;
      col*=leaf.rgb*(kind==2?1.32:.87);
      col+=vec3(.52,.31,.04)*max(0.,leaf.r-leaf.b);
-   }else if(kind==3||kind==8||kind==9){
+   }else if(kind==3||kind>=8){
      vec3 face=cross(dFdx(chart),dFdy(chart));
      vec3 N=face*inversesqrt(max(dot(face,face),1e-18));
      if(dot(V,N)<0.)N=-N;
@@ -107,31 +107,19 @@ export function landFragment(globe){
      col*=light*(.68+.47*grain);
      col+=vec3(.04,.065,.091)*(1.-N.y);
      }else{
-       if(kind==8){
-         if(abs(N.y)>.58)col=mix(col,vec3(.31,.36,.41),.73);
-         else{
-           vec2 bay=vec2(abs(N.x)>.707?chart.z:chart.x,chart.y-1110.)/vec2(6.19,9.67);
-           vec2 cell=abs(fract(bay)-.5);
-           float pane=(1.-smoothstep(.235,.30,cell.x))*(1.-smoothstep(.20,.29,cell.y));
-           pane=mix(pane,.29,smoothstep(.20,.70,length(fwidth(bay))));
-           col=mix(col,vec3(.19,.32,.41),pane);
-         }
-       }
-       col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
+       if(kind>=10)col=londonBlocks(chart,N,col,kind,detail.xy,sun);
+       else col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
      }
    }else if(kind==4){
-     vec2 a=chart.xz/49.+vec2(.067,.023)*clock;
-     vec2 b=chart.zx/17.-vec2(.022,.058)*clock;
-     vec2 dx=vec2(.016,0.);
-     float h=texture(waterTile,a).r+.47*texture(waterTile,b).r;
-     vec2 d=vec2(texture(waterTile,a+dx).r-texture(waterTile,a-dx).r,
-                 texture(waterTile,a+dx.yx).r-texture(waterTile,a-dx.yx).r);
-     vec3 N=normalize(vec3(2.3*d.x,1.,2.3*d.y));
+     vec2 waterPos=chart.xz*.09;
+     float fade=1.-smoothstep(.3,2.,length(fwidth(waterPos)));
+     vec2 slope=texture(riverSlopes,chart.xz/86.).xy*rippleStrength;
+     slope+=windRipples(waterPos,vec2(6.,2.),clock)*fade*.52;
+     vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
      vec3 ambient,beam;
      float nl;
-     vec3 light=waterRadiance(V,N,sun,vec3(0.,h-.62,0.),.014,ambient,beam,nl);
-     float foam=(1.-smoothstep(.01,.24,detail.w))*smoothstep(.64,1.2,h);
-     light+=tint*(.08+.40*(1.-detail.w)+.11*h)+.52*foam*uFoamTint;
+     vec3 light=waterRadiance(V,N,sun,vec3(0.),.014,ambient,beam,nl);
+     light+=uFoamTint*(1.-smoothstep(.01,.17,detail.w))*.27;
      col=pow(light/(light+.63),vec3(.54));
    }else if(kind==5){
      vec2 uv=vec2(detail.x*1.3,detail.y*1.5-clock*.64);

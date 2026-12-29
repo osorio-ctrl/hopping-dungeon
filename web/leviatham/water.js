@@ -38,3 +38,21 @@ export function spillway(g,x,start,end){
      .31,.66,.75,5,u,t,0,0];
  }));
 }
+
+// Reuse the game's channel grid. Only the wet shoreline at each cross
+// section is read from TQ3280, never its submerged walls or water material.
+export function thames(g,{points}){
+ const edges=Array.from({length:131},()=>[Infinity,-Infinity]);
+ for(let i=0;i<points.length;i+=11){
+   if(points[i+1]!==1110)continue;
+   const x=(points[i]-3000)/20,j=Math.round(x);
+   if(Math.abs(x-j)>.001)continue;
+   const z=points[i+2];
+   edges[j][0]=Math.min(edges[j][0],z);edges[j][1]=Math.max(edges[j][1],z);
+ }
+ if(edges.some(([a,b])=>b<=a))throw Error('Corte del Támesis sin orillas');
+ g.land.surface('WATER · Támesis · AnyWater',4300,-1,grid(130,42,(a,b,i)=>{
+   const [left,right]=edges[i];
+   return [3000+20*i,1110,left+b*(right-left),.04,.28,.34,4,0,1,0,Math.min(1,b*20,(1-b)*20)];
+ }),1300);
+}

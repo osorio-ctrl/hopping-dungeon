@@ -139,5 +139,6 @@ export function ocean(C,scene,material,mobile){
     }
     u.awLive=1;
   }
-  return {tick,info};
+  return {tick,info,riverSlopes:()=>sim?.texture(5)??context.defaultTexture,
+    rippleStrength:()=>u.awLive ? .94 : 0};
 }

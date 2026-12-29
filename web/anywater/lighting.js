@@ -6,6 +6,11 @@ const float uSea=0.,uSkyMaxLod=7.,uRough=.02,uSpecCap=60.;
 const vec3 uSunColor=vec3(1.09,1.04,.93),uScatter=vec3(.006,.071,.139),uFoamTint=vec3(.62,.78,.82);
 const vec4 uSSS=vec4(1.6,.06,.05,0.),uFoam=vec4(.22,1.6,.72,0.);
 // Daylight environment for the game sky.
+vec2 windRipples(vec2 position,vec2 wind,float seconds){
+  vec2 dir=wind*vec2(1.,-1.)/max(.2,length(wind));
+  float phase=dot(position,dir)*5.2-seconds*(3.+.45*length(wind));
+  return dir*min(.22,.007*length(wind))*(sin(phase)+.43*sin(1.61*phase+position.y));
+}
 vec3 skyLod(vec3 d,float lod){
   return mix(vec3(.64,.83,1.),vec3(.12,.35,.67),clamp(d.y*(1.-.05*lod),0.,1.));
 }

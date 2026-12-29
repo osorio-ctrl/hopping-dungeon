@@ -1,7 +1,8 @@
 // TQ3280 by AccuCities, adapted under CC BY-SA 4.0. See CREDITS.md.
 import {random} from './body.js';
 import {grid} from './landscape.js';
-import {fountain} from './water.js';
+import {boroughs} from './boroughs.js';
+import {fountain,thames} from './water.js';
 import {place} from './parks.js';
 import {species} from '../fauna/species.js';
 
@@ -78,7 +79,9 @@ export async function loadDorsal(read=download){
  const floor=ground(valley);
  return g=>{
    const r=random(8841);
-   for(const {name,x,reach,mesh} of [...land.parts,...london.parts])g.land.surface(name,x,-1,mesh,reach);
+   for(const {name,x,reach,mesh} of land.parts)g.land.surface(name,x,-1,mesh,reach);
+   thames(g,london.parts.find(p=>p.name==='WATER').mesh);
+   const city=boroughs(g,london.parts);
    let trees=0;
    for(let i=0;i<land.roots.length;i+=4){
      const x=land.roots[i],z=land.roots[i+2],y=floor(x,z);
@@ -108,6 +111,6 @@ export async function loadDorsal(read=download){
      place(g,id,x,floor(x,z),z,species[id].size*13,i%2?.52:2.7);
    }
    g.layer=0;g.detail=0;
-   return {trees,floor,source:'AccuCities TQ3280'};
+   return {trees,city,floor,source:'AccuCities TQ3280'};
  };
 }

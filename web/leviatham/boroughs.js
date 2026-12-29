@@ -1,0 +1,172 @@
+// AccuCities TQ3280, CC BY-SA 4.0, see CREDITS.md. Sample the source
+// triangles in the whale's rest frame. Empty courtyards stay empty.
+import {embankment,streetFurniture,skyline} from './streets.js';
+import {random} from './body.js';
+const {min,max,abs,floor,round}=Math;
+const step=5,n=520,size=n*n;
+const xAt=i=>3000+(i%n+.5)*step,zAt=i=>-1300+(floor(i/n)+.5)*step;
+const neighbours=[1,-1,n,-n];
+const brick=[0xd77a5d,0xca6570,0xf1b882,0xfece9c,0xb47669,0xefa475,0xeeceae,0xa65b64,0xc58483,0xf6dcbd,0xb09ac1,0x89a7bb];
+const tiles=[0x43507d,0x396477,0x9e4554,0x354467,0x526192,0x3e887e,0x79608b,0xac594c,0x584467];
+// Only the highest triangle at each sample can own a roof or a pavement.
+function project({points:p,indices:t},out){
+ for(let j=0;j<t.length;j+=3){
+   const a=11*t[j],b=11*t[j+1],c=11*t[j+2];
+   const x=(p[a]-3000)/step-.5,z=(p[a+2]+1300)/step-.5;
+   const u=(p[b]-p[a])/step,v=(p[b+2]-p[a+2])/step,s=(p[c]-p[a])/step,r=(p[c+2]-p[a+2])/step;
+   const det=u*r-s*v;if(abs(det)<1e-6)continue;
+   const right=min(n-1,floor(x+max(0,u,s))),bottom=min(n-1,floor(z+max(0,v,r)));
+   const left=max(0,Math.ceil(x+min(0,u,s)));
+   for(let k=max(0,Math.ceil(z+min(0,v,r)));k<=bottom;k++)for(let l=left;l<=right;l++){
+     const f=((l-x)*r-(k-z)*s)/det,h=((k-z)*u-(l-x)*v)/det;
+     if(f<-.00001||h<-.00001||f+h>1.00001)continue;
+     const i=k*n+l;
+     out[i]=max(out[i],p[a+1]+f*(p[b+1]-p[a+1])+h*(p[c+1]-p[a+1]));
+   }
+ }
+}
+
+// Emit just the exposed faces. Adjacent, coplanar roof voxels form runs.
+// The fragment shader restores the individual brick edges and window bays.
+function masonry(g,heights,owner,plots){
+ // Count visible faces before allocating, avoiding a multi-million-value
+ // JavaScript array and a second full copy on mobile.
+ let count=0;
+ for(let i=0;i<size;i++)if(owner[i]){
+   if(i%n===0||heights[i-1]!==heights[i]||owner[i-1]!==owner[i])count++;
+   for(const dir of neighbours){
+     if(dir===1&&i%n===n-1||dir===-1&&i%n===0||(heights[i+dir]||0)<heights[i])count++;
+   }
+ }
+ const points=new Float32Array(count*44),indices=new Uint32Array(count*6);
+ let cursor=0;
+ function quad(x,z,w,d,low,high,col,kind,style,top){
+   const start=cursor*4;
+   for(let j=0;j<4;j++){
+     const a=j===1||j===2,b=j>=2;
+     points.set([x+(a?w:0),b?high:low,z+((high===low?b:a)?d:0),
+       (col>>16)/255,(col>>8&255)/255,(col&255)/255,kind,style,top,0,0],start*11+j*11);
+   }
+   indices.set([start,start+1,start+2,start,start+2,start+3],cursor++*6);
+ }
+ for(let i=0;i<size;i++){
+   if(!owner[i])continue;
+   const {wall,roof,style}=plots[owner[i]],h=heights[i],x=xAt(i)-2.5,z=zAt(i)-2.5;
+   if(i%n===0||heights[i-1]!==h||owner[i-1]!==owner[i]){
+     let len=1;
+     while(i%n+len<n&&heights[i+len]===h&&owner[i+len]===owner[i])len++;
+     quad(x,z,len*step,step,h,h,roof,11,style,h);
+   }
+   for(const dir of neighbours){
+     const boundary=dir===1&&i%n===n-1||dir===-1&&i%n===0;
+     const base=boundary?0:heights[i+dir]||0;
+     if(base>=h)continue;
+     quad(x+(dir===1?step:0),z+(dir===n?step:0),abs(dir)===n?step:0,abs(dir)===1?step:0,
+       base||1094,h,wall,10,style,h);
+   }
+ }
+ g.land.surface('Barrios · TQ3280',4300,-1,{points,indices},1300);
+ return points.length/44;
+}
+
+export function boroughs(g,parts){
+ const rand=random(32080),pick=a=>a[floor(rand()*a.length)];
+ const roofs=new Float32Array(size),road=new Float32Array(size),ground=new Float32Array(size),green=new Float32Array(size);
+ const owner=new Uint32Array(size),heights=new Uint16Array(size);
+ for(const {name,mesh,x,reach} of parts){
+   if(name==='Trees'||name==='WATER')continue;
+   if(['The_shard','Ground','Glass','Frame','Floor_siling','Floor_siling_2'].includes(name))continue;
+   if(mesh.points[6]===8){project(mesh,roofs);continue}
+   if(name==='TERRAIN'||name==='MAN_MADE_SURFACE')project(mesh,ground);
+   if(name==='GREEN_SPACE')project(mesh,green);
+   if(name==='ROAD'||name==='ROAD_BRIDGE')project(mesh,road);
+   const kind=name.startsWith('ROAD')?12:['TERRAIN','TERRAIN_BRIDGE','MAN_MADE_SURFACE','WALL'].includes(name)?13:0;
+   if(kind)for(let i=6;i<mesh.points.length;i+=11)mesh.points[i]=kind;
+   g.land.surface(name,x,-1,mesh,reach);
+ }
+ // Separate roof terraces at their vertical breaks, not on a regular city grid.
+ for(let i=0;i<size;i++){
+   const x=xAt(i),z=zAt(i);
+   if(roofs[i]<max(1128,ground[i]+5,road[i]+6)||x>5250&&x<5450&&z>860&&z<1120||
+     x>=5215&&x<=5400&&z>-332&&z<-245)roofs[i]=0;
+ }
+ const plots=[null],towers=[];
+ let chimneys=0,dormers=0;
+ g.layer=6;g.detail=1;g.group('Cubiertas · buhardillas y chimeneas');
+ for(let start=0;start<size;start++){
+   if(!roofs[start]||owner[start])continue;
+   const id=plots.length,cells=[start];
+   owner[start]=id;
+   let sum=0,peak=0;
+   for(let j=0;j<cells.length;j++){
+     const i=cells[j];sum+=roofs[i];peak=max(peak,roofs[i]);
+     for(const d of neighbours){
+       const k=i+d;
+       if(!roofs[k]||owner[k]||abs(xAt(i)-xAt(k))>step||abs(roofs[start]-roofs[k])>13||abs(roofs[i]-roofs[k])>9)continue;
+       owner[k]=id;cells.push(k);
+     }
+   }
+   const style=floor(rand()*6),glass=peak>1250&&style%2===0;
+   const plot={wall:glass?pick([0x80bcd2,0x7aa6d1,0x56bdb9]):pick(brick),
+     roof:glass?0x385a83:pick(tiles),style:glass?6:style};
+   plots.push(plot);
+   const base=round((sum/cells.length-1110)*(1.06+rand()*.36)/step)*step+1110;
+   const axis=rand()<.5?1:n,mode=floor(rand()*5);
+   let centre=start,depth=0;
+   for(const i of cells){
+     let a=0,b=0;
+     for(let j=1;j<=13;j++){
+       if(owner[i+j]!==id||owner[i-j]!==id||i%n<j||i%n+j>=n)break;
+       a=j;
+     }
+     for(let j=1;j<=13;j++){
+       if(owner[i+j*n]!==id||owner[i-j*n]!==id)break;
+       b=j;
+     }
+     const r=min(a,b);
+     if(r>depth){depth=r;centre=i}
+     const rise=mode===0?min(6,axis===1?a:b):mode===1?min(5,r):mode===2?(r===0?1:0):mode===3?floor(r*.55):0;
+     heights[i]=base+rise*step;
+   }
+   if(depth>=5&&peak>1180)towers.push({x:xAt(centre),y:heights[centre],z:zAt(centre),r:depth*step});
+   if(cells.length<18)continue;
+   for(let j=0;j<min(7,1+cells.length/100);j++){
+     const i=pick(cells),x=xAt(i),y=heights[i],z=zAt(i);
+     if(j===0&&depth>=3){
+       g.box(x,y+3,z,8,8,9,0x394763);g.box(x,y+7,z,10,2,10,0x99b3bd);
+       for(let k=-1;k<=1;k++)g.box(x+k*2.5,y+8.3,z,1.3,.8,6,0x485472);
+       if(rand()<.4){
+         g.box(x+3,y+16,z,1,21,1,0xe1bb8e);
+         g.box(x+3,y+27,z,1.8,2.5,1.8,0xff5441,1.4);
+       }
+     }else if(rand()<.46){
+       g.box(x,y+5,z,4.4,13,4.4,0x98494a);g.box(x,y+11,z,5.8,2,5.8,0xf2b782);
+       for(const q of [-1,1])g.box(x+q*1.2,y+13,z,1.8,3,2,0x773444);
+       chimneys++;
+     }else{
+       g.box(x,y+1.8,z,5.6,5.4,5,0xfce0b9);
+       g.box(x,y+2,z+2.54,3,3,.5,0xffba63,1.05);
+       for(let k=0;k<3;k++)g.box(x,y+4.6+k,z,7-k*2,1.1,6,plot.roof);
+       dormers++;
+     }
+   }
+ }
+ const faces=masonry(g,heights,owner,plots);
+ const stats=skyline(g,towers);
+ let trees=0;
+ // Replace the FBX crowns with the very same temperate species as on Earth.
+ // Sample the actual park triangles, rather than centring trees in the roads.
+ const occupied=new Set();
+ for(let i=0;i<size;i++){
+   if(!green[i]||green[i]<1114||road[i]||owner[i]||rand()>.18)continue;
+   const x=xAt(i),z=zAt(i),cell=floor(x/24)*200+floor(z/24);
+   if(occupied.has(cell)||x>5200&&x<5420&&z>-345&&z<-235)continue;
+   occupied.add(cell);
+   g.land.plant(40+floor(rand()*4),x,green[i]-.5,z,18+rand()*24,rand()*6.28,x);
+   trees++;
+ }
+ const furniture=streetFurniture(g,{road,ground,owner,n,xAt,zAt});
+ embankment(g);
+ g.detail=0;g.layer=0;
+ return {plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
+}

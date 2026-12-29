@@ -64,7 +64,7 @@ void main(){
  out_FragColor=vec4(paint.rgb*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
 }`;
 function buffers(C,scene,model,uniformMap){
- const cube=[],inside=[],skin=[];
+ const cube=[],inside=[],skin=[],street=[],trim=[];
  for(let n=0;n<3;n++)for(const s of [-1,1]){
    for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
      const p=[0,0,0],normal=[0,0,0];
@@ -73,10 +73,10 @@ function buffers(C,scene,model,uniformMap){
    }
  }
  // The atlas and all streets/landmarks share the bestiary's source.
- // Omit its microscopic props and particle sprays at globe distances.
+ // Keep street details separate so a close flyby sees the same pavement.
  for(const {layer,lod,values:v} of model.batches){
-   if(lod)continue;
-   const data=layer===1?skin:inside;
+   if(lod&&layer!==6)continue;
+   const data=layer===1?skin:lod===1?street:lod===2?trim:inside;
    for(let i=0;i<v.length;i+=18){
      if(layer===0&&Math.max(Math.abs(v[i+3]),Math.abs(v[i+7]),Math.abs(v[i+11]))<13)continue;
      for(let k=0;k<18;k++)data.push(v[i+k]);
@@ -103,6 +103,7 @@ function buffers(C,scene,model,uniformMap){
  // As in the bestiary, write the nearest skin depth before blending it.
  // Keep these commands together so overlapping voxels never stack opacity.
  const solid=mesh(inside),shell=mesh(skin);
+ const props=[street,trim].map(data=>pass(mesh(data),data.length/19));
  const commands=[
    pass(solid,inside.length/19),
    pass(shell,skin.length/19,{colorMask:{red:false,green:false,blue:false,alpha:false}}),
@@ -110,7 +111,7 @@ function buffers(C,scene,model,uniformMap){
      depthMask:false,blending:C.BlendingState.ALPHA_BLEND})
  ];
  const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume);
- return {commands,gardens,boundingVolume,modelMatrix,destroy(){gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
+ return {commands,props,gardens,boundingVolume,modelMatrix,destroy(){for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
  const heading=p.heading+2.13;
@@ -119,7 +120,7 @@ export function followPose(p,aspect){
  const altitude=p.z+Math.min(r*.24,960+Math.max(0,p.z+1950)*.63);
  return {lon,lat,heading,altitude,pitch:Math.atan2(p.z-altitude-110,r)};
 }
-export function worldBoss(C,scene){
+export function worldBoss(C,scene,water){
  const centre=new C.Cartesian3(),course=new C.Cartesian4();
  const solve=migratingSpine(),gaze=new C.Cartesian4(),offsets=new Float32Array(4);
  const target=new C.Cartesian3(),inverse=new C.Matrix4();
@@ -142,7 +143,7 @@ export function worldBoss(C,scene){
        });
        return;
      }
-     if(!cmd)cmd=buffers(C,scene,build(populate),{course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents});
+     if(!cmd)cmd=buffers(C,scene,build(populate),{riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents});
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      // 100 beats per time window keeps both secondary wave phases continuous.
      beat=(utc%1000000)*Math.PI/5000;
@@ -170,6 +171,9 @@ export function worldBoss(C,scene){
  scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render){
      const [inside,depth,skin]=cmd.commands;
      frame.commandList.push(inside);
+     const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
+     if(cityRange<5800)frame.commandList.push(cmd.props[0]);
+     if(cityRange<2100)frame.commandList.push(cmd.props[1]);
      cmd.gardens.draw(frame.commandList,station,distance);
      frame.commandList.push(depth,skin);
    }},

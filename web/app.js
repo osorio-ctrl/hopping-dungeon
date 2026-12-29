@@ -196,7 +196,7 @@ async function boot(){
     $('spin').setAttribute('aria-pressed',String(on));
     $('spin').title=on?'Detener el giro':'Girar la cámara';
   }
-  const boss=scene.boss=worldBoss(C,scene);
+  const boss=scene.boss=worldBoss(C,scene,water);
   const dome=await installSky(C,scene,mat,state,climate,query,mobile,setSpin,flora.lighting);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   let tap=null;
