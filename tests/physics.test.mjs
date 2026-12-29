@@ -62,8 +62,8 @@ test('contacts exclude the player, a second animal, a tree and a moving stone',(
 });
 test('every animal rig falls with finite bone transforms and articulated flippers react to impact',()=>{
   for(const s of catalog){
-    const bytes=gunzipSync(readFileSync('web/fauna/models/'+s.id+'.bin'));
-    const {rig}=decode(Uint8Array.from(bytes).buffer,s);
+    const bytes=s.procedural?null:gunzipSync(readFileSync('web/fauna/models/'+s.id+'.bin'));
+    const {rig}=decode(bytes?Uint8Array.from(bytes).buffer:null,s);
     const a=make(s.id),buf=new Float32Array(bones*12);
     strike(a,30,0,7,0,utc);a.ragdoll.roll=1.3;
     pose(s,rig,a,0,buf,0);

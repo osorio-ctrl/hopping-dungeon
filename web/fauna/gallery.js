@@ -1,3 +1,5 @@
+import {atlas,coatCount} from './coats.js';
+import {rangeLabel} from './ranges.js';
 import {reefNames} from './soft.js';
 import {bytes} from '../assets.js';
 import {tusk,mageHeight} from './marine.js';
@@ -10,10 +12,21 @@ const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 const ids=catalog.map(s=>s.id),latin=['Balaenoptera musculus','Orcinus orca','Physeter macrocephalus','Tursiops truncatus','Monodon monoceros','Odobenus rosmarus','Trichechus manatus','Rhincodon typus','Carcharodon carcharias','Sphyrna lewini'];
 const matrices=new Float32Array(bones*12),identity=matrices.slice();
 identity[0]=identity[5]=identity[10]=1;
-let gpu,model,actor,s,body,human,loading=false,request=0;
+let variant=0,gpu,model,actor,s,body,human,loading=false,request=0;
 let focus=null,previous=null,yaw,pitch,k,mode='swim',playing=true,showBones=false,compare=false,land=0,time=0,dirty=true;
 function error(e){$('notice').hidden=false;$('notice').textContent=e.message;console.error(e)}
-function reset(){focus=previous=null;yaw=s?.id==='hammerhead-shark'?.56:s?.id==='walrus'?.46:s?.id==='giant-manta-ray'?-1.15:s?.id==='common-octopus'?-.75:.28;pitch=({'hammerhead-shark':.59,'sea-star':1.14,'common-octopus':1.03,'giant-manta-ray':.61})[s.id]??.155;k=s.id==='giant-manta-ray'?1.22:1;dirty=true}
+function framing(s){
+ switch(s.body){
+   case 'crab':return [-1.21,.54,1.07];
+   case 'bird':return [-1.16,.42,1.46];
+   case 'penguin':return [-.58,.12,1];
+   case 'turtle':return [-.79,.86,1.06];
+   case 'slug':return [-.5,.91,1.03];
+   case 'snake':return [-.23,.57,1.28];
+   case 'angler':return [-.38,.12,.94];
+ }
+}
+function reset(){focus=previous=null;yaw=s?.id==='hammerhead-shark'?.56:s?.id==='walrus'?.46:s?.id==='giant-manta-ray'?-1.15:s?.id==='common-octopus'?-.75:.28;pitch=({'hammerhead-shark':.59,'sea-star':1.14,'common-octopus':1.03,'giant-manta-ray':.61})[s.id]??.155;k=s.id==='giant-manta-ray'?1.22:1;if(s.procedural)[yaw,pitch,k]=framing(s);dirty=true}
 function resize(){
  const d=Math.min(Math.max(devicePixelRatio,1.5),1.95,1550/Math.max(canvas.clientWidth,canvas.clientHeight));
  canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);dirty=true;
@@ -22,15 +35,19 @@ new ResizeObserver(resize).observe(canvas);
 function motion(value){
  mode=value;
  for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.mode));
- actor.dry=mode==='land';
+ actor.dry=mode==='land'||s.landOnly;
+ if(s.body==='penguin'&&!s.chick)$('land').textContent=actor.dry?'Al agua':'Tierra';
  if(!playing)$('play').click();
  $('land').setAttribute('aria-pressed',String(actor.dry));dirty=true;
 }
 async function readModel(id){
- const src=await bytes('fauna/models/'+id+'.bin');
- const stream=new Blob([src]).stream().pipeThrough(new DecompressionStream('gzip'));
- const m=decode(await new Response(stream).arrayBuffer(),species[id]);
- const img=await createImageBitmap(new Blob([m.texture],{type:'image/webp'}));
+ let source=null;
+ if(!species[id].procedural){
+   const src=await bytes('fauna/models/'+id+'.bin');
+   const stream=new Blob([src]).stream().pipeThrough(new DecompressionStream('gzip'));
+   source=await new Response(stream).arrayBuffer();
+ }
+ const m=decode(source,species[id]),img=await atlas(m,id);
  return {m,img};
 }
 async function select(id){
@@ -42,13 +59,21 @@ async function select(id){
    const next=gpu.mesh(m.levels[0],img);img.close();body?.destroy();body=next;
    model=m;s=species[id];const i=ids.indexOf(id);
    for(const b of $('entries').children)b.setAttribute('aria-current',String(b.value===id));
-   $('name').textContent=s.name;$('latin').textContent=latin[i]??reefNames[id];
+   $('name').textContent=s.name;$('latin').textContent=latin[i]??reefNames[id]??species[id].latin;
    $('number').textContent=String(i+1).padStart(2,'0')+' / '+ids.length;$('animal').value=id;
-   $('scale').textContent=String(s.size).replace('.',',')+' m '+(id==='giant-manta-ray'?'de envergadura':id==='seahorse'||id==='sea-nettle'?'de alto':id==='sea-star'?'de diámetro':'de largo')+(id==='narwhal'?'  +  1,95 m de colmillo':'');
+   $('name').classList.toggle('long',s.name.length>17);
+   $('habitat').textContent=rangeLabel(s);
+   $('scale').textContent=(s.size<.2?Number((s.size*100).toFixed(1)).toLocaleString('es')+' cm ':String(s.size).replace('.',',')+' m ')+(s.measure??(id==='giant-manta-ray'?'de envergadura':id==='seahorse'||id==='sea-nettle'?'de alto':id==='sea-star'?'de diámetro':'de largo'))+(id==='narwhal'?'  +  1,95 m de colmillo':'');
    actor={phase:1.4,turn:0,pitch:0,speed:0,variation:.37,action:'explorar'};
    $('mouth').setAttribute('aria-pressed','false');
-   $('land').hidden=id!=='walrus';
-   land=0;reset();motion('swim');$('notice').hidden=true;
+   $('land').textContent='Tierra';
+   const walking=s.body==='penguin'||s.landOnly,air=s.body==='bird',crawl=s.bottom;
+   variant=0;$('coat').hidden=coatCount(id)===1;$('coat').textContent='Color 1';
+   $('land').hidden=id!=='walrus'&&!(s.body==='penguin'&&!s.chick);
+   const modes=document.querySelectorAll('[data-mode]');
+   modes[0].textContent=air?'Planeo':s.landOnly?'Marcha':crawl?'Avance':id==='fanfin'?'Acecho':id==='blue-dragon'?'Deriva':'Nado';
+   modes[2].hidden=s.landOnly||air||crawl||id==='blue-dragon';
+   land=+(walking||air);reset();motion(walking&&!s.landOnly?'land':'swim');$('notice').hidden=true;
    if(location.protocol.startsWith('http'))history.replaceState(null,'','?animal='+id);
  }catch(e){if(ticket===request)error(e)}
 }
@@ -112,12 +137,13 @@ async function drawCards(){
        const mesh=previewGPU.mesh(m.levels[0],img);img.close();
        try{
          const out=new Float32Array(bones*12);
-         pose(species[id],m.rig,{phase:0,variation:.3,turn:0,speed:0},0,out,0,.016);
+         pose(species[id],m.rig,{dry:species[id].body==='penguin'||species[id].landOnly,phase:0,variation:.3,turn:0,speed:0},0,out,0,.016);
          const pitch=({'sea-star':1.4,'giant-manta-ray':1.15,'common-octopus':1.06,'hammerhead-shark':.59})[id]??.15;
          const extra=id==='narwhal'?tusk/species[id].size:0;
          const zoom=id==='giant-manta-ray'?2.28:Math.min(3.03/(1+extra),1.53/Math.max(.44,m.height,pitch>.85?1:0));
-         const paint=previewGPU.draw({time:1,yaw:id==='giant-manta-ray'?-1.14:.24,pitch,zoom,aspect:16/9,ground:0,land:0});
-         paint(mesh,out,1,[0,-extra/2,-m.height*.5]);
+         const frame=framing(species[id]);
+         const paint=previewGPU.draw({time:1,yaw:frame?.[0]??(id==='giant-manta-ray'?-1.14:.24),pitch:frame?.[1]??pitch,zoom:frame?Math.min(2.7,1.52/Math.max(m.height,.52,frame[1]>.6?.9:.56)):zoom,aspect:16/9,ground:0,land:0});
+         paint(mesh,out,1,[0,-extra/2,-m.height*.5],0,null,0,coatCount(id));
          const card=document.createElement('canvas');card.width=320;card.height=180;
          card.getContext('2d').drawImage(previews,0,0);
          b.prepend(card);
@@ -138,19 +164,20 @@ function tick(now){
  if(model&&!dialog.open&&(dirty||playing)){
    dirty=false;time+=dt;
    const {sin,cos,min,max}=Math,v=Number($('pace').value)/100;
-   const speed=actor.dry?1.2:min(4,s.size*1.26);
+   const speed=actor.dry&&s.body==='penguin'&&!s.chick?.42:s.pace??(actor.dry?1.2:min(4,s.size*1.26));
    actor.speed=v*speed;actor.action=actor.openMouth?'alimentación':'explorar';
    actor.turn=mode==='turn'?.98*sin(time*1.55):.074*sin(.74*time);
-   actor.pitch=mode==='dive'?-.55*cos(time*1.35):0;
+   actor.pitch=mode==='dive'&&!compare?-.55*cos(time*1.35):0;
    // Supply local current to the same procedural solver as the open sea.
    actor.flowX=.38*sin(.73*time+.4);actor.flowY=.26*cos(.51*time);
-   land+=(Number(actor.dry)-land)*(1-Math.exp(-dt*6));
+   land+=(Number(actor.dry||s.body==='bird')-land)*(1-Math.exp(-dt*6));
    pose(s,model.rig,actor,time,matrices,0,dt);
    const aspect=canvas.width/canvas.height,L=s.size,extra=s.id==='narwhal'?tusk:0;
-   const width=L+extra+(compare?1.87:0),h=max(L*(mode==='dive'?1.12:reefNames[s.id]?max(.8,model.height*1.14):s.id==='walrus'?.72:.61),compare?2.12:0);
+   const width=L*(model.dimensions?max(1,model.dimensions[0]):1)+extra+(compare?1.87:0),h=max(L*(s.procedural?max(.81,model.height*1.1):mode==='dive'?1.12:reefNames[s.id]?max(.8,model.height*1.14):s.id==='walrus'?.72:.61),compare?2.12:0);
    const zoom=k*min(1.68*aspect/width,1.06/h);
-   const center=model.height*L*.5;
-   const paint=gpu.draw({time,yaw:yaw+actor.turn*.84,land,pitch,zoom,aspect,ground:.522-center*zoom*.5});
+   const center=compare&&actor.dry?max(mageHeight,model.height*L)*.5:model.height*L*.5;
+   const habitat=s.body==='bird'?2:['humboldt','rockhopper','coconut-crab'].includes(s.id)?1:0;
+   const paint=gpu.draw({time,habitat,yaw:compare?0:yaw+actor.turn*.84,land,pitch:compare?0:pitch,zoom,aspect,ground:.522-center*zoom*.5});
    if(compare&&human)paint(human,identity,1,[0,width*.5-.83,-mageHeight*.5*(1-land)-center*land]);
    let offset=[0,-(extra+(compare?1.87:0))*.5,-center];
    if(focus&&!compare){
@@ -160,7 +187,7 @@ function tick(now){
        return -L*(matrices[p]*x+matrices[p+1]*y+matrices[p+2]*z+matrices[p+3]);
      });
    }
-   paint(body,matrices,L,offset,actor.pitch,showBones?model.rig:null);
+   paint(body,matrices,L,offset,actor.pitch,showBones?model.rig:null,variant,coatCount(s.id),compare&&['crab','bird'].includes(s.body)?-Math.PI/2:0);
  }
  requestAnimationFrame(tick);
 }
@@ -170,14 +197,18 @@ $('animal').onchange=e=>select(e.target.value);
 $('skeleton').onclick=()=>{$('skeleton').setAttribute('aria-pressed',String(showBones=!showBones));dirty=true};
 $('human').onclick=()=>{$('human').setAttribute('aria-pressed',String(compare=!compare));if(compare){reset();getMage()}dirty=true};
 $('reset').onclick=reset;
+$('coat').onclick=()=>{
+ variant=(variant+1)%coatCount(s.id);$('coat').textContent='Color '+(variant+1);dirty=true;
+};
 $('mouth').onclick=()=>{
  if(!actor)return;
  actor.openMouth=!actor.openMouth;
  $('mouth').setAttribute('aria-pressed',String(actor.openMouth));
  if(actor.openMouth&&!compare){
    previous=[yaw,pitch,k];
-   [yaw,pitch,k]=oralViews[s.id];
-   focus={index:model.rig.joints.findIndex(j=>['mandible','jaw','stomach','beak','oral','tube'].includes(j.name))};
+   [yaw,pitch,k]=oralViews[s.id]??(s.body==='crab'?[-1.28,-.18,3.7]:s.body==='slug'?[-1.05,-.23,2.8]:[-.59,-.13,s.body==='snake'||s.body==='bird'?5:2.5]);
+   const index=model.rig.joints.findIndex(j=>['mandible','jaw','stomach','beak','oral','tube'].includes(j.name));
+   if(index>=0)focus={index};
  }else if(previous){
    [yaw,pitch,k]=previous;previous=focus=null;
  }
@@ -218,7 +249,7 @@ try{
  ids.forEach((id,i)=>{
    const name=species[id].name,b=document.createElement('button');
    $('animal').add(new Option(name,id));
-   b.value=id;b.textContent=name;b.title=latin[i]??reefNames[id];
+   b.value=id;b.textContent=name;b.title=latin[i]??reefNames[id]??species[id].latin;
    b.onclick=()=>{dialog.close();select(id)};
    $('entries').append(b);
  });

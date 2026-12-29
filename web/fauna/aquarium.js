@@ -5,7 +5,7 @@ const water=`#version 300 es
 precision highp float;
 out vec4 frag;
 uniform vec2 size;
-uniform float time,yaw,land,ground;
+uniform float time,yaw,land,ground,habitat;
 float hash(vec2 p){
  vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
  q+=dot(q,q.yzx+33.33);
@@ -51,6 +51,8 @@ void main(){
      ice=vec3(.63,.81,.88)*(.71+.27*noise(g*.19)+.08*hash(g));
      ice*=1.-.43*exp(-dot(p*vec2(3.6,27.)+vec2(0.,(.5-ground)*27.),p*vec2(3.6,27.)+vec2(0.,(.5-ground)*27.)));
    }
+   if(habitat==1.)ice=uv.y<ground+.076?ice*vec3(1.18,.81,.49):mix(ice,vec3(.21,.57,.69),.42);
+   if(habitat==2.)ice=mix(vec3(.1,.3,.46),vec3(.45,.74,.87),smoothstep(.25,.76,uv.y))+.06*light;
    c=mix(c,ice,land);
  }
  c*=1.-.74*dot(uv-.5,uv-.5);
@@ -67,7 +69,7 @@ layout(location=2)in vec2 uv;
 layout(location=3)in vec3 skin;
 uniform vec4 bones[${bones*3}];
 uniform vec3 shift;
-uniform float zoom,aspect,scale,yaw,pitch,bank;
+uniform float zoom,aspect,scale,yaw,pitch,bank,localYaw;
 out vec2 tex;
 out vec3 light,world;
 vec3 transform(int i,vec4 p){
@@ -77,8 +79,9 @@ vec3 transform(int i,vec4 p){
 vec3 blend(vec4 p){return mix(transform(int(skin.x),p),transform(int(skin.y),p),skin.z);}
 vec2 rotate(vec2 p,float a){return mat2(cos(a),sin(a),-sin(a),cos(a))*p;}
 void main(){
- vec3 p=blend(vec4(point,1.))*scale+shift;
+ vec3 p=blend(vec4(point,1.))*scale;
  vec3 n=blend(vec4(normal,0.));
+ p.xy=rotate(p.xy,localYaw);n.xy=rotate(n.xy,localYaw);p+=shift;
  p.yz=rotate(p.yz,bank);n.yz=rotate(n.yz,bank);
  p.xy=rotate(p.xy,yaw);n.xy=rotate(n.xy,yaw);
  world=p;
@@ -91,6 +94,7 @@ const frag=`#version 300 es
 precision highp float;
 uniform sampler2D coat;
 uniform float time,opacity,scale;
+uniform vec2 page;
 in vec2 tex;
 in vec3 light,world;
 out vec4 color;
@@ -104,7 +108,7 @@ void main(){
  float rim=pow(1.-abs(n.x),3.);
  vec2 p=world.xy*34./scale+world.z*9./scale;
  float c=sin(p.x+time*.72+sin(p.y))+sin(p.y-time*.6+cos(p.x));
- vec3 rgb=texture(coat,tex).rgb;
+ vec3 rgb=texture(coat,vec2(tex.x,(tex.y+page.x)/page.y)).rgb;
  rgb*=vec3(.43,.54,.67)+vec3(.73,.71,.65)*key;
  rgb+=vec3(.04,.17,.21)*rim+vec3(.14,.25,.245)*smoothstep(1.4,2.,c)*max(0.,n.z)*step(1.1,scale);
  color=vec4(rgb,opacity);
@@ -125,7 +129,7 @@ export function aquarium(canvas){
  const bg=program(screen,water),body=program(vert,frag);
  const attr=(i,n,o)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,44,o*4)};
  const locate=(p,keys)=>Object.fromEntries(keys.split(' ').map(k=>[k,gl.getUniformLocation(p,k)]));
- const b=locate(bg,'time yaw size land ground'),u=locate(body,'time scale shift zoom aspect bones yaw pitch opacity bank');
+ const b=locate(bg,'time yaw size land ground habitat'),u=locate(body,'time scale shift zoom aspect bones yaw pitch opacity bank page localYaw');
  function mesh({vertices,indices},image){
    const vao=gl.createVertexArray(),v=gl.createBuffer(),e=gl.createBuffer(),texture=gl.createTexture();
    gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,v);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
@@ -145,11 +149,13 @@ export function aquarium(canvas){
    gl.viewport(0,0,canvas.width,canvas.height);
    gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
    gl.useProgram(bg);gl.uniform2f(b.size,canvas.width,canvas.height);
-   gl.uniform1f(b.time,time);gl.uniform1f(b.yaw,yaw);gl.uniform1f(b.land,land);gl.uniform1f(b.ground,ground);
+   gl.uniform1f(b.habitat,o.habitat||0);gl.uniform1f(b.time,time);gl.uniform1f(b.yaw,yaw);gl.uniform1f(b.land,land);gl.uniform1f(b.ground,ground);
    gl.drawArrays(gl.TRIANGLES,0,3);
    gl.useProgram(body);gl.enable(gl.DEPTH_TEST);
    for(const [k,v] of Object.entries({time,yaw,pitch,zoom,aspect}))gl.uniform1f(u[k],v);
-   function paint(m,pose,scale,shift,bank=0,rig=null){
+   function paint(m,pose,scale,shift,bank=0,rig=null,variant=0,count=1,localYaw=0){
+     gl.uniform1f(u.localYaw,localYaw);
+     gl.uniform2f(u.page,variant,count);
      gl.uniform3fv(u.shift,shift);gl.uniform1f(u.scale,scale);gl.uniform4fv(u.bones,pose);gl.uniform1f(u.bank,bank);
      gl.uniform1f(u.opacity,rig?.37:1);
      gl.bindTexture(gl.TEXTURE_2D,m.texture);gl.bindVertexArray(m.vao);

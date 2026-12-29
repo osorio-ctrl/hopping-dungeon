@@ -1,3 +1,4 @@
+import {atlas,coatIndex,coatCount} from './coats.js';
 import {visibleGroups,wildlifeLimit,colonyLimit} from '../anywater/depth.js';
 import {reefModels} from '../anywater/bed.js';
 import {aperture} from '../mage/visibility.js';
@@ -15,6 +16,7 @@ in vec3 weights;
 in vec4 placement;
 in vec4 rotation;
 in vec4 life;
+in vec2 coatPage;
 uniform sampler2D palette;
 uniform vec3 cameraLocal;
 out vec2 st;
@@ -50,7 +52,7 @@ void main(){
   }
   tone=vec4(life.x*clarity,life.y,depth,life.w);
   normal=mat3(czm_model)*frame*n;
-  st=animalUV;
+  st=vec2(animalUV.x,(animalUV.y+coatPage.x)/coatPage.y);
   eyeSpace=(czm_modelView*vec4(v,1.)).xyz;
   gl_Position=czm_projection*vec4(eyeSpace,1.);
 }`;
@@ -79,7 +81,7 @@ void main(){
   col=mix(col,col*vec3(.28,.8,.92)+vec3(.015,.18,.21),submerged);
   out_FragColor=vec4(col,1.);
 }`;
-const stride=12,states=11;
+const stride=14,states=11;
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 export function renderer(C,scene,mobile,info){
   const {context}=scene,V=C.Cartesian3,M=C.Matrix4,limit=wildlifeLimit(mobile)+colonyLimit(mobile)+(mobile?62:115);
@@ -88,7 +90,7 @@ export function renderer(C,scene,mobile,info){
     pixelFormat:C.PixelFormat.RGBA,pixelDatatype:C.PixelDatatype.FLOAT,
     sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.NEAREST,magnificationFilter:C.TextureMagnificationFilter.NEAREST})});
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource:vs,fragmentShaderSource:fs,
-    attributeLocations:{animalVertex:0,animalNormal:1,animalUV:2,weights:3,placement:4,rotation:5,life:6}});
+    attributeLocations:{animalVertex:0,animalNormal:1,animalUV:2,weights:3,placement:4,rotation:5,life:6,coatPage:7}});
   const state=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
   let frame,inverse,anchor,sun,destroyed=false,running=0,now=0,last=-1;
   const cameraLocal=new V(),temp=new V(),cache=new Map(),loads=new Set(),prepared=[];
@@ -103,7 +105,7 @@ export function renderer(C,scene,mobile,info){
     const instances=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.DYNAMIC_DRAW,sizeInBytes:packed.byteLength});
     const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[
       attributes(vertex,0,3,states,0),attributes(vertex,1,3,states,3),attributes(vertex,2,2,states,6),attributes(vertex,3,3,states,8),
-      ...[0,1,2].map(j=>attributes(instances,4+j,4,stride,4*j,1))]});
+      ...[0,1,2].map(j=>attributes(instances,4+j,4,stride,4*j,1)),attributes(instances,7,2,stride,12,1)]});
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,pass:C.Pass.OPAQUE,renderState:state,
       count:level.indices.length,primitiveType:C.PrimitiveType.TRIANGLES,
       uniformMap:{mageWindow:()=>scene.globe.material.uniforms.mageWindow,coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
@@ -113,13 +115,13 @@ export function renderer(C,scene,mobile,info){
   async function load(id){
     loads.add(id);running++;
     try{
-      let buffer=await bytes('fauna/models/'+id+'.bin');
-      if(new DataView(buffer).getUint16(0)===0x1f8b){
+      let buffer=species[id]?.procedural?null:await bytes('fauna/models/'+id+'.bin');
+      if(buffer&&new DataView(buffer).getUint16(0)===0x1f8b){
         const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
         buffer=await new Response(stream).arrayBuffer();
       }
       const model=decode(buffer,species[id]??{id,body:'fixed'});
-      const image=await createImageBitmap(new Blob([model.texture],{type:'image/webp'}));
+      const image=await atlas(model,id);
       if(destroyed)image.close();else prepared.push({id,model,image});
     }catch(error){console.warn('Fauna',id,error);info.errors++;loads.delete(id);}
     finally{running--;}
@@ -128,8 +130,8 @@ export function renderer(C,scene,mobile,info){
     if(!prepared.length)return;
     const {id,model,image}=prepared.shift();
     const coat=new C.Texture({context,source:image,flipY:false,
-      sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
-    coat.generateMipmap();image.close();
+      sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.NEAREST,magnificationFilter:C.TextureMagnificationFilter.NEAREST})});
+    image.close();
     cache.set(id,{levels:model.levels.map(level=>batch(level,coat)),rig:model.rig,height:model.height,coat,used:now});
     loads.delete(id);
   }
@@ -157,13 +159,14 @@ export function renderer(C,scene,mobile,info){
       if(!model||d>max)continue;
       model.used=t;
       const g=a.fixed?{h:floor,water:true}:ground(a);
-      if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&s.id!=='walrus')continue;
-      const size=a.fixed?s.size*(.63+.91*a.variation):displaySize(s,model.height)*(.92+.16*a.variation)*(.37+.63*Math.sqrt(maturity(a,utc)))*
+      if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&!s.shore&&s.id!=='walrus')continue;
+      const size=a.fixed?s.size*(.63+.91*a.variation):displaySize(s,model.height)*(.92+.16*a.variation)*(s.chick?1:.37+.63*Math.sqrt(maturity(a,utc)))*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
-      a.dry=s.id==='walrus'&&!g.water&&!a.ragdoll;
+      a.dry=!!(s.id==='walrus'||s.shore)&&!g.water&&!a.ragdoll;
       const alt=a.alt;
-      const rooted=!a.ragdoll&&(s.body==='star'||s.id==='common-octopus'&&a.action!=='huida'&&a.alt< -g.depth+.5);
-      const height=g.h+(a.dry?0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
+      const rooted=!a.ragdoll&&(s.bottom&&!(s.id==='dancer'&&a.action==='huida')||s.body==='star'||s.id==='common-octopus'&&a.action!=='huida'&&a.alt< -g.depth+.5);
+      const burrow=a.action==='enterrado en el barro'?model.height*size*.44:0;
+      const height=g.h-burrow+(s.body==='bird'&&!a.ragdoll?alt:a.dry?0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
         Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
@@ -183,6 +186,7 @@ export function renderer(C,scene,mobile,info){
     for(const [id] of work){
       if(running>=3||prepared.length>4)break;
       load(id);
+      if(species[id]?.procedural)break;
     }
     info.loading=loads.size+queue.size;
     info.ready=!pending;
@@ -200,12 +204,13 @@ export function renderer(C,scene,mobile,info){
       if(!live.has(level)){level.count=0;live.add(level);}
       pose(s,model.rig,a,t/1000,data,i*bones*12,dt);
       const jet=['longfin-squid','cuttlefish','common-octopus'].includes(s.id)&&a.action==='huida';
-      const h=a.heading+(jet?Math.PI:0),cs=Math.cos(h),sn=Math.sin(h);
+      const h=a.heading+(s.body==='crab'&&s.id!=='coconut-crab'?Math.PI*.5:jet?Math.PI:0),cs=Math.cos(h),sn=Math.sin(h);
       const tilt=clamp((a.slopeX||0)*cs-(a.slopeY||0)*sn,-.78,.78);
       const pitch=clamp((a.slopeX||0)*sn+(a.slopeY||0)*cs,-.85,.85);
       const l=level.count++*stride,p=level.packed;
       p[l]=x;p[l+1]=y;p[l+2]=z;p[l+3]=size;p[l+4]=h;
       p[l+5]=tilt;p[l+6]=s.water&&!a.dry?(a.pitch||0):pitch;p[l+7]=i;
+      p[l+12]=coatIndex(s.id,a);p[l+13]=coatCount(s.id);
       p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;p[l+11]=a.dead?1:-Math.min(1,a.burning||0);
     }
     info.submitted=wildlife;info.reef=count-wildlife;info.models=cache.size;

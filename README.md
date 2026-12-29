@@ -10,7 +10,7 @@ Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corr
 
 [Visor 3D](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html) · [Morsa](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?animal=walrus) · [Narval](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?animal=narwhal)
 
-Abre **☰ → Bucear → Bestiario · Fauna marina**. Abre **Catálogo** para elegir entre las 20 especies de cubos del mapa. Pulsa **Pausar** y después **Avanzar un fotograma** para revisar el movimiento. Pulsa **Boca** para acercarte a la estructura oral y repite la pulsación para recuperar el encuadre. Arrastra para girar, pellizca para acercarte y usa **Maga** para comparar tamaños. **Huesos** muestra la armadura de control. Elige **Tierra** con la morsa y vuelve al agua con **Nado**. En el mapa la orilla determina su marcha automáticamente.
+Abre **☰ → Bucear → Bestiario · Fauna marina**. Abre **Catálogo** para elegir entre las 49 fichas de fauna del mapa. Pulsa **Pausar** y después **Avanzar un fotograma** para revisar el movimiento. Pulsa **Boca** para acercarte a la estructura oral y repite la pulsación para recuperar el encuadre. Arrastra para girar, pellizca para acercarte y usa **Maga** para comparar tamaños. **Huesos** muestra la armadura de control. Pulsa **Color** para recorrer las paletas de los 33 modelos con variantes. Elige **Tierra** con la morsa o un pingüino adulto y vuelve al agua con **Nado**. En el mapa la orilla determina su marcha automáticamente.
 
 | Especie | Medida de referencia del modelo |
 |---|---:|
@@ -33,13 +33,17 @@ Abre **☰ → Bucear → Bestiario · Fauna marina**. Abre **Catálogo** para e
 | Atún de aleta amarilla | 1,54 m |
 | Dragón de mar foliado | 34 cm |
 | Caballito de mar | 16 cm de alto |
-| Pez payaso | 13 cm |
+| Pez payaso | 8 cm |
+
+Las 29 fichas restantes incluyen siete cangrejos, trece babosas marinas, la tortuga verde, la serpiente marina, cuatro especies de pingüinos y un polluelo, el albatros viajero y el rape de aletas en abanico. Consulta la [tabla de medidas, paletas y profundidades](docs/fauna-marina.md#distribución-y-tamaños-del-catálogo). Las miniaturas tienen encuadres independientes.
+
+![Modelos del litoral y de aguas profundas](docs/media/litoral.png)
 
 En el mapa las orcas pueden converger sobre una misma presa, los tiburones blancos eligen objetivos independientes y las morsas descansan en colonias costeras. La medusa arrastra 24 filamentos, la sepia y el calamar lanzan dos tentáculos de captura y el pulpo flexiona ocho brazos. Consulta [anatomía, comportamiento y fuentes por especie](docs/fauna-marina.md).
 
 Se eligieron ejemplares representativos. La referencia humana mide 1,697 m. La Tierra conserva las variaciones individuales y el crecimiento. Las especies se distribuyen por hábitat y profundidad. Los modelos tienen dos niveles de detalle y pesos explícitos por vértice. La columna, la cabeza, la mandíbula y las aletas se animan con osciladores y resortes controlados por velocidad, cabeceo y giro. El salto terrestre se resuelve con gravedad y apoyo sobre el terreno.
 
-Con las dependencias instaladas, `node tools/marine/build.mjs` regenera los diez modelos HDW2 y los diez HDW3, `node tools/marine/export.mjs` escribe los GLB con armadura en `outputs/Marine` y `node scripts/marine.mjs` genera el visor autónomo. Los GLB llevan la pose de reposo. El módulo de movimiento se distribuye aparte. Consulta [la guía de integración](tools/marine/LEEME.md).
+Con las dependencias instaladas, `node tools/marine/build.mjs` regenera los diez modelos HDW2 y los diez HDW3. Las 29 mallas restantes se construyen al cargarlas mediante `web/fauna/voxel.js`. El comando `node tools/marine/export.mjs` escribe los GLB con armadura en `outputs/Marine` y `node scripts/marine.mjs` genera el visor autónomo. Los GLB llevan la pose de reposo. El módulo de movimiento se distribuye aparte. Consulta [la guía de integración](tools/marine/LEEME.md).
 
 ## Leviatham · La ballena fantasma
 

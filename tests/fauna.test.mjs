@@ -13,13 +13,14 @@ const wet=()=>({water:true,h:0,depth:35});
 const build=()=>seedCell(cell,env,0,35,false,utc);
 const make=(kind,i,x=0,y=0)=>animal(species[kind],'t'+i,shift(cell,x,y),utc,.53,i%2);
 test('every animal retains a valid texture, indexed LODs and articulated joints',()=>{
-  assert.equal(catalog.length,20);
-  assert.equal(new Set(catalog.map(s=>s.id)).size,20);
+  assert.equal(catalog.length,49);
+  assert.equal(new Set(catalog.map(s=>s.id)).size,catalog.length);
   for(const s of catalog){
-    const file=readFileSync('web/fauna/models/'+s.id+'.bin');
-    assert.match(gunzipSync(file).subarray(0,4).toString(),/^HDW[23]$/,s.id);
-    const m=decode(Uint8Array.from(gunzipSync(file)).buffer,s);
-    assert.equal(Buffer.from(m.texture.subarray(8,12)).toString(),'WEBP');
+    const file=s.procedural?null:readFileSync('web/fauna/models/'+s.id+'.bin');
+    if(file)assert.match(gunzipSync(file).subarray(0,4).toString(),/^HDW[23]$/,s.id);
+    const m=decode(file?Uint8Array.from(gunzipSync(file)).buffer:null,s);
+    if(s.procedural)assert.ok(m.colors.length===12&&m.colors.every(Number.isInteger));
+    else assert.equal(Buffer.from(m.texture.subarray(8,12)).toString(),'WEBP');
     assert.ok(m.levels[1].indices.length<m.levels[0].indices.length);
     const {joints}=m.rig;
     assert.ok(joints.length<=bones&&joints.every((b,i)=>b.parent<i));

@@ -1,3 +1,5 @@
+import {coastModel} from './voxel.js';
+import {coastPose} from './stride.js';
 import {unpackReef,softPose,softTransform} from './soft.js';
 import {marineRig,driveMarine} from './marine.js';
 import {clamp} from '../world.js';
@@ -57,7 +59,7 @@ function looseAngle(j,i,a,theta,buf,base,dt){
 export function pose(s,rig,a,t,buf,base,dt=1/60){
   const body=a.ragdoll;
   const soft=rig.soft&&!a.dead?softPose(s,rig,a,dt):null;
-  const swim=soft||(rig.marine&&!a.dead?driveMarine(s,a,dt):null);
+  const swim=rig.coast&&!a.dead?coastPose(s,rig,a,dt):soft||(rig.marine&&!a.dead?driveMarine(s,a,dt):null);
   if(body){if(a.lastBody!==body)a.loose=[];}
   else a.loose=null;
   a.lastBody=body;
@@ -97,6 +99,9 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
 }
 
 export function decode(bytes,s){
+  if(s.procedural){
+    const m=coastModel(s);fitSegments(m.rig,m.levels[0].vertices);return m;
+  }
   const view=new DataView(bytes);
   if(view.getUint32(0)===0x48445733){
     const m=unpackReef(bytes);fitSegments(m.rig,m.levels[0].vertices);return m;

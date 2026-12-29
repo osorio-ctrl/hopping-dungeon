@@ -15,7 +15,7 @@ const make=()=>seedCell(cell,lookup(),0,150,false,utc);
 
 test('the model directory only contains the roster and non-animal scenery',()=>{
   const files=readdirSync('web/fauna/models').filter(n=>n.endsWith('.bin')).sort();
-  const allowed=[...catalog,...fungi].map(s=>s.id).concat('seaweed');
+  const allowed=[...catalog.filter(s=>!s.procedural),...fungi].map(s=>s.id).concat('seaweed');
   assert.deepEqual(files,allowed.map(n=>n+'.bin').sort());
   for(const s of catalog)assert.equal(displaySize(s),worldScale*s.size);
   const old=gunzipSync(readFileSync('web/fauna/models/seaweed.bin'));

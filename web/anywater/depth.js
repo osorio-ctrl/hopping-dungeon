@@ -4,14 +4,18 @@ import {clamp,wrap} from '../world.js';
 
 // Bilinear samples of the world elevation map. Compress the abyssal depths
 // for gameplay, with continuous, geographically fixed ridges between samples.
-export function depthAt(data,p,lake=false,shore){
+export function chartDepth(data,p){
   const u=(wrap(p.lon)+180)*10-.5,v=clamp((90-p.lat)*10-.5,0,1798.9999);
   const i=Math.floor(u),j=Math.floor(v),x=u-i,y=v-j;
   const sample=(a,b)=>{
     const k=4*(3600*b+(a+3600)%3600);
     return 32768-data[k]*256-data[k+1];
   };
-  const metres=(1-y)*((1-x)*sample(i,j)+x*sample(i+1,j))+y*((1-x)*sample(i,j+1)+x*sample(i+1,j+1));
+  return (1-y)*((1-x)*sample(i,j)+x*sample(i+1,j))+y*((1-x)*sample(i,j+1)+x*sample(i+1,j+1));
+}
+
+export function depthAt(data,p,lake=false,shore){
+  const metres=chartDepth(data,p);
   const east=Math.sin(p.lon*Math.PI/180)*6371000,north=p.lat*111195;
   const ridge=Math.sin(.049*east+.023*north)+.68*Math.sin(.12*north-.064*east)+.23*Math.sin(.317*east+.14*north);
   const basin=lake?8:9+Math.sqrt(Math.max(0,metres))*2.05;

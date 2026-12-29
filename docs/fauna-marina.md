@@ -1,6 +1,6 @@
 # Fauna marina · Anatomía y comportamiento
 
-En **Bucear → Bestiario → Fauna marina**, abre **Catálogo** y elige una de las 20 miniaturas. Pausa el movimiento para avanzar fotograma a fotograma. El botón **Boca** mantiene la apertura para inspeccionarla y acerca la cámara si la comparación con la maga está desactivada. Otra pulsación restaura la vista. Gira el modelo para ver la superficie ventral. En el mapa, el hambre, la disponibilidad de alimento, la profundidad y el alcance de la presa determinan el gesto.
+En **Bucear → Bestiario → Fauna marina**, abre **Catálogo** y elige una de las 49 miniaturas. Pausa el movimiento para avanzar fotograma a fotograma. El botón **Boca** mantiene la apertura para inspeccionarla y acerca la cámara si la comparación con la maga está desactivada. Otra pulsación restaura la vista. Gira el modelo para ver la superficie ventral. En el mapa, el hambre, la disponibilidad de alimento, la profundidad y el alcance de la presa determinan el gesto.
 
 Las fotos se interpretan como referencias de forma y color. La especie representativa de cada modelo figura en el visor. La identificación exacta de un ejemplar a partir de la foto no está garantizada.
 
@@ -27,9 +27,82 @@ Las fotos se interpretan como referencias de forma y color. La especie represent
 | Caballito | Tronco vertical, aleta dorsal rápida, pectorales de dirección y cola prensil. Elevación del hocico al aspirar presas. | [UICN](https://portals.iucn.org/library/efiles/documents/Traf-026.pdf#page=15) · [Nature](https://blogs.nature.com/blog/why_do_seahorses_resemble_hors/) · [Cinemática](https://www.sciencedirect.com/science/article/abs/pii/S004484862100394X) |
 | Pez payaso | Pequeña boca terminal y grupo con refugio común en arrecife. | [Florida Museum](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/clown-anemonefish/) · [Federal Register](https://www.govinfo.gov/content/pkg/FR-2015-08-24/html/2015-20754.htm) |
 
+## Distribución y tamaños del catálogo
+
+Los 49 modelos representan 48 especies y dos etapas del pingüino emperador. Los 29 modelos nuevos aparecen en el mismo orden que en el catálogo. La lámina ajusta cada encuadre para mostrar los detalles. El botón **Maga** del visor compara los modelos a la misma escala con la malla humana de 1,697 m.
+
+![Veintinueve modelos nuevos y la maga, renderizados a partir de las mallas del juego](media/litoral.png)
+
+La medida corresponde al largo total, salvo en cangrejos (extensión lateral de las patas), pingüinos y caballito (altura), manta y albatros (envergadura), estrella (diámetro), medusa (altura con filamentos) y narval (cuerpo sin el colmillo). Son ejemplares de referencia. En el mapa el tamaño cambia con la edad y el individuo.
+
+| Animal | Nombre científico | Medida (m) | Distribución y profundidad de juego | Paletas |
+|---|---|---:|---|---:|
+| Ballena azul | *Balaenoptera musculus* | 25 | Océano abierto · 0–300 m | 3 |
+| Orca | *Orcinus orca* | 6,3 | Mares de ambos hemisferios · 0–250 m | 1 |
+| Cachalote | *Physeter macrocephalus* | 15 | Talud y mar abierto · 0–1200 m | 3 |
+| Delfín mular | *Tursiops truncatus* | 2,8 | Costas y mar abierto · 0–200 m | 3 |
+| Narval | *Monodon monoceros* | 4,6 | Ártico atlántico · 0–1500 m | 3 |
+| Morsa | *Odobenus rosmarus* | 3,2 | Plataforma ártica · 0–90 m | 3 |
+| Manatí | *Trichechus manatus* | 3,1 | Caribe, Florida y Brasil · 0–6 m | 3 |
+| Tiburón ballena | *Rhincodon typus* | 8,1 | Mares cálidos · 0–200 m | 3 |
+| Tiburón blanco | *Carcharodon carcharias* | 4,7 | Aguas templadas y subtropicales · 0–300 m | 3 |
+| Tiburón martillo | *Sphyrna lewini* | 3,2 | Plataforma tropical · 0–275 m | 3 |
+| Mantarraya gigante | *Mobula birostris* | 5,4 | Mares tropicales y subtropicales · 0–120 m | 3 |
+| Estrella de mar | *Asterias rubens* | 0,29 | Atlántico nororiental · fondo · 0,3–200 m | 3 |
+| Ortiga de mar | *Chrysaora fuscescens* | 1,1 | Pacífico nororiental · 0–30 m | 3 |
+| Sepia común | *Sepia officinalis* | 0,45 | Atlántico oriental y Mediterráneo · fondo · 2–150 m | 3 |
+| Calamar de aleta larga | *Doryteuthis pealeii* | 0,53 | Atlántico occidental · 3–300 m | 3 |
+| Pulpo común | *Octopus vulgaris* | 1,1 | Atlántico oriental y Mediterráneo · fondo · 0,5–150 m | 3 |
+| Atún de aleta amarilla | *Thunnus albacares* | 1,54 | Mar abierto cálido · 0–200 m | 1 |
+| Dragón de mar foliado | *Phycodurus eques* | 0,34 | Sur de Australia · fondo · 3–50 m | 3 |
+| Caballito de mar | *Hippocampus erectus* | 0,16 | Atlántico occidental · fondo · 1–60 m | 3 |
+| Pez payaso | *Amphiprion ocellaris* | 0,08 | Arrecifes del Indopacífico · fondo · 1–15 m | 3 |
+| Cangrejo araña japonés | *Macrocheira kaempferi* | 2,7 | Talud de Japón · fondo · 200–550 m | 3 |
+| Cangrejo gigante de Tasmania | *Pseudocarcinus gigas* | 0,96 | Sur de Australia y Tasmania · fondo · 120–370 m | 3 |
+| Cangrejo cocotero | *Birgus latro* | 0,78 | Islas del Indopacífico · tierra firme | 3 |
+| Cangrejo real rojo | *Paralithodes camtschaticus* | 1,28 | Pacífico norte · fondo · 12–195 m | 3 |
+| Cangrejo de barro gigante | *Scylla serrata* | 0,54 | Esteros del Indopacífico · fondo · 0,35–12 m | 3 |
+| Cangrejo real azul | *Paralithodes platypus* | 1,08 | Bering y Ojotsk · fondo · 15–90 m | 3 |
+| Centollo mediterráneo | *Maja squinado* | 0,51 | Mediterráneo · fondo · 2–90 m | 3 |
+| Filidia rosada | *Phyllidiella pustulosa* | 0,045 | Arrecifes del Indopacífico · fondo · 6–38 m | 3 |
+| Cadlinela dorada | *Cadlinella ornatissima* | 0,02 | Arrecifes del Indopacífico · fondo · 5–12 m | 1 |
+| Cuthona de puntas naranjas | *Cuthona gymnota* | 0,026 | Hidroides del Atlántico norte · fondo · 2–25 m | 1 |
+| Doris de borde negro | *Doriprismatica atromarginata* | 0,065 | Indopacífico tropical · fondo · 3–20 m | 1 |
+| Doris violeta | *Hypselodoris bullockii* | 0,04 | Pacífico occidental · fondo · 3–25 m | 3 |
+| Dragón azul | *Glaucus atlanticus* | 0,032 | Superficie de mares cálidos · superficie | 1 |
+| Bailarina española | *Hexabranchus sanguineus* | 0,32 | Arrecifes del Indopacífico · fondo · 0,5–30 m | 3 |
+| Doris espléndida | *Goniobranchus splendidus* | 0,05 | Este de Australia · fondo · 2–25 m | 1 |
+| Reticulidia naranja | *Reticulidia halgerda* | 0,055 | Indopacífico tropical · fondo · 3–25 m | 1 |
+| Cromodoris de Anna | *Chromodoris annae* | 0,02 | Pacífico occidental · fondo · 15–30 m | 1 |
+| Cromodoris de cuatro colores | *Chromodoris quadricolor* | 0,04 | Mar Rojo y África oriental · fondo · 2–30 m | 1 |
+| Babosa lechuga | *Elysia crispata* | 0,085 | Caribe y golfo de México · fondo · 0,4–15 m | 3 |
+| Flabelina violeta | *Flabellina affinis* | 0,038 | Mediterráneo y Atlántico oriental · fondo · 3–40 m | 1 |
+| Tortuga verde | *Chelonia mydas* | 1,24 | Praderas marinas tropicales · 0–40 m | 3 |
+| Serpiente marina amarilla | *Hydrophis platurus* | 0,78 | Índico y Pacífico tropical · 0–30 m | 1 |
+| Pingüino de Adelia | *Pygoscelis adeliae* | 0,7 | Antártida e islas cercanas · 0–140 m | 1 |
+| Pingüino de Humboldt | *Spheniscus humboldti* | 0,67 | Costa de Perú y Chile · 0–60 m | 1 |
+| Pingüino emperador | *Aptenodytes forsteri* | 1,16 | Antártida · 0–400 m | 1 |
+| Polluelo de emperador | *Aptenodytes forsteri* | 0,46 | Colonias antárticas · tierra firme | 3 |
+| Pingüino de penacho amarillo | *Eudyptes chrysocome* | 0,55 | Islas subantárticas · 0–80 m | 1 |
+| Albatros viajero | *Diomedea exulans* | 3,16 | Océano austral · vuelo rasante | 3 |
+| Rape de aletas en abanico | *Caulophryne jordani* | 0,18 | Aguas profundas · 300–1500 m | 3 |
+
+**Cómo leer la profundidad**. Los intervalos son bandas de aparición y de movimiento elegidas para el juego. Las especies de fondo requieren un lecho en esa banda. Para los nadadores se indica la capa que pueden recorrer, aunque la columna de agua sea más profunda. El juego consulta la batimetría antes de comprimir la profundidad, y en los primeros metros de costa usa el relieve local. La profundidad que marca el buceo puede ser menor que la de la tabla. Por ejemplo, el cangrejo araña aparece sobre el lecho del talud japonés. El rape permanece suspendido en aguas profundas. Los límites geográficos aproximan la distribución mediante rectángulos que se intersectan con el agua salada o con la costa. No reproducen corrientes de gran escala, salinidad, hielo estacional ni cada tipo de sustrato. Las reglas nuevas se aplican a las apariciones futuras y conservan los animales que ya estaban guardados.
+
+**Movimiento y conducta**. Los cangrejos alternan el apoyo, flexionan las pinzas y acercan la comida a la boca. El cocotero adulto permanece en tierra y busca refugio durante el día. El de barro se semientierra. Las babosas flexionan el pie, las branquias o los apéndices. El dragón azul deriva en superficie y la bailarina puede separarse del fondo para huir. La tortuga se impulsa con las aletas delanteras y baja a pastar. La serpiente ondula lateralmente. Los pingüinos alternan marcha y propulsión con aletas. El polluelo permanece en tierra hasta la muda simulada a los 150 días. El albatros planea y baja para comer. El rape mueve el señuelo y abre la mandíbula al atacar. Los tiempos y velocidades están adaptados al juego.
+
+**Color**. Pulsa **Color** en las fichas con tres paletas. En el mapa la variante se asigna a cada individuo de forma estable, incluida la variante oscura del pez payaso en torno a Darwin. Las paletas son interpretaciones artísticas y no estimaciones de frecuencia genética. Las especies del collage de babosas son representativas, en especial las que solo se ven parcialmente. La babosa lechuga es un sacogloso.
+
+### Fuentes para las nuevas fichas
+
+- Cangrejos [de Japón](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/japanese-spider-crab), [de Tasmania](https://tasfisheriesresearch.org/gc/biology/), [cocotero](https://ielc.libguides.com/sdzg/factsheets/coconut-crab), [real rojo](https://www.fisheries.noaa.gov/species/red-king-crab), [de barro](https://www.redmap.org.au/species/2/172/), [real azul](https://www.adfg.alaska.gov/index.cfm?adfg=bluekingcrab.uses) y [centollo mediterráneo](https://doris.ffessm.fr/Especes/Maja-squinado-Grande-araignee-de-Mediterranee-1766).
+- Babosas de mar en [SeaLifeBase](https://www.sealifebase.org/), [Texas A&M](https://txmarspecies.tamug.edu/invertdetails.cfm?scinameID=Glaucus+atlanticus) y las fichas de Solitary Islands sobre [la bailarina](https://www.surg.org.au/species/hexabranchus-sanguineus-ruppell-and-leuckart-1830/), [la doris espléndida](https://www.surg.org.au/species/goniobranchus-splendidus-angas-1864/) y [la de borde negro](https://www.surg.org.au/species/doriprismatica-atromarginata-cuvier-1804/).
+- [Tortuga verde](https://www.fisheries.noaa.gov/species/green-turtle), [serpiente marina](https://australian.museum/learn/animals/reptiles/yellow-bellied-sea-snake/) y [rape hembra](https://australian.museum/learn/animals/fishes/fanfin-angler-caulophryne-jordani/).
+- El Programa Antártico Australiano describe al [pingüino de Adelia](https://www.antarctica.gov.au/about-antarctica/animals/penguins/adelie-penguin/), el [emperador](https://www.antarctica.gov.au/about-antarctica/animals/penguins/emperor-penguin/) y el [albatros viajero](https://www.antarctica.gov.au/about-antarctica/animals/flying-birds/wandering-albatross/). Otras fichas cubren al [pingüino de Humboldt](https://www.oregonzoo.org/animals/humboldt-penguin) y al [de penacho amarillo](https://www.penguinsinternational.org/southern-rockhopper-penguin/).
+
 ## Alcance y aproximaciones
 
-Los tiempos, radios, tamaño de los grupos, dientes visibles, colores y recorridos articulares están adaptados a los cubos y a la escala temporal y batimétrica del juego. Las reglas representan conductas típicas. No se distinguen ecotipos ni se ajustan parámetros con telemetría. Los intervalos geográficos son aproximados. El lecho y el plancton usan la reserva alimentaria de la celda. Los refugios y puntos de sujeción son posiciones, sin contacto individual con una anémona, alga o concha. Los depredadores persiguen individuos del catálogo. Las presas pequeñas sin modelo propio, como los crustáceos, se representan mediante la reserva de la celda.
+Los tiempos, radios, tamaño de los grupos, dientes visibles, colores y recorridos articulares están adaptados a los cubos y a la escala temporal y batimétrica del juego. Las reglas representan conductas típicas. No se distinguen ecotipos ni se ajustan parámetros con telemetría. Los intervalos geográficos son aproximados. El lecho y el plancton usan la reserva alimentaria de la celda. Los refugios y puntos de sujeción son posiciones, sin contacto individual con una anémona, alga o concha. Los depredadores persiguen individuos del catálogo. Las presas pequeñas sin modelo propio, como el kril, se representan mediante la reserva de la celda.
 
 Los lugares de descanso de las morsas usan individuos persistentes con un límite de 320 animales totales en la celda durante la creación de la colonia. El área de playa limita la cantidad generada. Se dibujan hasta 128 morsas en reposo en escritorio o 44 en móvil, con una malla más ligera a distancia. Cuando el hambre aumenta, las morsas regresan al mar por un punto de entrada registrado y comen al alcanzar el fondo. En la naturaleza se documentan concentraciones de miles.
 
@@ -39,4 +112,4 @@ Las cadenas de brazos propagan una onda de flexión y heredan el pivote del tram
 
 ## Reproducción
 
-Desde la raíz, ejecuta `node tools/marine/build.mjs`, `node --test tests/marine.test.mjs tests/marine-life.test.mjs tests/fauna.test.mjs` y `node scripts/marine.mjs`. Para exportar los modelos en reposo con armadura usa `node tools/marine/export.mjs`.
+Desde la raíz, ejecuta `node tools/marine/build.mjs`, `node --test tests/marine.test.mjs tests/marine-life.test.mjs tests/fauna.test.mjs tests/littoral.test.mjs` y `node scripts/marine.mjs`. Para exportar los modelos en reposo con armadura usa `node tools/marine/export.mjs`.

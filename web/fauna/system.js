@@ -1,3 +1,5 @@
+import {chartDepth} from '../anywater/depth.js';
+import {canSpawn,spawnHeight} from './ranges.js';
 import {contacts,hitAnimal,opacity} from './physics.js';
 import {populate,openingGroup} from './population.js';
 import {archive} from './archive.js';
@@ -26,7 +28,10 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     if(!Number.isFinite(h))return;
     if(field.edits.length)h+=field.delta(p);
     const lake=lakes.contains(p.lon,p.lat);
-    return {h,water:lake||h<.2,lake,depth:lake||h<.2?scene.waterDepth(p,lake):0};
+    const water=lake||h<.2,depth=water?scene.waterDepth(p,lake):0;
+    // Coastal shallows are narrower than a chart pixel.
+    const chart=water&&!lake&&depth>12?chartDepth(data,p):0;
+    return {h,water,lake,depth,metres:chart>0?chart:depth};
   }
   function localGround(p){
     const g=ground(p);
@@ -34,7 +39,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     const h=exact(p.lon,p.lat);
     if(Number.isFinite(h)){
       g.h=h;g.water=g.lake||h<.2;
-      if(g.water&&!g.depth)g.depth=scene.waterDepth(p,g.lake);
+      if(g.water&&!g.depth)g.metres=g.depth=scene.waterDepth(p,g.lake);
     }
     return g;
   }
@@ -86,11 +91,14 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         record.animals=record.animals.filter(a=>{
           const s=species[a.kind],floor=ground(a);
           if(floor)a.z=floor.h;
-          return !floor||floor.water===s.water&&(!s.water||!floor.lake);
+          if(!s.water)return !floor||!floor.water;
+          if(!floor?.water||!canSpawn(s,a,floor))return false;
+          a.alt=spawnHeight(s,floor,a.variation);a.depthReady=true;
+          return true;
         });
       }
       const base=sample(data,p.lon,p.lat);
-      const fallback=ground(p)??{h:Math.max(0,base.height),water:base.height<=0};
+      const fallback=ground(p)??{h:Math.max(0,base.height),water:base.height<=0,depth:Math.max(0,-base.height)};
       populate(record,p,flora.lookup,q=>ground(q)??fallback,-base.height,utc);
       if(first&&opening&&p.key===anchor){
         openingGroup(record,observer,flora.lookup,localGround,utc,visibility);
@@ -124,7 +132,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       b.onclick=()=>look(a);
       fragment.append(b);
     }
-    if(!ordered.length)fragment.append('Busca animales en el mar o en la costa ártica.');
+    if(!ordered.length)fragment.append('Busca animales en el mar o cerca de la costa.');
     log.replaceChildren(fragment);
   }
   function tick(observer,floor,t,date,beam,player,first,dt=.016){
@@ -157,7 +165,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       const s=species[a.kind],d=distance(observer,a);
       if(!opacity(a)||d>332||s.small&&d>55)continue;
       let v=visual.get(a.id);
-      if(!v){
+      if(!v||v.kind!==a.kind){
         v={...a,stamp:t,next:0,angle:a.heading};
         visual.set(a.id,v);
       }
@@ -169,7 +177,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       v.heading+=Math.atan2(Math.sin(a.heading-v.heading),Math.cos(a.heading-v.heading))*blend;
       v.alt+=(a.alt-v.alt)*blend;
       v.pitch=(v.pitch||0)+((a.pitch||0)-(v.pitch||0))*blend;v.ragdoll=a.ragdoll;v.fade=opacity(a);v.burning=a.burning||0;
-      v.action=a.action;v.biting=a.biting;v.flowX=a.flowX;v.flowY=a.flowY;v.turn=a.turn;v.speed=a.speed;v.dead=a.dead;v.mass=a.mass;
+      v.drift=a.drift;v.action=a.action;v.biting=a.biting;v.flowX=a.flowX;v.flowY=a.flowY;v.turn=a.turn;v.speed=a.speed;v.dead=a.dead;v.mass=a.mass;
       if(t>v.next||step.d>(d<50?.12:2.5)){
         v.next=t+(d<36?90:365)+a.variation*50;
         const g=d<42?localGround(v):ground(v);

@@ -1,3 +1,4 @@
+import {canSpawn,spawnHeight} from './ranges.js';
 import {reefNames} from './soft.js';
 import {social,groupSize} from './behaviour.js';
 import {animal,habitat,shift,span,suitable,distance} from './ecology.js';
@@ -8,7 +9,8 @@ import {seed} from '../world.js';
 function chooseGroup(p,env,g,depth,r,opening=false,nearby=null){
   if(!g.water||g.lake)return;
   const zone=habitat(env,g.h,p,false,depth);
-  const possible=catalog.filter(s=>suitable(s,zone,env.realm,p)&&
+  const possible=catalog.filter(s=>suitable(s,zone,env.realm,p)&&canSpawn(s,p,g)&&
+    (!opening||!s.bottom&&s.body!=='angler'&&s.body!=='bird')&&
     (g.depth??depth)>s.size*.6&&(opening?s.size<=4.5:s.size<5||depth>90));
   const fresh=nearby?possible.filter(s=>!nearby.has(s.id)):possible;
   const options=fresh.length?fresh:possible;
@@ -19,7 +21,7 @@ function place(c,s,p,utc,r,heading,g,alt){
   const a=animal(s,id,p,utc,r(),c.serial%2);
   a.birthCell=c.key;a.heading=heading;a.z=g.h;
   a.energy=.71+r()*.25;
-  if(alt!=null)a.alt=alt;
+  a.alt=spawnHeight(s,g,a.variation,alt);a.depthReady=true;
   c.animals.push(a);
   return a;
 }
@@ -48,7 +50,7 @@ export function haulout(c,cell,ground,utc,r){
     const along=7.25*(j+.18*(r()-.5)+.32*Math.sin(.71*i));
     const p=shift(centre,cs*across+sn*along,-sn*across+cs*along);
     const g=ground(p);
-    if(!g||g.water||g.lake||g.h>3.2||c.animals.length>=320)continue;
+    if(!g||g.water||!canSpawn(species.walrus,p,g)||g.h>3.2||c.animals.length>=320)continue;
     const a=place(c,species.walrus,p,utc,r,heading+(r()-.5)*.62+(r()<.26?Math.PI:0),g,0);
     a.herd=c.key+':haulout';a.haulout=true;a.entry=entry;a.action='descanso en colonia';
   }
@@ -72,7 +74,7 @@ export function populate(c,cell,lookup,ground,depth,utc){
       if(g?.water&&!g.lake){
         const env=lookup(site.lon,site.lat),zone=habitat(env,g.h,site,false,g.depth);
         const choices=['blue-whale','sperm-whale','narwhal','walrus','manatee']
-          .map(id=>species[id]).filter(s=>suitable(s,zone,env.realm,site)&&g.depth>s.size&&
+          .map(id=>species[id]).filter(s=>suitable(s,zone,env.realm,site)&&canSpawn(s,site,g)&&g.depth>s.size&&
             (s.id!=='walrus'||g.depth<75)&&(!s.id.endsWith('-whale')||g.depth>70));
         if(choices.length&&rand<.13){
           let n=0;
@@ -81,7 +83,7 @@ export function populate(c,cell,lookup,ground,depth,utc){
           const count=groupSize(s,r,1),heading=r()*Math.PI*2;
           for(let k=0;k<count;k++){
             const p=shift(site,k*s.size*1.6,Math.sin(k)*s.size*1.3),floor=ground(p);
-            if(!floor?.water||floor.lake)continue;
+            if(!floor?.water||!canSpawn(s,p,floor))continue;
             const a=place(c,s,p,utc,r,heading,floor,null);
             a.herd=c.key+':marine';
           }
@@ -91,6 +93,7 @@ export function populate(c,cell,lookup,ground,depth,utc){
   }
   // Existing surveyed ocean saves won't run the resident seeder again.
   // Add one local group only once, and preserve depopulated cells.
+  const beforeReef=c.animals.length;
   if(!c.reefSurvey){
     c.reefSurvey=1;
     if(c.residents&&c.animals.length){
@@ -98,7 +101,7 @@ export function populate(c,cell,lookup,ground,depth,utc){
       if(g?.water&&!g.lake){
         const env=lookup(cell.lon,cell.lat),zone=habitat(env,g.h,cell,false,depth);
         const choices=Object.keys(reefNames).map(id=>species[id]).filter(s=>
-          suitable(s,zone,env.realm,cell)&&!c.animals.some(a=>a.kind===s.id));
+          suitable(s,zone,env.realm,cell)&&canSpawn(s,cell,g)&&!c.animals.some(a=>a.kind===s.id));
         let n=0;
         const r=()=>seed(cell.i,cell.j,58037+n++);
         if(choices.length){
@@ -106,12 +109,55 @@ export function populate(c,cell,lookup,ground,depth,utc){
           const heading=r()*Math.PI*2;
           for(let i=0;i<count;i++){
             const p=shift(cell,(i-count/2)*s.size*1.7,r()*s.size),floor=ground(p);
-            if(!floor?.water||floor.lake||floor.depth<s.size*.6)continue;
+            if(!floor?.water||!canSpawn(s,p,floor)||floor.depth<s.size*.6)continue;
             const a=place(c,s,p,utc,r,heading,floor,null);
             a.herd=c.key+':reef';
             if(s.id==='clownfish')a.home={lon:cell.lon,lat:cell.lat};
           }
         }
+      }
+    }
+  }
+  if(!c.littoralSurvey){
+    c.littoralSurvey=1;
+    if(!c.residents||c.animals.length){
+      let n=0;
+      const r=()=>seed(cell.i,cell.j,84645+n++);
+      // Sample both sides of the coast. Colonies must have a reachable
+      // saltwater neighbour even where a chart pixel overlaps land.
+      const coastal=catalog.filter(s=>s.shore&&!s.chick&&s.body!=='bird');
+      for(let j=0;j<16;j++){
+        const p=shift(cell,((j%4)-1.5)*36,(Math.floor(j/4)-1.5)*36),g=ground(p);
+        if(!g||g.lake)continue;
+        if(g.water){
+          if(!c.residents||c.animals.length!==beforeReef)continue;
+          const opts=catalog.filter(s=>s.procedural&&canSpawn(s,p,g));
+          if(opts.length){
+            const s=opts[Math.floor(r()*opts.length)];
+            place(c,s,p,utc,r,6.28*r(),g).herd=c.key+':survey';
+          }
+          continue;
+        }
+        const opts=coastal.filter(s=>canSpawn(s,p,g));
+        if(!opts.length)continue;
+        const entry=[[22,0],[0,22],[-22,0],[0,-22],[63,0],[-63,0],[0,63],[0,-63]]
+          .map(([x,y])=>shift(p,x,y)).find(pos=>{const q=ground(pos);return q?.water&&!q.lake});
+        if(!entry)continue;
+        const s=opts[Math.floor(r()*opts.length)],count=groupSize(s,r,1),herd=c.key+':colony';
+        for(let k=0;k<count;k++){
+          const q=k?shift(p,(r()-.5)*11,(r()-.5)*11):p,floor=ground(q);
+          if(floor?.water||!canSpawn(s,q,floor))continue;
+          const adult=place(c,s,q,utc,r,6.28*r(),floor);
+          Object.assign(adult,{entry,herd});
+          if(s.id==='emperor'&&k%2===0){
+            const pos=shift(q,.95,0),land=ground(pos),chick=species['emperor-chick'];
+            if(land&&!land.water&&canSpawn(chick,pos,land)){
+              const a=place(c,chick,pos,utc,r,adult.heading,land);
+              Object.assign(a,{herd,mother:adult.id,born:utc,action:'guardería'});
+            }
+          }
+        }
+        break;
       }
     }
   }
@@ -135,7 +181,7 @@ export function populate(c,cell,lookup,ground,depth,utc){
     for(let m=0;m<count;m++){
       const p=shift(center,(m-(count-1)*.5)*spread*.66,(r()-.5)*spread);
       const floor=ground(p);
-      if(!floor?.water||floor.lake||floor.depth<s.size*.6)continue;
+      if(!floor?.water||!canSpawn(s,p,floor)||floor.depth<s.size*.6)continue;
       const a=place(c,s,p,utc,r,dir+r()*.45,floor,null);
       if(s.id==='clownfish')a.home={...center};
       a.herd=herd;
@@ -163,7 +209,7 @@ export function openingGroup(c,player,lookup,ground,utc,score){
       const across=side*(ahead===4?4.45:ahead===8?3.35:4.35+ahead*.18);
       const p=shift(player,sn*ahead+cs*across,cs*ahead-sn*across);
       const floor=ground(p);
-      if(!floor?.water||floor.lake||floor.depth<s.size*.6)continue;
+      if(!floor?.water||!canSpawn(s,p,floor)||floor.depth<s.size*.6)continue;
       const mark=score(p,floor,s);
       if(Number.isFinite(mark))candidates.push({p,floor,mark});
     }

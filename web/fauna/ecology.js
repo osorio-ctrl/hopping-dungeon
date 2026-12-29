@@ -1,3 +1,4 @@
+import {inRange,canSpawn,spawnHeight,waterBand} from './ranges.js';
 import {social,groupSize,baseSpeed,colonyFood,dietMatch,podPlans,drift} from './behaviour.js';
 import {swimTarget} from '../anywater/depth.js';
 import {clamp,seed,wrap} from '../world.js';
@@ -50,16 +51,7 @@ export function habitat(env,h,p,lake=false,depth=0){
 const aquatic=new Set(['lake','polar','coast','ocean','reef']);
 export function suitable(s,zone,realm,p){
   if(!s.realm.includes('*')&&!s.realm.includes(realm))return false;
-  if((s.id==='walrus'||s.id==='narwhal')&&p.lat<57)return false;
-  if(s.id==='leafy-seadragon'&&(p.lat> -31||p.lat< -44||p.lon<112||p.lon>151))return false;
-  if(s.id==='seahorse'&&(p.lon> -33||p.lon< -100||p.lat>46||p.lat< -20))return false;
-  if(s.id==='sea-nettle'&&(p.lon> -100||p.lon< -165||p.lat<18||p.lat>59))return false;
-  if(s.id==='sea-star'&&(p.lat<35||p.lon< -85||p.lon>46))return false;
-  if(s.id==='cuttlefish'&&(p.lon< -25||p.lon>40||p.lat<10||p.lat>63))return false;
-  if(s.id==='longfin-squid'&&(p.lon> -40||p.lon< -100||p.lat<5||p.lat>50))return false;
-  if(s.id==='clownfish'&&(p.lon<76||p.lon>160))return false;
-  if(s.id==='yellowfin-tuna'&&Math.abs(p.lat)>41)return false;
-  if(s.id==='manatee'&&(Math.abs(p.lat)>32||p.lon< -100||p.lon> -33))return false;
+  if(s.water)return aquatic.has(zone)&&zone!=='lake'&&!s.landOnly&&inRange(s,p);
   return s.habitats.includes(zone)||s.habitats.includes('land')&&!aquatic.has(zone)&&!['ice','tundra'].includes(zone);
 }
 export function season(utc,lat){
@@ -87,7 +79,7 @@ export function seedCell(cell,env,h,depth,lake,utc){
   let n=0;
   const random=()=>seed(i,j,5179+n++);
   const zone=habitat(env,h,cell,lake,depth),water=aquatic.has(zone);
-  const available=(water?catalog:fungi).filter(s=>suitable(s,zone,env.realm,cell)&&(!s.water||depth>s.size*.6));
+  const available=(water?catalog:fungi).filter(s=>suitable(s,zone,env.realm,cell)&&(!s.water||canSpawn(s,cell,{water,depth,lake})));
   const record={key,zone,realm:env.realm,at:utc,serial:0,animals:[],detritus:[],food:.55+.42*random(),fertility:.45};
   const group=(filter,prob=1)=>{
     if(random()>prob)return;
@@ -101,6 +93,11 @@ export function seedCell(cell,env,h,depth,lake,utc){
     for(let k=0;k<count;k++){
       const p=shift(center,(random()-.5)*spread,(random()-.5)*spread);
       const a=animal(s,key+'#'+record.serial++,p,utc,random(),k%2);
+      if(s.water){
+        const g={water,depth,lake};
+        if(!canSpawn(s,p,g))continue;
+        a.alt=spawnHeight(s,g,a.variation);
+      }
       if(s.id==='clownfish')a.home={...center};
       a.herd=herd;a.heading=heading+.34*(random()-.5);
       a.birthCell=key;
@@ -131,6 +128,7 @@ export function advanceCell(c,utc){
   }
   c.detritus=c.detritus.filter(r=>r.mass>.008);
   for(const a of c.animals){
+    if(a.kind==='emperor-chick'&&!a.dead&&utc-a.born>150*day)a.kind='emperor';
     const s=species[a.kind];
     if(!a.dead&&s.body!=='fungus'&&utc-a.born>day*ageDays(s)*(6+13*a.variation))die(a,utc);
     if(a.dead){
@@ -139,7 +137,8 @@ export function advanceCell(c,utc){
       c.fertility=Math.min(1,c.fertility+(mass-a.mass)*.08);
     }else if(a.due&&utc>=a.due&&c.animals.length<145){
       const id=c.key+'#'+c.serial++,r=seed(c.serial,a.born/day|0,74);
-      const baby=animal(s,id,shift(a,s.size*.36,0),utc,r,r>.5?1:0,true);
+      const baby=animal(s.id==='emperor'?species['emperor-chick']:s,id,{lon:a.lon,lat:a.lat},utc,r,r>.5?1:0,true);
+      baby.alt=a.alt;baby.depthReady=true;baby.entry=a.entry;
       baby.mother=a.id;baby.father=a.mate;baby.herd=a.herd;baby.birthCell=c.key;
       c.animals.push(baby);
       a.cooldown=utc+day*Math.max(2,s.gestation*.45);a.due=0;a.mate=null;
@@ -209,7 +208,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     a.deferred=0;
     a.biting=false;a.huntId=null;
     const plan=plans.get(a.id);
-    const walrus=s.id==='walrus',shore=walrus?ground(a):null;
+    const walrus=s.id==='walrus',shore=walrus||s.shore?ground(a):null;
     if(walrus&&shore?.water&&!shore.lake&&!a.haulout)a.entry={lon:a.lon,lat:a.lat};
     if(s.water)drift(a,dt,utc);
     const juvenile=maturity(a,utc)<1;
@@ -232,14 +231,14 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         if(l>48||s.water&&Math.abs(a.alt-b.alt)>9)continue;
         const t=species[b.kind];
         if(b.dead){
-          if(!['sea-star','clownfish','walrus'].includes(s.id)&&b.mass>.005&&l<meal&&s.water===t.water&&s.diet==='hunt'){
+          if(!['sea-star','clownfish','walrus'].includes(s.id)&&b.mass>.005&&l<meal&&s.water===t.water&&(s.diet==='hunt'&&!['slug','snake','penguin','angler'].includes(s.body)||s.body==='crab')){
             meal=l;food=b;
           }
           continue;
         }
         if(b.ragdoll)continue;
         if(t===s){
-          if(l<mateD&&a.sex!==b.sex&&rut&&!juvenile&&maturity(b,utc)>=1&&!a.due&&!b.due&&
+          if(l<mateD&&a.sex!==b.sex&&!s.chick&&(s.body!=='penguin'||!shore?.water)&&rut&&!juvenile&&maturity(b,utc)>=1&&!a.due&&!b.due&&
              a.cooldown<utc&&b.cooldown<utc&&a.energy>.48&&b.energy>.48&&a.mother!==b.id&&b.mother!==a.id&&
              (!a.mother||a.mother!==b.mother)){mate=b;mateD=l;}
           if(l<buddy&&b.herd===a.herd&&s.id!=='great-white-shark'&&!a.nightHunt){friend=b;buddy=l;}
@@ -265,8 +264,8 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       continue;
     }
     if(plan&&!plan.prey.dead){prey=plan.prey;nearest=distance(a,prey);}
-    const passive=s.body==='star'||s.body==='jelly';
-    const radius=clamp(s.size*.55,.04,4),pace=baseSpeed[s.id]??clamp(s.size*1.25,.38,4);
+    const passive=s.body==='star'||s.body==='jelly'||s.body==='slug'&&s.id!=='dancer';
+    const radius=clamp(s.size*.55,.04,4),pace=s.pace??baseSpeed[s.id]??clamp(s.size*1.25,.38,4);
     const fear=4;
     let arrival=Infinity,action='explorar',heading=a.heading,v=pace,alt=0;
     const mother=juvenile&&byId.get(a.mother);
@@ -281,14 +280,23 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         v=pace*fast;
       }else v=arrival=0;
     };
-    if(passive){
-      action=s.body==='star'?'reptación':'deriva';
-      if(s.body==='jelly'){
+    if(s.chick){
+      action='guardería';v=0;
+      const adult=byId.get(a.mother);
+      if(adult&&!adult.dead&&adult.alt===0&&distance(a,adult)<12){
+        approach(adult,distance(a,adult),1.2);
+        if(!v&&a.energy<.7&&adult.energy>.42){
+          a.biting=true;a.energy+=dt*.07;adult.energy-=dt*.025;action='recibir alimento';
+        }
+      }else if(c.food>.01&&a.energy<.6){a.energy+=dt*.02;c.food-=dt*.002}
+    }else if(passive){
+      action=s.bottom?'reptación':'deriva';
+      if(s.body==='jelly'||s.id==='blue-dragon'){
         heading=Math.atan2(a.flowX,a.flowY);v=pace*Math.hypot(a.flowX,a.flowY);
       }else heading+=.45*Math.sin(a.drift*.23);
       if(a.energy<.66&&c.food>.01){
         action='alimentación';
-        if(s.body==='star')v=0;
+        if(s.bottom)v=0;
         a.energy=Math.min(1,a.energy+.012*dt);c.food=Math.max(0,c.food-.001*dt);
       }
     }else if(a.panic>0){
@@ -302,6 +310,8 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       action='volver al agua';heading=toward(a,a.entry);v=pace*2.4;
     }else if(a.haulout&&a.energy>=.58&&distance(a,a.home)<4&&!shore?.water){
       action='descanso en colonia';v=0;
+    }else if(s.id==='coconut-crab'&&night>6&&night<18&&a.energy>.32){
+      action='refugio';v=0;
     }else if(food&&!plan&&a.energy<.67){
       action='carroñeo';approach(food,meal,reach(food));
       if(!v&&(s.water?Math.abs(a.alt-food.alt)<reach(food):a.alt<.65)){
@@ -322,6 +332,8 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         prey.hp-=dt*.9;
         if(prey.hp<=0){die(prey,utc);feed(a,c,prey,dt);a.biting=true;}
       }
+    }else if(s.body==='penguin'&&shore&&!shore.water&&a.entry&&a.energy<.6){
+      action='volver al agua';heading=toward(a,a.entry);v=.55;
     }else if(mate&&a.energy>.6){
       action='cortejo';approach(mate,mateD,reach(mate));
       if(!v&&a.sex===0&&Math.abs(a.alt-mate.alt)<1){
@@ -331,11 +343,11 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
           mate.cooldown=utc+day*Math.max(1,s.gestation*.18);a.energy-=.15;mate.energy-=.09;
         }
       }
-    }else if(a.energy<.58&&c.food>.01&&(s.diet!=='hunt'||colonyFood.has(s.id)||a.energy<.32)){
+    }else if(a.energy<.58&&c.food>.01&&(s.diet!=='hunt'||colonyFood.has(s.id)||s.procedural||a.energy<.32)){
       // A cell's food reserve also represents small unmodelled prey.
       action='alimentación';
       v=s.id==='blue-whale'?pace*1.18:pace*.42;
-      if(!walrus&&s.id!=='manatee'){
+      if(!walrus&&s.id!=='manatee'&&s.body!=='turtle'){
         a.energy=Math.min(1,a.energy+.033*dt);
         c.food=Math.max(0,c.food-.0034*dt);
       }
@@ -400,22 +412,66 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       if(s.body==='star')a.alt=alt;
       if(s.id==='common-octopus'&&action!=='huida')alt=-Math.max(.05,depth-.21);
       if(s.id==='seahorse'&&action==='sujeción'&&a.depthReady)alt=a.alt;
-      dry=walrus&&floor&&!floor.water;
+      if(floor&&floor.water){
+        const [lo,hi]=waterBand(s,floor),wave=.5-.5*Math.cos(a.dive);
+        if(s.body==='bird'){
+          alt=action==='caza'||action==='alimentación'||action==='carroñeo'?.12:2+6*wave;
+          if(action==='explorar'){
+            action='planeo';heading+=.35*a.flowX;v=pace*(.92+.22*a.flowY);
+          }
+        }else if(s.bottom){
+          const rise=s.id==='dancer'&&action==='huida';
+          alt=rise?-depth+Math.min(depth*.65,.85):-depth;
+          if(!rise)a.alt=alt;
+          if(rise)v=.28;
+          if(action==='explorar'&&s.body==='crab'){
+            if(s.id==='mud-crab'&&night>6&&night<18){action='enterrado en el barro';v=0}
+            else if(s.id==='med-spider'&&Math.sin(.19*a.drift)>0){action='camuflaje';v=0}
+            else if(s.id.endsWith('-king')&&friend&&buddy>4){action='reunirse';heading=toward(a,friend)}
+            else if(Math.sin(.61*a.drift)>.66){action='reposo';v=0}
+            else action='marcha lateral';
+          }
+        }else if(s.id==='blue-dragon'){alt=-.012}
+        else if(s.body==='angler'){
+          if(action==='explorar'){action='acecho';v=pace*.1;alt=a.alt+.014*Math.sin(a.drift)}
+          if(action==='caza'&&nearest<.54){v=.65;a.biting=true;}
+        }else if(s.body==='penguin'||s.body==='snake'||s.body==='turtle'){
+          if(action!=='caza'&&action!=='carroñeo')alt=-Math.max(s.size*.09,hi*clamp((wave-.21)/.79,0,1)**(s.body==='snake'?5:1.4));
+          if(s.body==='turtle'&&action==='alimentación'){
+            alt=-depth+.32;
+            if(Math.abs(a.alt-alt)>.5)action='descenso';
+            else{v=.08;a.energy=Math.min(1,a.energy+.03*dt);c.food=Math.max(0,c.food-.003*dt)}
+          }
+          if(action==='explorar'&&wave<.21)action='respirar';
+          if(s.body==='snake'&&wave<.24&&action==='respirar'){
+            heading=Math.atan2(a.flowX,a.flowY);v=pace*.28;
+          }
+          if(s.body==='penguin'&&a.entry&&a.energy>.84&&distance(a,a.home)>12&&action==='explorar'){
+            heading=toward(a,a.home);action='volver a la colonia';
+          }
+        }
+        if(s.body!=='bird'&&!s.bottom)alt=clamp(alt,-hi,-lo);
+      }
+      dry=(walrus||s.shore)&&floor&&!floor.water;
       if(dry){
         alt=a.alt=0;v=Math.min(1.24,v*.35);
-        if(action==='explorar')action='saltos';
+        if(!walrus){
+          v=Math.min(s.chick?.18:s.body==='crab'?.24:.54,v);
+          if(action==='explorar')action=s.id==='rockhopper'?'saltos':s.chick?'guardería':'marcha';
+        }else if(action==='explorar')action='saltos';
         if(action!=='volver al agua'&&distance(a,a.home)>26){heading=toward(a,a.home);v=1.08;arrival=Infinity}
       }
       if(!a.depthReady){
         if(!a.herd?.endsWith(':arrival'))a.alt=alt;
         a.depthReady=true;
       }
-      if(!dry)a.alt=Math.max(a.alt,-depth+.08);
+      if(!dry&&!s.bottom)a.alt=Math.max(a.alt,-depth+.02);
     }
     const rate=clamp(s.size*1.5,1,7);
     const dz=clamp(alt-a.alt,-dt*rate,dt*rate);
     a.alt+=dz;
-    if(s.water)a.pitch=passive||s.id==='seahorse'||s.id==='leafy-seadragon'?0:clamp(dz/Math.max(.01,dt*(a.speed+.8)),-.48,.48);
+    if(s.bottom&&a.action==='huida'&&s.id==='dancer'&&action!=='huida')a.alt=alt;
+    if(s.water)a.pitch=dry||s.bottom||passive||s.id==='seahorse'||s.id==='leafy-seadragon'?0:clamp(dz/Math.max(.01,dt*(a.speed+.8)),-.48,.48);
     if(v>0&&arrival===Infinity&&action!=='volver al agua')heading=Math.atan2(Math.sin(heading)+avoidX,Math.cos(heading)+avoidY);
     if(a.block>0&&!passive&&v>0){heading=a.detour;a.block-=dt;v=pace*.48;}
     a.turn=clamp(angleDiff(heading-a.heading),-1,1);
@@ -428,9 +484,10 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     let next=shift(a,Math.sin(a.heading)*travel,Math.cos(a.heading)*travel);
     let dest=cells.get(cellAt(next.lon,next.lat).key);
     let sample=ground(next);
-    const traversable=g=>g&&!g.lake&&(g.water||
-      walrus&&g.h<3.5&&Math.abs(g.h-(a.z??0))<travel*1.45+.65);
-    if(!dest||!traversable(sample)){
+    const traversable=(g,p)=>g&&!g.lake&&(g.water?
+      !s.landOnly&&(!s.procedural||canSpawn(s,p,g)):
+      (walrus&&g.h<3.5||s.shore&&canSpawn(s,p,g))&&Math.abs(g.h-(a.z??0))<travel*1.45+.65);
+    if(!dest||!traversable(sample,next)){
       // Probe both sides of an obstacle instead of repeating a fixed turn.
       const side=a.variation>.5?1:-1;
       dest=null;a.wait=0;
@@ -440,14 +497,15 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         const cell=cells.get(cellAt(probe.lon,probe.lat).key);
         if(!cell)continue;
         const g=ground(probe);
-        if(!traversable(g))continue;
+        if(!traversable(g,probe))continue;
         a.detour=dir;a.heading=dir;a.block=.85;dest=cell;sample=g;next=probe;break;
       }
       if(!dest){a.speed=0;continue;}
     }
     if(sample){
       a.z=sample.h;
-      if(walrus&&!sample.water){a.alt=0;a.pitch=0;}
+      if(s.bottom&&action!=='huida'&&sample.water)a.alt=-sample.depth;
+      if((walrus||s.shore)&&!sample.water){a.alt=0;a.pitch=0;}
     }
     a.lon=next.lon;a.lat=next.lat;
     if(dest!==c)transfers.push([c,dest,a]);

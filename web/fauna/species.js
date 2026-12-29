@@ -1,3 +1,5 @@
+import {profile} from './ranges.js';
+import {littoral} from './littoral.js';
 // Size in metres along the longest axis. Months are local northern seasons.
 // id | name | body | diet | size | realms | habitat | group | rut | days to birth/hatch | migration
 const table=`
@@ -20,7 +22,7 @@ common-octopus|Pulpo común|octopus|hunt|1.1|*|coast reef|1|4|60
 yellowfin-tuna|Atún de aleta amarilla|fish|hunt|1.54|*|ocean reef|9|0|2|current
 leafy-seadragon|Dragón de mar foliado|fish|plankton|.34|*|coast|1|10|35
 seahorse|Caballito de mar|fish|plankton|.16|*|coast reef|2|0|20
-clownfish|Pez payaso|fish|mixed|.13|*|reef|5|0|8
+clownfish|Pez payaso|fish|mixed|.08|*|reef|5|0|8
 oyster-mushroom|Seta de ostra|fungus|rot|.26|*|woods jungle taiga|4|0|5
 brown-mushroom|Champiñón silvestre|fungus|rot|.125|*|land|5|0|4
 `;
@@ -29,6 +31,8 @@ const entries=table.trim().split('\n').map(line=>{
   return {id,name,body,diet,size:+size,realm,habitats:habitats.split(' '),group:+group,rut:+rut,gestation:+gestation,migration,
     water:body!=='fungus',small:body==='fungus'};
 });
+entries.push(...littoral);
+for(const s of entries)if(s.water)s.bottom=profile(s).mode==='bed'&&['crab','star','slug'].includes(s.body);
 export const species=Object.fromEntries(entries.map(s=>[s.id,s]));
 
 // Fungi remain in the scenery, outside the animal roster.

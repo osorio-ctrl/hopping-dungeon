@@ -1,0 +1,87 @@
+// Integer voxel grid in the same right / forward / up frame as HDW2.
+// Mesh exposed faces, but retain both faces at articulated seams.
+import {sculptCoast} from './sculpt-coast.js';
+const axes=[0,1,2],signs=[-1,1],strides=[1,256,65536];
+const key=(x,y,z)=>x+256*y+65536*z;
+function grid(){
+ const cells=new Map(),joints=[];
+ function joint(name,parent,x,y,z,axis=0,side=0,phase=0){
+   return joints.push({name,parent,x,y,z,axis,side,phase})-1;
+ }
+ function dot(x,y,z,color,bone=0){
+   x=Math.round(x);y=Math.round(y);z=Math.round(z);
+   cells.set(key(x,y,z),{p:[x,y,z],color,bone});
+ }
+ function oval(x,y,z,w,l,h,col,b=0){
+   for(let i=Math.ceil(x-w);i<=x+w;i++)for(let j=Math.ceil(y-l);j<=y+l;j++){
+     const d=1-((i-x)/w)**2-((j-y)/l)**2;
+     if(d<0)continue;
+     const r=h*Math.sqrt(d);
+     for(let k=Math.ceil(z-r);k<=z+r;k++){
+       const c=typeof col==='function'?col(i,j,k):col;
+       if(c!=null)dot(i,j,k,c,b);
+     }
+   }
+ }
+ function line(a,t,r,col,b=0,end=r){
+   const delta=t.map((v,i)=>v-a[i]),n=Math.max(1,Math.ceil(Math.hypot(...delta)*1.5));
+   for(let k=0;k<=n;k++){
+     const u=k/n,pt=a.map((v,i)=>Math.round(v+u*delta[i])),w=r+(end-r)*u;
+     const c=typeof col==='function'?col(u):col;
+     if(w<1)dot(...pt,c,b);
+     else oval(...pt,w,w,w,c,b);
+   }
+ }
+ return {cells,joints,joint,dot,oval,line};
+}
+function surface(cells,center,extent,step){
+ const v=[],idx=[];
+ if(step>1){
+   const lod=new Map();
+   for(const {p,bone,color} of cells.values()){
+     const q=p.map(x=>Math.floor(x/step));
+     lod.set(key(...q),{p:q,bone,color});
+   }
+   cells=lod;
+ }
+ for(const a of axes)for(const dir of signs){
+   const u=(a+1)%3,w=(a+2)%3,du=strides[u],dv=strides[w],faces=new Map();
+   for(const [k,c] of cells)if(cells.get(k+dir*strides[a])?.bone!==c.bone)faces.set(k,c);
+   for(const [k,c] of faces){
+     const match=i=>{const t=faces.get(i);return t&&t.bone===c.bone&&t.color===c.color};
+     let start=k;
+     while(match(start-du))start-=du;
+     let width=1,height=1;
+     while(match(start+width*du))width++;
+     const row=i=>{for(let j=0;j<width;j++)if(!match(i+j*du))return false;return true};
+     while(row(start-dv))start-=dv;
+     while(row(start+height*dv))height++;
+     const p=faces.get(start).p.map((x,i)=>x*step-.5-center[i]);
+     for(let i=0;i<height;i++)for(let j=0;j<width;j++)faces.delete(start+i*dv+j*du);
+     const first=v.length/11,normal=[0,0,0];normal[a]=dir;
+     if(dir>0)p[a]+=step;
+     for(const f of [0,1,2,3]){
+       const q=p.slice();if((f===1||f===2)===(dir>0))q[u]+=step*width;
+       if(f>=2)q[w]+=step*height;
+       v.push(q[0]/extent,q[1]/extent,q[2]/extent,...normal,(c.color+.5)/16,.5,c.bone,c.bone,0);
+     }
+     idx.push(first,first+1,first+2,first+2,first+3,first);
+   }
+ }
+ if(v.length/11>65535)throw Error('Voxel index overflow');
+ return {vertices:Float32Array.from(v),indices:Uint16Array.from(idx)};
+}
+export function coastModel(s){
+ const g=grid(),{cells,joints}=g;
+ const colors=sculptCoast(s,g);
+ const lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x);
+ for(const {p} of cells.values())for(const i of axes){
+   lo[i]=Math.min(lo[i],p[i]-.5);hi[i]=Math.max(hi[i],p[i]+.5);
+ }
+ const axis=s.body==='penguin'?2:['crab','bird'].includes(s.body)?0:1;
+ const extent=hi[axis]-lo[axis],center=lo.map((x,i)=>i===2?x:(x+hi[i])/2);
+ for(const j of joints)for(const [i,k] of ['x','y','z'].entries())j[k]=(j[k]-center[i])/extent;
+ const levels=[1,2].map(step=>surface(cells,center,extent,step));
+ const dimensions=hi.map((x,i)=>(x-lo[i])/extent);
+ return {levels,rig:{joints,coast:true},height:dimensions[2],dimensions,colors};
+}

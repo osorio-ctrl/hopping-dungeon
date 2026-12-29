@@ -1,23 +1,22 @@
-import {reefNames} from '../../web/fauna/soft.js';
 // Standalone Y-up glTFs with the game's bind pose and normalized joint pairs.
 // Real metres, no world exaggeration. Motion is evaluated by the JS solver.
 import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 import sharp from 'sharp';
 import {decode} from '../../web/fauna/rig.js';
-import {marine} from '../../web/fauna/marine.js';
-import {species} from '../../web/fauna/species.js';
+import {catalog} from '../../web/fauna/species.js';
 
 const dir='outputs/Marine';
 await mkdir(dir,{recursive:true});
 await copyFile('web/fauna/marine.js',dir+'/marine.mjs');
 const pad=(b,fill=0)=>Buffer.concat([b,Buffer.alloc((4-b.length%4)%4,fill)]);
 await copyFile('web/fauna/soft.js',dir+'/soft.mjs');
-for(const id of Object.keys({...marine,...reefNames})){
- const s=species[id],L=s.size;
- const model=decode(Uint8Array.from(gunzipSync(await readFile('web/fauna/models/'+id+'.bin'))).buffer,s);
+await copyFile('web/fauna/stride.js',dir+'/stride.mjs');
+for(const s of catalog){
+ const {id,size:L}=s;
+ const model=decode(s.procedural?null:Uint8Array.from(gunzipSync(await readFile('web/fauna/models/'+id+'.bin'))).buffer,s);
  const {vertices:v,indices}=model.levels[0],n=v.length/11;
- const {data,info}=await sharp(model.texture).removeAlpha().raw().toBuffer({resolveWithObject:true});
+ const {data,info}=s.procedural?{info:{width:16},data:model.colors.flatMap(c=>[c>>16,(c>>8)&255,c&255])}:await sharp(model.texture).removeAlpha().raw().toBuffer({resolveWithObject:true});
  const views=[],accessors=[],parts=[];
  let length=0;
  function view(bytes){

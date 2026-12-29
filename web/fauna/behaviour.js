@@ -8,6 +8,8 @@ export const social={
  'common-octopus':[1,1],cuttlefish:[1,1],'leafy-seadragon':[1,1],seahorse:[1,2]
 };
 export function groupSize(s,r,fallback){
+ if(s.id.endsWith('-king'))return 2+Math.floor(r()*3);
+ if(s.procedural)return s.body==='penguin'?3+Math.floor(r()*4):1;
  const pair=social[s.id];
  return pair?pair[0]+Math.floor(r()*(pair[1]-pair[0]+1)):fallback;
 }
@@ -17,6 +19,11 @@ export const baseSpeed={'sea-star':.006,'sea-nettle':.075,'common-octopus':.14,
 export const colonyFood=new Set(['walrus','sea-star','common-octopus','cuttlefish','longfin-squid']);
 export function dietMatch(s,t){
  const fish=t.body==='fish',squid=t.id.includes('squid');
+ if(s.chick||s.body==='slug'||s.body==='crab'||s.body==='turtle')return false;
+ if(s.body==='penguin'||s.body==='bird')return (fish||squid)&&t.size<.65;
+ if(s.body==='snake'||s.body==='angler')return fish&&t.size<s.size*.62;
+ if(['orca','great-white-shark'].includes(s.id)&&t.body==='penguin'&&!t.chick)return true;
+ if(s.id==='common-octopus'&&t.body==='crab')return t.size<s.size*.65;
  switch(s.id){
    case 'walrus':case 'sea-star':case 'clownfish':return false;
    case 'narwhal':return fish&&t.size<1.3||squid;

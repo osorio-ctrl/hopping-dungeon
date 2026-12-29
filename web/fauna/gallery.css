@@ -64,3 +64,12 @@ h1{max-width:93vw;font-size:clamp(23px,7vw,32px)}
 @media(max-width:850px){#entries{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:630px){#entries{grid-template-columns:repeat(2,minmax(0,1fr))}.tools{flex-wrap:wrap}.tools svg{display:none}.collectionHead h2{font-size:22px}}
 @media(max-width:400px){.tools button{padding:0 5px;font-size:11px}.kicker{max-width:48vw}.tools{gap:4px}}
+
+#habitat{margin-top:7px;max-width:31vw;font:500 13px/1.4 system-ui;color:#c4e8ea}
+h1.long{max-width:35vw;font-size:clamp(25px,3.35vw,54px);text-wrap:balance}
+@media(max-width:700px){
+ #habitat{font-size:11px;max-width:90vw}h1.long{max-width:86vw;font-size:24px}
+ .tools{flex-wrap:wrap;gap:4px}.tools button{font-size:11px;min-height:33px;padding:0 6px}
+ .panel{gap:5px}.modes button{font-size:11px}
+}
+@media(max-height:520px){#habitat{display:none}h1.long{font-size:20px;max-width:33vw}}
