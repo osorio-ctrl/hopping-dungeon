@@ -20,7 +20,10 @@ function solveSpine(path,rolls,steer,incline,beat,spine,guide=false,strike){
     const drive=.024+.64*t**3;
     const hit=strike&&(!strike.id||['ram','whip','ambush','swallow'].includes(strike.id))?strike:null;
     const torque=whip(hit,t),coil=strike?.id==='vortex'?strike.charge*1.37*sin(beat-4*t):0;
-    const wave=drive*cos(beat-6.8*t)-incline[i]*.16*t+propulsive(hit,t)*.58;
+    // Counter-bend the neck as the chest rises. Keep the rostrum
+    // forward while the rest of the spine pumps the water vertically.
+    const neck=strike?.id==='surge'?2.8*strike.charge*Math.exp(-((t/.112)**2)):0;
+    const wave=neck+drive*cos(beat-6.8*t)-incline[i]*.16*t+propulsive(hit,t)*.58;
     const bend=torque+.022*sin(beat*.57-5*t)+steer[i]*t*.15+coil;
     const dir=add(mul(d,cos(bend)),side,sin(bend));
     positions.push(add(positions[i-1],unit(add(dir,up,wave)),spacing));

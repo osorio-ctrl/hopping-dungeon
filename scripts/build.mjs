@@ -35,6 +35,13 @@ if(!gallery.includes(viewer))throw Error('Missing bestiary entry point');
 await writeFile(site+'/mar.html',gallery.replace(viewer,
   '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
   '<script type="module" src="'+imports['./fauna/gallery.js']+'"></script>'));
+// Leviathan's own page loads independently from the globe too.
+const whale=await readFile(site+'/leviatham.html','utf8');
+const whaleEntry='<script type="module" src="./leviatham/viewer.js"></script>';
+if(!whale.includes(whaleEntry))throw Error('Missing Leviathan entry point');
+await writeFile(site+'/leviatham.html',whale.replace(whaleEntry,
+  '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
+  '<script type="module" src="'+imports['./leviatham/viewer.js']+'"></script>'));
 // The prey viewer is opened as its own document from the boss picker.
 const prey=await readFile(site+'/polilla.html','utf8');
 const preyEntry='<script type="module" src="./moth/viewer.js"></script>';

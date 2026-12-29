@@ -23,8 +23,9 @@ void main(){
  if(tempest.y>.001){
    vec3 ray=normalize((czm_inverseProjection*vec4(uv*2.-1.,.5,1.)).xyz);
    float mid=dot(originEC,ray);
-   float chord=24010000.-dot(originEC,originEC)+mid*mid;
-   if(chord>0.&&mid> -4900.){
+   float radius=4900.*max(1.,tempest.x);
+   float chord=radius*radius-dot(originEC,originEC)+mid*mid;
+   if(chord>0.&&mid> -radius){
      float depth=czm_unpackDepth(texture(depthTexture,uv));
      vec4 pos=czm_windowToEyeCoordinates(gl_FragCoord.xy,depth);
      float farT=depth<=0.?1.e7:length(pos.xyz)/max(abs(pos.w),.000001);
@@ -34,7 +35,7 @@ void main(){
      float fog=0.,lit=0.;
      for(int i=0;i<38;i++){
        vec3 p=(ray*(beginT+stride*(float(i)+.5))-originEC)*.001;
-       float y=dot(p,axisEC);
+       float y=dot(p,axisEC)/max(1.,tempest.x);
        vec2 plane=vec2(dot(p,side),dot(p,cross(axisEC,side)));
        float h=clamp(y*.14+.5,0.,1.);
        plane+=vec2(.37*sin(y+burst.x),.19*cos(1.3*y-burst.x));
@@ -72,12 +73,13 @@ export function phenomena(C,scene){
    const cry=id==='cry'?f:0,wind=id==='vortex'&&!a.water?f:0;
    if(wind||cry||a.shock||a.inside){
      const m=M.multiply(scene.camera.viewMatrix,frame,new M());
-     M.multiplyByPoint(m,new V(),eye);M.multiplyByPointAsVector(m,new V(0,0,1),up);
+     const drop=wind?Math.min(15500,Math.max(0,p.z-(a.preview?0:a.target.z))):0;
+     M.multiplyByPoint(m,new V(0,0,-drop*.42),eye);M.multiplyByPointAsVector(m,new V(0,0,1),up);
      const at=a.shock&&a.flashAt||a.mouth;
      const q=C.SceneTransforms.worldToWindowCoordinates(scene,V.fromDegrees(at.lon,at.lat,at.z));
      uv.x=q?q.x/scene.canvas.clientWidth:.5;uv.y=q?1-q.y/scene.canvas.clientHeight:.5;
      C.Cartesian4.fromElements(t,a.age,calm?0:cry,calm?0:a.shock/.082,burst);
-     V.fromElements(0,wind,+!!a.inside,storm);
+     V.fromElements(max(1,drop/5550),wind,+!!a.inside,storm);
      if(!stage)stage=scene.postProcessStages.add(new C.PostProcessStage({name:'LeviathanTempest',fragmentShader:post,
        uniforms:{originEC:()=>eye,axisEC:()=>up,focusUV:()=>uv,burst:()=>burst,tempest:()=>storm}}));
      stage.enabled=true;

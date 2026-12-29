@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {arsenal,geo,start,steer,resolve,pursuit} from '../web/leviatham/battle.js';
 import {migratingSpine} from '../web/leviatham/motion.js';
 import {migration} from '../web/leviatham/migration.js';
+import {deckSPH} from '../web/leviatham/deckSPH.js';
 import {hydraulics} from '../web/leviatham/hydraulics.js';
 import {whip} from '../web/fauna/wave.js';
 import {pose,decode,bones} from '../web/fauna/rig.js';
@@ -107,4 +108,24 @@ test('Existing sea, detached packets and reservoir conserve volume under forcing
    }
    if(id==='surge'||id==='vents')assert.ok(flow.parts.some(p=>p.stream&&p.y>100),id);
  }
+});
+
+test('The jet spends dorsal SPH particles and hands them to the sea solver',()=>{
+ const mesh=(y,k)=>({
+   points:Float32Array.from([[6000,-260],[6800,-260],[6800,260],[6000,260]]
+     .flatMap(([x,z])=>[x,y,z,0,0,0,k,0,0,0,0])),
+   indices:new Uint32Array([0,1,2,0,2,3])
+ });
+ const model={landscape:[{name:'basin',mesh:mesh(900,1)},{name:'lake',mesh:mesh(925,4)}]};
+ const deck=deckSPH(model),flow=hydraulics(model,deck),initial=deck.water.n;
+ const solve=migratingSpine(),p={z:1100,heading:0,pitch:0,speed:0,beat:0};
+ flow.force={...p,f:1,id:'jet',beam:[[[0,7000,-180],[0,8200,-1100]]]};
+ for(let i=0;i<20;i++){
+   flow.update(.08,solve(i*.04,0,p),p);
+   assert.ok(Math.abs(flow.inventory())<.02);
+   assert.ok(deck.pack({x:0,y:1},flow.parts).every(Number.isFinite));
+ }
+ assert.ok(deck.water.n<initial);
+ assert.equal(deck.stats.generated,0);
+ assert.ok(flow.parts.some(v=>v.stream==='pressure'));
 });
