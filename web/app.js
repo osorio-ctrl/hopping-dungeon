@@ -212,7 +212,7 @@ async function boot(){
   const water=liveOcean(C,scene,mat,ground,lakes,shore,runoff,mobile);
   field.disturb=water.disturb;
   field.waveHeight=water.height;
-  const boss=scene.boss=worldBoss(C,scene,water);
+  const boss=scene.boss=worldBoss(C,scene,water,field);
   // A volume transfer belongs to a single local sea solver.
   field.toShore=(q,m,u=0,v=0)=>{
     if(!boss.receive(q,m,u,v))shore.receive(q,m,u,v);
@@ -543,7 +543,7 @@ async function boot(){
     pointers.delete(e.pointerId);tap=null;
   };
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{
-    if(belt.tool.pointer===e.pointerId)equipment.cancel();
+    if(belt.tool.pointer===e.pointerId||belt.tool.guardPointer===e.pointerId)equipment.cancel();
     pointers.delete(e.pointerId);tap=null;
   };
   window.addEventListener('keydown',e=>{
@@ -573,7 +573,7 @@ async function boot(){
     }
     const k=e.key.toLowerCase();
     if(!e.repeat&&k==='f'){e.preventDefault();cameraButton.click();return}
-    if(!e.repeat&&inGame()&&/^[123]$/.test(k)){belt.select(+k-1);return}
+    if(!e.repeat&&inGame()&&/^[1234]$/.test(k)){belt.select(+k-1);return}
     if(k==='h'&&!e.repeat){document.body.classList.toggle('clean');$('restoreSky').hidden=true;}
     if(k==='?'&&!e.repeat)$('help').click();
     if(k==='+'||k==='='||k==='-'){
@@ -629,8 +629,13 @@ async function boot(){
     if(x||y)pan(state,state.heading+Math.atan2(x,y),speed);
     return false;
   }
+  let clockLag=0;
   function update(t){
-    const dt=Math.min(.08,(t-last)/1000);last=t;
+    const realDt=Math.max(0,(t-last)/1000);last=t;
+    const rate=belt.focus(Math.min(.1,realDt));
+    clockLag+=realDt*1000*(1-rate);
+    t-=clockLag;
+    const dt=Math.min(.08,realDt)*rate;
 
     if(state.deck&&(boss.dead||state.free||state.map))unboard();
     const delta=state.free?0:goal-Math.log(state.range);
@@ -647,9 +652,10 @@ async function boot(){
       pad.read();
       if(playing&&!state.deck)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
+    state.danger=null;
     equipment.begin(dt,playing&&!first&&!menu.open&&!help.open&&$('mageView').hidden&&studio.hidden);
     const moving=!menu.open&&!state.free&&!help.open&&move(dt);
-    boss.locate(Date.now()+(state.deck?.offset||watching?.offset||0));boss.tracking=false;
+    boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0));boss.tracking=false;
     state.follow=playing&&!first?follow(dt):null;
     if(state.deck){
       if(boss.streets)directory();
@@ -790,6 +796,7 @@ async function boot(){
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // A detached view can evict the player's terrain tile. Retain her floor.
     const standing=state.walkZ??surface;
+    equipment.beforePose();
     const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,field.cell(state).heat<-.1);
     equipment.finish(dt,hasModel);
     wounds.tick(dt,observer,playing&&!first);

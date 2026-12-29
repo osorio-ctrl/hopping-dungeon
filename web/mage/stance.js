@@ -1,0 +1,99 @@
+import {pos,unit,sub,add,size,dot,cross,local,setAxes} from './matching.js';
+import {clamp} from '../world.js';
+const {sin,cos,sqrt,max,min,abs}=Math;
+const up=[0,1,0];
+const direction=(yaw,pitch)=>[sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch)];
+const identity=m=>m.set([1,0,0,0,0,1,0,0,0,0,1,0]);
+
+// Solve in character space after the pelvis and the spine have moved.
+// Map the actual slanted rest link to the target, retaining its length and
+// using an anatomical bend plane. No bone scaling or wrist translation.
+function orient(m,rest,to,ref){
+ const u=unit(rest),v=unit(cross([0,0,1],u)),w=cross(u,v);
+ const x=unit(to),z=unit(cross(x,ref)),y=cross(z,x);
+ const axis=k=>add(add(x.map(a=>a*u[k]),y,v[k]),z,w[k]);
+ setAxes(m,axis(0),axis(1));
+}
+function reach(m,i){
+ return size(pos(m[i+1]))+size(pos(m[i+2]))+size(pos(m[i+3]))-.003;
+}
+function limb(m,world,i,target,pole,grip){
+ const shoulder=pos(world(i)),upper=pos(m[i+1]),lower=pos(m[i+2]),palm=pos(m[i+3]);
+ const a=size(upper),b=size(lower)+size(palm),v=sub(target,shoulder);
+ const d=clamp(size(v),abs(b-a)+.008,a+b-.002),axis=unit(v);
+ let bend=add(pole,axis,-dot(axis,pole));
+ if(size(bend)<.05)bend=cross(axis,up);
+ const l=(d*d+a*a-b*b)/(2*d);
+ const elbow=add(add(shoulder,axis,l),unit(bend),sqrt(max(0,a*a-l*l)));
+ const fore=unit(sub(add(shoulder,axis,d),elbow));
+ const normal=unit(cross(axis,bend));
+ function link(id,parent,rest,delta,secondary){
+   const frame=world(parent);
+   orient(m[id],rest,local(frame,delta),local(frame,secondary));
+ }
+ link(i,3,upper,sub(elbow,shoulder),normal);
+ link(i+1,i,lower,fore,normal);
+ link(i+2,i+1,palm,fore,size(cross(fore,grip))>.18?grip:normal);
+ identity(m[i+3]);
+}
+export function stance(m,tool,action,twist){
+ if(!tool||(!tool.block&&tool.id==='none'))return;
+ const x=tool.x||0,y=tool.y||0,force=tool.force||0;
+ const bow=tool.id==='bow'&&!tool.block,block=tool.block;
+ const yaw=bow?-.99-.24*(tool.pull||0)+(tool.preview?x*.65:0):block?-.32:x*.78+(tool.vx||0)*.12;
+ const hip=bow?-.46:yaw*.43;
+ if(action==='Idle'){
+   m[1][13]-=bow?.019:block?.069:.035+.046*force+.026*max(0,-y);
+   m[1][12]+=(bow?.02:x*.054);
+   twist(m[1],1,hip);
+   for(const i of [7,19]){
+     const sign=i===7?-1:1;
+     twist(m[i],1,-hip*.72);
+     twist(m[i],2,sign*(bow?.23:.19));
+     twist(m[i],0,-.31-sign*(bow?.07:.22)-force*.15);
+     twist(m[i+1],0,.49+force*.36);
+   }
+ }
+ const lean=block?.21:bow?.04:.12+.2*force-.18*y;
+ twist(m[3],1,yaw-(action==='Idle'?hip:0));
+ twist(m[3],0,lean);
+ const cant=bow?(tool.pitch||0)*.78:-.12*x;
+ twist(m[3],2,cant);
+ twist(m[4],2,-cant*.74);
+ twist(m[4],0,-lean*.73-(bow?(tool.pitch||0)*.55:.13*y));
+ twist(m[4],1,-yaw*.83);
+}
+export function hold(m,world,tool){
+ if(!tool||(!tool.block&&tool.id==='none'))return;
+ const R=pos(world(11)),L=pos(world(23)),center=add(R,sub(L,R),.5);
+ const x=tool.x||0,y=tool.y||0,force=tool.force||0;
+ const shield=tool.block;
+ if(tool.id==='bow'&&!shield){
+   const pull=tool.pull||0,yaw=tool.preview?x*.65:0;
+   const axis=direction(yaw,tool.pitch||0),side=direction(yaw+Math.PI/2,0);
+   // The bow shoulder, arrow rest and string share one shooting plane.
+   const rise=unit(cross(axis,side));
+   const grip=add(add(add(L,axis,.296),side,-.211),rise,.073);
+   const nock=add(grip,axis,-.235-.183*pull);
+   limb(m,world,23,grip,add([0,-.55,0],side,1),up);
+   limb(m,world,11,nock,add(add([0,.17,0],side,-1),axis,-.5),up);
+   return;
+ }
+ if(shield){
+   limb(m,world,23,add(center,[.032,-.083,.289]),[1,-.74,0],up);
+   limb(m,world,11,add(center,[-.305,-.19,.187]),[-1,-.72,0],up);
+   return;
+ }
+ const pitch=.39+y*1.25+(tool.vy||0)*.12;
+ const blade=direction(x*1.33+(tool.vx||0)*.17,clamp(pitch,-1.22,1.43));
+ const gap=.131;
+ // Project the entire grip into the intersection of both reach spheres.
+ // The grip never telescopes even at the limits of a diagonal cut.
+ let mid=add(center,[.18*x,-.115+.207*y,.245+.083*force]);
+ for(let n=0;n<6;n++)for(const [i,shoulder,offset] of [[11,R,gap/2],[23,L,-gap/2]]){
+   const v=sub(add(mid,blade,offset),shoulder),d=size(v);
+   if(d>reach(m,i))mid=add(mid,v,reach(m,i)/d-1);
+ }
+ limb(m,world,11,add(mid,blade,gap/2),[-1,-.9,-.15],blade);
+ limb(m,world,23,add(mid,blade,-gap/2),[1,-.9,-.15],blade);
+}

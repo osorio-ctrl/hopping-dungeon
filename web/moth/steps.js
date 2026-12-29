@@ -51,11 +51,12 @@ export function foothold(hip,goal,up,forward,cast){
 }
 
 // Analytic two-link IK with the bend pole outside the body.
-export function solve(a,target,pole){
- const axis=normal(minus(target,a)),d=clamp(norm(minus(target,a)),5.001,27.999);
- const h=(132.25-272.25+d*d)/(2*d);
+export function solve(a,target,pole,upper=11.5,lower=16.5){
+ const eps=Math.min(.001,(upper+lower)*.00005);
+ const axis=normal(minus(target,a)),d=clamp(norm(minus(target,a)),Math.abs(upper-lower)+eps,upper+lower-eps);
+ const h=(upper*upper-lower*lower+d*d)/(2*d);
  const perpendicular=normal(plus(pole,axis,-dot(axis,pole)));
- return {knee:plus(plus(a,axis,h),perpendicular,Math.sqrt(Math.max(0,132.25-h*h))),
+ return {knee:plus(plus(a,axis,h),perpendicular,Math.sqrt(Math.max(0,upper*upper-h*h))),
          foot:plus(a,axis,d)};
 }
 export function legs(){

@@ -125,7 +125,10 @@ export function coastModel(s){
  const axis=s.body==='penguin'?2:['crab','bird'].includes(s.body)?0:1;
  const extent=hi[axis]-lo[axis],center=lo.map((x,i)=>i===2?x:(x+hi[i])/2);
  const tail=s.body==='bird'?tailRig(g,extent):null;
- for(const j of joints)for(const [i,k] of ['x','y','z'].entries())j[k]=(j[k]-center[i])/extent;
+ for(const j of joints)for(const [i,k] of ['x','y','z'].entries()){
+   j[k]=(j[k]-center[i])/extent;
+   if(j.toe)j.toe[i]=(j.toe[i]-center[i])/extent;
+ }
  const skin=flexibleSkin(s,joints,center,extent,tail);
  // Remove internal faces inside a continuous skin, keeping jaw seams.
  if(skin)for(const cell of cells.values()){

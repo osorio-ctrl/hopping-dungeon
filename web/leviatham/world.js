@@ -1,3 +1,4 @@
+import {motion,threaten} from '../fauna/attacks.js';
 import {scarShader} from './scars.js';
 import {deckAperture,foliageStencil} from '../mage/visibility.js';
 import {streetGlass} from './streets.js';
@@ -241,7 +242,7 @@ export function followPose(p,aspect){
  const altitude=p.z+Math.min(r*.24,960+Math.max(0,p.z+1950)*.63);
  return {lon,lat,heading,altitude,pitch:Math.atan2(p.z-altitude-110,r)};
 }
-export function worldBoss(C,scene,water){
+export function worldBoss(C,scene,water,field){
  const centre=new C.Cartesian3(),course=new C.Cartesian4();
  const solve=migratingSpine(),gaze=new C.Cartesian4(),offsets=new Float32Array(4);
  const target=new C.Cartesian3(),inverse=new C.Matrix4();
@@ -333,7 +334,26 @@ export function worldBoss(C,scene,water){
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      beat=p.beat;
      clock=(utc%86400000)*.001;
-     const wave=solve(beat,p.pitch,p);
+     // Test only the active extremity. A passenger on the city is safe.
+     if(!player||rider||player.dead)boss.attack=null;
+     if(player&&!rider&&range<20000&&Number.isFinite(player.walkZ)){
+       const [dx,dy]=offset(p,player),dz=player.walkZ+1.6-p.z;
+       const previous=boss.spineLast;
+       const end=index=>{
+         const i=(index?count-1:0)*16+12;
+         const v=previous?[previous[i],previous[i+1],previous[i+2]]:[index?7400:-7000,0,0];
+         const [x,y,z]=courseVector(p,v);
+         return {d:Math.hypot(x-dx,y-dy,z-dz),bearing:Math.atan2(x-dx,y-dy)};
+       };
+       if(!boss.attack)boss.nextAttack=+(end(1).d<end(0).d);
+       const index=boss.attack?.index??boss.nextAttack,q=end(index);
+       threaten(boss,{body:'whale',size:14000},player,dt,true,q.d,index?1080:810,q.bearing,()=>{
+         const hit=contact(player,{...player,z:player.walkZ+1.3});
+         field?.hurtPlayer?.(hit,.68,[-8*Math.sin(q.bearing),-8*Math.cos(q.bearing),4]);
+       });
+     }
+     const wave=solve(beat,p.pitch,p,motion(boss.attack));
+     boss.spineLast=wave;
      attach(wave,p);
      // Rebuild even when the passenger's city coordinates have not changed.
      // The next camera, traffic, residents and draw calls share this frame.

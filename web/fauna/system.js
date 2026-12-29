@@ -183,7 +183,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         visual.set(a.id,v);
       }
       const dt=Math.min(.25,(t-v.stamp)*.001),blend=1-Math.exp(-dt*13);
-      v.actor=a;v.stamp=t;
+      v.actor=a;v.attack=a.attack;v.stamp=t;
       const step=delta(v,a);
       if(step.d>13){v.lon=a.lon;v.lat=a.lat;}
       else Object.assign(v,shift(v,step.dx*blend,step.dy*blend));
@@ -202,6 +202,15 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
           v.slopeX=east?(east.h-g.h)/r:0;v.slopeY=north?(north.h-g.h)/r:0;
           if(d<22&&!v.ragdoll)g.h=scree.top(v.lon,v.lat,g.h);
         }
+      }
+      if(s.body==='crab'&&v.g){
+        v.footHeight=d<30&&!v.g.water?(x,y)=>{
+          const k=v.legScale||s.size,h=v.heading;
+          const r=shift(v,k*(-x*Math.sin(h)+y*Math.cos(h)),k*(-x*Math.cos(h)-y*Math.sin(h)));
+          const ground=localGround(r);
+          if(!ground)return 0;
+          return Math.max(-.077,Math.min(.077,(scree.top(r.lon,r.lat,ground.h)-v.g.h)/k));
+        }:null;
       }
       if(d<36&&v.g&&!v.g.water&&s.id==='walrus')near.push({v,d,s});
       render.push(v);

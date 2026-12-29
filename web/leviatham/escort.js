@@ -1,3 +1,4 @@
+import {threaten,preyStrike,attackStep} from '../fauna/attacks.js';
 import {onStreet,patrol,footing} from './residents.js';
 import {streetFrame} from './footing.js';
 import {mul,add,cross,unit} from './geometry.js';
@@ -68,7 +69,7 @@ export function liquidStep(a,dt,forming){
  }
 }
 function transition(a,mode){
- a.mode=mode;a.age=0;a.biting=false;
+ a.mode=mode;a.age=0;a.attack=null;a.biting=false;
  if(mode==='burst'||mode==='forming')water(a,mode==='forming');
  else a.drops=null;
  if(mode==='orbit'){
@@ -125,15 +126,19 @@ export function hunt(a,target,dt,utc){
  Object.assign(a,shift(a,dx*k+side*dy/(d||1),dy*k-side*dx/(d||1)));
  a.z+=dz*k;a.heading=atan2(dx,dy);a.pitch=atan2(dz,hypot(dx,dy));
  a.action='caza';
- if(d<=reach&&!a.cool){
+ const hit=()=>{
    a.cool=2.15;a.biting=true;
-   const hit=contact(victim,a);
-   if(target.player){
-     target.hurt?.(hit,.14,[sin(a.heading)*2,cos(a.heading)*2,1]);
-   }else if(!victim.dead){
+   const h=contact(victim,a);
+   if(target.player)target.hurt?.(h,.14,[sin(a.heading)*2,cos(a.heading)*2,1]);
+   else if(!victim.dead){
      victim.escape=a.heading;victim.panic=1.35;
-     if(damage(victim,hit,.09))die(victim,utc);
+     if(damage(victim,h,.09))die(victim,utc);
    }
+ };
+ if(target.player)threaten(a,species[a.kind],victim,dt,!a.cool,d,reach,a.heading+PI,hit);
+ else{
+   attackStep(a,dt);
+   if(d<=reach&&!a.cool){preyStrike(a,species[a.kind]);hit()}
  }
 }
 export function guard(hurt){
@@ -165,12 +170,13 @@ export function guard(hurt){
        a.biting=false;
        if(a.pursuing&&player?.deck&&!player.dead&&player.body.lift<1.1){
          const d=hypot(a.street.x-player.deck.x,a.street.z-player.deck.z);
-         if(d<2.1&&!a.cool&&count<2){
+         const bearing=atan2(a.street.x-player.deck.x,player.deck.z-a.street.z);
+         threaten(a,species[a.kind],player,dt,!a.cool&&count<2,d,2.1,bearing,()=>{
            a.cool=2.45;a.biting=true;
            hurt?.(contact(player,a),.09,[0,0,.4]);
-         }
+         });
          if(d<2.1)count++;
-       }
+       }else a.attack=null;
        continue;
      }
      if(a.mode==='chase'){

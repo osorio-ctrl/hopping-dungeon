@@ -1,7 +1,8 @@
+import {stance,hold} from './stance.js';
 import {drape} from './drape.js';
 import {hairDynamics} from './hair.js';
 import {drawStaff,sampleAction,staffPhase} from './handling.js';
-import {arm,casting,shaft} from './gestures.js';
+import {casting,shaft} from './gestures.js';
 import {blend} from './matching.js';
 import {clamp} from '../world.js';
 import {point} from '../magic/field.js';
@@ -226,6 +227,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      for(let i=33;i<=40;i++)for(let j=0;j<12;j++)m[i][j]*=.00001;
    }
    for(let i=0;i<33;i++)last[i].set(m[i]);
+   if(cloth)stance(m,focus.tool,action,twist);
    const head=world(4),local=localVector(head,[s*u-c*v,0,c*u+s*v]);
    const kick=motion?.kick||0;
    if(!cloth)hair(m,head,dt,action,s*u-c*v+kick*3,c*u+s*v-kick*8,body,facing);
@@ -271,19 +273,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      align(world(i+1),m[i+2],[sole[4],sole[5],sole[6]],[-sin(q.roll*weight),1,sin(q.pitch*weight)]);
    }
    if(cloth){
-     const tool=focus.tool;
-     if(tool?.id==='sword'){
-       // Reach from the shoulder, with forearm rotation lagging the pointer.
-       const {x,y}=tool;
-       twist(m[3],1,-x*.31);twist(m[3],0,-y*.14);
-       arm(m,11,[-.17+.32*x,.105+.29*y,.29+.09*(1-Math.abs(x))],-.52*x,[-.14,-.1,-.12]);
-       arm(m,23,[.3+.08*x,-.105-.09*y,.09-.12*x],.14,[.11,-.1,-.13]);
-     }else if(tool?.id==='bow'){
-       const pitch=tool.pitch||0,pull=tool.pull||0;
-       twist(m[3],0,-pitch*.56-.12);twist(m[3],1,-.26);
-       arm(m,23,[.12,.2+.18*sin(pitch),.382],-.15,[.15,0,-.08]);
-       arm(m,11,[-.045,.17+.044*pull,.30-.29*pull],.14,[-.2,.20,-.17]);
-     }
+     hold(m,world,focus.tool);
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
        swimming:action==='Swim',vy:action==='Fall'?-8:0};
      cloth(dt,s*u-c*v,c*u+s*v,preview,facing);

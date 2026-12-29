@@ -143,13 +143,22 @@ La magia está desactivada. El Errante empieza con las manos libres. Los enlaces
 
 ### Herramientas
 
-Gira la rueda o desliza los iconos sobre los cuernos. El icono dorado indica la selección y la fila se oculta tras unos dos segundos. En **Errante 3D** también puedes ver el agarre y el recorrido de las armas con WebGL 2. Los impactos y la vista en primera persona se prueban en el mapa.
+Gira la rueda o desliza los iconos sobre los cuernos. Durante la selección, el mundo se ralentiza y pierde nitidez. La selección se confirma al dejar de girar la rueda durante 560 ms o al soltar el dedo. El arma activa aparece en dorado y el escudo equipado en turquesa. Los iconos desaparecen después de unos dos segundos. En **Errante 3D** también puedes ver el agarre y el recorrido de las armas con WebGL 2. Los impactos y la vista en primera persona se prueban en el mapa.
 
 | Tecla | Equipo | Cómo se usa |
 | --- | --- | --- |
 | 1 | Manos libres | Recupera el movimiento normal de los brazos. |
-| 2 | Espada | Haz un gesto rápido con el ratón o arrastra el dedo. Acerca el filo a una mata, un tronco o una piedra. Los objetos grandes requieren varios golpes. |
+| 2 | Espada | Ambas manos comparten una empuñadura. La dirección y la velocidad del gesto cambian la guardia, la torsión y la flexión de las piernas. Acerca el filo a una mata, un tronco o una piedra. Los objetos grandes requieren varios golpes. |
 | 3 | Arco | Mueve el puntero y haz clic para disparar. Mantén el botón izquierdo o el dedo un cuarto de segundo para apuntar en primera persona. Suelta para disparar. La tensión cambia la velocidad y el viento desvía la flecha. |
+| 4 | Escudo | Equípalo junto con el arma. Mantén el botón derecho para bloquear de frente o mantén pulsado el icono equipado en pantalla táctil. Usa Mayús + botón derecho para girar la cámara. |
+
+### Combate con la fauna
+
+El aro naranja señala la dirección del ataque más próximo. Cuando cambie a amarillo, pulsa C para esquivar en tierra o Espacio mientras avanzas para impulsarte al nadar. Los bloqueos frontales aparecen en turquesa. Un enemigo que pierde el alcance durante la preparación puede fallar el golpe.
+
+El bestiario permite probar las dos técnicas de cada especie y su variante espectral. La polilla y el conejo gigantes tienen un selector de ataques en su visor de presas. Leviatham usa el suyo para la embestida y el coletazo.
+
+Para la postura se tomaron como referencias la [guía de espada larga del Higgins Armory](https://www.annarborsword.com/PDF/Higgins_Museum_longsword_handout.pdf) y la [guía técnica de arco recurvo de World Archery](https://extranet.worldarchery.sport/documents/index.php/Media/Information_Sheets/003_Guide_to_Recurve_Technique.pdf). Los ángulos y alcances se adaptan a las proporciones del Errante.
 
 <details>
 <summary>Archivo del sistema anterior de magia y animación, desactivado en el juego</summary>

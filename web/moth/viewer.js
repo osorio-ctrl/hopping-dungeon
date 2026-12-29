@@ -1,10 +1,11 @@
+import {beginAttack,attackStep,motion} from '../fauna/attacks.js';
 import {moth,varieties,buildMoth,boxes,dressLeg} from './model.js';
 import {habits,clean,idleUniforms} from './habits.js';
 import {wounds,mothOrgans} from './anatomy.js';
 import {rabbitView,coats} from './rabbit.js';
 import {MothBack} from './steering.js';
 import {studio} from './studio.js';
-import {legs,minus,plus,times,normal,rotate,cross,castBoxes,terrain,traverse} from './steps.js';
+import {solve,legs,minus,plus,times,normal,rotate,cross,castBoxes,terrain,traverse} from './steps.js';
 import {renderer} from './render.js';
 
 const $=id=>document.getElementById(id),canvas=$('model');
@@ -59,7 +60,17 @@ function viewer(){
  function reset(){
    yaw=0;elev=0;zoom=1;face=false;$('face').setAttribute('aria-pressed','false');
  }
+ const demo={},moves=document.createElement('select');
+ moves.setAttribute('aria-label','Ataques');$('rate').before(moves);
+ moves.onchange=()=>{
+   if(!moves.selectedIndex)return;
+   const index=moves.selectedIndex-1;moves.selectedIndex=0;
+   action(rabbit?0:4);
+   beginAttack(demo,{size:6},index);
+   if(paused)$('pause').click();
+ };
  function action(k){
+   demo.attack=null;
    mode=k;pose=legs();start=clock;reset();blocks=!rabbit&&k>=2&&k!==5?terrain(k===3):[];
    flightDeck.enter(k,rabbit);back=new MothBack();
    if(k===5)tools(false,false);
@@ -68,6 +79,7 @@ function viewer(){
  markers.forEach(b=>b.onclick=()=>action(Number(b.dataset.mode)));
  function select(isRabbit){
    rabbit=isRabbit;
+   moves.replaceChildren(new Option('Ataques…'),new Option(rabbit?'Zarpazo':'Barrido'),new Option(rabbit?'Coz doble':'Agarre'));
    $('speciesName').textContent=rabbit?'Conejo gigante':'Polilla gigante';
    $('entry').textContent='Bestiario de jefes  /  Presa 0'+(rabbit?2:1);
    $('species').textContent=rabbit?'‹ Polilla':'Conejo ›';
@@ -123,11 +135,13 @@ function viewer(){
  function frame(now){
    const dt=paused?0:Math.min(.1,(now-last)*.001*Number($('rate').value));
    last=now;clock+=dt;
+   attackStep(demo,dt);
+   const strike=motion(demo.attack);
    flightDeck.advance(dt);
    const sim=flightDeck.pilot,manual=mode===5,F=sim?.air||0;
    const t=clock-start,flying=mode===1,wall=mode===3,ground=mode>=2&&!manual;
    if(rabbit){
-     rabbitView({draw,flightDeck,sim,mode,variant,t,clock,yaw,elev,face,zoom,paused,dt,injury,inside,hurt,canvas});
+     rabbitView({strike,draw,flightDeck,sim,mode,variant,t,clock,yaw,elev,face,zoom,paused,dt,injury,inside,hurt,canvas});
      requestAnimationFrame(frame);return;
    }
    const idle=habits(mode,t);
@@ -146,6 +160,16 @@ function viewer(){
    }
    const g=boxes(),{box,data}=g,C=varieties[variant].palette;
    clean(footPose,body,idle);
+   if(strike){
+     const {index,load,hit,swing}=strike;
+     for(const i of [2,5]){
+       const f=footPose[i],side=i===2?-1:1;
+       const amount=Math.min(1,load+hit*1.6);
+       const goal=plus(f.hip,[side*(index?13-10*hit:12-6*swing),3-7*hit,12+11*swing]);
+       const target=plus(f.foot,minus(goal,f.foot),amount);
+       Object.assign(f,solve(f.hip,target,[side,1,-.2]),{contact:false});
+     }
+   }
    const toes=[];
    for(const f of footPose){
      const [a,b,c]=[f.hip,f.knee,f.foot].map(p=>minus(p,body));
@@ -175,7 +199,7 @@ function viewer(){
    const center=inside?[0,0,-3]:face?[0,4.5+breath,12]:mode===6?[0,3,8]:rest?[0,12-15*idle.sleep,-12]:wall?[0,-2,-17]:ground?[0,-2,-9]:[0,0,-3];
    const focus=plus(rotate(center,angle),up,radius*(compact?.04:0));
    const cam={right,eye,up,radius,focus,aspect};
-   const state={clock,breath,flight:F,openPose:+(mode===0),habit:idleUniforms(idle),fold:rest?1:ground?.89:0,
+   const state={clock,breath,flight:strike?strike.hit:F,openPose:+(mode===0),habit:idleUniforms(idle),fold:strike?1-.94*Math.min(1,strike.load+strike.hit):rest?1:ground?.89:0,
      perched:manual?1-F:+rest*(1-idle.sleep),sleep:idle.sleep,frames,isRabbit:0,pitch:angle,floorY:ground?2.1-body[1]:-100,wallZ:wall?90-body[2]:120,toes};
    const scene={...state,model:geometry,legs:data};
    const rider=face&&flying?null:flightDeck.camera(cam,scene,dt,yaw,elev,zoom,paused);

@@ -1,3 +1,4 @@
+import {beginAttack,attackStep,techniques} from './attacks.js';
 import {errantGlb} from '../mage/errant.js';
 import {canFloat,gait} from './birds.js';
 import {anatomy,ghostSize} from './anatomy.js';
@@ -49,6 +50,21 @@ function resize(){
  canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);dirty=true;
 }
 new ResizeObserver(resize).observe(canvas);
+const strikes=[0,1].map(index=>{
+ const b=document.createElement('button');
+ b.onclick=()=>{
+   if(!actor)return;
+   beginAttack(actor,s,index);dirty=true;
+   if(!playing)$('play').click();
+ };
+ const box=document.querySelector('.tools');
+ let attacks=document.getElementById('strikes');
+ if(!attacks){
+   attacks=document.createElement('div');attacks.className='modes';attacks.id='strikes';
+   box.style.flexWrap='wrap';attacks.style.flex='0 1 auto';box.append(attacks);
+ }
+ b.style.fontSize='12px';attacks.append(b);return b;
+});
 function motion(value){
  mode=value;
  for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.mode));
@@ -96,6 +112,7 @@ async function select(id){
    variant=0;$('coat').hidden=coatCount(id)===1;$('coat').textContent=coatLabel(id,0);
    $('afloat').hidden=!canFloat(s);
    $('land').hidden=!air&&id!=='walrus'&&!(s.body==='penguin'&&!s.chick);
+   strikes.forEach((b,i)=>{b.textContent=techniques(s)?.[i]||'';b.hidden=!b.textContent});
    const modes=document.querySelectorAll('[data-mode]');
    modes[0].textContent=s.body==='siphon'?'Deriva':air?'Aleteo':s.landOnly?'Marcha':crawl?'Avance':id==='fanfin'?'Acecho':id==='blue-dragon'?'Deriva':'Nado';
    modes[2].textContent=s.body==='vampire'?'Defensa':s.body==='siphon'?'Captura':s.habit==='hover'?'Libar':air?'Planeo':'Inmersión';
@@ -242,6 +259,9 @@ function tick(now){
    land+=(Number(actor.dry||s.body==='bird')-land)*(1-Math.exp(-dt*6));
    // Only the bird's turn drives the tail. Dragging the camera is independent.
    if(model.rig.tail)actor.heading=-actor.turn*.84;
+   if(s.body==='crab')actor.legScale=s.size;
+   attackStep(actor,dt);
+   strikes.forEach((b,i)=>b.setAttribute('aria-pressed',String(actor.attack?.index===i)));
    pose(s,model.rig,actor,time,matrices,0,dt);
    const aspect=canvas.width/canvas.height,L=spectral?ghostSize(s):s.size,extra=s.id==='narwhal'?tusk:0;
    const width=L*(model.dimensions?max(1,model.dimensions[0]):1)+extra+(compare?1.87:0),h=max(L*(s.procedural?max(.81,model.height*1.1):mode==='dive'?1.12:reefNames[s.id]?max(.8,model.height*1.14):s.id==='walrus'?.72:.61),compare?2.12:0);

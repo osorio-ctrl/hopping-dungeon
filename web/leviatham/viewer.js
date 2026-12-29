@@ -1,3 +1,4 @@
+import {beginAttack,attackStep,techniques} from '../fauna/attacks.js';
 import {patrol} from './residents.js';
 import {streetMap} from './footing.js';
 import {escort,orbit,wound,lifeCycle} from './escort.js';
@@ -70,6 +71,18 @@ else if(location.protocol==='file:')$('live').hidden=true;
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 sim.escort=escort();
 let spirit;
+const strikes=document.createElement('select');
+strikes.setAttribute('aria-label','Ataques');$('speed').before(strikes);
+function listAttacks(){
+ const names=spirit?techniques(species[spirit.kind]):['Embestida','Coletazo'];
+ strikes.replaceChildren(new Option('Ataques…'),...names.map(s=>new Option(s)));
+}
+listAttacks();
+strikes.onchange=()=>{
+ if(!strikes.selectedIndex)return;
+ beginAttack(spirit||sim.combat,spirit?species[spirit.kind]:{size:32},strikes.selectedIndex-1);
+ strikes.selectedIndex=0;play(true);
+};
 let lift, tissueY=95,playing=true,yaw=-.56,elev=.47,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;
 const names={runup:'Preparando el salto',takeoff:'Salto desde el agua',roll:'Giro dorsal',reentry:'Regreso al agua',splash:'Reinmersión',submerge:'Inmersión',surface:'Emergiendo',Dive:'Océano',Drift:'Vuelo libre',Left:'Viraje a la izquierda',Right:'Viraje a la derecha',Side:'De lado',Back:'Boca arriba',Space:'Ascenso orbital',Peaks:'Entre cumbres',dive:'Inmersión',rise:'Salto entre nubes',invert:'Giro dorsal',plunge:'Descenso invertido',right:'Recuperación'};
 function camera(){
@@ -115,7 +128,7 @@ function camera(){
  return {opacity:Math.max(0,skin),cut:skin<0?-skin:0,eye:add(aim,dir,radius),aim,vertical,zoom,station};
 }
 function focus(i){
- spirit=i<=-10?sim.escort[-10-i]:null;
+ spirit=i<=-10?sim.escort[-10-i]:null;listAttacks();
  $('disperse').hidden=!spirit;$('skin').hidden=!!spirit;
  followType=vehicleViews.get(i);tracked=null;
  city=i>=0;eyeView=i===-2||i<=-4;
@@ -144,7 +157,7 @@ for(const a of sim.escort)shoal.append(new Option('Ánima · '+species[a.kind].n
 $('place').append(shoal);
 $('place').onchange=()=>{const i=+$('place').value;if(i===-3)$('along').oninput();else focus(i)};
 $('along').oninput=()=>{
- spirit=null;$('disperse').hidden=true;$('skin').hidden=false;followType=tracked=null;
+ spirit=null;listAttacks();$('disperse').hidden=true;$('skin').hidden=false;followType=tracked=null;
  if(!city){$('skin').value='.84';elev=.58;yaw=.32;distance=1500}
  lift=undefined;station=+$('along').value;across=0;city=true;eyeView=false;dirty=true;$('place').value=-3;
 };
@@ -173,7 +186,7 @@ canvas.onlostpointercapture=e=>points.delete(e.pointerId);
 canvas.oncontextmenu=e=>e.preventDefault();
 const span=()=>{const [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y)};
 function pan(dx,dy){
- spirit=null;followType=tracked=null;
+ spirit=null;listAttacks();followType=tracked=null;
  lift=undefined;const k=distance*.0015;
  station=clamp(station-k*(dx*cos(yaw)+dy*sin(yaw)),550,12350);
  across=clamp(across+k*(dx*sin(yaw)-dy*cos(yaw)),-width(station),width(station));
@@ -210,7 +223,7 @@ async function start(){
  let last=0,active;
  function frame(t){
    const dt=last?Math.min(.105,(t-last)/1000):0;last=t;
-   if(playing)sim.step(dt*Number($('speed').value));
+   if(playing){const h=dt*Number($('speed').value);sim.step(h);if(spirit)attackStep(spirit,h)}
    if(playing||dirty){
      for(const a of sim.escort)if(a.resident&&playing)patrol(a,streets,sim.time,dt*Number($('speed').value));
      model.advance(playing?dt*Number($('speed').value):0,sim.spine);

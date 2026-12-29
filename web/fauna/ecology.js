@@ -1,3 +1,4 @@
+import {preyStrike,attackStep} from './attacks.js';
 import {damage,contact,mend,mobility} from '../combat/injury.js';
 import {moveBird} from './landing.js';
 import {inRange,canSpawn,spawnHeight,waterBand} from './ranges.js';
@@ -210,6 +211,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     const dt=Math.min(1.3,step+(a.deferred||0));
     if(period>1&&(batch+(a.variation*997|0))%period){a.deferred=dt;continue;}
     a.deferred=0;
+    if(a.attack&&!a.attack.hostile)attackStep(a,dt);
     a.biting=false;a.huntId=null;
     const plan=plans.get(a.id);
     const walrus=s.id==='walrus',shore=walrus||s.shore?ground(a):null;
@@ -317,6 +319,9 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         if(flee||a.panic>0||danger){action='defensa';v=pace*1.9;a.panic=Math.max(0,(a.panic||0)-dt);}
         else if(action==='deriva')action='nieve marina';
       }
+    }else if(a.attack?.hostile||a.retaliate>0&&!player.dead&&distance(a,player)<9){
+      action='defensa';heading=toward(a,player);v=a.attack?.hostile?0:pace*1.4;
+      if(a.attack?.hostile)a.speed=0;
     }else if(hunting){
       action='caza';a.huntPlayer=true;
       const d=distance(a,player);
@@ -356,7 +361,8 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       a.biting=nearest<reach(prey)*1.36&&withinDepth;
       if(!flank&&!v&&withinDepth){
         a.chew=Math.max(0,(a.chew||0)-dt);
-        if(!a.chew){
+        if(!a.chew&&!a.attack?.hostile){
+          preyStrike(a,s);
           const mouth={lon:a.lon,lat:a.lat,z:(a.z||0)+a.alt};
           const power=clamp(.32+.13*s.size/species[prey.kind].size,.38,1.15);
           if(damage(prey,contact(prey,mouth),power,[Math.sin(heading)*3,Math.cos(heading)*3,1])){
@@ -540,6 +546,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     const dz=clamp(alt-a.alt,-dt*rate,dt*rate);
     a.alt+=dz;
     if(s.water)a.pitch=dry||s.bottom||passive||s.id==='seahorse'||s.id==='leafy-seadragon'?0:clamp(dz/Math.max(.01,dt*(a.speed+.8)),-.48,.48);
+    if(a.attack?.hostile){v=0;a.speed=0}
     if(v>0&&arrival===Infinity&&action!=='volver al agua')heading=Math.atan2(Math.sin(heading)+avoidX,Math.cos(heading)+avoidY);
     if(a.block>0&&!passive&&v>0){heading=a.detour;a.block-=dt;v=pace*.48;}
     a.turn=clamp(angleDiff(heading-a.heading),-1,1);

@@ -1,3 +1,4 @@
+import {attackStep,motion} from '../fauna/attacks.js';
 import {attitude} from './migration.js';
 import {speeds,beatRate,tiltFor,turnRate,bankGain,propagation,breach} from './flight.js';
 import {add,sub,mul,cross,unit} from './geometry.js';
@@ -11,13 +12,14 @@ function frame(dir,roll,reference=[0,1,0]){
  const side=unit(cross(dir,reference)),up=cross(side,dir);
  return [dir,add(mul(up,cos(roll)),side,sin(roll)),add(mul(side,cos(roll)),up,-sin(roll))];
 }
-function solveSpine(path,rolls,steer,incline,beat,spine,guide=false){
+function solveSpine(path,rolls,steer,incline,beat,spine,guide=false,strike){
   const positions=[path[0]];
   for(let i=1;i<count;i++){
     const t=i/(count-1),d=unit(sub(path[i],path[i-1])),[,up,side]=frame(d,rolls[i]);
     const drive=.024+.64*t**3;
-    const wave=drive*cos(beat-6.8*t)-incline[i]*.16*t;
-    const bend=.022*sin(beat*.57-5*t)+steer[i]*t*.15;
+    const load=strike?.swing||0;
+    const wave=(strike&&!strike.index?-.4*load*Math.max(0,1-3*t):0)+drive*cos(beat-6.8*t)-incline[i]*.16*t;
+    const bend=(strike?.index?1.18*load*t**4:0)+.022*sin(beat*.57-5*t)+steer[i]*t*.15;
     positions.push(add(positions[i-1],unit(add(add(d,up,wave),side,bend)),spacing));
   }
   for(let i=0;i<count;i++){
@@ -37,7 +39,7 @@ export function migratingSpine(){
  const path=Array.from({length:count},(_,i)=>[spacing*i-7000,0,0]);
  const rolls=new Float64Array(count),steer=new Float64Array(count),incline=new Float64Array(count);
  const spine=new Float32Array(count*16);
- return (beat,pitch,pose)=>{
+ return (beat,pitch,pose,strike)=>{
    const moving=Number.isFinite(pose?.flightTime);
    // Reconstruct the steering wave at UTC without a frame-dependent
    // simulation history. Each link trails the previous one as in advance().
@@ -56,7 +58,7 @@ export function migratingSpine(){
      p[1]=prev[1]+spacing*(along*sin(h)+vertical*cos(h));
      p[2]=prev[2]+spacing*cos(b)*sin(yaw);
    }
-   solveSpine(path,rolls,steer,incline,beat,spine,moving);
+   solveSpine(path,rolls,steer,incline,beat,spine,moving,strike);
    if(moving){
      // Keep the followed point in the middle of the animal. A turn
      // bends the body around it instead of swinging the city off screen.
@@ -130,10 +132,12 @@ export function leviatham(){
      for(const wave of [rolls,steer,incline])wave[i]+=(wave[i-1]-wave[i])*lag(dt,propagation);
    }
  }
+ const combat={};
  function step(dt){
+   attackStep(combat,dt);
    const n=Math.max(1,Math.ceil(dt*60));
    for(let i=0;i<n;i++)advance(dt/n);
-   solveSpine(path,rolls,steer,incline,beat,spine);
+   solveSpine(path,rolls,steer,incline,beat,spine,false,motion(combat.attack));
  }
  function at(x){
    const f=clamp(x/spacing,0,count-1),i=Math.min(count-2,Math.floor(f));
@@ -142,6 +146,6 @@ export function leviatham(){
    return {X,Y,Z,p:col(12)};
  }
  solveSpine(path,rolls,steer,incline,beat,spine);
- return {step,at,command,spine,get mode(){return mode},get time(){return time},get beat(){return beat},
+ return {step,at,command,combat,spine,get mode(){return mode},get time(){return time},get beat(){return beat},
    get speed(){return speed},get heading(){return yaw},get height(){return path[0][1]},get bank(){return bank},get stage(){return stage}};
 }

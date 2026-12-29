@@ -1,5 +1,5 @@
 import {toolbelt} from './toolbelt.js';
-import {weaponMesh,edge,forward,shot,fly} from './weapons.js';
+import {weaponMesh,swordGrip,bowLine,forward,shot,fly} from './weapons.js';
 import {errantGlb,actions as labels,duration as actionDuration} from './errant.js';
 import {actionGlb} from "./export.js";
 import {pose as controller} from './procedural.js';
@@ -21,6 +21,7 @@ download.onclick=()=>{
 const {data,offset,bones,palette}=rig;
 const belt=gl?toolbelt($('stage')):null,tools=weaponMesh();
 const tool=belt?.tool;
+if(tool)tool.preview=true;
 let report,projectile;
 function gpu(){
 function shader(type,source){let s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
@@ -158,10 +159,12 @@ function draw(dt=0){
  previewAction(dt);
  tools.clear();
  const joints=report.joints;
- if(tool?.id==='sword')tools.sword(edge(tool,joints[14],Math.PI/2));
+ if(tool?.shield)tools.shield(joints[26],Math.PI/2,tool.block);
+ if(tool?.id==='sword')tools.sword(tool.block?{hand:joints[14],axis:forward(.38,.55)}:swordGrip(joints));
  if(tool?.id==='bow'){
-   const dir=forward(Math.PI/2+tool.x,tool.pitch);
-   tools.bow(joints[26],joints[14],dir,!projectile);
+   const dir=tool.block?forward(.4,-.3):bowLine(joints[26],joints[14]);
+   if(tool.block)tools.bow(joints[14],joints[14].map((v,i)=>v-.34*dir[i]),dir,false);
+   else tools.bow(joints[26],joints[14],dir,!projectile);
    if(tool.fire){projectile=shot(joints[26],dir,tool.fire);tool.fire=null}
    if(projectile)tools.arrow(projectile.p,projectile.axis);
  }
@@ -194,8 +197,9 @@ function resize(){
 }
 new ResizeObserver(resize).observe(canvas);
 function tick(t){
- const dt=last?Math.min(.12,(t-last)/1000):0;
+ let dt=last?Math.min(.12,(t-last)/1000):0;
  last=t;
+ if(belt)dt*=belt.focus(dt);
  if(playing)phase=(phase+dt*Number($('speed').value)/secondsFor())%1;
  if(spin)yaw+=dt*.62;
  if(belt){
@@ -205,8 +209,8 @@ function tick(t){
      fly(projectile,dt,[0,0,0],()=>false);
      if(projectile.age>.45||tool.id!=='bow')projectile=null;
    }
-   if(tool.serial!==belt.last||tool.id!=='none')dirty=true;
-   belt.last=tool.serial;
+   if(tool.serial!==belt.last||tool.id!=='none'||tool.shield||tool.block!==belt.raised)dirty=true;
+   belt.last=tool.serial;belt.raised=tool.block;
  }
  if(playing||spin||dirty)draw(playing?dt:0);
  requestAnimationFrame(tick);
@@ -256,17 +260,19 @@ function scale(f){zoom=lim(f*zoom,.5,3);dirty=true;}
 canvas.oncontextmenu=e=>e.preventDefault();
 const armed=()=>tool&&tool.id!=='none'&&!portrait;
 canvas.onpointerdown=e=>{
- if(armed()&&e.button===0){
+ if(belt?.guard(e)){canvas.setPointerCapture(e.pointerId);return}
+ if(armed()&&!tool.block&&e.button===0){
    canvas.setPointerCapture(e.pointerId);tool.down=true;tool.pointer=e.pointerId;
    belt.point(e,canvas.getBoundingClientRect());return;
  }
  manual=true;rotate(false);canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,e);};
 canvas.onpointerup=e=>{
- if(tool?.pointer!==e.pointerId)return;
+ if(belt?.unguard(e)||tool?.pointer!==e.pointerId)return;
  if(tool.id==='bow')tool.fire=Math.max(.24,tool.pull);
  tool.down=false;tool.pointer=null;tool.held=0;
 };
 canvas.onlostpointercapture=e=>{
+ belt?.unguard(e);
  if(tool?.pointer===e.pointerId)belt.cancel();
  points.delete(e.pointerId);
 };
@@ -281,10 +287,11 @@ canvas.onpointermove=e=>{
  yaw+=(e.x-prev.x)*.009;pitch=lim(pitch+(e.y-prev.y)*.009,-1.45,1.45);dirty=true;
 };
 canvas.onwheel=e=>{if(belt&&!portrait&&!e.shiftKey)return belt.wheel(e);e.preventDefault();scale(Math.exp(-e.deltaY*.001));};
+window.onblur=()=>belt?.cancel();
 window.onkeydown=e=>{
  if(e.key==='Escape'&&window.parent!==window)window.parent.postMessage({closeMage:true},'*');
  if(e.target.matches('select,input,button,a'))return;
- if(belt&&/^[123]$/.test(e.key))belt.select(+e.key-1);
+ if(belt&&/^[1234]$/.test(e.key))belt.select(+e.key-1);
  if(e.key==='ArrowLeft')step(-1);
  if(e.key==='ArrowRight')step(1);
  if(e.key===' '){e.preventDefault();play(!playing);}

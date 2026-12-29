@@ -119,7 +119,7 @@ export function mage(C,scene,query,widget,inLake){
     else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;
-    const look=tool?.id==='bow'?tool.yaw:tool?.id==='sword'?(state.follow?.heading??heading):travel;
+    const look=tool?.block?(state.follow?.heading??heading):tool?.id==='bow'?tool.yaw:tool?.id==='sword'?(state.follow?.heading??heading):travel;
     const facing=rotationForTravel(look??heading,heading,action);
     C.Matrix3.fromRotationZ(facing,turn);
     C.Matrix4.multiplyByMatrix3(frame,turn,actor.modelMatrix);

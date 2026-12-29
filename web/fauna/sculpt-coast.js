@@ -49,7 +49,7 @@ export function sculptCoast(s,g){
  if(s.body==='bird')feet(g,s.id==='fulmar'?7:s.id==='giant-petrel'?6:5,true,s.id==='wilson'?0:5);
  return (swatches[s.id]+' 55192b 070c18 fffaf0 ef9491 857970').split(' ').map(c=>parseInt(c,16));
 }
-function crab(id,{joint,oval,line,dot}){
+function crab(id,{joint,joints,oval,line,dot}){
  const long=id==='spider-crab',king=id.endsWith('king'),coco=id==='coconut-crab',mud=id==='mud-crab',tas=id==='tasmanian-crab',med=id==='med-spider';
  const w=long?6:king?9:mud?15:coco?10:12,l=coco?14:long?7:mud?9:11,h=long?4:mud?4:6;
  const r=long?52:king?(id==='red-king'?43:39):coco?30:med?34:32,z=long?20:king?12:9;
@@ -77,7 +77,9 @@ function crab(id,{joint,oval,line,dot}){
      line(b,c,thick,u=>long&&u>.61&&u<.76?4:2,knee,1);
      if(king||med)for(let k=1;k<6;k++)dot(a[0]+(b[0]-a[0])*k/6,a[1]+(b[1]-a[1])*k/6,a[2]+(b[2]-a[2])*k/6+thick+1,6,hip);
      if(mud&&i===3)oval(...c,4,5,1.5,2,knee);
-     line(c,[s*(reach-1),c[1]-1,0],1.1,long?1:0,knee,.5);
+     const toe=[s*(reach-1),c[1]-1,0];
+     joints[knee].toe=toe;
+     line(c,toe,1.1,long?1:0,knee,.5);
    }
    const a=[s*w*.56,l*.38,z],b=[s*(long?34:w+6),l+5,z+(long?14:1)];
    const p=[s*(long?47:w+3),l+(long?24:13),long?7:z-3],d=long?2:tas&&s===1?8:king?4:coco||mud?6:med?3.5:5;

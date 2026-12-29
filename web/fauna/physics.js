@@ -1,3 +1,4 @@
+import {threaten} from './attacks.js';
 import {damage,contact,bodyFrame,worldCell} from '../combat/injury.js';
 import {delta,shift,die} from './ecology.js';
 import {species,worldScale} from './species.js';
@@ -16,6 +17,7 @@ export function strike(a,u,v,w,power,utc,hit){
   if(s.body==='fungus'||a.dead&&opacity(a)===0)return false;
   if(!a.dead){
     if(power>0){
+      a.retaliate=5;
       const f=bodyFrame(a),q=worldCell(f,f.grid.heart);
       const k=s.size/Math.max(.001,Math.hypot(u,v,w));
       const source={...shift(q,-k*u,-k*v),z:q.z-k*w};
@@ -192,18 +194,22 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       const next=ground(p);
       if(next&&!next.water&&Math.abs(next.h-g.h)<.4)Object.assign(a,p);
     }
-    if(s.small||a.dead&&a.ragdoll?.rest>2.2)continue;
     const z=g.h+a.alt+(s.water?0:r);
-    a.jawTimer=Math.max(0,(a.jawTimer||0)-dt);
-    if(a.huntPlayer&&a.biting&&!a.jawTimer&&!a.dead&&!a.ragdoll&&!player.dead&&player.body?.swimming){
-      const sn=Math.sin(a.heading),cs=Math.cos(a.heading);
-      const jaw={...shift(a,sn*s.size*.94,cs*s.size*.94),z:g.h+a.alt};
-      const bite=contact(player,jaw,.33+s.size*.12);
-      if(bite){
-        field.hurtPlayer?.(bite,.59,[sn*4,cs*4,1.4]);
-        a.jawTimer=1.05;
-      }
-    }
+    if(a.retaliate>0)a.retaliate=Math.max(0,a.retaliate-dt);
+    if(!a.dead&&!a.ragdoll&&player.body&&!player.deck&&Number.isFinite(player.walkZ)){
+      const q=delta(player,a),bearing=Math.atan2(q.dx,q.dy);
+      const floor=player.walkZ+(player.body.lift||0);
+      const level=clamp(z,floor+.18,floor+2.9);
+      const span=Math.hypot(q.d,level-z),reach=.85+s.size*worldScale*(s.body==='bird'?.34:.56);
+      const annoyed=a.huntPlayer||a.retaliate>0||(q.d<r+.64&&!s.chick&&a.action!=='dormir');
+      threaten(a,s,player,dt,annoyed,span,reach,bearing,index=>{
+        const n=Math.sin(bearing),c=Math.cos(bearing);
+        const at={...shift(player,n*.24,c*.24),z:level};
+        const hit=contact(player,at,.72);
+        if(hit)field.hurtPlayer?.(hit,clamp(.095+s.size*(index?.072:.085),.1,.6),[-n*4,-c*4,index?1.5:.65]);
+      });
+    }else if(a.attack?.hostile)a.attack=null;
+    if(s.small||a.dead&&a.ragdoll?.rest>2.2)continue;
     if(Math.abs(z-(player.walkZ+(player.body?.lift||0)+1.25))<1.27+r)
       separate(a,player,r+.48,1);
     const bucket=key(dx,dy);

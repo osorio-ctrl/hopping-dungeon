@@ -178,8 +178,20 @@ function rabbitOrgans(g,p,h,lean,t){
  }
 }
 
-export function rabbitView({draw,flightDeck,sim,mode,variant,t,clock,yaw,elev,face,zoom,paused,dt,injury,inside,hurt,canvas}){
- const m=behavior(mode,t,sim),creature=makeRabbit(variant,t,m,inside||injury.count);
+export function rabbitView({strike,draw,flightDeck,sim,mode,variant,t,clock,yaw,elev,face,zoom,paused,dt,injury,inside,hurt,canvas}){
+ const m=behavior(mode,t,sim);
+ if(strike){
+   const {index,load,hit,swing}=strike,foot=m.toe;
+   m.lean+=(index?-4:4)*swing;m.bob+=index?hit*3:-2*load;
+   m.head[1]+=m.lean;m.head[2]+=swing*2;
+   m.toe=(side,back)=>{
+     const p=foot(side,back);
+     if(index&&back)return plus(p,[side*2,8*load+11*hit,-21*swing]);
+     if(!index&&!back&&side<0)return plus(p,[7*swing,11*load+8*hit,11*swing]);
+     return p;
+   };
+ }
+ const creature=makeRabbit(variant,t,m,inside||injury.count);
  const g=boxes(),step=12,dist=mode===2?t*16.48:mode===1?t*24:0;
  const [dx,,dz]=sim?sim.position:[0,0,dist];
  const local=([x,y,z])=>sim?[x*cos(sim.yaw)-z*sin(sim.yaw),y,x*sin(sim.yaw)+z*cos(sim.yaw)]:[x,y,z];

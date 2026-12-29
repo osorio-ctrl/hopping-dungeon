@@ -1,3 +1,5 @@
+import {crabLegs} from './crab.js';
+import {motion,attackAngle,attackBody} from './attacks.js';
 import {followTail} from './tail.js';
 import {coastModel} from './voxel.js';
 import {coastPose,snakeFrame} from './stride.js';
@@ -81,6 +83,7 @@ function tuck(rig,q,buf,base){
 }
 
 export function pose(s,rig,a,t,buf,base,dt=1/60){
+  const attack=!a.dead&&!a.ragdoll&&motion(a.attack);
   const body=a.ragdoll;
   const soft=rig.soft&&!a.dead?softPose(s,rig,a,dt):null;
   const swim=rig.coast&&!a.dead?coastPose(s,rig,a,dt):soft||(rig.marine&&!a.dead?driveMarine(s,a,dt):null);
@@ -93,6 +96,7 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
     if(a.dead&&!body){theta=i===0?1.36:0;}
     else if(swim)theta=swim.angle[i];
     const j=rig.joints[i];
+    if(attack)theta+=attackAngle(s,j,attack);
     if(body){
       if(i)theta=looseAngle(j,i,a,theta,buf,base,dt);
       else theta=Math.atan2(Math.sin(body.roll),Math.cos(body.roll))*body.blend;
@@ -131,6 +135,8 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
   if(rig.tail&&swim&&!body)followTail(rig,swim,a,clamp(dt,0,.2),buf,base,bottom);
   else if(rig.tail&&a.coast)a.coast.trail=null;
   if(!body&&swim?.fold)tuck(rig,swim,buf,base);
+  if(attack)attackBody(s,rig,attack,buf,base);
+  if(s.body==='crab'&&!body&&!a.dead){crabLegs(rig,a,dt,buf,base);return}
   if(swim&&a.dry&&Number.isFinite(bottom)){
     for(let i=0;i<rig.joints.length;i++)buf[base+i*12+11]+=swim.lift/s.size-bottom;
   }

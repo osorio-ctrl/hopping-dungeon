@@ -64,6 +64,7 @@ export function spectral(emit,gpu){
    a.turn=sin(a.phase+t*1.27)*.53;a.flowX=sin(t*.67+a.phase)*.39;a.flowY=.47*cos(t*.74);
    a.openMouth=a.biting||danger&&a.cool<.25;a.speed=a.streetSpeed??s.pace??min(4,s.size*1.26);
    a.drift=t;a.afloat=false;a.dry=a.resident;
+   if(s.body==='crab')a.legScale=L;
    pose(s,m.rig,a,t,mat,0,dt);
    if(emit){
      const palette=mat.slice(0,m.rig.joints.length*12);

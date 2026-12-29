@@ -6,6 +6,11 @@ const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
 export const unit=a=>a.map(v=>v/(hypot(...a)||1));
 export const forward=(yaw,pitch=0)=>[sin(yaw)*cos(pitch),cos(yaw)*cos(pitch),sin(pitch)];
 const up=[0,0,1];
+export function swordGrip(joints){
+ const hand=joints[14],axis=unit(add(hand,joints[26],-1));
+ return {hand,axis,tip:add(hand,axis,1.99)};
+}
+export function bowLine(grip,nock){return unit(add(grip,nock,-1))}
 export function edge(tool,hand,heading){
  const a=heading+tool.x*1.48,p=tool.y*1.19+.08;
  const axis=forward(a,p);
@@ -64,9 +69,9 @@ export function weaponMesh(){
  function sword({hand,axis}){
    const side=unit(cross(axis,up)),n=unit(cross(side,axis));
    const at=(f,w=0)=>add(add(hand,axis,f),side,w);
-   segment(at(-.34),at(.25),.116,.108,0x4b3029,n);
+   segment(at(-.49),at(.25),.116,.108,0x4b3029,n);
    for(let i=0;i<5;i++)segment(at(-.28+.094*i),at(-.249+.094*i),.129,.122,0x967046,n);
-   segment(at(-.43),at(-.31),.16,.15,0xefbd64,n);
+   segment(at(-.57),at(-.46),.16,.15,0xefbd64,n);
    segment(at(.17,-.34),at(.17,.34),.115,.118,0xe4ad5e,n);
    segment(at(.09),at(.28),.21,.165,0xf3cf84,n);
    segment(at(.13),at(.23),.115,.19,0x50c9bb,n);
@@ -74,6 +79,18 @@ export function weaponMesh(){
    segment(at(.28),at(1.71),.087,.078,0x83a1b0,n);
    segment(at(.28,.095),at(1.71,.095),.028,.08,0xffffff,n);
    segment(at(1.7),at(1.99),.20,.066,0xe8f6f9,n,.03);
+ }
+ function shield(hand,yaw,raised){
+   const front=forward(yaw+(raised?0:1.32)),side=forward(yaw+(raised?0:1.32)+Math.PI/2);
+   const hub=add(hand,front,raised?.23:.16);
+   for(let i=-6;i<=6;i++){
+     const h=.084*i,half=.54*Math.sqrt(1-(i/6.7)**2);
+     const p=add(hub,up,h),at=d=>add(p,side,d);
+     segment(at(-half),at(half),.105,.089,Math.abs(i)===6?0xe9b85e:i%2?0x355858:0x2d4c4c,up);
+     for(const sign of [-1,1])segment(at(sign*(half-.065)),at(sign*(half+.018)),.145,.108,0xedbe72,up);
+   }
+   segment(add(hub,front,.04),add(hub,front,.13),.32,.32,0xd7a35b,up,.63);
+   segment(add(hub,front,.13),add(hub,front,.16),.16,.16,0x70dfd3);
  }
  function arrow(tip,axis){
    const at=t=>add(tip,axis,t);
@@ -94,7 +111,7 @@ export function weaponMesh(){
    }
    if(loaded)arrow(add(draw,axis,1.25),axis);
  }
- return {clear(){used=0},array:()=>vertices.subarray(0,used),sword,bow,arrow};
+ return {clear(){used=0},array:()=>vertices.subarray(0,used),sword,bow,arrow,shield};
 }
 export function weaponRenderer(C,scene){
  const mesh=weaponMesh(),context=scene.context;
