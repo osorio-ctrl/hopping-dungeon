@@ -646,13 +646,14 @@ async function boot(){
     const moving=!menu.open&&!state.free&&!spells.ui.open&&!help.open&&move(dt);
     boss.locate(Date.now()+(state.deck?.offset||watching?.offset||0));boss.tracking=false;
     if(state.deck){
+      if(boss.streets)directory();
       boss.draw(state,dt);
       if(!boss.spine){
         const p=boss.pose;
         camera.lookAt(C.Cartesian3.fromDegrees(p.lon,p.lat,p.z),new C.HeadingPitchRange(p.heading,-.45,15000));
         return;
       }
-      directory();
+      if(state.deck.visit)directory();
       deckCamera(C,camera,boss,state,state.tilt*rad);
     }
     observe();
@@ -784,8 +785,7 @@ async function boot(){
     const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
-    // The deck keeps its local up vector and its occlusion pass during dives.
-    placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&(!!state.deck||(!character.debug?.swimming&&!eyeDepth)));
+    if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
     spells.render(observer,floor,character.debug?.origin,hasModel?character.debug.emitters:[]);
     const count=cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
     if(frames++%3===0){
@@ -820,6 +820,11 @@ async function boot(){
     }
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
+  // Update even with no player input, after the whale and the camera move
+  // and before Cesium collects opaque geometry and silhouette commands.
+  scene.preRender.addEventListener(()=>{
+    if(state.deck)placeWindow(C,scene,mat.uniforms,state,state.walkZ,!!state.deck.focus&&!state.dead);
+  });
   scene.renderError.addEventListener((_,e)=>failure(e));
   if(query.has('debug'))window.hopping={wounds,boss,bed,fauna,spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;

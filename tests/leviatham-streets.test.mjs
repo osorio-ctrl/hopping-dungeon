@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import {loadDorsal} from '../web/leviatham/dorsal.js';
 import {build,dot,sub,add,mul} from '../web/leviatham/geometry.js';
-import {streetMap,passenger,strideOnDeck,deckCamera,streetFrame,courseVector,streetTap} from '../web/leviatham/footing.js';
+import {streetMap,passenger,strideOnDeck,deckCamera,streetFrame,passengerSpine,courseVector,streetTap} from '../web/leviatham/footing.js';
 import {placeWindow} from '../web/mage/visibility.js';
 import {front} from '../web/leviatham/homes.js';
 import {patrol} from '../web/leviatham/residents.js';
@@ -29,6 +29,38 @@ function at(t){
  const chart=C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(pose.lon,pose.lat,pose.z));
  return {pose,chart,spine,streets};
 }
+test('A stationary mage keeps her doorway and aperture in place as the whale moves',()=>{
+ const scene={drawingBufferWidth:1280,drawingBufferHeight:720,mapProjection:new C.GeographicProjection(),mode:C.SceneMode.SCENE3D,
+   canvas:{clientWidth:1280,clientHeight:720},frameState:{mode:C.SceneMode.SCENE3D}};
+ const cam=scene.camera=new C.Camera(scene);
+ const u={mageWindow:new C.Cartesian4(),mageFloor:new C.Cartesian2()};
+ const q=front(streets.homes.plots[7]),state={deck:q,body:locomotion(),range:10.5,heading:q.travel};
+ const local=new Float32Array(at(now).spine.length);
+ const corners=[[-2.5,3,-2.5],[2.5,3,-2.5],[1,6,5],[-4,0,1]];
+ let reference;
+ for(const action of ['Back','Breach','Dive','WaterBreach','Left','Right']){
+   const start=now+nextPassage(now,action);
+   for(let k=0;k<280;k++){
+     const boss=at(start+k*200),source=boss.spine;
+     const origin=streetFrame(source,q.x,q.y,q.z).pos;
+     boss.spine=passengerSpine(source,q.x,local);
+     assert.ok(Math.hypot(...sub(streetFrame(local,q.x,q.y,q.z).pos,origin))<.001);
+     assert.deepEqual(local.subarray(0,16),source.subarray(0,16));
+     deckCamera(C,cam,boss,state,Math.PI/10);
+     placeWindow(C,scene,u,state,NaN,true);
+     const cut=u.mageWindow;
+     assert.ok(cut.z>0&&Math.hypot(cut.x-640,cut.y-360)<.01);
+     const points=corners.map(([x,y,z])=>{
+       const p=streetFrame(local,q.x+x,q.y+y,q.z+z).pos;
+       const world=M.multiplyByPoint(boss.chart,V.fromArray(courseVector(boss.pose,p)),new V());
+       return C.SceneTransforms.worldToWindowCoordinates(scene,world);
+     });
+     reference??=points;
+     points.forEach((p,i)=>assert.ok(C.Cartesian2.distance(reference[i],p)<.1,action+' '+k));
+   }
+ }
+});
+
 test('The room aperture follows the rig during jumps, steep views and inverted rolls',()=>{
  const state={deck:front(streets.homes.plots[7]),body:locomotion(),range:7,heading:0};
  const start=now+nextPassage(now,'Back');

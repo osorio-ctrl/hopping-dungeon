@@ -140,7 +140,7 @@ export function landFragment(globe){
        if(kind>=10)col=londonBlocks(chart,N,col,kind,detail,sun,V);
        else col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
      }
-     ${globe?openings+'if(kind>=8&&cutDeck(chart.y))discard;':''}
+     ${globe?openings:''}
    }else if(kind==4){
      if(detail.z<.02)discard;
      vec2 waterPos=chart.xz*.09;
@@ -201,7 +201,11 @@ export function landFragment(globe){
      col=cloud.rgb;
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
-   ${globe?'out_FragColor=vec4(col,opacity);':`
+   ${globe?`
+   // Cars and water use whale coordinates, not the street's height datum.
+   // Leave vegetation to the same silhouette pass as furniture.
+   if(kind>=3&&kind!=6&&cutDeck(kind>=30?1e6:chart.y))discard;
+   out_FragColor=vec4(col,opacity);`:`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);
    col=mix(col,vec3(.084,.274,.319),fog*.59);
    frag=vec4(col,opacity);`}

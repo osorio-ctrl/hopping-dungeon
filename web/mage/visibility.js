@@ -12,28 +12,37 @@ bool betweenMageAndEye(vec3 eyeSpace,vec4 aperture){
 export function placeWindow(C,scene,u,state,surface,visible){
   const cut=u.mageWindow;
   cut.z=0;
-  if(!visible||state.free||state.map||state.range>120||!Number.isFinite(surface))return;
+  if(!visible||state.free||state.map)return;
+  const {drawingBufferWidth:w,drawingBufferHeight:h,canvas}=scene;
   // On Leviatham the rig's origin already includes the jump and the
   // moving street's orientation. Earth altitude alone fails during rolls.
   const focus=state.deck?.focus;
-  const center=focus??
-    C.Cartesian3.fromDegrees(state.lon,state.lat,surface+(state.body.lift||0)+(state.body.swimming?.55:1.16));
-  const screen=C.SceneTransforms.worldToWindowCoordinates(scene,center);
-  if(!screen)return;
-  const depth=-C.Matrix4.multiplyByPoint(scene.camera.viewMatrix,center,new C.Cartesian3()).z;
-  if(depth<.4)return;
-  const {drawingBufferWidth:w,drawingBufferHeight:h,canvas}=scene;
-  cut.x=screen.x*w/canvas.clientWidth;
-  cut.y=h-screen.y*h/canvas.clientHeight;
-  cut.z=Math.max(23,(focus?3.75:2.32)*h*scene.camera.frustum.projectionMatrix[5]/(2*depth));
-  // From above, the near half of the supporting floor is closer than
-  // the centre of the model, but it is not an obstacle.
   if(focus){
+    // The camera targets a point in the moving street frame. Avoid
+    // projecting onto the globe (which can be below or above the rider).
+    const eye=C.Matrix4.multiplyByPoint(scene.camera.viewMatrix,focus,new C.Cartesian3());
+    const proj=scene.camera.frustum.projectionMatrix;
+    const inFront=-eye.z>.4;
+    const depth=inFront?-eye.z:state.deck.arm;
+    cut.x=w*.5*(1+(inFront?eye.x*proj[0]/depth:0));
+    cut.y=h*.5*(1+(inFront?eye.y*proj[5]/depth:0));
+    cut.z=Math.max(23,3.75*h*proj[5]/(2*depth));
     cut.w=depth-.08;
     u.mageFloor.x=0;
     u.mageFloor.y=state.deck.cameraHeight;
     return;
   }
+  if(state.range>120||!Number.isFinite(surface))return;
+  const center=C.Cartesian3.fromDegrees(state.lon,state.lat,surface+(state.body.lift||0)+(state.body.swimming?.55:1.16));
+  const screen=C.SceneTransforms.worldToWindowCoordinates(scene,center);
+  if(!screen)return;
+  const depth=-C.Matrix4.multiplyByPoint(scene.camera.viewMatrix,center,new C.Cartesian3()).z;
+  if(depth<.4)return;
+  cut.x=screen.x*w/canvas.clientWidth;
+  cut.y=h-screen.y*h/canvas.clientHeight;
+  cut.z=Math.max(23,2.32*h*scene.camera.frustum.projectionMatrix[5]/(2*depth));
+  // From above, the near half of the supporting floor is closer than
+  // the centre of the model, but it is not an obstacle.
   const down=Math.max(0,Math.sin(state.aimView?.pitch||0));
   cut.w=depth-.34-down*(state.body.swimming?.55:1.16);
   const feet=C.SceneTransforms.worldToWindowCoordinates(scene,C.Cartesian3.fromDegrees(state.lon,state.lat,surface));

@@ -2,7 +2,7 @@ import {deckAperture,foliageStencil} from '../mage/visibility.js';
 import {streetGlass} from './streets.js';
 import {glazing,surfaceLight} from './glazing.js';
 import {streetView,streetBlocks} from './streetView.js';
-import {streetMap,streetFrame} from './footing.js';
+import {streetMap,streetFrame,passengerSpine} from './footing.js';
 import {leviathamGrid} from '../combat/volume.js';
 import {cutSheet,cutGLSL} from '../combat/skin.js';
 import {bindBody,contact,damage,mend,mobility} from '../combat/injury.js';
@@ -96,7 +96,7 @@ flat in int deckLayer;
 uniform bool furniture;
 ${deckAperture}
 void main(){
- if(!furniture&&(deckLayer==6||deckLayer>=14)&&cutDeck(deckHeight))discard;
+ if(!furniture&&cutDeck(deckLayer==6||deckLayer>=14?deckHeight:1e6))discard;
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
  out_FragColor=vec4(paint.rgb*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
@@ -225,6 +225,7 @@ export function worldBoss(C,scene,water){
  const target=new C.Cartesian3(),inverse=new C.Matrix4();
  const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
  const centres=vectors(),tangents=vectors(),dorsals=vectors();
+ const localSpine=new Float32Array(count*16);
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
  let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
@@ -292,9 +293,8 @@ export function worldBoss(C,scene,water){
      if(!cmd){
        const model=build(populate);
        grid=leviathamGrid(model);boss.streets=streetMap(model);
-       const closedWindow=new C.Cartesian4();
        cmd=buffers(C,scene,model,{
-         deckWindow:()=>rider?scene.globe.material.uniforms.mageWindow:closedWindow,
+         deckWindow:()=>scene.globe.material.uniforms.mageWindow,
          deckFloor:()=>rider&&scene.globe.material.uniforms.mageFloor.y>=0?rider.y+.06:-1e5,
          whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
      }
@@ -302,8 +302,11 @@ export function worldBoss(C,scene,water){
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      beat=p.beat;
      clock=(utc%86400000)*.001;
-     const spine=boss.spine=solve(beat,p.pitch,p);
-     attach(spine,p);
+     const wave=solve(beat,p.pitch,p);
+     attach(wave,p);
+     // Rebuild even when the passenger's city coordinates have not changed.
+     // The next camera, traffic, residents and draw calls share this frame.
+     const spine=boss.spine=rider?passengerSpine(wave,rider.x,localSpine):wave;
      if(range<56000||player?.deck){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
@@ -335,7 +338,7 @@ export function worldBoss(C,scene,water){
      if(player)C.Cartesian3.fromDegrees(player.lon,player.lat,(player.walkZ??0)+1.4,C.Ellipsoid.WGS84,target);
      else C.Cartesian3.clone(scene.camera.positionWC,target);
      C.Matrix4.multiplyByPoint(inverse,target,target);
-     gazeAt(spine,toWhaleFrame(target,course),offsets,wasVisible?dt:Infinity);
+     gazeAt(wave,toWhaleFrame(target,course),offsets,wasVisible?dt:Infinity);
      C.Cartesian4.fromArray(offsets,0,gaze);
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};

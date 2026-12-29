@@ -15,6 +15,29 @@ export function streetFrame(chain,x,y,z){
  const X=unit(mix(0)),Z=unit(cross(X,mix(4))),Y=cross(Z,X);
  return {pos:add(add(mix(12),Y,y),Z,z),X,Y,Z,x};
 }
+// The deck is over a kilometre from the spine. Interpolating the roll
+// independently at each corner of a house sweeps it across a stationary
+// camera. Extend the passenger's tangent over the neighbourhood, then
+// blend back to the travelling wave. Never edit the simulation's knots.
+export function passengerSpine(source,x,out){
+ const {pos,X,Y,Z}=streetFrame(source,x,0,0);
+ out.set(source);
+ for(let i=0;i<source.length;i+=16){
+   const dx=i/16*200-x;
+   const t=min(1,max(0,(abs(dx)-320)/600));
+   if(t===1)continue;
+   const weight=1-t*t*(3-2*t);
+   for(let k=0;k<3;k++){
+     const j=i+k;
+     out[j]+=(X[k]-source[j])*weight;
+     out[j+4]+=(Y[k]-source[j+4])*weight;
+     out[j+8]+=(Z[k]-source[j+8])*weight;
+     out[j+12]+=(pos[k]+dx*X[k]-source[j+12])*weight;
+   }
+ }
+ return out;
+}
+
 export function courseVector(p,[x,y,z]){
  const back=x*cos(p.pitch)+y*sin(p.pitch),u=sin(p.heading),v=cos(p.heading);
  return [-u*back-v*z,-v*back+u*z,y*cos(p.pitch)-x*sin(p.pitch)];
@@ -109,6 +132,7 @@ export function deckCamera(C,camera,boss,state,pitch){
  const focus=M.multiplyByTranslation(world,new V(0,0,pivot),new M());
  q.focus=M.getTranslation(focus,q.focus||new V());
  q.cameraHeight=pivot+arm*sin(pitch);
+ q.arm=arm;
  camera.lookAtTransform(focus,new C.HeadingPitchRange(h,-pitch,arm));
  state.aimView={heading:h,pitch};
 }
