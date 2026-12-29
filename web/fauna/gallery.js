@@ -11,7 +11,10 @@ import {decode as readMage} from '../mage/skin.js';
 import {aquarium} from './aquarium.js';
 
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
-const ids=catalog.map(s=>s.id),latin=['Balaenoptera musculus','Orcinus orca','Physeter macrocephalus','Tursiops truncatus','Monodon monoceros','Odobenus rosmarus','Trichechus manatus','Rhincodon typus','Carcharodon carcharias','Sphyrna lewini'];
+const group=document.documentElement.dataset.fauna||new URLSearchParams(location.search).get('grupo');
+const section=group==='aves'?'Aves':group==='mar'?'Fauna marina':'Fauna marina y aves';
+const ids=catalog.filter(s=>group==='aves'?['bird','penguin'].includes(s.body):group==='mar'?s.body!=='bird'||!s.habit:true).map(s=>s.id);
+const latin=['Balaenoptera musculus','Orcinus orca','Physeter macrocephalus','Tursiops truncatus','Monodon monoceros','Odobenus rosmarus','Trichechus manatus','Rhincodon typus','Carcharodon carcharias','Sphyrna lewini'];
 const matrices=new Float32Array(bones*12),identity=matrices.slice();
 identity[0]=identity[5]=identity[10]=1;
 let variant=0,gpu,model,actor,s,body,human,loading=false,request=0;
@@ -21,7 +24,7 @@ function ghostLabel(){
  $('ghost').setAttribute('aria-pressed',String(spectral));
  $('habitat').textContent=spectral?description:rangeLabel(s);
  $('scale').textContent=spectral?'Ánima · '+String(ghostSize(s)).replace('.',',')+' m'+(s.size<2?' · ampliada':''):scaleText;
- if(location.protocol.startsWith('http'))history.replaceState(null,'','?animal='+s.id+(spectral?'&ghost=1':''));
+ if(location.protocol.startsWith('http'))history.replaceState(null,'','?animal='+s.id+(group?'&grupo='+encodeURIComponent(group):'')+(spectral?'&ghost=1':''));
  dirty=true;
 }
 $('ghost').onclick=()=>{if(s){spectral=!spectral;ghostLabel()}};
@@ -78,7 +81,7 @@ async function select(id){
    inside?.destroy();inside=gpu.mesh(organs);description=organs.label;img.close();body?.destroy();body=next;
    model=m;s=species[id];const i=ids.indexOf(id);
    for(const b of $('entries').children)b.setAttribute('aria-current',String(b.value===id));
-   $('name').textContent=s.name;$('latin').textContent=latin[i]??reefNames[id]??species[id].latin;
+   $('name').textContent=s.name;$('latin').textContent=species[id].latin??reefNames[id]??latin[catalog.indexOf(species[id])];
    $('number').textContent=String(i+1).padStart(2,'0')+' / '+ids.length;$('animal').value=id;
    $('name').classList.toggle('long',s.name.length>17);
    $('habitat').textContent=rangeLabel(s);
@@ -284,14 +287,16 @@ window.onkeydown=e=>{
 };
 try{
  gpu=aquarium(canvas);resize();
- $('collection').textContent='Fauna marina y aves · '+ids.length;
+ document.title=section+' · Hopping Dungeon';
+ $('sectionName').textContent=section.toUpperCase();
+ $('collection').textContent=section+' · '+ids.length;
  ids.forEach((id,i)=>{
    const name=species[id].name,b=document.createElement('button');
    $('animal').add(new Option(name,id));
-   b.value=id;b.textContent=name;b.title=latin[i]??reefNames[id]??species[id].latin;
+   b.value=id;b.textContent=name;b.title=species[id].latin??reefNames[id]??latin[catalog.indexOf(species[id])];
    b.onclick=()=>{dialog.close();select(id)};
    $('entries').append(b);
  });
  const start=new URLSearchParams(location.search).get('animal');
- select(ids.includes(start)?start:'orca');requestAnimationFrame(tick);
+ select(ids.includes(start)?start:group==='aves'?'australian-pelican':'orca');requestAnimationFrame(tick);
 }catch(e){error(e)}

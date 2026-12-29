@@ -28,7 +28,7 @@ export function gameMenu(pause){
   $('openMagic').onclick=()=>$('grimoire').click();
   $('writeMode').onclick=()=>$('aim').click();
   $('closeClimate').onclick=()=>$('weather').click();
-  for(const id of ['grimoire','writeMode','weather','cloud','inspect','seaView','bossView','leaves','freeCamera','help','near','far','travelHere'])
+  for(const id of ['grimoire','writeMode','weather','cloud','inspect','seaView','birdView','bossView','leaves','freeCamera','help','near','far','travelHere'])
     $(id).addEventListener('click',()=>show(false));
   return {get open(){return !panel.hidden},toggle:toggle.onclick};
 }

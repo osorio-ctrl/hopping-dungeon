@@ -27,12 +27,14 @@ export function mage(C,scene,query,widget,inLake){
   const flyout=document.getElementById('mageView'),child=flyout.querySelector('iframe');
   const boss=document.getElementById('bossView'),close=document.getElementById('closeMage');
   const sea=document.getElementById('seaView');
-  sea.onclick=()=>{
+  sea.onclick=()=>openFauna('mar');
+  document.getElementById('birdView').onclick=()=>openFauna('aves');
+  function openFauna(group){
     widget.useDefaultRenderLoop=false;
     flyout.hidden=false;close.hidden=true;
-    child.title='Fauna marina';
-    if(window.HD_SEA)child.srcdoc=window.HD_SEA.replace('SEA_ASSETS','parent.HD_FILES');
-    else child.src='./mar.html';
+    child.title=group==='aves'?'Bestiario · Aves':'Fauna marina';
+    if(window.HD_SEA)child.srcdoc=window.HD_SEA.replace('SEA_ASSETS','parent.HD_FILES').replace('data-fauna=""','data-fauna="'+group+'"');
+    else child.src='./mar.html?grupo='+group;
     child.focus();
   };
   boss.onclick=()=>{
