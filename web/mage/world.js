@@ -1,3 +1,4 @@
+import {magePartVisible} from './clips.js';
 import {silhouette} from './visibility.js';
 import {decode} from './skin.js';
 import {pose} from './procedural.js';
@@ -114,7 +115,7 @@ export function mage(C,scene,query,widget,inLake){
     C.Matrix3.fromRotationZ(facing,turn);
     C.Matrix4.multiplyByMatrix3(frame,turn,actor.modelMatrix);
     if(!actor.ready)return false;
-    equipment??=['Vara','Gema'].map(name=>actor.getNode(name));
+    equipment??=['Vara','Gema','Asiento','Efectos'].map(name=>[name,actor.getNode(name)]);
     if(action!==active){
       actor.activeAnimations.removeAll();
       actor.activeAnimations.add({name:action==='Draw'?'Idle':action,loop:C.ModelAnimationLoop.REPEAT});
@@ -125,7 +126,10 @@ export function mage(C,scene,query,widget,inLake){
     const duration=actionDuration(rig,action);
     clock=charging?Math.min(duration-.56,clock+dt*1.8):(clock+dt*(body?.rate??1))%duration;
     debug=step(action,charging?clock/duration:cast?.progress??body?.phase??clock/duration,dt,state,facing,base,sample,air,cast,body);
-    for(const mesh of equipment)if(mesh)mesh.show=debug.staff;
+    debug.swimming=action==='Swim'||!!state.body.swimming;
+    for(const [name,mesh] of equipment){
+      if(mesh)mesh.show=magePartVisible(name,action,debug.staff,!!cast);
+    }
     return true;
   }
   return {tick,ready,get debug(){return debug},get model(){return actor;}};

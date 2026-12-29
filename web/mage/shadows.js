@@ -65,9 +65,10 @@ export function characterShadow(C,scene,u,forest){
     const tree=forest.canopyEye;
     D.fromElements(tree.x-eye.x,tree.y-eye.y,tree.z-eye.z,f.w*main[2],u.shadeTree);
     D.fromElements(f.x,f.y,-main[0],-main[1],u.shadeSlope);
-    const enabled=visible&&pose?.joints&&!state.body.swimming&&V.magnitude(eye)<150;
+    const enabled=visible&&pose?.joints&&!pose.swimming&&!state.body.swimming&&!scene.diveDepth&&V.magnitude(eye)<150;
     D.fromElements(eye.x,eye.y,eye.z,enabled?1:0,u.shadeEye);
-    if(!enabled||t-last<32)return;
+    if(!enabled){last=-Infinity;return}
+    if(t-last<32)return;
     last=t;
     g.setTransform(12.8,0,0,12.8,128,128);g.clearRect(-10,-10,20,20);
     g.lineCap='round';g.lineJoin='round';
@@ -85,7 +86,7 @@ export function characterShadow(C,scene,u,forest){
       limb(1,3,.32);disk(...pt(4),.49);
       for(const k of [7,19]){
         limb(k,k+1,.145);limb(k+1,k+2,.118);
-        limb(k+5,k+6,.113);limb(k+6,k+7,.096);
+        limb(k+4,k+5,.12);limb(k+5,k+6,.113);limb(k+6,k+7,.096);
       }
       if(pose.staff)limb(14,32,.06);
       g.globalAlpha=opacity;g.fill();

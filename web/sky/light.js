@@ -146,7 +146,7 @@ vec3 seaBeam(vec3 ray,vec3 up,vec3 axis,vec3 hue,float reach,float t){
 }
 void main(){
   vec3 ray=viewingRay(),o=skyEye*scaleEarth,up=normalize(o);
-  float alt=length(o)-radius,sun=dot(up,solarDisk.xyz),distanceKm=pathLimit();
+  float alt=length(o)-radius,sun=dot(up,solarDisk.xyz);
   float space=smoothstep(10.,100.,alt);
   if(diveDepth>.001){
     float t=clockInfo.x;
@@ -195,7 +195,7 @@ void main(){
     }
     float direct=weather.x>0.?transmittance(vec2(0.)):1.;
     c+=direct*seaBeam(ray,up,solarDisk.xyz,vec3(.38,.48,.4),reach,t);
-    c+=direct*nightPower*seaBeam(ray,up,lunarDisk.xyz,vec3(.09,.18,.34),reach,t);
+    if(nightPower>.001)c+=direct*nightPower*seaBeam(ray,up,lunarDisk.xyz,vec3(.09,.18,.34),reach,t);
     // Suspended particles drift at different rates in the local current.
     vec2 drift=uv*vec2(53.,35.)+vec2(.16,.53)*t;
     vec2 cell=floor(drift);
@@ -204,6 +204,7 @@ void main(){
     c+=vec3(.21,.41,.42)*fleck*smoothstep(.81,.96,rnd)*energy;
     out_FragColor=vec4(c,1.);return;
   }
+  float distanceKm=pathLimit();
   vec4 layer=texture(colorTexture,v_textureCoordinates);
   vec3 col=layer.rgb;
   // Only the pixels covered by spell particles bypass night grading.

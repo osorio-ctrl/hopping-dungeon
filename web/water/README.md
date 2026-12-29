@@ -16,7 +16,7 @@ El desplazamiento visual por ray marching se atenúa entre 5,2 y 8 km. La ilumin
 
 ## Inmersión
 
-La altura del ojo se contrasta con la superficie local. Una banda de 4 cm estabiliza la transición. Al sumergirse, el pase de iluminación calcula la ventana de Snell y la absorción según la distancia. Se retira la cara superior del agua. La capa de ondas se suspende a partir de 48 m de profundidad y se reinicia al volver. Las burbujas y las corrientes locales siguen activas. Un impulso a 8 m o más deja de agitar la superficie.
+La altura del ojo se contrasta con la superficie local. Una banda de 4 cm estabiliza la transición. Al sumergirse, el pase de iluminación calcula la ventana de Snell y la absorción según la distancia. Se retira la cara superior del agua. Al sumergirse se detienen las transferencias de la textura de superficie. La capa SPH local se suspende a 1,8 m y se reactiva al ascender a 1,35 m. El oleaje analítico sigue avanzando durante el buceo. Las burbujas y las corrientes locales siguen activas. Un impulso a 8 m o más deja de agitar la superficie.
 
 ## Verificación
 

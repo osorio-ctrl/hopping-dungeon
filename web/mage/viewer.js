@@ -1,3 +1,4 @@
+import {magePartVisible} from './clips.js';
 import {hairDynamics,airborne} from './hair.js';
 import {actionGlb} from "./export.js";
 import {pose as controller,twist} from './procedural.js';
@@ -87,11 +88,7 @@ return (pose,center,cx,sx,cy,sy,unit,visible)=>{
 }
 const render=gl?gpu():software(canvas,binary,data,offset);
 function visible(name){
- if(name==='Vara'||name==='Gema')return staff;
- if(magic)return name!=='Asiento'&&name!=='Efectos';
- if(name==='Asiento')return action==='Sit';
- if(name==='Efectos')return ['Attack','Charge','Spell','Shield','Swim'].includes(action);
- return true;
+ return magePartVisible(name,action,staff,magic);
 }
 const query=new URLSearchParams(document.body.dataset.preview||location.search);
 if(document.body.dataset.initial)query.set('action',document.body.dataset.initial);

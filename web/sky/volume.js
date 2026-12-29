@@ -60,6 +60,7 @@ uniform vec3 driftMiddle;
 uniform vec3 driftHigh;
 uniform sampler2D cloudField;
 uniform float detail;
+uniform float immersionDepth;
 uniform float wakeOn;
 uniform vec3 wake0,wake1,wake2,wake3,wake4;
 void nearestWake(vec3 p,vec3 a,vec3 b,float fromAge,float toAge,inout vec4 best){
@@ -135,6 +136,8 @@ void main(){
   out_FragColor=vec4(0.);
   if(weather.x<=0.)return;
   vec3 rd=viewingRay(),v=normalize(rd*scaleEarth),o=skyEye*scaleEarth;
+  // Only the upper hemisphere can be sampled by outsideSea.
+  if(immersionDepth>0.&&dot(o,v)<=0.)return;
   float limit=pathLimit()*length(rd*scaleEarth);
   float proj=dot(o,v),eye2=dot(o,o),alt=length(o)-radius;
   if(limit<.04||alt+limit<band.x)return;
@@ -214,6 +217,9 @@ void main(){
 export const transmissionSource=cloudMedium+`
 void main(){
   out_FragColor=vec4(1.);
+  // Underwater light shafts sample only the four central texels. Leave a
+  // one-pixel guard on either side for odd buffer sizes and filtering.
+  if(immersionDepth>0.&&any(greaterThan(abs(gl_FragCoord.xy-.5*czm_viewport.zw),vec2(2.))))return;
   vec3 o=skyEye*scaleEarth,up=normalize(o),l=normalize(beam.xyz*scaleEarth);
   float cosine=dot(up,l);
   if(weather.x==0.||beam.w<.001||length(o)>radius+45.||cosine<.025)return;

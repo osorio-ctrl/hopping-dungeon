@@ -48,6 +48,8 @@ ${shoreSource}
 ${joinSource}
 czm_material czm_getMaterial(czm_materialInput inputData){
   czm_material m=czm_getDefaultMaterial(inputData);
+  // Reject the underside before computing terrain normals or fetching maps.
+  if(submerged>.001&&inputData.height<.2)discard;
   vec3 eye=inputData.positionToEyeEC;
   if(betweenMageAndEye(-eye,mageWindow)&&(mageFloor.y<0.||gl_FragCoord.y>mageFloor.x))discard;
   float dist=length(eye);
@@ -164,7 +166,7 @@ czm_material czm_getMaterial(czm_materialInput inputData){
     vec2 xy=spellEye.xy-vec2(dot(eyeWorld,spellEast),dot(eyeWorld,spellNorth));
     wallMaterial(color,vec3(xy,h),-1.,dot(up,normal),wallMap,wallCount,surfTime);
   }
-  color*=groundShadow(-eyeWorld);
+  if(cover<.999)color*=mix(groundShadow(-eyeWorld),1.,cover);
   m.diffuse=clamp(color,0.,1.);
   m.alpha=1.;
   return m;

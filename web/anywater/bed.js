@@ -110,7 +110,10 @@ export function seabed(C,scene,data,mobile,shore){
     const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[0,1].map(index=>({index,vertexBuffer,
       componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:index*12}))});
     cmd?.vertexArray.destroy();
+    const bounds=C.BoundingSphere.fromVertices(verts,C.Cartesian3.ZERO,6);
+    bounds.radius+=.4; // animated kelp tips
     cmd=new C.DrawCommand({vertexArray,modelMatrix:frame,shaderProgram:shader,pass:C.Pass.OPAQUE,cull:false,
+      boundingVolume:C.BoundingSphere.transform(bounds,frame),
       renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}}),
       uniformMap:{seconds:()=>clock,bedOffset:()=>offset}});
     coastFrame=shore.coastFrame;items=reefAt(data,anchor,lake,shore);

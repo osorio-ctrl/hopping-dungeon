@@ -175,13 +175,14 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    const origin=motion?.emission==='center'?socket(left.map((n,i)=>(n+right[i])*.5)):
      motion?.emission==='palm'?socket(left):ruby;
    const joints={};
-   for(const i of [1,3,4,7,8,9,12,13,14,19,20,21,24,25,26,32]){
+   for(const i of [1,3,4,7,8,9,11,12,13,14,19,20,21,23,24,25,26,32]){
      const [x,y,z]=pos(world(i));
      joints[i]=[(s*x+c*z)*scale,(-c*x+s*z)*scale,y*scale];
    }
    // Sample the animated magic geometry itself, including manual clip previews.
    const emitters=[];
-   for(const i of [35,36,37,38,34,39,40]){
+   // Wave and Spray were preview geometry, not sources of magic light.
+   if(action!=='Swim')for(const i of [35,36,37,38,34]){
      const power=hypot(m[i][0],m[i][1],m[i][2]);
      if(power>.02)emitters.push({q:socket(pos(world(i))),power:Math.min(1,power),aura:i===35});
    }

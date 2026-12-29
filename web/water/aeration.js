@@ -143,10 +143,12 @@ export function drawAir(C,scene,pool,mobile){
     cmd.modelMatrix=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(a.lon,a.lat,0));
     let i=0;
     for(const p of pool.particles){
+      if(scene.diveDepth&&!p.air)continue;
       if(i>=data.length)break;
       data[i++]=p.x;data[i++]=p.y;data[i++]=p.z;data[i++]=p.r;
       data[i++]=Math.min(1,(1-p.age/p.life)*3);data[i++]=+p.air;data[i++]=p.seed+p.age*.62;
     }
+    if(!i){active=false;return}
     cmd.vertexArray.getAttribute(0).vertexBuffer.copyFromArrayView(data.subarray(0,i));
     cmd.count=i/7;
   };

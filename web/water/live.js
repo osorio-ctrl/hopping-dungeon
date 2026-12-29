@@ -10,7 +10,7 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
   scene.waterSlope=new C.Cartesian2();
   u.liveSwell??=new C.Cartesian4();
   const waves=waveField(),air=aeration(Math.random,mobile?430:850),mist=drawAir(C,scene,air,mobile);
-  let sample=0,texture,frame,spinUp=0,active=false,then,lastUpload=-Infinity,lastMask=-Infinity,prior;
+  let sample=0,texture,frame,windOrigin,spinUp=0,active=false,then,lastUpload=-Infinity,lastMask=-Infinity,prior;
   const info={supported:true,frames:0,mode:'SPH',cell,particles:waves.particles.capacity};
   const sampler=Object.keys(material._uniforms).find(k=>k.startsWith('uDisp0_'));
   material._uniforms[sampler]=()=>texture??context.defaultTexture;
@@ -20,8 +20,11 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
     C.Cartesian3.fromElements(frame[0],frame[1],frame[2],u.awEast);
     C.Cartesian3.fromElements(-frame[4],-frame[5],-frame[6],u.awSouth);
   }
-  function height(q){return active?waves.height(q):0}
-  function disturb(q,m3,u=0,v=0,w=0,depth=0){
+  function height(q){
+    if(active)return waves.height(q);
+    return windOrigin?waves.sea.sample(...offset(windOrigin,q)):0;
+  }
+  function disturb(q,m3,u=0,v=0,w=0,depth=0,spray=true){
     if(!m3)return;
     const speed=Math.hypot(u,v,w);
     if(!Number.isFinite(speed+depth+m3))return;
@@ -29,7 +32,7 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
     const gain=surfaceCoupling(depth);
     if(pool&&gain)runoff().stir(q,m3,u*gain,v*gain,w*gain);
     else if(!pool&&active&&gain)waves.impulse(q,m3,Math.max(speed,Math.sqrt(9.81*Math.abs(m3)))*gain,u,v);
-    if(speed>.25&&prior&&Math.hypot(...offset(prior,q))<35){
+    if(spray&&speed>.25&&prior&&Math.hypot(...offset(prior,q))<35){
       const base=pool?.level??(lakes.contains(q.lon,q.lat)?ground(q.lon,q.lat):0);
       air.entrain(q,base+(pool?0:height(q)),depth,Math.abs(m3)*speed,u,v,w);
     }
@@ -41,7 +44,12 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
     const close=range<130&&Number.isFinite(h)&&!state.map;
     const sea=lake||h<.2||shore.shoreDistance(state)<span;
     const wasActive=active;
-    active=close&&sea&&(scene.diveDepth||0)<48;
+    const dive=scene.diveDepth||0;
+    // Keep the near solver warm for resurfacing. Hysteresis avoids
+    // repeatedly resetting the field at the transition depth.
+    active=close&&sea&&dive<(wasActive?1.8:1.35);
+    windOrigin=!active&&close&&sea?{lon,lat}:null;
+    info.solving=active;
     // Both components are velocities toward east/north. Offshore wind
     // sustains long swell while a local gust steers the shorter waves.
     const local=state.air,offshore=lake?local:(state.offshore??local);
@@ -67,7 +75,10 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
             .18*state.air.u,.18*state.air.v,waves.v[sample]);
         }
       }
-      const write=changed||t-lastUpload>=(mobile?40:24);
+      // The globe discards the water surface during immersion. Upload
+      // the first visible frame immediately, even on a rapid crossing.
+      const write=!dive&&(changed||!texture||t-lastUpload>=(mobile?40:24));
+      if(dive)lastUpload=-Infinity;
       if(changed||!frame)locate(waves.anchor);
       if(write){
         const source={arrayBufferView:waves.encode(),width:size,height:size};
@@ -83,6 +94,11 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
     }else{
       waves.sea.advance(dt,state,wind,lake);
       locate({lon,lat});
+      if(dive){
+        const sea=waves.sea;
+        scene.waterSlope.x=(sea.sample(cell,0)-sea.sample(-cell,0))/(2*cell);
+        scene.waterSlope.y=(sea.sample(0,cell)-sea.sample(0,-cell))/(2*cell);
+      }
     }
     C.Matrix4.getTranslation(frame,scratch);
     C.Cartesian3.subtract(scene.camera.positionWC,scratch,scratch);
@@ -107,7 +123,7 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
         const rise=(prior.depth-depth)/dt,exit=!wet&&prior.wet;
         if(exit||s>.08||Math.abs(rise)>.1){
           const m=exit?.09:dt*(.058+.048*Math.min(s,6));
-          disturb(exit?prior:state,feet?Math.min(m,feet.depth*.12):m,x/dt,y/dt,exit?Math.max(2,rise):rise,depth);
+          disturb(exit?prior:state,feet?Math.min(m,feet.depth*.12):m,x/dt,y/dt,exit?Math.max(2,rise):rise,depth,!player.swimming);
         }
       }
     }

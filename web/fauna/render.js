@@ -108,6 +108,7 @@ export function renderer(C,scene,mobile,info){
       attributes(vertex,0,3,states,0),attributes(vertex,1,3,states,3),attributes(vertex,2,2,states,6),attributes(vertex,3,3,states,8),
       ...[0,1,2].map(j=>attributes(instances,4+j,4,stride,4*j,1)),attributes(instances,7,2,stride,12,1)]});
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,pass:C.Pass.OPAQUE,renderState:state,
+      boundingVolume:new C.BoundingSphere(),cull:false,
       count:level.indices.length,primitiveType:C.PrimitiveType.TRIANGLES,
       uniformMap:{mageWindow:()=>scene.globe.material.uniforms.mageWindow,coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
     return {packed,instances,draw,count:0};
@@ -175,7 +176,7 @@ export function renderer(C,scene,mobile,info){
       const length=Math.sqrt(ex*ex+ey*ey+ez*ez);
       // Distant silhouettes must not displace nearby
       // swimmers from the limited underwater draw budget.
-      if(scene.diveDepth&&(!s.water&&height>g.h||length>94+size))continue;
+      if(scene.diveDepth&&(!s.water&&height>g.h||length>(scene.boss?.tracking?94:62)+size*1.6))continue;
       const facing=ex*dir.x+ey*dir.y+ez*dir.z;
       if(facing+size*1.55<length*cutoff)continue;
       const fade=smooth((max-d)/(max*.23))*(a.fade??1);
@@ -201,8 +202,18 @@ export function renderer(C,scene,mobile,info){
     const count=chosen.length;
     for(let i=0;i<count;i++){
       const {a,s,model,x,y,z,length,size,fade,depth}=chosen[i];
-      const level=model.levels[+(length>(a.haulout?14:size*(mobile?15:23)+4))];
-      if(!live.has(level)){level.count=0;live.add(level);}
+      const detail=a.haulout?14:size*(mobile?15:23)+4;
+      const underwater=scene.diveDepth&&!scene.boss?.tracking;
+      const level=model.levels[+(length>(underwater?Math.min(detail,a.fixed?12:32):detail))];
+      if(!live.has(level)){
+        level.count=0;live.add(level);
+        // Instances share a draw command. Restrict it to depth frusta
+        // that actually contain the batch, especially for nearby kelp.
+        V.clone(eye,level.draw.boundingVolume.center);
+        level.draw.boundingVolume.radius=0;
+      }
+      const bounds=level.draw.boundingVolume;
+      bounds.radius=Math.max(bounds.radius,length+size*(model.height+4));
       pose(s,model.rig,a,t/1000,data,i*bones*12,dt);
       const jet=['longfin-squid','cuttlefish','common-octopus'].includes(s.id)&&a.action==='huida';
       const h=a.heading+(s.body==='crab'&&s.id!=='coconut-crab'?Math.PI*.5:jet?Math.PI:0),cs=Math.cos(h),sn=Math.sin(h);

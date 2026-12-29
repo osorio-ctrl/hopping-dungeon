@@ -18,7 +18,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     upperTint:new V(),horizonTint:new V(),towardTint:new V(),awayTint:new V(),
     litTint:new V(),shadeTint:new V(),rimTint:new V()};
   const wake=Array.from({length:5},()=>new V());
-  const cloud={wakeOn:0,wake0:wake[0],wake1:wake[1],wake2:wake[2],wake3:wake[3],wake4:wake[4],band:shared.band,weather:shared.weather,driftLow:new V(),driftMiddle:new V(),driftHigh:new V(),
+  const cloud={immersionDepth:0,wakeOn:0,wake0:wake[0],wake1:wake[1],wake2:wake[2],wake3:wake[3],wake4:wake[4],band:shared.band,weather:shared.weather,driftLow:new V(),driftMiddle:new V(),driftHigh:new V(),
     detail:22,cloudField:mat.uniforms.airMap};
   const light={moonMap:texture(new Uint8Array(moon),512,256),moonAxis:new V(),sunAxis:new V(),
     selectedBody:new D(),selectedLight:new V(),clockInfo:new D()};
@@ -88,9 +88,12 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
       V.fromArray(apparent[lens].light,0,light.selectedLight);
     }else light.selectedBody.w=0;
     D.fromElements(t*.001,astro.spin,astro.theta,lens,light.clockInfo);
-    cloud.detail=p.detail;
+    // The refracted sky uses a lower sampling rate. Deep dives never
+    // sample the sky or its cloud shadow, but the weather keeps moving.
+    cloud.immersionDepth=scene.diveDepth||0;
+    cloud.detail=cloud.immersionDepth?Math.min(mobile?5:8,p.detail):p.detail;
     D.fromElements(flow.bottom,flow.thickness,band.cover,band.kind,cloud.band);
-    D.fromElements(p.amount>0&&!mat.uniforms.airOverlay?1:0,
+    D.fromElements(cloud.immersionDepth<165&&p.amount>0&&!mat.uniforms.airOverlay?1:0,
       p.mode?0:clamp((range-40000)/150000,0,1),p.amount,query.has('noao')?1:0,cloud.weather);
     V.fromArray(flow.offset[0],0,cloud.driftLow);
     V.fromArray(flow.offset[1],0,cloud.driftMiddle);

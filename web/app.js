@@ -656,7 +656,8 @@ async function boot(){
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
     shadows(state,standing,character.debug,dome.info,t,hasModel);
-    placeWindow(C,scene,mat.uniforms,state,standing,hasModel);
+    // No terrain cutaway or duplicate foliage-silhouette draw while swimming.
+    placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
     spells.render(observer,floor,character.debug?.origin,hasModel?character.debug.emitters:[]);
     const count=cast.tick(observer,floor,t,moving,left,hasModel,observer!==state||!playing,state.body.lift);
     if(frames++%3===0){
