@@ -1,3 +1,4 @@
+import {ghostLight} from '../fauna/ghostLight.js';
 import {silhouette} from './school.js';
 import {bindBody} from '../combat/injury.js';
 import {wildlifeGrid} from '../combat/volume.js';
@@ -18,16 +19,16 @@ export async function spiritModel(id){
  return {grid:wildlifeGrid(s,m),skin:m.levels[1],rig:m.rig,inside:anatomy(s,m),height:m.height};
 }
 // Common streaming buffers for the two cameras. Points are reserved for water.
-function stream(){
+function stream(sizeDefault=1){
  let data=new Float32Array(8192),n=0;
  return {clear(){n=0},get data(){return data.subarray(0,n)},
-   add(x,y,z,r,g,b,a,size=1){
+   add(x,y,z,r,g,b,a,size=sizeDefault){
      if(n+8>data.length){const old=data;data=new Float32Array(n*2);data.set(old)}
      data[n++]=x;data[n++]=y;data[n++]=z;data[n++]=r;data[n++]=g;data[n++]=b;data[n++]=a;data[n++]=size;
    }};
 }
-export function spectral(emit){
- const cache=new Map(),layers=[stream(),stream(),stream()],mat=new Float32Array(12*bones);
+export function spectral(emit,gpu){
+ const cache=new Map(),layers=[stream(),stream(0),stream()],mat=new Float32Array(12*bones);
  let temp=new Float32Array(0),pending=0;
  function load(id,t){
    let entry=cache.get(id);
@@ -38,6 +39,7 @@ export function spectral(emit){
    if(entry){entry.t=t;return entry.model}
  }
  function clear(t){
+   gpu?.clear(t);
    for(const layer of layers)layer.clear();
    if(cache.size>10)for(const [id,e] of cache)if(e.t<t-5)cache.delete(id);
  }
@@ -52,7 +54,7 @@ export function spectral(emit){
    }
    if(a.mode==='burst'||!fade)return;
    if(a.resident&&d>L*115)return;
-   const m=d<L*143?load(a.kind,t):null;
+   const m=d<L*82?load(a.kind,t):null;
    if(!m||d>L*70){
      if(!a.resident)silhouette(layers[1],a,p,R,F,U,d,t,fade);
      return;
@@ -70,8 +72,12 @@ export function spectral(emit){
        const b=c.joint*12,r=row(b),f=row(b+4),u=row(b+8)-(a.resident?0:m.height*.5);
        return [0,1,2].map(i=>L*(R[i]*r+F[i]*f+U[i]*u));
      },emit);
+     // Detached voxels still use the exact per-triangle wound mask.
+     if(gpu&&!a.wound?.holes.size)return gpu.put(m,a,p,R,F,U,d,fade,palette);
    }
    for(const [layer,mesh] of [[0,m.inside],[1,m.skin]]){
+     // Below about twenty pixels the internal skeleton is subpixel.
+     if(!layer&&emit&&d>32*L)continue;
      const {vertices:v,indices}=mesh,needed=v.length/11*7;
      if(temp.length<needed)temp=new Float32Array(needed);
      for(let i=0,k=0;i<v.length;i+=11,k+=7){
@@ -108,12 +114,22 @@ in vec4 moteColor;
 in float moteSize;
 out vec4 tint;
 out float dotSize;
+out vec3 eyeVector;
 `;
 export const spectralOut=`
 in vec4 tint;
 in float dotSize;
+in vec3 eyeVector;
+uniform float ghostPhase,ghostDive;
+${ghostLight}
 vec4 spiritColor(){
  vec4 col=tint;
+ if(dotSize<.5){
+   vec3 normal=cross(dFdx(eyeVector),dFdy(eyeVector));
+   float facing=abs(dot(normal,eyeVector))*inversesqrt(max(1.e-22,dot(normal,normal)*dot(eyeVector,eyeVector)));
+   float edge=1.-clamp(facing,0.,1.);
+   return ghostSurface(col,edge*edge,ghostPhase,ghostDive);
+ }
  if(dotSize>1.){
    float r=length(gl_PointCoord-.5);
    if(r>.5)discard;

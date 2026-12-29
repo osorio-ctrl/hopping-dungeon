@@ -1,3 +1,4 @@
+import {ghostLight} from './ghostLight.js';
 import {bones} from './rig.js';
 // Orthographic inspection pass. Uses the same rest vertices, UVs and joint
 // palette as the globe. The camera orbits the swimmer, not the surface.
@@ -111,6 +112,7 @@ const frag=`#version 300 es
 precision highp float;
 uniform sampler2D coat;
 uniform float time,opacity,scale;
+${ghostLight}
 uniform vec2 page;
 in vec2 tex;
 in vec3 light,world;
@@ -125,6 +127,9 @@ void main(){
  float rim=pow(1.-abs(n.x),3.);
  vec2 p=world.xy*34./scale+world.z*9./scale;
  float c=sin(p.x+time*.72+sin(p.y))+sin(p.y-time*.6+cos(p.x));
+ if(opacity<.33){
+   color=ghostSurface(vec4(.13,.94,1.,opacity+.09),rim,sin(time*1.7),1.);return;
+ }
  if(tex.x<0.){
    int c=int(-tex.x+.0);
    vec3 pigment=vec3((c>>16)&255,(c>>8)&255,c&255)/255.;
@@ -134,11 +139,6 @@ void main(){
  rgb*=vec3(.43,.54,.67)+vec3(.73,.71,.65)*key;
  rgb+=vec3(.04,.17,.21)*rim+vec3(.14,.25,.245)*smoothstep(1.4,2.,c)*max(0.,n.z)*step(1.1,scale);
  if(tex.y<0.)rgb+=vec3(.32,.48,.53)*(.73+.27*sin(time*3.+world.y*1.7));
- if(opacity<.33){
-   float a=dot(rgb,vec3(.21,.71,.08));
-   vec3 glow=mix(vec3(.03,.43,.58),vec3(.42,1.,.94),clamp(a+.48*rim,0.,1.));
-   color=vec4(glow,opacity+rim*.32+min(.14,a*.17));return;
- }
  color=vec4(rgb,opacity);
 }`;
 export function aquarium(canvas){
@@ -190,7 +190,7 @@ export function aquarium(canvas){
      gl.bindTexture(gl.TEXTURE_2D,m.texture);gl.bindVertexArray(m.vao);
      if(rig||spectral){
        gl.colorMask(false,false,false,false);gl.drawElements(gl.TRIANGLES,m.length,m.type,0);gl.colorMask(true,true,true,true);
-       gl.depthFunc(gl.EQUAL);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+       gl.depthFunc(gl.EQUAL);gl.enable(gl.BLEND);gl.blendFunc(spectral?gl.ONE:gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
      }
      gl.drawElements(gl.TRIANGLES,m.length,m.type,0);
      if(rig||spectral){gl.disable(gl.BLEND);gl.depthFunc(gl.LESS)}

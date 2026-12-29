@@ -87,7 +87,9 @@ export function weather(C,scene,mat,data,buffers,ground,query,affect){
     }
     const base=model.at(lon,lat);
     let east=0,north=0;
-    const close=range<6500;
+    // A street on Leviatham moves across many ground cells each frame.
+    // Keep the regional wind, without reconstructing a ground-level grid.
+    const close=range<6500&&!state.deck;
     if(close){
       if(t>=nextLocal||Math.hypot(...local.offset(lon,lat))>30){
         local.update(lon,lat,h,t,model,seconds);nextLocal=t+100;

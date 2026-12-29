@@ -66,8 +66,8 @@ export function actors(C,scene,getHeight,inLake,stones=false){
   }
   let playerImage;
   let last=-Infinity,job,anchor;
-  function tick({lon,lat,range},height,t,moving,left,hasModel=false,detached=false,lift=0){
-    collection.show=range<7500;
+  function tick({lon,lat,range,deck},height,t,moving,left,hasModel=false,detached=false,lift=0){
+    collection.show=!deck&&range<7500;
     if(!collection.show){job=null;return found.size}
     const water=height<.2||inLake(lon,lat);
     const id=(water?'boat':'hero')+(left?'L':'R');

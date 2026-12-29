@@ -1,3 +1,4 @@
+import {ghostMeshes} from './ghostMesh.js';
 import {courseVector} from './footing.js';
 import {contact} from '../combat/injury.js';
 import {delta} from '../fauna/ecology.js';
@@ -5,7 +6,7 @@ import {guard,hitEscort,wound,orbit} from './escort.js';
 import {spectral,spectralIn,spectralOut} from './spectral.js';
 
 export function spiritWorld(C,scene,field){
- const {context}=scene,V=C.Cartesian3,M=C.Matrix4,realm=guard((...args)=>field.hurtPlayer?.(...args)),batch=spectral((...args)=>scene.fragment?.(...args));
+ const {context}=scene,V=C.Cartesian3,M=C.Matrix4,realm=guard((...args)=>field.hurtPlayer?.(...args));
  const {group}=realm;
  field.spirits=group;
  field.blastSpirit=(q,r,power)=>{
@@ -17,6 +18,8 @@ export function spiritWorld(C,scene,field){
  const hud=document.getElementById('guardLife');
  const place=new V(),local=new V(),frame=new M(),inverse=new M();
  const sphere=new C.BoundingSphere(new V(),1);
+ const light={ghostPhase:()=>Math.sin(realm.clock*1.7),ghostDive:()=>scene.diveDepth>0?1:0};
+ const gpu=ghostMeshes(C,context,frame,light),batch=spectral((...args)=>scene.fragment?.(...args),gpu);
  let shader,disposed=false,active=false;
  const commands=[];
  field.hitSpirit=(q,b,dt)=>active&&hitEscort(group,q,b,dt);
@@ -27,19 +30,21 @@ export function spiritWorld(C,scene,field){
      strideInBytes:32,offsetInBytes:[0,12,28][k]}))});
    function pass(extra){
      return new C.DrawCommand({vertexArray,modelMatrix:frame,boundingVolume:sphere,shaderProgram:shader,
+       uniformMap:light,
        pass:C.Pass.OPAQUE,primitiveType:i===2?C.PrimitiveType.POINTS:C.PrimitiveType.TRIANGLES,
        renderState:C.RenderState.fromCache({depthTest:{enabled:true},cull:{enabled:false},...extra})});
    }
    const blend=C.BlendingState.ALPHA_BLEND;
    const draws=i===1?[pass({colorMask:{red:false,blue:false,green:false,alpha:false}}),
-     pass({depthTest:{enabled:true,func:C.DepthFunction.EQUAL},depthMask:false,blending:blend})]:
+     pass({depthTest:{enabled:true,func:C.DepthFunction.EQUAL},depthMask:false,blending:C.BlendingState.PRE_MULTIPLIED_ALPHA_BLEND})]:
      [pass({depthMask:i!==2,blending:blend})];
    return {draws,vertexArray,buf,bytes};
  }
  scene.primitives.add({isDestroyed:()=>disposed,destroy(){
-   disposed=true;shader?.destroy();for(const entry of commands)entry?.vertexArray.destroy();
+   disposed=true;gpu.destroy();shader?.destroy();for(const entry of commands)entry?.vertexArray.destroy();
  },update(state){
    if(!active||!state.passes.render)return;
+   gpu.submit(state.commandList);
    for(let i=0;i<3;i++){
      const data=batch.layers[i].data;
      if(!data.length)continue;
@@ -47,7 +52,7 @@ export function spiritWorld(C,scene,field){
        vertexShaderSource:spectralIn+`
        void main(){
          gl_Position=czm_modelViewProjection*vec4(motePosition,1.);
-         gl_PointSize=moteSize;dotSize=moteSize;tint=moteColor;
+         eyeVector=motePosition;gl_PointSize=max(1.,moteSize);dotSize=moteSize;tint=moteColor;
        }`,fragmentShaderSource:spectralOut+'void main(){out_FragColor=spiritColor();}'});
      if(!commands[i]||commands[i].bytes<data.byteLength){
        commands[i]?.vertexArray.destroy();
@@ -72,6 +77,9 @@ export function spiritWorld(C,scene,field){
    batch.clear(realm.clock);
    C.Transforms.eastNorthUpToFixedFrame(eye,C.Ellipsoid.WGS84,frame);M.inverseTransformation(frame,inverse);
    V.clone(eye,sphere.center);sphere.radius=1;
+   const cam=scene.camera;
+   const frustum=cam.frustum.computeCullingVolume(eye,cam.directionWC,cam.upWC);
+   const bounds=new C.BoundingSphere();
    const toEye=boss.chart&&M.multiply(inverse,boss.chart,new M());
    const localAxis=v=>{
      const axis=M.multiplyByPointAsVector(toEye,V.fromArray(courseVector(p,v)),new V());
@@ -87,7 +95,12 @@ export function spiritWorld(C,scene,field){
      }else V.fromDegrees(a.lon,a.lat,a.z,C.Ellipsoid.WGS84,place);
      const d=V.distance(eye,place);
      if(d>57000||scene.diveDepth&&d>155+a.size&&!boss.tracking)continue;
-     sphere.radius=Math.max(sphere.radius,d+2*a.size+100);
+     // Preserve AI and hit coordinates before culling the procedural pose.
+     V.clone(place,bounds.center);
+     bounds.radius=Math.max(a.size*(a.drops?3:1.45),a.resident?0:d*.065);
+     if(frustum.computeVisibility(bounds)===C.Intersect.OUTSIDE)continue;
+     if(player?.deck&&a.resident&&d>Math.max(180,36*a.size))continue;
+     sphere.radius=Math.max(sphere.radius,d+bounds.radius+100);
      M.multiplyByPoint(inverse,place,local);
      if(fixed){
        batch.put(a,[local.x,local.y,local.z],localAxis(fixed.R),localAxis(fixed.F),localAxis(fixed.U),d,realm.clock,dt);

@@ -24,4 +24,5 @@ export const lighting=` vec3 key=normalize(vec3(-.43,.83,.32)),rim=normalize(vec
  if(pigment.a>0.)light=mix(light,pigment.rgb*(.79+.28*pigment.a),min(pigment.a*1.65,1.));
  if(layer!=6&&attach.x>=0.&&pigment.a==0.)light*=.76+.19*max(0.,N.y);
  if(layer!=6&&attach.x<0.&&pigment.a==0.&&center.y>0.)light*=.93;
+ if(layer==1)light+=vec3(.045,.68,.76)*(.52+.75*fres+.08*sin(clock*1.7));
 `;

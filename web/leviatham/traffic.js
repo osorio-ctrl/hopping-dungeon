@@ -276,7 +276,7 @@ export function addTraffic(model,flow){
    roots:new Float32Array(2*motorStride),until:2400,instances:2};
  model.landscape.push(signals);
  const advance=sim.update;
- sim.update=(dt,spine,pose)=>{
+ sim.update=(dt,spine,pose,eye)=>{
    advance(dt,spine,pose);
    const a=-Math.atan(.19);
    for(const t of [-1,1]){
@@ -287,8 +287,11 @@ export function addTraffic(model,flow){
    }
    for(const g of groups)g.instances=0;
    for(const c of sim.cars){
+     const d2=eye?(c.pos[0]-eye[0])**2+(c.pos[1]-eye[1])**2+(c.pos[2]-eye[2])**2:0;
+     if(d2>820**2)continue;
      const data=[...c.pos,c.wheel,c.braking?1:0,sim.clock+c.id*.03,...c.paint,...c.forward,...c.up];
      for(let i=2*c.type;i<2*c.type+2;i++){
+       if(eye&&Boolean(i%2)!==(d2>145**2))continue;
        const g=groups[i];g.roots.set(data,g.instances++*motorStride);
      }
    }

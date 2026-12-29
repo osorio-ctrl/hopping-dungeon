@@ -12,6 +12,12 @@ import {nextPassage,migration} from '../web/leviatham/migration.js';
 import {migratingSpine} from '../web/leviatham/motion.js';
 import {locomotion} from '../web/mage/motion.js';
 
+import {districts,visibleDistricts,streetBlocks,localPlants,streetView} from '../web/leviatham/streetView.js';
+import {visibleDrops} from '../web/leviatham/inkSurface.js';
+import {addTraffic} from '../web/leviatham/traffic.js';
+import {ghostMeshes} from '../web/leviatham/ghostMesh.js';
+import {hydraulics} from '../web/leviatham/hydraulics.js';
+
 const C=createRequire(import.meta.url)('cesium'),V=C.Cartesian3,M=C.Matrix4;
 const model=build(await loadDorsal(async path=>new Blob([await readFile('web/'+path)]).stream()));
 const streets=streetMap(model),now=Date.UTC(2026,11,29),solve=migratingSpine();
@@ -101,4 +107,84 @@ test('The rendered bridge deck follows the local gravity surface during inversio
      assert.ok(Math.abs(dot(sub(midpoint,center.pos),center.Y))<.08);
    }
  }
+});
+
+test('En el puente solo se envían barrios visibles y se conserva la malla completa exterior',()=>{
+ const mesh=model.landscape.find(p=>p.name.startsWith('Barrios')).mesh;
+ const indices=mesh.indices.slice(),tiles=districts({...mesh,indices});
+ assert.deepEqual(indices.slice().sort(),mesh.indices.slice().sort());
+ const boss=at(now),state={deck:passenger(),range:11,heading:.188,body:locomotion()};
+ deckCamera(C,camera,boss,state,.26);
+ const cullingVolume=camera.frustum.computeCullingVolume(camera.positionWC,camera.directionWC,camera.upWC);
+ let total=0;
+ visibleDistricts(tiles,streetView(C,boss,{cullingVolume}),(offset,count)=>{
+   assert.ok(offset+count<=indices.length);total+=count;
+ });
+ assert.ok(total>0&&total<indices.length*.8);
+ const all=[];
+ visibleDistricts(tiles,()=>true,(offset,count)=>all.push([offset,count]));
+ assert.deepEqual(all,[[0,indices.length]]);
+});
+
+test('La selección de plantas y mobiliario no se reconstruye mientras el lomo se mueve',()=>{
+ const roots=new Float32Array([5110,1150,0,2,0,0,5500,1150,0,2,0,0]);
+ const q=passenger(),out=roots.slice();
+ assert.equal(localPlants({name:'trees',roots},q,out),1);assert.equal(out[0],5110);
+ assert.equal(localPlants({name:'trees',roots,from:1450},q,out),1);assert.equal(out[0],5500);
+ const props=new Float32Array(38);props[0]=5110;props[19]=5500;
+ const select=streetBlocks(props,155),seen=[];
+ for(const x of [5100,5101,5110,5500])select({x,z:0},data=>seen.push(data[0]));
+ assert.deepEqual(seen,[5110,5500]);
+});
+
+test('El agua fuera de cuadro se descarta antes de los filtros de pantalla',()=>{
+ const particles=new Float32Array([0,0,40,1,0,0,0,-20,1,.5,100,0,-5,2,0]);
+ const result=visibleDrops(particles,C.Matrix4.IDENTITY,C.Matrix4.IDENTITY);
+ assert.deepEqual(Array.from(result),[0,0,-20,1,.5]);
+});
+
+test('Los coches se siguen simulando y recuperan los dos niveles al salir de Londres',()=>{
+ const local={city:model.city,landscape:[]};
+ const flow=hydraulics(local),sim=addTraffic(local,flow);
+ const {spine}=at(now),q=passenger(),pos=streetFrame(spine,q.x,q.y,q.z).pos;
+ const groups=local.landscape.filter(p=>p.name.startsWith('Tráfico'));
+ const visible=()=>groups.reduce((n,p)=>n+p.instances,0);
+ sim.update(.02,spine);assert.equal(visible(),2*sim.cars.length);
+ const n=sim.cars.length;
+ sim.update(.02,spine,undefined,pos);
+ assert.equal(sim.cars.length,n);assert.ok(visible()>0&&visible()<n);
+ sim.update(.02,spine);assert.equal(visible(),2*sim.cars.length);
+});
+
+test('Los fantasmas reutilizan su geometría, cambian de pose y conservan los cortes al recibir daño',async()=>{
+ const made=[];
+ class Buffer {
+   constructor(options){Object.assign(this,options);made.push(this)}
+   destroy(){this.destroyed=true}
+ }
+ const engine={...C,Buffer:{createIndexBuffer:x=>x,createVertexBuffer:x=>x},
+   VertexArray:Buffer,ShaderProgram:{fromCache:()=>({destroy(){}})},RenderState:{fromCache:o=>o}};
+ const gpu=ghostMeshes(engine,{},C.Matrix4.IDENTITY,{ghostPhase:()=>0,ghostDive:()=>1});
+ const stream=spectral(()=>{},gpu);
+ const a=escort().find(s=>s.kind==='spider-crab');
+ const render=t=>{
+   const list=[];stream.clear(t);
+   stream.put(a,[0,20,0],[1,0,0],[0,1,0],[0,0,1],20,t,.033);
+   gpu.submit(list);return list;
+ };
+ render(0);await new Promise(resolve=>setImmediate(resolve));
+ const first=render(.1);
+ assert.equal(first.length,3);
+ const joints=first[0].uniformMap.joints().map(v=>v.x+v.y+v.z+v.w);
+ const next=render(.76);
+ assert.equal(made.length,2);assert.equal(first[0],next[0]);
+ assert.ok(next[0].uniformMap.joints().some((v,i)=>joints[i]!==v.x+v.y+v.z+v.w));
+ assert.equal(next[2].renderState.blending,C.BlendingState.PRE_MULTIPLIED_ALPHA_BLEND);
+ assert.equal(next[2].uniformMap.ghostDive(),1);
+ a.wound={holes:new Set([1])};
+ assert.equal(render(1).length,0);
+ assert.ok(stream.layers[1].data.length>0);
+ assert.equal(stream.layers[1].data[7],0);
+ delete a.wound;assert.equal(render(2).length,3);
+ gpu.clear(9);assert.ok(made.every(b=>b.destroyed));
 });

@@ -132,16 +132,18 @@ export function inkSurface(C,scene){
    }
  }
  function hide(){if(stage)stage.enabled=false}
- function draw(flow,course,matrix){
+ function draw(flow,course,matrix,onDeck=false){
    if(scene.diveDepth){hide();return}
-   const data=flow.deck.pack(course,flow.parts);
-   if(!data.length){hide();return}
-   if(!stage)init();
-   const scale=Math.min(1,1600/context.drawingBufferWidth);
-   const w=Math.ceil(context.drawingBufferWidth*scale),h=Math.ceil(context.drawingBufferHeight*scale);
-   if(width!==w||height!==h)resize(w,h);
+   let data=flow.deck.pack(course,flow.parts);
    C.Matrix4.multiply(camera.viewMatrix,matrix,localEye);
    C.Matrix4.clone(camera.frustum.projectionMatrix,projection);
+   if(onDeck)data=visibleDrops(data,localEye,projection);
+   if(!data.length){hide();return}
+   if(!stage)init();
+   const scale=onDeck?Math.min(.68,680/Math.max(context.drawingBufferWidth,context.drawingBufferHeight)):
+     Math.min(1,1600/context.drawingBufferWidth);
+   const w=Math.ceil(context.drawingBufferWidth*scale),h=Math.ceil(context.drawingBufferHeight*scale);
+   if(width!==w||height!==h)resize(w,h);
    pixels=h*projection[5];seconds=flow.deck.water.time;
    vb.copyFromArrayView(data);
    for(let i=0;i<2;i++){
@@ -158,4 +160,19 @@ export function inkSurface(C,scene){
    va?.destroy();
  }
  return {draw,hide,destroy};
+}
+
+// Compact only the disposable render buffer, leaving SPH particles intact.
+// Skip both thickness passes and both filters if the water is offscreen.
+export function visibleDrops(data,m,p){
+ let n=0;
+ for(let i=0;i<data.length;i+=5){
+   const x=data[i],y=data[i+1],z=data[i+2],r=data[i+3];
+   const depth=-(m[2]*x+m[6]*y+m[10]*z+m[14]);
+   if(depth+r<=0)continue;
+   const u=m[0]*x+m[4]*y+m[8]*z+m[12],v=m[1]*x+m[5]*y+m[9]*z+m[13];
+   if((Math.abs(u)-r)*p[0]>depth+r||(Math.abs(v)-r)*p[5]>depth+r)continue;
+   for(let j=0;j<5;j++)data[n++]=data[i+j];
+ }
+ return data.subarray(0,n);
 }

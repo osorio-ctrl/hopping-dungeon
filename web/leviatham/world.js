@@ -1,4 +1,5 @@
-import {streetMap} from './footing.js';
+import {streetView,streetBlocks} from './streetView.js';
+import {streetMap,streetFrame} from './footing.js';
 import {leviathamGrid} from '../combat/volume.js';
 import {cutSheet,cutGLSL} from '../combat/skin.js';
 import {bindBody,contact,damage,mend,mobility} from '../combat/injury.js';
@@ -103,8 +104,7 @@ function buffers(C,scene,model,uniformMap){
  const {context}=scene;
  const buffer=a=>C.Buffer.createVertexBuffer({context,typedArray:new Float32Array(a),usage:C.BufferUsage.STATIC_DRAW});
  const corners=buffer(cube);
- function mesh(data){
-   const instances=buffer(data);
+ function mesh(data,instances=buffer(data)){
    const attr=(index,offset,n=3)=>({index,vertexBuffer:index<2?corners:instances,componentDatatype:C.ComponentDatatype.FLOAT,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index<2?24:76,instanceDivisor:index<2?0:1});
    return new C.VertexArray({context,attributes:[attr(0,0),attr(1,3),attr(2,0),attr(3,3),attr(4,6),attr(5,9),attr(6,12,4),attr(7,16)]});
@@ -122,6 +122,20 @@ function buffers(C,scene,model,uniformMap){
  // Keep these commands together so overlapping voxels never stack opacity.
  const solid=mesh(inside),shell=mesh(skin);
  const props=[street,trim].map(data=>pass(mesh(data),data.length/19));
+ // Keep the exterior buffers intact for free flight. Only refresh nearby
+ // street furniture after the player crosses a neighbourhood boundary.
+ const nearby=[street,trim].map((data,i)=>{
+   const select=streetBlocks(new Float32Array(data),i?225:495);
+   const gpu=C.Buffer.createVertexBuffer({context,sizeInBytes:data.length*4,usage:C.BufferUsage.DYNAMIC_DRAW});
+   const cmd=pass(mesh(null,gpu),0);
+   return {cmd,submit(q,list){
+     select(q,values=>{
+       cmd.instanceCount=values.length/19;
+       if(values.length)gpu.copyFromArrayView(values);
+     });
+     if(cmd.instanceCount)list.push(cmd);
+   }};
+ });
  const commands=[
    pass(solid,inside.length/19),
    pass(shell,skin.length/19,{colorMask:{red:false,green:false,blue:false,alpha:false}}),
@@ -130,7 +144,7 @@ function buffers(C,scene,model,uniformMap){
  ];
  const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume);
  const shadow=shadowPass(C,context,{source:vertex,attributes,draws:commands.slice(0,2)},gardens.island);
- return {commands,props,gardens,shadow,boundingVolume,modelMatrix,destroy(){shadow.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
+ return {commands,props,nearby,gardens,shadow,boundingVolume,modelMatrix,destroy(){shadow.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
  const heading=p.heading-(p.yaw||0)*.72+2.13;
@@ -147,7 +161,7 @@ export function worldBoss(C,scene,water){
  const centres=vectors(),tangents=vectors(),dorsals=vectors();
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
- let grid,lastMs,lag=0;
+ let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
  function attach(spine,p){
    bindBody(boss,grid,p,1,cell=>{
      const index=Math.max(0,Math.min(72,Math.round(cell.x/200))),i=index*16;
@@ -160,7 +174,12 @@ export function worldBoss(C,scene,water){
  const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
    castShadow(u,v,l,origin){
      C.Cartesian4.fromElements(centre.x*.001,centre.y*.001,centre.z*.001,0,origin);
-     return cmd.shadow.draw(inverse,u,v,l);
+     // Reuse the light-space depths between updates. Keep their world
+     // origin moving with the spine, even during a high-speed dive.
+     if(!rider||!shadowTexture||Math.abs(utc-shadowTime)>=125){
+       shadowTexture=cmd.shadow.draw(inverse,u,v,l);shadowTime=utc;
+     }
+     return shadowTexture;
    },
    hit(q,r,power,path){
      if(!visible||!grid||boss.dead||Math.abs(q.z-boss.pose.z)>16500||Math.hypot(...offset(boss.pose,q))>16500)return false;
@@ -184,7 +203,9 @@ export function worldBoss(C,scene,water){
      if(elapsed>0&&elapsed<2000)lag+=elapsed*(1-mobility(boss));
      lastMs=ms;utc=ms-lag;boss.pose=migration(utc);
    },
+   drawWater(){ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,true)},
    draw(player,dt){
+     rider=player?.deck;
      ink.hide();boss.spine=null;
      boss.crest=0;
      if(boss.dead)return;
@@ -217,7 +238,7 @@ export function worldBoss(C,scene,water){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
        cmd.gardens.flow.update(dt,spine,p,[-u*course.x-v*course.y,v*course.x-u*course.y]);
-       cmd.gardens.cars?.update(dt,spine,p);
+       cmd.gardens.cars?.update(dt,spine,p,rider&&streetFrame(spine,rider.x,rider.y,rider.z).pos);
        boss.traffic=cmd.gardens.cars?.stats;
        boss.hydraulics=cmd.gardens.flow.stats;
      }
@@ -228,7 +249,7 @@ export function worldBoss(C,scene,water){
      }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
      boss.chart=cmd.modelMatrix;
-     if(range<56000)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
+     if(!rider&&range<56000)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
@@ -250,6 +271,14 @@ export function worldBoss(C,scene,water){
    }};
  scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render){
      const [inside,depth,skin]=cmd.commands;
+     if(rider){
+       const list=frame.commandList;
+       for(const p of cmd.nearby)p.submit(rider,list);
+       list.push(inside);
+       cmd.gardens.draw(list,station,distance,rider,streetView(C,boss,frame));
+       list.push(depth,skin);
+       return;
+     }
      frame.commandList.push(inside);
      const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
      if(cityRange<5800)frame.commandList.push(cmd.props[0]);

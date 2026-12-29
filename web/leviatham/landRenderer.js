@@ -1,3 +1,4 @@
+import {districts,visibleDistricts,localPlants} from './streetView.js';
 import {castsIsland} from './shadow.js';
 import {deckSPH} from './deckSPH.js';
 import {addTraffic,motorStride} from './traffic.js';
@@ -106,21 +107,50 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
  }
  const batches=model.landscape.filter(p=>![4,5].includes(p.mesh.points[6])&&!["jet","falls"].includes(p.name)).map(p=>{
    const {mesh,roots}=p;
+   const tiles=p.name.startsWith('Barrios')?districts(mesh):null;
+   const plant=['trees','grass','understory'].includes(p.name);
+   // Near and far trees share their original roots but need distinct
+   // instance buffers when showing both levels at street height.
+   const instances=plant?roots.slice():roots;
    const indexBuffer=mesh.indices?C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
      typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;
    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor).map(([n,offset],index)=>({
-     index,vertexBuffer:buffer(index>2?roots:mesh.points,index>2?p.motor:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
+     index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
    const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState:isWater(p)?waterState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:roots.length/6});
-   return {p,cmd};
+   return {p,cmd,tiles,runs:[],plants:plant?instances:null,x:Infinity,z:Infinity};
  });
  return {
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>castsIsland(p)).map(b=>b.cmd)},
    flow,cars,
-   draw(list,station,distance){
+   draw(list,station,distance,q,visible){
      if(distance>52000)return;
-     for(const {p,cmd} of batches)if(withinPatch(p,station,distance)&&p.count!==0&&p.instances!==0){
+     for(const batch of batches){
+       const {p,cmd,plants,tiles,runs}=batch;
+       if(p.count===0||p.instances===0)continue;
+       if(q&&tiles){
+         let i=0;
+         visibleDistricts(tiles,visible,(offset,count)=>{
+           const run=runs[i++]??=C.DrawCommand.shallowClone(cmd);
+           run.offset=offset;run.count=count;list.push(run);
+         });
+         continue;
+       }
+       if(q&&plants){
+         if((batch.x-q.x)**2+(batch.z-q.z)**2>=18**2){
+           batch.x=q.x;batch.z=q.z;
+           cmd.instanceCount=localPlants(p,q,plants);
+           if(cmd.instanceCount)buffers.get(plants).copyFromArrayView(plants.subarray(0,cmd.instanceCount*6));
+         }
+         if(!cmd.instanceCount)continue;
+       }else{
+         if(!(q&&p.motor)&&!withinPatch(p,station,distance))continue;
+         if(plants&&Number.isFinite(batch.x)){
+           batch.x=Infinity;cmd.instanceCount=p.roots.length/6;
+           buffers.get(plants).copyFromArrayView(p.roots);
+         }
+       }
        if(p.motor){
          cmd.instanceCount=p.instances;
          buffers.get(p.roots).copyFromArrayView(p.roots.subarray(0,p.instances*motorStride));

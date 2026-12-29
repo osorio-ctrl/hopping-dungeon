@@ -635,11 +635,13 @@ async function boot(){
     scene.backgroundColor=C.Color.lerp(sky,space,clamp(Math.log(range/35000)/Math.log(8),0,1),background);
     // A fixed threshold while running avoids alternating two levels at every turn.
     const detail=3-2*clamp((range-30000)/120000,0,1);
-    globe.maximumScreenSpaceError=(mobile?4:3)/detail;
-    if(t-lastPlan>250){
+    // The zoom is relative to the moving bridge, not the Earth below it.
+    const earthRange=state.deck?Math.max(900,Math.abs(camera.positionCartographic.height-floor)):range;
+    globe.maximumScreenSpaceError=state.deck?(mobile?6:4):(mobile?4:3)/detail;
+    if(t-lastPlan>(state.deck?1100:250)){
       const key=[lon,lat,range,heading,delta<-.03].join('/');
       if(key!==planKey){
-        terrain.plan(lon,lat,range,heading,delta<-.03);
+        terrain.plan(lon,lat,earthRange,heading,!state.deck&&delta<-.03);
         planKey=key;
       }
       lastPlan=t;
@@ -696,21 +698,26 @@ async function boot(){
     }
     if(state.free)state.free.immersion=eyeDepth;
     scene.diveDepth=eyeDepth;
+    if(state.deck)boss.drawWater();
     mat.uniforms.submerged=eyeDepth;
     const lakeHere=lakes.contains(lon,lat);
-    const visibleBed=(lakeHere||h<.2)&&range<80&&!state.map;
-    bed.tick(observer,lakeHere?floor:0,inPool?0:eyeDepth,t,lakeHere,visibleBed&&!inPool);
+    // In London the camera follows the bridge at a few metres, even when
+    // the seabed is kilometres away. Only build a reef within visual range.
+    const bedVisible=!state.deck||Math.abs(geo.height-(lakeHere?floor:0)+scene.waterDepth(sampleEye,lakeHere))<78;
+    const visibleBed=bedVisible&&(lakeHere||h<.2)&&range<80&&!state.map;
+    bed.tick(observer,lakeHere?floor:0,inPool||!bedVisible?0:eyeDepth,t,lakeHere,visibleBed&&!inPool);
     const depthLabel=$('diveGauge');
     depthLabel.hidden=eyeDepth<.1||!!state.free&&mobile;
     if(!depthLabel.hidden&&frames%4===0)depthLabel.value=eyeDepth.toFixed(1)+' m';
     spells.step(dt,observer);
     spells.shake(camera);
-    lakes.update(observer);
+    lakes.update(state.deck?{lon,lat,range:earthRange}:observer);
     observer.lake=lakes.contains(lon,lat);
     climate.tick(observer,floor,t);
     dome.tick(t,view,observer);
-    shore.tick(observer,h,t);
-    if(Number.isFinite(h))water.tick(observer,h,t);
+    const earth=state.deck?{...observer,range:earthRange}:observer;
+    shore.tick(earth,h,t);
+    if(Number.isFinite(h))water.tick(earth,h,t);
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     const ready=!first||Number.isFinite(h)&&readyAt(lon,lat,range,t);
