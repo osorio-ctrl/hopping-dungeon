@@ -173,10 +173,11 @@ export function populate(c,cell,lookup,ground,depth,utc){
       if(pool.length)place(c,pool[Math.floor(r()*pool.length)],shift(cell,0,0),utc,r,6.28*r(),g);
     }
   }
-  if(!c.birdSurvey){
+  if((c.birdSurvey||0)<2){
+    const upgrade=c.birdSurvey===1;
     let n=0;
     const r=()=>seed(cell.i,cell.j,61562+n++);
-    if(!c.residents||c.animals.length){
+    if(upgrade?c.animals.length&&!c.animals.some(a=>species[a.kind]?.family):!c.residents||c.animals.length){
       // One small flock per patch at most. Sample both banks before
       // falling back to dry land. Farms never seed the open ocean.
       const sites=[];
@@ -188,7 +189,7 @@ export function populate(c,cell,lookup,ground,depth,utc){
       for(const {p,g} of sites.sort((a,b)=>Number(b.g.lake)-Number(a.g.lake))){
         if(g.water&&!g.lake)continue;
         const env=lookup(p.lon,p.lat),zone=habitat(env,g.h,p,g.lake,g.depth);
-        const pool=catalog.filter(s=>s.habit&&canSpawn(s,p,g)&&(g.lake||
+        const pool=catalog.filter(s=>s.habit&&(!upgrade||s.family)&&!s.extinct&&canSpawn(s,p,g)&&(g.lake||
           (s.habit==='duck'?bank:s.habitats.includes(zone))));
         if(!pool.length)continue;
         if(!bank&&r()>.48)break;
@@ -205,7 +206,7 @@ export function populate(c,cell,lookup,ground,depth,utc){
         break;
       }
     }
-    c.birdSurvey=1;
+    c.birdSurvey=2;
   }
   if(c.residents)return;
   c.residents=1;

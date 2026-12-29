@@ -73,7 +73,7 @@ function flight(q,a,h,s){
  q.walk=(q.walk||0)+h*(a.speed||0)*2*PI/max(.11,s.size*.24);
  q.step=(q.step||0)+(min(1,(a.speed||0)/max(.12,s.size*.28))*Number(rest)-(q.step||0))*(1-exp(-h*10));
  q.twist??=new Float32Array(q.angle.length);
- q.twist[0]=q.fold*(s.habit==='tap'?.58:s.habit==='macaw'?.34:s.habit==='crest'?.24:0);
+ q.twist[0]=q.fold*(s.habit==='tap'?.58:s.habit==='macaw'?.34:s.habit==='crest'?.24:s.parrot&&!s.grounded?.26:s.owl?.18:s.eagle?.13:0);
  q.heave=-.012*q.stroke*sin(q.beat-.65)+(a.afloat?.008*sin(q.time*2.6)*q.fold:0);
  q.probe=(q.probe||0)+((a.biting||a.action==='alimentación'?1:0)-(q.probe||0))*(1-exp(-h*9));
 }
@@ -95,6 +95,7 @@ export function coastPose(s,rig,a,dt){
  // Integrate the exponential speed response independently of frame rate.
  const travel=h*speed+(prior-speed)*blend/8;
  q.beat+=2*PI*stride*(fly?.33*h+.67*travel:snake?.22*h+.78*travel:h*(crab||bird&&a.dry?e:.14+e*.86));
+ if(s.habit==='hover'&&!a.dry)q.beat+=2*PI*stride*.67*(h-travel);
  const f=q.beat,flow=(a.flowX||0)*cos(a.heading||0)-(a.flowY||0)*sin(a.heading||0);
  if(snake||colony)swimSpine(q,a,rig,h,flow,colony);
  if(fly)flight(q,a,h,s);
@@ -145,10 +146,13 @@ export function coastPose(s,rig,a,dt){
      case 'jaw':angle=-(snake?.78:s.body==='angler'?.86:.4)*g-.025*(1+sin(t*2));break;
      case 'neck':if(fly){
        const tap=s.habit==='tap'&&a.action!=='picoteo',dip=s.habit==='duck'||s.habit==='scoop';
-       const feed=tap?.18+.26*sin(t*31):dip?(a.afloat?.92:1.32)+.32*sin(t*4):
-         s.habit==='macaw'?.4+.18*sin(t*11):1.03+.48*sin(t*8);
+       const feed=s.habit==='hover'?.12:s.habit==='wade'?1.58+.23*sin(t*13):tap?.18+.26*sin(t*31):dip?(a.afloat?.92:1.32)+.32*sin(t*4):
+         s.habit==='macaw'||s.parrot?.4+.18*sin(t*11):1.03+.48*sin(t*8);
        angle=-.82*q.twist[0]+.04*sin(t*2.2)-q.probe*feed+q.fold*(.083*q.step*cos(q.walk*2)+.08*sin(t*1.2));
+       if(s.family==='Palomas')angle+=q.fold*q.step*.19*sin(q.walk*2);
+       if(s.owl&&a.action==='reposo diurno')angle-=.48*q.fold;
        yaw=-.18*q.bank+q.fold*(.19*sin(t*1.6)+.11*sin(t*3.4))*(1-q.probe);
+       if(s.owl)yaw+=q.fold*(1-q.probe)*(a.heading==null?.65:1.33)*Math.tanh(2*sin(t*.78));
        break;
      }
      angle=.06*sin(t*1.8)-.23*g+(bird?.13*w:0);yaw=-.28*q.bank;break;
@@ -165,7 +169,7 @@ export function coastPose(s,rig,a,dt){
      case 'wing':{
        const a1=f+.14*cos(f);
        angle=-d*(.09+q.stroke*(.71*sin(a1)+.09)+.045*flow)+.072*q.bank;
-       yaw=-d*.09*q.stroke*cos(f);
+       yaw=-d*(s.habit==='hover'?.64:.09)*q.stroke*cos(f);
        q.twist[i]=.12*q.stroke*cos(f);break;
      }
      case 'elbow':{

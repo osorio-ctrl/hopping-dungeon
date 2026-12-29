@@ -6,7 +6,7 @@ import {aperture} from '../mage/visibility.js';
 import {bytes} from '../assets.js';
 import {bones,decode,pose} from './rig.js';
 import {species,displaySize} from './species.js';
-import {distance,maturity} from './ecology.js';
+import {distance,maturity,season} from './ecology.js';
 import {clamp} from '../world.js';
 
 const vs=`
@@ -79,7 +79,9 @@ void main(){
   if(betweenMageAndEye(eyeSpace,mageWindow))discard;
   float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
   if(mask>tone.x)discard;
-  vec3 pigment=texture(coat,abs(st)).rgb,col=pigment;
+  vec4 sampleColor=texture(coat,abs(st));
+  if(textureSize(coat,0).x==16&&sampleColor.a<.5)discard;
+  vec3 pigment=sampleColor.rgb,col=pigment;
   vec3 n=normalize(normal);
   float sun=max(0.,dot(n,lightDir.xyz));
   float lit=clamp(lightDir.w,.13,1.);
@@ -233,7 +235,7 @@ export function renderer(C,scene,mobile,info){
       const l=level.count++*stride,p=level.packed;
       p[l]=x;p[l+1]=y;p[l+2]=z;p[l+3]=size;p[l+4]=h;
       p[l+5]=tilt;p[l+6]=s.water&&!a.dry?(a.pitch||0):pitch;p[l+7]=i;
-      p[l+12]=coatIndex(s.id,a);p[l+13]=coatCount(s.id);
+      p[l+12]=s.habit?coatIndex(s.id,a,maturity(a,utc)<1,season(utc,a.lat)):coatIndex(s.id,a);p[l+13]=coatCount(s.id);
       if(a.actor&&s.body!=='fungus'){
         if(a.actor.wound){cuts.sync(a.actor.wound,i);p[l+13]*=-1}
         bindWildlife(a,model,s,chosen[i].height,size,h,tilt,p[l+6],data.subarray(i*bones*12),scene.fragment);

@@ -1,3 +1,4 @@
+import {plumages,plumageIndex,absentFeathers} from './morphs.js';
 // Alt coats are per-individual, never regenerated with each render.
 // New voxel recipes replace only the specified material ramp. Existing
 // atlases retain dark eyes, white markings and relative lightness.
@@ -33,9 +34,17 @@ const pigments={
  'leafy-seadragon':['8b9c4d','c68c48'],seahorse:['8c683c','71904d'],
  clownfish:['24222b','ec6424']
 };
-export const coatCount=id=>ramps[id]||pigments[id]?3:1;
-export function coatIndex(id,a){
+export const coatCount=id=>plumages[id]?.length??(ramps[id]||pigments[id]?3:1);
+export const coatLabel=(id,i)=>plumages[id]?.[i]?.name??('Color '+(i+1));
+export function palette(m,id,i){
+ const colors=m.colors.slice();
+ if(i&&plumages[id])for(const [k,c] of plumages[id][i].slots)colors[k]=c;
+ else if(i)ramps[id][i-1].split(' ').forEach((v,k)=>colors[k]=parseInt(v,16));
+ return colors;
+}
+export function coatIndex(id,a,juvenile=false,month){
  if(!a||coatCount(id)===1)return 0;
+ if(plumages[id])return plumageIndex(plumages[id],a,juvenile,month);
  const v=(a.variation*13.371)%1;
  if(id==='clownfish'&&v>.4&&v<.7&&!(a.lon>129&&a.lon<133&&a.lat< -10&&a.lat> -14))return 2;
  return v<.4?0:v<.7?1:2;
@@ -51,9 +60,8 @@ export async function atlas(m,id){
  for(let i=0;i<count;i++){
    const page=ctx.getImageData(0,0,w,h),data=page.data;
    if(m.colors){
-     const colors=m.colors.slice();
-     if(i)ramps[id][i-1].split(' ').forEach((v,k)=>colors[k]=parseInt(v,16));
-     colors.forEach((n,k)=>data.set([...channels(n),255],4*k));
+     const absent=absentFeathers(id,i);
+     palette(m,id,i).forEach((n,k)=>data.set([...channels(n),k===absent?0:255],4*k));
    }else if(i){
      const target=channels(parseInt(pigments[id][i-1],16));
      for(let j=0;j<data.length;j+=4){

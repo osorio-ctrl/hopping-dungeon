@@ -6,11 +6,11 @@
 
 Elige un punto del planeta y acerca la cámara hasta ver a la maga de rubí corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. Abre el menú con **Esc** en ordenador o **☰** en celular. Allí encontrarás los controles de cámara, el grimorio, los destinos, la hora, el clima y los créditos de Cesium.
 
-## Fauna marina · Modelos articulados
+## Bestiarios · Fauna marina y aves
 
 [Visor 3D](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html) · [Morsa](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?animal=walrus) · [Narval](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?animal=narwhal)
 
-Abre **☰ → Bucear → Bestiario · Fauna marina**. Abre **Catálogo** para elegir entre las 79 fichas de fauna del mapa. Pulsa **Pausar** y después **Avanzar un fotograma** para revisar el movimiento. Pulsa **Boca** para acercarte a la estructura oral y repite la pulsación para recuperar el encuadre. Arrastra para girar, pellizca para acercarte y usa **Maga** para comparar tamaños. **Huesos** muestra la armadura de control. Pulsa **Color** para recorrer las paletas de los 37 modelos con variantes. Elige **Tierra** con la morsa o un pingüino adulto y vuelve al agua con **Nado**. En el mapa la orilla determina su marcha automáticamente.
+Abre **☰ → Bestiarios → Bestiario · Aves** o **Bestiario · Fauna marina**. El [visor de aves](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/mar.html?grupo=aves) incluye 107 fichas. En **Catálogo** filtra por familia o por **Con variantes**. Pulsa el nombre del plumaje para cambiar de paleta. Pulsa **Pausar** y después **Avanzar un fotograma** para revisar el movimiento. Pulsa **Boca** para acercarte a la estructura oral y repite la pulsación para recuperar el encuadre. Arrastra para girar, pellizca para acercarte y usa **Maga** para comparar tamaños. **Huesos** muestra la armadura de control. Pulsa **Color** para recorrer las paletas de los 37 modelos con variantes. Elige **Tierra** con la morsa o un pingüino adulto y vuelve al agua con **Nado**. En el mapa la orilla determina su marcha automáticamente.
 
 | Especie | Medida de referencia del modelo |
 |---|---:|
@@ -35,7 +35,7 @@ Abre **☰ → Bucear → Bestiario · Fauna marina**. Abre **Catálogo** para e
 | Caballito de mar | 16 cm de alto |
 | Pez payaso | 8 cm |
 
-Las 59 fichas restantes incluyen siete cangrejos, trece babosas marinas, la tortuga verde, la serpiente marina, cuatro especies de pingüinos y un polluelo, el rape de aletas en abanico, el sifonóforo gigante, el calamar vampiro y 29 aves con alas articuladas. En el bestiario usa **Tierra** para plegar las alas y **Flotar** para ver remar a las acuáticas. El control **Ritmo** en cero permite observar la postura en reposo. Consulta la [tabla de medidas, paletas y profundidades](docs/fauna-marina.md#distribución-y-tamaños-del-catálogo). Las miniaturas tienen encuadres independientes.
+Las 132 fichas restantes incluyen siete cangrejos, trece babosas marinas, la tortuga verde, la serpiente marina, cuatro especies de pingüinos y un polluelo, el rape de aletas en abanico, el sifonóforo gigante, el calamar vampiro y 102 aves con alas articuladas. En el bestiario usa **Tierra** para plegar las alas y **Flotar** para ver remar a las acuáticas. El control **Ritmo** en cero permite observar la postura en reposo. Consulta la [tabla de medidas, paletas y profundidades](docs/fauna-marina.md#distribución-y-tamaños-del-catálogo). Las miniaturas tienen encuadres independientes.
 
 ![Modelos del litoral y de aguas profundas](docs/media/litoral.png)
 
@@ -43,7 +43,7 @@ En el mapa las orcas pueden converger sobre una misma presa, los tiburones blanc
 
 Se eligieron ejemplares representativos. La referencia humana mide 1,697 m. La Tierra conserva las variaciones individuales y el crecimiento. Las especies se distribuyen por hábitat y profundidad. Los modelos tienen dos niveles de detalle y pesos explícitos por vértice. La columna, la cabeza, la mandíbula y las aletas se animan con osciladores y resortes controlados por velocidad, cabeceo y giro. El salto terrestre se resuelve con gravedad y apoyo sobre el terreno.
 
-Con las dependencias instaladas, `node tools/marine/build.mjs` regenera los diez modelos HDW2 y los diez HDW3. Las 59 mallas restantes se construyen al cargarlas mediante `web/fauna/voxel.js`. El comando `node tools/marine/export.mjs` escribe los GLB con armadura en `outputs/Marine` y `node scripts/marine.mjs` genera el visor autónomo. Los GLB llevan la pose de reposo. El módulo de movimiento se distribuye aparte. Consulta [la guía de integración](tools/marine/LEEME.md).
+Con las dependencias instaladas, `node tools/marine/build.mjs` regenera los diez modelos HDW2 y los diez HDW3. Las 132 mallas restantes se construyen al cargarlas mediante `web/fauna/voxel.js`. El comando `node tools/marine/export.mjs` escribe los GLB con armadura en `outputs/Marine` y `node scripts/marine.mjs` genera el visor autónomo. Los GLB llevan la pose de reposo. El módulo de movimiento se distribuye aparte. Consulta [la guía de integración](tools/marine/LEEME.md).
 
 ## Leviatham · La ballena fantasma
 

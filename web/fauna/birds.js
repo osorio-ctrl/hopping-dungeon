@@ -1,3 +1,4 @@
+import {aviary} from './aviary.js';
 // Gameplay profiles. Span in metres, cruising speed in m/s, beat in Hz.
 // Domestic strains share a taxon but have their own silhouettes and gaits.
 const tropics=[-89,-34,-26,22],world=[-180,180,-54,68],au=[112,179,-47,-3];
@@ -39,12 +40,16 @@ export const birds=rows.map(([id,name,latin,size,pace,beat,habit,box,group,gesta
    realm:'*',rut:0,habitats:duck?['lake','coast']:coastal?['coast','reef','ocean','polar']:
      habit==='macaw'||habit==='tap'?['woods','jungle','savanna','scrub','meadow']:['woods','jungle','savanna','scrub','meadow','taiga']};
 });
+birds.push(...aviary);
 export const canFloat=s=>s.body==='bird'&&(s.surface??true);
 // Ground speeds and head strokes are independent of wingbeat rate.
-const steps={pekin:.34,muscovy:.49,runner:1.14,cayuga:.45,rouen:.32,'crested-duck':.4,
+const steps={kakapo:.47,lapwing:.78,victoria:.48,pekin:.34,muscovy:.49,runner:1.14,cayuga:.45,rouen:.32,'crested-duck':.4,
  aylesbury:.31,mallard:.57,mandarin:.52,sparrow:.31,woodpecker:.13,'arctic-tern':.19};
-export const gait=s=>steps[s.id]??(s.habit==='macaw'?.28:.44);
+export const gait=s=>steps[s.id]??(s.habit==='hover'?.025:s.owl?.14:s.soar?.51:s.habit==='macaw'?.28:.44);
 export const feedingStyle={
+ fruit:'frutos',dove:'picoteo',parrot:'semillas',grazer:'ramoneo',nectar:'néctar',
+ hover:'libando',wade:'sondeo',corvid:'búsqueda',carrion:'carroñeo',bones:'huesos',
+ owl:'acecho',eagle:'captura','snake-eagle':'captura de reptiles','fish-eagle':'pesca','fish-owl':'pesca',
  scoop:'pesca con bolsa',plunge:'picado',duck:'filtrado',hop:'picoteo',seed:'semillas',
  sally:'captura al vuelo',macaw:'frutos y semillas',crest:'forrajeo',tap:'tamborileo'
 };

@@ -19,6 +19,9 @@ export const baseSpeed={'sea-star':.006,'sea-nettle':.075,'common-octopus':.14,
 export const colonyFood=new Set(['walrus','sea-star','common-octopus','cuttlefish','longfin-squid']);
 export function dietMatch(s,t){
  const fish=t.body==='fish',squid=t.id.includes('squid');
+ if(s.habit==='fish-eagle'||s.habit==='fish-owl')return fish&&t.size<s.size*.42;
+ if(s.habit==='snake-eagle')return t.body==='snake'&&t.size<s.size;
+ if(s.habit==='eagle'||s.habit==='owl')return t.body==='bird'&&t.size<s.size*(s.owl?.36:.51);
  if(s.habit)return fish&&(s.habit==='scoop'&&t.size<.45||s.habit==='plunge'&&t.size<.17);
  if(s.id==='wilson')return fish&&t.size<.06;
  if(s.chick||s.body==='slug'||s.body==='crab'||s.body==='turtle')return false;

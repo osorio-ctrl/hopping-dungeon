@@ -236,7 +236,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         if(l>48||s.water&&Math.abs(a.alt-b.alt)>9)continue;
         const t=species[b.kind];
         if(b.dead){
-          if(!['sea-star','clownfish','walrus'].includes(s.id)&&b.mass>.005&&l<meal&&s.water===t.water&&(s.diet==='hunt'&&!['slug','snake','penguin','angler'].includes(s.body)||s.body==='crab')){
+          if(!['sea-star','clownfish','walrus'].includes(s.id)&&b.mass>.005&&l<meal&&s.water===t.water&&(s.family?s.scavenger:s.diet==='hunt'&&!['slug','snake','penguin','angler'].includes(s.body)||s.body==='crab')){
             meal=l;food=b;
           }
           continue;
@@ -336,6 +336,8 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       action='descanso en colonia';v=0;
     }else if(s.id==='coconut-crab'&&night>6&&night<18&&a.energy>.32){
       action='refugio';v=0;
+    }else if(s.nocturnal&&night>6&&night<18&&!shore?.water&&a.energy>.29){
+      action='reposo diurno';v=0;
     }else if(food&&!plan&&a.energy<.67){
       action='carroñeo';approach(food,meal,reach(food));
       if(!v&&(s.water?Math.abs(a.alt-food.alt)<reach(food):a.alt<.65)){
@@ -378,7 +380,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       // A cell's food reserve also represents small unmodelled prey.
       action='alimentación';
       v=s.id==='blue-whale'?pace*1.18:pace*.42;
-      if(!walrus&&s.id!=='manatee'&&s.body!=='turtle'&&(s.body!=='bird'||a.alt<.23&&(a.afloat||a.dry&&s.habit!=='scoop'||a.recover>0||s.id==='wilson'))){
+      if(!walrus&&s.id!=='manatee'&&s.body!=='turtle'&&(s.body!=='bird'||s.habit==='hover'&&a.action==='libando'||a.alt<.23&&(a.afloat||a.dry&&s.habit!=='scoop'||a.recover>0||s.id==='wilson'))){
         a.energy=Math.min(1,a.energy+.033*dt);
         c.food=Math.max(0,c.food-.0034*dt);
       }

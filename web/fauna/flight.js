@@ -11,7 +11,8 @@ export function sail(a,s,dt,air,goal,activity,sea,home,landing=false,launch=fals
  const feeding=['caza','carroñeo','alimentación'].includes(activity)&&sea;
  const floating=feeding&&!storm&&a.alt<.09;
  const lift=clamp(.33+.67*wind/9,.33,1);
- const target=landing?0:feeding?(storm?.12:.015):storm?.55+.34*cycle:
+ const thermal=(s.soar||s.eagle)&&activity==='explorar'&&!landing;
+ const target=landing?0:thermal?10+4*cycle:feeding?(storm?.12:.015):storm?.55+.34*cycle:
    1.5+(2.5+2.25*cycle)*lift*(s.id==='fulmar'?.7:1);
  const climb=target-a.alt;
  const takeoff=launch||a.afloat&&!floating;
@@ -25,14 +26,15 @@ export function sail(a,s,dt,air,goal,activity,sea,home,landing=false,launch=fals
  const tack=down+side*(PI*.5+.64*cos(phase));
  const authority=landing?.91:activity==='explorar'?.24:.74;
  let bearing=goal+arc(tack-goal)*min(1,wind/4)*(1-authority);
+ if(thermal&&a.alt>5)bearing=a.heading+side*.48;
  if(home!=null)bearing=home;
  if(floating||takeoff)bearing=wind>.3?down+PI:a.heading;
  const error=arc(bearing-a.heading);
  const bank=clamp(error*1.32,-1,1);
  a.turn+=(bank-a.turn)*(1-exp(-dt*3.7));
  a.heading+=a.turn*dt*(storm?2.85:giant?.87:1.09);
- const stroke=landing||s.habit==='hop'||s.habit==='duck'||s.habit==='macaw'||storm||takeoff||climb>1.1||a.alt<.4||a.airspeed<s.pace*.72||
-   (a.drift+7*a.variation)%(5.6+2*a.variation)<(wind<3?2.8:1.6);
+ const stroke=landing||s.habit==='hover'||s.habit==='dove'||s.habit==='hop'||s.habit==='duck'||s.habit==='macaw'||storm||takeoff||climb>(thermal?6:1.1)||a.alt<.4||a.airspeed<s.pace*.72||
+   (a.drift+7*a.variation)%(5.6+2*a.variation)<(thermal?.55:wind<3?2.8:1.6);
  // A direct gust reduces attainable cruise thrust, not wind advection.
  const headwind=wind>0?max(0,-cos(a.heading-down)):0;
  const gust=clamp((wind-12)/6,0,1)*headwind;

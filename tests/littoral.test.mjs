@@ -18,7 +18,7 @@ test('each aquatic profile has actual sites on the terrain chart and stays insid
    assert.ok(range,s.id);
    if(s.habit){
      const [w,e,b,t]=s.box,p={lon:(w+e)/2,lat:(b+t)/2};
-     assert.ok(canSpawn(s,p,{water:false,h:1}),s.id);
+     assert.equal(canSpawn(s,p,{water:false,h:1}),!s.extinct,s.id);
      assert.equal(canSpawn(s,p,{water:true,lake:true,depth:4}),s.habit==='duck'||s.habit==='scoop',s.id);
      continue;
    }
@@ -81,7 +81,7 @@ test('new meshes use the stated reference axis, retain mouth pivots and hold sti
  }
 });
 test('colors persist through save and reload and black clownfish stay around Darwin',()=>{
- assert.equal(catalog.filter(s=>coatCount(s.id)>1).length,37);
+ assert.equal(catalog.filter(s=>!s.habit&&coatCount(s.id)>1).length,37);
  const fish={variation:.04,lon:130.8,lat:-12.4};
  assert.equal(coatIndex('clownfish',fish),1);
  assert.notEqual(coatIndex('clownfish',{...fish,lon:111}),1);

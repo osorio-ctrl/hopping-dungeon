@@ -1,6 +1,6 @@
 import {canFloat,gait} from './birds.js';
 import {anatomy,ghostSize} from './anatomy.js';
-import {atlas,coatCount} from './coats.js';
+import {atlas,coatCount,coatLabel} from './coats.js';
 import {rangeLabel} from './ranges.js';
 import {reefNames} from './soft.js';
 import {bytes} from '../assets.js';
@@ -34,7 +34,7 @@ function framing(s){
    case 'crab':return [-1.21,.54,1.07];
    case 'siphon':return [-.16,.39,1.23];
    case 'vampire':return [-.84,.24,1];
-   case 'bird':return s.grounded?[-.34,.14,1.36]:[-1.09,.32,1.12];
+   case 'bird':return s.id==='toco'?[-.64,.22,1.13]:s.grounded?[-.34,.14,1.36]:[-1.09,.32,1.12];
    case 'penguin':return [-.58,.12,1];
    case 'turtle':return [-.79,.86,1.06];
    case 'slug':return [-.5,.91,1.03];
@@ -54,7 +54,7 @@ function motion(value){
  actor.afloat=mode==='afloat';
  $('afloat').setAttribute('aria-pressed',String(actor.afloat));
  if(s.body==='bird'&&!focus){
-   [yaw,pitch,k]=mode==='land'||actor.afloat?[-.32,.13,s.id==='forktail'?1.06:s.habit?1.3:1.77]:framing(s);
+   [yaw,pitch,k]=mode==='land'||actor.afloat?[s.owl?-1.46:-.32,.13,s.id==='forktail'?1.06:s.habit?1.3:1.77]:framing(s);
  }
  actor.dry=mode==='land'||s.landOnly;
  if(s.body==='penguin'&&!s.chick)$('land').textContent=actor.dry?'Al agua':'Tierra';
@@ -90,12 +90,12 @@ async function select(id){
    $('mouth').setAttribute('aria-pressed','false');
    $('land').textContent='Tierra';
    const walking=s.body==='penguin'||s.landOnly,air=s.body==='bird',crawl=s.bottom;
-   variant=0;$('coat').hidden=coatCount(id)===1;$('coat').textContent='Color 1';
+   variant=0;$('coat').hidden=coatCount(id)===1;$('coat').textContent=coatLabel(id,0);
    $('afloat').hidden=!canFloat(s);
    $('land').hidden=!air&&id!=='walrus'&&!(s.body==='penguin'&&!s.chick);
    const modes=document.querySelectorAll('[data-mode]');
    modes[0].textContent=s.body==='siphon'?'Deriva':air?'Aleteo':s.landOnly?'Marcha':crawl?'Avance':id==='fanfin'?'Acecho':id==='blue-dragon'?'Deriva':'Nado';
-   modes[2].textContent=s.body==='vampire'?'Defensa':s.body==='siphon'?'Captura':air?'Planeo':'Inmersión';
+   modes[2].textContent=s.body==='vampire'?'Defensa':s.body==='siphon'?'Captura':s.habit==='hover'?'Libar':air?'Planeo':'Inmersión';
    for(const b of modes)b.hidden=!!s.grounded;
    modes[2].hidden=s.grounded||s.landOnly||crawl||id==='blue-dragon';
    land=+(walking||air);reset();motion(s.grounded||walking&&!s.landOnly?'land':'swim');$('notice').hidden=true;
@@ -149,14 +149,38 @@ const oralViews={
 const previews=document.createElement('canvas'),dialog=$('catalogue');
 previews.width=320;previews.height=180;
 let previewGPU,loadingCards=false;
+let again=false;
+function filters(){
+ if(group!=='aves')return;
+ const family=$('family');
+ const type=s=>s.family??(s.body==='penguin'?'Pingüinos':s.habit==='duck'?'Patos':
+   ['crest','macaw'].includes(s.habit)?'Loros':canFloat(s)?'Aves marinas':'Aves de campo');
+ family.hidden=false;
+ family.add(new Option('Todas las aves',''));
+ family.add(new Option('Con variantes','variants'));
+ for(const name of [...new Set(ids.map(id=>type(species[id])))].sort())family.add(new Option(name,name));
+ family.onchange=()=>{
+   let n=0;
+   for(const b of $('entries').children){
+     b.hidden=family.value==='variants'?coatCount(b.value)<2:!!family.value&&type(species[b.value])!==family.value;
+     if(!b.hidden)n++;
+   }
+   $('collection').textContent=section+' · '+n;
+   $('entries').scrollTop=dialog.scrollTop=0;
+   if(loadingCards)again=true;else drawCards().catch(console.warn);
+ };
+}
 async function drawCards(){
  if(loadingCards)return;
  loadingCards=true;
  try{
    previewGPU??=aquarium(previews);
-   for(const b of $('entries').children){
-     if(!dialog.open)break;
-     if(b.querySelector('canvas'))continue;
+   const within=b=>!b.hidden&&b.getBoundingClientRect().bottom>0&&b.getBoundingClientRect().top<innerHeight;
+   const queue=[...$('entries').children].map(b=>({b,shown:within(b)}));
+   queue.sort((a,b)=>b.shown-a.shown);
+   for(const {b} of queue){
+     if(!dialog.open||again)break;
+     if(b.hidden||b.querySelector('canvas'))continue;
      const id=b.value;
      try{
        const {m,img}=await readModel(id);
@@ -168,18 +192,22 @@ async function drawCards(){
          const extra=id==='narwhal'?tusk/species[id].size:0;
          const zoom=id==='giant-manta-ray'?2.28:Math.min(3.03/(1+extra),1.53/Math.max(.44,m.height,pitch>.85?1:0));
          const frame=framing(species[id]);
-         const paint=previewGPU.draw({time:1,yaw:frame?.[0]??(id==='giant-manta-ray'?-1.14:.24),pitch:frame?.[1]??pitch,zoom:frame?Math.min(2.7,1.52/Math.max(m.height,.52,frame[1]>.6?.9:.56)):zoom,aspect:16/9,ground:0,land:0});
+         const paint=previewGPU.draw({time:1,yaw:frame?.[0]??(id==='giant-manta-ray'?-1.14:.24),pitch:frame?.[1]??pitch,zoom:frame?Math.min(2.7,1.52/Math.max(m.height,.52,frame[1]>.6?.9:.56)):zoom,aspect:16/9,ground:.08,land:+(species[id].body==='bird'),habitat:species[id].grounded?4:2});
          paint(mesh,out,1,[0,-extra/2,-m.height*.5],0,null,0,coatCount(id));
          const card=document.createElement('canvas');card.width=320;card.height=180;
          card.getContext('2d').drawImage(previews,0,0);
          b.prepend(card);
        }finally{mesh.destroy()}
      }catch(e){console.warn('Miniatura',id,e)}
-     await new Promise(requestAnimationFrame);
+     if(!b.hidden)await new Promise(resolve=>setTimeout(resolve,0));
    }
- }finally{loadingCards=false}
+ }finally{
+   loadingCards=false;
+   if(again&&dialog.open){again=false;drawCards().catch(console.warn)}
+ }
 }
 $('browse').onclick=()=>{
+ again=false;
  dialog.showModal();
  $('entries').querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
  drawCards().catch(console.warn);
@@ -199,6 +227,7 @@ function tick(now){
    actor.defend=s.body==='vampire'&&mode==='dive';
    if(s.body==='siphon'&&mode==='dive')actor.action='alimentación';
    if(s.body==='bird')actor.flight=resting?'folded':mode==='dive'?'glide':'flap';
+   if(s.habit==='hover'&&mode==='dive'){actor.flight='flap';actor.speed=0;actor.action='libando'}
    actor.pitch=mode==='dive'&&!['bird','siphon','vampire'].includes(s.body)&&!compare?-.55*cos(time*1.35):0;
    // Supply local current to the same procedural solver as the open sea.
    actor.flowX=.38*sin(.73*time+.4);actor.flowY=.26*cos(.51*time);
@@ -239,7 +268,7 @@ $('skeleton').onclick=()=>{$('skeleton').setAttribute('aria-pressed',String(show
 $('human').onclick=()=>{$('human').setAttribute('aria-pressed',String(compare=!compare));if(compare){reset();getMage()}dirty=true};
 $('reset').onclick=reset;
 $('coat').onclick=()=>{
- variant=(variant+1)%coatCount(s.id);$('coat').textContent='Color '+(variant+1);dirty=true;
+ variant=(variant+1)%coatCount(s.id);$('coat').textContent=coatLabel(s.id,variant);dirty=true;
 };
 $('mouth').onclick=()=>{
  if(!actor)return;
@@ -297,6 +326,7 @@ try{
    b.onclick=()=>{dialog.close();select(id)};
    $('entries').append(b);
  });
+ filters();
  const start=new URLSearchParams(location.search).get('animal');
  select(ids.includes(start)?start:group==='aves'?'australian-pelican':'orca');requestAnimationFrame(tick);
 }catch(e){error(e)}

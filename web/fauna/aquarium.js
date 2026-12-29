@@ -144,7 +144,9 @@ void main(){
    vec3 pigment=vec3((c>>16)&255,(c>>8)&255,c&255)/255.;
    color=vec4(pigment*(.71+.38*key)+vec3(.08,.15,.18)*rim,1.);return;
  }
- vec3 rgb=texture(coat,vec2(tex.x,(abs(tex.y)+page.x)/page.y)).rgb;
+ vec4 sampleColor=texture(coat,vec2(tex.x,(abs(tex.y)+page.x)/page.y));
+ if(textureSize(coat,0).x==16&&sampleColor.a<.5)discard;
+ vec3 rgb=sampleColor.rgb;
  rgb*=vec3(.43,.54,.67)+vec3(.73,.71,.65)*key;
  rgb+=vec3(.04,.17,.21)*rim+vec3(.14,.25,.245)*smoothstep(1.4,2.,c)*max(0.,n.z)*step(1.1,scale);
  if(tex.y<0.)rgb+=vec3(.32,.48,.53)*(.73+.27*sin(time*3.+world.y*1.7));

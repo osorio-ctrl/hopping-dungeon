@@ -1,6 +1,6 @@
 # Fauna marina · Anatomía y comportamiento
 
-En **Bucear → Bestiario → Fauna marina**, abre **Catálogo** y elige una de las 79 miniaturas. Pausa el movimiento para avanzar fotograma a fotograma. El botón **Boca** mantiene la apertura para inspeccionarla y acerca la cámara si la comparación con la maga está desactivada. Otra pulsación restaura la vista. Gira el modelo para ver la superficie ventral. En el mapa, el hambre, la disponibilidad de alimento, la profundidad y el alcance de la presa determinan el gesto.
+En **Bestiarios**, elige **Fauna marina** o **Aves** y abre **Catálogo**. Pausa el movimiento para avanzar fotograma a fotograma. El botón **Boca** mantiene la apertura para inspeccionarla y acerca la cámara si la comparación con la maga está desactivada. Otra pulsación restaura la vista. Gira el modelo para ver la superficie ventral. En el mapa, el hambre, la disponibilidad de alimento, la profundidad y el alcance de la presa determinan el gesto.
 
 Las fotos se interpretan como referencias de forma y color. La especie representativa de cada modelo figura en el visor. La identificación exacta de un ejemplar a partir de la foto no está garantizada.
 
@@ -29,7 +29,7 @@ Las fotos se interpretan como referencias de forma y color. La especie represent
 
 ## Distribución y tamaños del catálogo
 
-El catálogo contiene 79 modelos, incluidas variedades domésticas y dos etapas del pingüino emperador. La tabla y la lámina originales cubren las primeras 55 fichas. La lámina ajusta cada encuadre para mostrar los detalles. El botón **Maga** del visor compara los modelos a la misma escala con la malla humana de 1,697 m.
+El catálogo contiene 152 modelos, incluidas variedades domésticas y dos etapas del pingüino emperador. La tabla y la lámina originales cubren las primeras 55 fichas. La lámina ajusta cada encuadre para mostrar los detalles. El botón **Maga** del visor compara los modelos a la misma escala con la malla humana de 1,697 m.
 
 ![Veintinueve modelos nuevos y la maga, renderizados a partir de las mallas del juego](media/litoral.png)
 
@@ -104,6 +104,26 @@ La vista previa muestra las mallas del juego con encuadres independientes. El mo
 **Color**. Pulsa **Color** en las fichas con tres paletas. En el mapa la variante se asigna a cada individuo de forma estable, incluida la variante oscura del pez payaso en torno a Darwin. Las paletas son interpretaciones artísticas y no estimaciones de frecuencia genética. Las especies del collage de babosas son representativas, en especial las que solo se ven parcialmente. La babosa lechuga es un sacogloso.
 
 ### Aves en el mapa y el visor
+
+En `mar.html?grupo=aves` se pueden explorar 107 fichas, incluidos los cinco pingüinos y las cinco aves marinas del conjunto inicial. En **Catálogo** se puede filtrar por grupo o elegir **Con variantes**. El botón con el nombre del plumaje recorre las paletas disponibles. Cada ejemplar conserva su sexo y su variación individual. La edad y la estación local intervienen en especies con muda o plumaje juvenil. Los intervalos de muda son aproximaciones de juego, al igual que el color y el área de distribución. Los colores domésticos se aplican a razas domésticas y poblaciones urbanas.
+
+Las fichas 80 a 152 de `web/fauna/aviary.js` incorporan las siguientes familias. El guacamayo escarlata ya estaba incluido. Las fotos sin leyenda se interpretaron como turpial venezolano, tórtola huilota, paloma picazuró, tero, golondrina pechigrís, tordo renegrido y tucán toco.
+
+| Fichas | Grupo | Movimiento |
+|---|---|---|
+| 80–95 | Turpial, palomas y aves de campo | Balanceo de cabeza, picoteo, sondeo y captura al vuelo según la especie |
+| 96–113 | Loros | Pico curvo móvil y alas plegables. El kākāpō se desplaza a pie y descansa de día |
+| 114–122 | Buitres y teratornos | Planeo en círculos y búsqueda de carroña. Los tres teratornos tienen colores inferidos y quedan fuera de la población silvestre |
+| 123–130 | Colibríes | Vuelo suspendido con viento moderado, libación y retroceso |
+| 131–136 | Cuervos | Marcha, búsqueda de comida y carroñeo oportunista |
+| 137–142 | Búhos y lechuzas | Giro de cabeza, reposo diurno salvo en el nival y pesca en el búho de Blakiston |
+| 143–152 | Águilas | Planeo y descenso hacia presas acordes al tipo de rapaz |
+
+Referencias de plumaje y conducta para contrastar las láminas del juego
+- [Ánade real](https://www.allaboutbirds.org/guide/Mallard/id) y [gorrión común](https://www.allaboutbirds.org/guide/House_Sparrow/id)
+- [Colibrí de garganta de rubí](https://www.allaboutbirds.org/guide/Ruby-throated_Hummingbird/id) y [búho nival](https://www.allaboutbirds.org/guide/Snowy_Owl/id)
+- [Kākāpō](https://www.doc.govt.nz/nature/native-animals/birds/birds-a-z/kakapo/)
+
 
 Las fichas 56 a 79 usan los perfiles de `web/fauna/birds.js`. Cada envergadura es una referencia de juego. Las áreas son aproximadas y algunas identificaciones fotográficas son representativas. Las razas domésticas se agrupan en orillas y lagos. Las aves terrestres solo se posan en suelo seco.
 

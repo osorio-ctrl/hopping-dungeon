@@ -73,3 +73,7 @@ h1.long{max-width:35vw;font-size:clamp(25px,3.35vw,54px);text-wrap:balance}
  .panel{gap:5px}.modes button{font-size:11px}
 }
 @media(max-height:520px){#habitat{display:none}h1.long{font-size:20px;max-width:33vw}}
+
+#entries [hidden],#family[hidden]{display:none}
+#family{width:auto;max-width:47%;background:#102a38;color:#effff9;border:1px solid #476470;border-radius:8px;padding:8px;font-size:13px}
+@media(max-width:540px){.collectionHead h2{font-size:17px}#family{font-size:12px;padding:6px}}

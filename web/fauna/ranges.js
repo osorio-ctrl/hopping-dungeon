@@ -75,15 +75,17 @@ export function inRange(s,p){
 }
 export function rangeLabel(s){
  const {area,min,max,mode}=profile(s);
+ if(s.extinct)return area+' · plumaje estimado';
+ if(s.grounded&&!s.surface)return area+' · terrestre y nocturno';
  if(s.body==='bird')return area+' · '+(s.surface===false?'tierra y vuelo':s.grounded?'tierra y agua':'tierra, agua y vuelo');
  const depth=mode==='land'?'tierra firme':mode==='air'?'vuelo rasante':mode==='surface'?'superficie':
    (mode==='bed'?'fondo · ':'')+min.toLocaleString('es')+'–'+max.toLocaleString('es')+' m';
  return area+' · '+depth;
 }
 export function canSpawn(s,p,g){
- if(!g||!inRange(s,p))return false;
+ if(s.extinct||!g||!inRange(s,p))return false;
  if(s.body==='bird'){
-   if(!g.water)return g.h>=0&&g.h<(s.surface===false?3200:s.habit==='duck'?1600:22);
+   if(!g.water)return g.h>=0&&g.h<(s.surface===false?5100:s.habit==='duck'?1600:22);
    if(s.habit==='duck')return !!g.lake||(!s.grounded&&s.id!=='mandarin'&&(g.metres??g.depth)<8);
    if(s.habit==='scoop')return g.lake||(g.metres??g.depth)<45;
    if(s.habit==='plunge')return !g.lake;

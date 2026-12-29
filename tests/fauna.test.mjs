@@ -13,7 +13,7 @@ const wet=()=>({water:true,h:0,depth:35});
 const build=()=>seedCell(cell,env,0,35,false,utc);
 const make=(kind,i,x=0,y=0)=>animal(species[kind],'t'+i,shift(cell,x,y),utc,.53,i%2);
 test('every animal retains a valid texture, indexed LODs and articulated joints',()=>{
-  assert.equal(catalog.length,79);
+  assert.equal(catalog.length,152);
   assert.equal(new Set(catalog.map(s=>s.id)).size,catalog.length);
   for(const s of catalog){
     const file=s.procedural?null:readFileSync('web/fauna/models/'+s.id+'.bin');

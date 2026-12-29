@@ -19,8 +19,8 @@ const step=(a,s,g,action='explorar')=>{
 };
 
 test('all flying rigs tuck both wings, support the feet and release the pose',()=>{
- assert.equal(birds.length,24);
- assert.equal(roster.length,29);
+ assert.equal(birds.length,97);
+ assert.equal(roster.length,102);
  for(const s of roster){
    const m=decode(null,s),b=new Float32Array(bones*12),a=actor(s,3);
    const jaw=m.rig.joints.findIndex(j=>j.name==='beak');
@@ -53,7 +53,7 @@ test('all flying rigs tuck both wings, support the feet and release the pose',()
 });
 test('rest, flotation and escape respond to the actual surface and flight ability',()=>{
  for(const s of roster)for(const g of [ground,sea]){
-   const a=actor(s,3);a.airTime=40;
+   const a=actor(s,3);a.airTime=s.soar?60:40;
    for(let i=0;i<43;i++)step(a,s,g);
    if(g.water&&!canFloat(s)){
      assert(!a.dry&&!a.afloat&&a.alt>0,s.id);continue;
@@ -72,7 +72,7 @@ test('bird families use different feeding motions and prey limits',()=>{
    step(a,s,canFloat(s)?sea:ground,'alimentación');
    assert.equal(a.action,action,id);
  }
- for(const s of birds)assert.equal(!!dietMatch(s,species.clownfish),['scoop','plunge'].includes(s.habit));
+ for(const s of birds)assert.equal(!!dietMatch(s,species.clownfish),['scoop','plunge','fish-eagle','fish-owl'].includes(s.habit));
  assert(!canSpawn(species.pekin,{lon:0,lat:0},sea));
  assert(canSpawn(species.pekin,{lon:0,lat:0},lake));
 });
@@ -94,4 +94,57 @@ test('spawn a persistent flock on lakes and on land without repopulating empty s
    }
    assert(seen>0);
  }
+});
+
+import {coatCount,coatIndex,palette,coatLabel} from '../web/fauna/coats.js';
+import {plumages,absentFeathers} from '../web/fauna/morphs.js';
+test('plumage is visible in the voxel mesh, stable and never recolors the eye',()=>{
+ for(const id of Object.keys(plumages)){
+   const s=species[id],m=decode(null,s),v=m.levels[0].vertices,seen=new Set();
+   for(let k=6;k<v.length;k+=11)seen.add(Math.floor(v[k]*16));
+   const variants=new Set();
+   for(let i=0;i<coatCount(id);i++){
+     const colors=palette(m,id,i);
+     assert.equal(colors[8],m.colors[8],id);
+     assert(colors.every(Number.isFinite),id);
+     variants.add([...seen].map(k=>colors[k]).join(','));
+   }
+   assert.equal(variants.size,coatCount(id),id);
+ }
+ const label=(id,sex,young=false,month=5)=>coatLabel(id,coatIndex(id,{sex,variation:.19},young,month));
+ for(const id of ['racket-tail','mandarin','condor']){
+   assert.equal(absentFeathers(id,0),-1);
+   assert(absentFeathers(id,1)>0);
+ }
+ assert.equal(label('eclectus',0),'Hembra');
+ assert.equal(label('sparrow',0),'Hembra');
+ assert.equal(label('bald',1,true),'Juvenil');
+ assert.equal(label('mallard',1,false,8),'Eclipse');
+ assert.equal(label('mallard',0,false,8),'Hembra');
+ assert.equal(label('mallard',1),'Macho');
+});
+test('land, range, thermal flight, suspended feeding and daytime rest',()=>{
+ assert.equal(birds.filter(s=>s.extinct).length,3);
+ for(const s of birds){
+   const [w,e,b,t]=s.box,p={lon:(w+e)/2,lat:(b+t)/2};
+   assert.equal(canSpawn(s,p,ground),!s.extinct,s.id);
+   assert.equal(canSpawn(s,p,lake),['duck','scoop'].includes(s.habit),s.id);
+ }
+ const hum=species.anna,h=actor(hum,2),actions=new Set();
+ for(let j=0;j<90;j++){
+   step(h,hum,ground,'alimentación');actions.add(h.action);
+   assert(!h.dry&&h.alt>0&&h.flight==='flap');
+   if(h.action==='libando')assert.equal(h.speed,0);
+ }
+ assert(actions.has('libando')&&actions.has('retroceso'));
+ for(const s of [species.tawny,species.kakapo]){
+   const a=actor(s,0);
+   step(a,s,ground,'reposo diurno');assert(a.dry&&a.speed===0);
+ }
+ const s=species.condor,a=actor(s,4);
+ let gliding=false;
+ for(let i=0;i<160;i++){step(a,s,ground);gliding||=a.alt>5&&a.flight==='glide'}
+ assert(gliding);
+ assert(dietMatch(species.harpy,species.sparrow));
+ assert(!dietMatch(species.condor,species.sparrow));
 });
