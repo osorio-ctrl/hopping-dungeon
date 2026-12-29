@@ -25,8 +25,11 @@ void main(){
  terrain=float(max(0,id-8));
  if(id==1||id==2){
    float rear=id==2?1.:0., x=abs(p.x)-4.;
-   float beat=sin(t*4.4-.46*rear-x*.012);
-   float phase=(.11+.055*sin(t*1.8+rear))*(1.-openPose)+flight*(.59*beat+.19);
+   // Keep one bending frame wherever the two wing sheets overlap.
+   // Only the free trailing margin behind the last forewing row can lag.
+   float delay=rear*mix(1.,smoothstep(12.,35.,-p.z),flight);
+   float beat=sin(t*4.4-.46*delay-x*.012);
+   float phase=(.11+.055*sin(t*1.8+delay))*(1.-openPose)+flight*(.59*beat+.19);
    float angle=phase*(1.-fold);
    vec2 q=rot(angle)*vec2(x,p.y);
    float span=max(0.,.34*x+.34*(p.z-5.)+rear*2.);
@@ -57,7 +60,7 @@ void main(){
    }
    ao=.84+.16*k;
  }
- if(id==4||id==7||id==5){
+ if(id>=4&&id<=7){
    if(id==5){
      p.xy=rot(s*(.075*sin(t*2.1+s*.5)+flight*.06*sin(4.4*t)))*(p.xy-vec2(0,6))+vec2(0,6);
      ao=.93;
@@ -89,7 +92,7 @@ void main(){
  light+=vec3(.19,.17,.26)*max(0.,dot(n,normalize(vec3(.55,.3,-.75))));
  float rim=pow(1.-abs(dot(n,eye)),4.);
  if(id==4&&all(equal(pigment.rgb,vec3(0.))))rim=0.;
- color=pigment.rgb*light*ao+vec3(.075,.063,.1)*rim;
+ color=id==6?vec3(1.):pigment.rgb*light*ao+vec3(.075,.063,.1)*rim;
  pos=p;
 }`;
 const fragment=`#version 300 es
