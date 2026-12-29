@@ -158,6 +158,8 @@ export function worldBoss(C,scene,water){
      const spine=solve(beat,p.pitch);
      if(range<56000){
        cmd.gardens.flow.update(dt,spine,p);
+       cmd.gardens.cars?.update(dt,spine,p);
+       boss.traffic=cmd.gardens.cars?.stats;
        boss.hydraulics=cmd.gardens.flow.stats;
      }
      for(let i=0;i<count;i++){

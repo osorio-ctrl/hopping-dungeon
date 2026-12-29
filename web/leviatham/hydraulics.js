@@ -448,5 +448,18 @@ export function hydraulics(model){
    solved.set(spine);
    geometry();version++;
  }
- return {update,receive,inventory,stats,patches,parts,sea,get version(){return version}};
+ // Sample the rendered sea surface and the flow below it, excluding free spray.
+ function seaAt(x,z){
+   if(!seaActive||abs(x-origin)>midX*dx||abs(z-center)>midZ*dx)return [0,0,0];
+   const u=midX+(x-origin)/dx,v=midZ+(z-center)/dx;
+   const i=min(width-2,Math.floor(u)),j=min(height-2,Math.floor(v)),k=j*width+i;
+   const blend=a=>(a[k]*(i+1-u)+a[k+1]*(u-i))*(j+1-v)+(a[k+width]*(i+1-u)+a[k+width+1]*(u-i))*(v-j);
+   const y=i=>waves.mesh.points[11*i+8];
+   // Match the two triangles used by the water mesh at a steep crest.
+   const a=u-i,b=v-j;
+   const level=a+b<=1?y(k)*(1-a-b)+a*y(k+1)+b*y(k+width):
+     y(k+width+1)*(a+b-1)+(1-b)*y(k+1)+(1-a)*y(k+width);
+   return [level,blend(sea.u),blend(sea.v)];
+ }
+ return {update,receive,inventory,stats,patches,parts,sea,seaAt,get version(){return version}};
 }

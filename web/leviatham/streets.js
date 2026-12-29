@@ -57,29 +57,7 @@ function phone(b,x,z){
  }
  b(x+1.9,3.9,z+2.56,.34,1,.34,brass);
 }
-function omnibus(b,x,z){
- b(x,5.9,z,8,10.2,29,red);b(x,11.2,z,7.75,.73,28,ivory);
- b(x,6,z,8.26,.48,29.2,brass);
- for(const s of sides){
-   for(let i=-3;i<=3;i++)for(const h of [4.1,8.6]){
-     b(x+s*4,h,z+i*3.87,.22,2.85,3.42,iron);
-     b(x+s*4.13,h+.14,z+i*3.87,.16,2.18,2.96,i%3===0?glow:pane,i%3===0?.8:0);
-   }
-   for(const q of sides){
-     b(x+s*3.64,1.82,z+q*9.52,1.54,3.64,3.64,iron);
-     b(x+s*4.4,1.82,z+q*9.52,.26,1.85,1.85,stone);
-   }
-   b(x,4.54,z+s*14.54,7.1,3.1,.25,pane);b(x,8.8,z+s*14.54,7.1,2.9,.25,pane);
-   b(x,4.54,z+s*14.72,.26,3.1,.18,iron);b(x,8.85,z+s*14.72,.25,3,.18,iron);
-   b(x,1.02,z+s*14.63,7.9,.58,.44,slate);b(x,1.85,z+s*14.62,2,.67,.34,brass);
-   b(x+s*4.28,4.31,z+9,.27,6.85,5,iron);
-   for(const t of sides)b(x+s*4.46,4.6,z+9+t*1.18,.17,5,1.83,pane);
-   b(x+4.4*s,5.81,z+13.2,1.4,.4,.61,iron);b(x+5*s,5.33,z+13.3,.62,1.2,.56,slate);
-   b(x,6.56,z+s*14.64,5,1,.28,iron);b(x,6.57,z+s*14.85,3,.47,.21,glow,1.3);
-   for(const q of sides)b(x+q*2.84,2.28,z+s*14.62,1.04,.79,.31,s===1?glow:red,1.35);
- }
-}
-export function streetFurniture(g,{road,ground,owner,n,xAt,zAt}){
+export function streetFurniture(g,{road,ground,owner,n,xAt,zAt,clearance}){
  const rand=random(1171),mark=new Set();
  const stats={lamps:0,benches:0,signs:0,paving:0};
  g.layer=6;g.group('Calles · bordillos y baldosas');
@@ -90,7 +68,7 @@ export function streetFurniture(g,{road,ground,owner,n,xAt,zAt}){
    if(abs(x-5092+.19*z)<66&&abs(z)<344)continue;
    for(let j=0;j<4;j++){
      const d=dirs[j],k=i+d;
-     if(road[k]||owner[k]||!ground[k]||abs(ground[k]-road[i])>3)continue;
+     if(clearance[k]||road[k]||owner[k]||!ground[k]||abs(ground[k]-road[i])>3)continue;
      const key=round(xAt(k)/5)*600+round(zAt(k)/5);
      if(mark.has(key))continue;
      mark.add(key);
@@ -191,9 +169,9 @@ function bridge(g){
  for(const t of sides){
    b(26*t,6,270*t,1.3,12,1.3,iron);
    b(26*t,11,270*t,3.6,8.4,3,iron);
-   for(let i=0;i<3;i++)b(26*t,13.6-i*2.5,272*t,2.2,1.97,1.2,[red,brass,0x50ecc0][i],i===(t===1?2:0)?1.3:0);
+
  }
- omnibus(b,11,39);omnibus(b,-11,-102);
+
  // Low arches on Southwark Bridge, iron lattice on the railway crossing.
  for(const [x,z,a,len,w,rail] of [[3948,-277,-.315,568,55,false],[4362,-154,-.31,584,76,true],[3130,-420,-.034,734,18,false]]){
    const q=local(g,x,rail?1148:1144,z,a);

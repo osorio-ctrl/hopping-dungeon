@@ -1,3 +1,5 @@
+import {fleet} from './vehicles.js';
+import {worldScale} from '../fauna/species.js';
 import {leviatham} from './motion.js';
 import {renderer} from './render.js';
 import {build,add,sub,unit,cross,mul} from './geometry.js';
@@ -24,7 +26,38 @@ const landmarks=[
  ['Autobús de dos pisos',5095,42,60,.18,-.59,1157],
  ['Torre en espiral',4587,-983,590,.26,-.76,1390]
 ];
-let floor;
+const trackTypes=[0,1,2,3,5,6,7,8];
+const vehicleViews=new Map([[16,4]]);
+for(const type of trackTypes){
+ vehicleViews.set(landmarks.length,type);
+ landmarks.push([fleet[type].name,5092,0,31,.26,-.72,1153]);
+}
+landmarks.push(['Tráfico · London Bridge',5092,0,151,.78,-.38,1154]);
+let floor,obstacle,traffic,tracked,followType;
+// Pivot toward the direction of travel if a facade or bridge portal would
+// occlude the vehicle. Return to the chosen orbit once the street opens up.
+function clearYaw(car,r){
+ const length=r*cos(elev),h=car.y+car.spec.h*.53;
+ for(let i=0;i<=12;i++){
+   const a=yaw-(yaw-Math.round(yaw/Math.PI)*Math.PI)*i/12;
+   const u=sin(car.yaw+a),v=cos(car.yaw+a);
+   let clear=true;
+   for(let t=2;t<=Math.min(240,length)+2;t+=2){
+     if(obstacle(car.x+t*u,h+t*Math.tan(elev),car.z+t*v)){clear=false;break}
+   }
+   if(clear)return a;
+ }
+ return yaw;
+}
+function targetCar(){
+ if(followType==null)return;
+ if(tracked&&traffic.cars.includes(tracked))return tracked;
+ tracked=traffic.cars.filter(c=>c.type===followType&&c.state==='road').sort((a,b)=>{
+   const rank=c=>Math.hypot(c.x-5092,c.z);
+   return rank(a)-rank(b);
+ })[0];
+ return tracked;
+}
 const width=x=>Math.min(1930,Math.max(180,(13100-x)*.25));
 
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
@@ -35,13 +68,29 @@ let lift, tissueY=95,playing=true,yaw=-.56,elev=.47,distance=1,station=6870,acro
 const names={submerge:'Inmersión',surface:'Emergiendo',Dive:'Océano',Drift:'Vuelo libre',Left:'Viraje a la izquierda',Right:'Viraje a la derecha',Side:'De lado',Back:'Boca arriba',Space:'Ascenso orbital',Peaks:'Entre cumbres',dive:'Inmersión',rise:'Salto entre nubes',invert:'Giro dorsal',plunge:'Descenso invertido',right:'Recuperación'};
 function camera(){
  const aspect=canvas.width/canvas.height,zoom=.39;
+ const car=targetCar();
+ if(car){
+   station=car.x;across=car.z;
+   const free=car.state!=='road';
+   const vertical=free?[0,1,0]:car.up;
+   const right=unit(cross(vertical,car.forward)),forward=cross(right,vertical);
+   const r=distance*Math.max(1,1.1/aspect)*(free?1.55:1);
+   const aim=add(car.pos,vertical,car.spec.h*.53-r*.027);
+   const a=free?yaw:clearYaw(car,r);
+   const dir=add(mul(add(mul(right,sin(a)),forward,cos(a)),cos(elev)),vertical,sin(elev));
+   $('along').value=station;
+   return {eye:add(aim,dir,r),aim,vertical,zoom,station,opacity:Math.max(0,+$('skin').value),cut:0};
+ }
  const {X,Y,Z,p}=sim.at(station);
  let vertical=[0,1,0],a=unit(sub(sim.at(14400).p,sim.at(0).p)),b=unit(cross(a,vertical));
  let aim=sim.at(6800).p;
  a=unit(cross(vertical,b));
  const scale=Math.min(2.12,Math.max(.96,1.12/aspect));
  let radius=distance*scale;
- if(city||eyeView){
+ if(followType!=null){
+   radius=340*scale;
+   aim=add(add(p,Y,1150),Z,across);vertical=Y;
+ }else if(city||eyeView){
    a=X;b=Z;vertical=Y;
    aim=add(add(p,Y,eyeView?tissueY:(lift??((floor(station,across)??deck(station))+Math.min(347,distance*.145)))),Z,across);
  }else radius=distance*Math.max(17600+Math.abs(sim.at(14400).p[1]-sim.at(0).p[1])*.77,20300/aspect);
@@ -52,11 +101,13 @@ function camera(){
  return {opacity:Math.max(0,skin),cut:skin<0?-skin:0,eye:add(aim,dir,radius),aim,vertical,zoom,station};
 }
 function focus(i){
+ followType=vehicleViews.get(i);tracked=null;
  city=i>=0;eyeView=i===-2||i<=-4;
  $('skin').value=(i===-4||i===-5)?'-1':eyeView?'.84':'.46';
  tissueY=95;lift=undefined;
  if(city){
    [,station,across,distance,elev,yaw,lift]=landmarks[i];
+   if(followType!=null){distance=fleet[followType].l*1.91;yaw=-.73;elev=.24}
  }else if(i===-4){station=4560;tissueY=-36;distance=3640;across=0;yaw=-.23;elev=-.19}
  else if(i===-5){station=7670;tissueY=-36;distance=4130;across=0;yaw=.16;elev=-.27}
  else if(i===-6){station=2920;tissueY=-107;distance=7420;across=0;yaw=-.61;elev=-.72}
@@ -73,10 +124,11 @@ landmarks.forEach(([name],i)=>$('place').add(new Option(name,i)));
 $('place').add(new Option('Recorrido por Londres',-3));
 $('place').onchange=()=>{const i=+$('place').value;if(i===-3)$('along').oninput();else focus(i)};
 $('along').oninput=()=>{
+ followType=tracked=null;
  if(!city){$('skin').value='.84';elev=.58;yaw=.32;distance=1500}
  lift=undefined;station=+$('along').value;across=0;city=true;eyeView=false;dirty=true;$('place').value=-3;
 };
-function zoom(k){distance=clamp(distance*k,city||eyeView?55:.22,city||eyeView?9700:2.3);dirty=true}
+function zoom(k){distance=clamp(distance*k,followType!=null?fleet[followType].l*.87:city||eyeView?12:.22,city||eyeView?9700:2.3);dirty=true}
 $('near').onclick=()=>zoom(.73);$('away').onclick=()=>zoom(1.37);
 function play(on){
  playing=on;
@@ -100,6 +152,7 @@ canvas.onlostpointercapture=e=>points.delete(e.pointerId);
 canvas.oncontextmenu=e=>e.preventDefault();
 const span=()=>{const [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y)};
 function pan(dx,dy){
+ followType=tracked=null;
  lift=undefined;const k=distance*.0015;
  station=clamp(station-k*(dx*cos(yaw)+dy*sin(yaw)),550,12350);
  across=clamp(across+k*(dx*sin(yaw)-dy*cos(yaw)),-width(station),width(station));
@@ -128,16 +181,20 @@ new ResizeObserver(()=>dirty=true).observe(canvas);
 async function start(){
  try{
  const model=build(await loadDorsal());
- floor=model.floor;
- const draw=renderer(canvas,model);
+ floor=model.floor;obstacle=model.city.obstacle;
+ const draw=renderer(canvas,model);traffic=model.traffic;
  let last=0,active;
  function frame(t){
    const dt=last?Math.min(.105,(t-last)/1000):0;last=t;
    if(playing)sim.step(dt*Number($('speed').value));
    if(playing||dirty){
+     model.advance(playing?dt*Number($('speed').value):0,sim.spine);
      draw(sim,camera());dirty=false;
      $('altura').textContent=(sim.height/1000).toFixed(1).replace('.',',')+' km';
-     $('stage').textContent=names[sim.stage||sim.mode];
+     const car=targetCar();
+     const detail=car?(car.state==='road'?Math.round(Math.max(0,car.speed)*3.6/worldScale)+' km/h':car.state==='fall'?'En caída':'Flotando'):
+       followType!=null?'Esperando vía libre':$('place').value==='26'?traffic.cars.filter(c=>c.state==='road').length+' en circulación':'';
+     $('stage').textContent=[names[sim.stage||sim.mode],detail].filter(Boolean).join(' · ');
      if(active!==sim.mode){
        active=sim.mode;
        for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===active));

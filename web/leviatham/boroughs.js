@@ -1,3 +1,4 @@
+import {lanes} from './lanes.js';
 // AccuCities TQ3280, CC BY-SA 4.0, see CREDITS.md. Sample the source
 // triangles in the whale's rest frame. Empty courtyards stay empty.
 import {embankment,streetFurniture,skyline} from './streets.js';
@@ -165,8 +166,24 @@ export function boroughs(g,parts){
    g.land.plant(40+floor(rand()*4),x,green[i]-.5,z,18+rand()*24,rand()*6.28,x);
    trees++;
  }
- const furniture=streetFurniture(g,{road,ground,owner,n,xAt,zAt});
+ // Keep the swept width of heavy vehicles clear of kerbs and street props.
+ const paths=lanes(road),clearance=new Uint8Array(size);
+ for(const lane of paths)for(const {x,z} of lane.nodes){
+   const i=floor((x-3000)/step)+n*floor((z+1300)/step);
+   for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+     const k=i+a+b*n;
+     if((xAt(k)-x)**2+(zAt(k)-z)**2<7.8**2)clearance[k]=1;
+   }
+ }
+ const furniture=streetFurniture(g,{road,ground,owner,n,xAt,zAt,clearance});
  embankment(g);
  g.detail=0;g.layer=0;
- return {plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
+ function obstacle(x,y,z){
+   const u=(x-5092+.19*z)/1.018,v=(z-.19*(x-5092))/1.018;
+   if(abs(abs(v)-159)<30&&abs(u)<55&&(abs(u)>9.6||y>1180))return true;
+   if(abs(v)<152&&abs(abs(u)-30)<10&&y>1240&&y<1264)return true;
+   const i=floor((x-3000)/step),j=floor((z+1300)/step);
+   return i>=0&&i<n&&j>=0&&j<n&&heights[i+j*n]>y-2;
+ }
+ return {obstacle,lanes:paths,plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
 }

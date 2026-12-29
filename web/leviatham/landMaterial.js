@@ -4,7 +4,7 @@ import {waterLighting} from '../anywater/lighting.js';
 // projection and the packing of the articulated spine differ.
 import {count} from './motion.js';
 
-export const attributes={site:0,tone:1,spray:2,base:3,placement:4};
+export const attributes={site:0,tone:1,spray:2,base:3,placement:4,carForward:5,carUp:6};
 export function landVertex(globe){
  return `
  in vec3 site;
@@ -12,6 +12,7 @@ export function landVertex(globe){
  in vec4 spray;
  in vec4 base;
  in vec2 placement;
+ in vec3 carForward,carUp;
  ${globe?`uniform vec4 course;
  uniform vec3 centres[${count}],tangents[${count}];
  uniform float clock;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
@@ -42,6 +43,15 @@ export function landVertex(globe){
      p=base.xyz+base.w*p;
    }else if(kind==5){
      p.z+=spray.y*(1.3*sin(p.x*1.78-clock*3.)+.6*sin(p.y*.2+clock*4.));
+   }
+   if(kind==33){
+     if(spray.z==5.){
+       float a=base.w;
+       p.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*(p.yz-spray.xy)+spray.xy;
+     }
+     vec3 side=cross(carUp,carForward);
+     p=base.xyz+mat3(side,carUp,carForward)*p;
+     detail.x=placement.x;detail.y=placement.y;
    }
    chart=p;
    float x=clamp(placement.y<0.?p.x:placement.y,0.,14400.);
@@ -131,6 +141,20 @@ export function landFragment(globe){
      float flow=texture(waterTile,uv).r+.34*texture(waterTile,uv*2.8).r;
      if(detail.y>.8&&flow<(detail.y-.8)*1.4)discard;
      col*=.69+.76*flow;
+   }else if(kind==33){
+     vec3 face=cross(dFdx(chart),dFdy(chart));
+     vec3 N=face*inversesqrt(max(1e-17,dot(face,face)));
+     float key=max(0.,dot(N,sun));
+     col*=detail.w*(vec3(.84,.81,.92)+vec3(.28,.27,.21)*key);
+     if(detail.z==1.)col=tint*1.36;
+     if(detail.z==2.)col=tint*(.68+detail.x*.97);
+     if(detail.z==3.||detail.z==4.)col=tint*(.54+1.32*step(.52,fract(detail.y*2.85+detail.z*.5)));
+     if(detail.z==6.)col=tint;
+     if(detail.z>=7.){
+       float phase=mod(detail.y,16.);
+       float activeLamp=phase<8.5?9.:phase<9.5?8.:7.;
+       col=tint*(activeLamp==detail.z?1.36:.17);
+     }
    }else if(kind==30){
      float slope=length(vec2(dFdx(detail.y),dFdy(detail.y)));
      float bubbles=texture(waterTile,chart.xz/403.+clock*.025).r;

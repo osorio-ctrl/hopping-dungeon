@@ -1,3 +1,4 @@
+import {addTraffic} from './traffic.js';
 import {hydraulics} from './hydraulics.js';
 import {leafPixels} from '../flora/leaves.js';
 import {waves} from './waves.js';
@@ -5,11 +6,13 @@ import {attributes,landVertex,landFragment} from './landMaterial.js';
 import {withinPatch} from './landscape.js';
 
 // [position, tint/material, normal or leaf card] plus [root/scale, yaw/pin].
-const layout=[[3,0],[4,3],[4,7],[4,0],[2,4]];
+// Non-vehicle draws alias the unused axes to the root to keep attribute
+// locations consistent on WebGL and Cesium without padding the plant data.
+const layout=motor=>[[3,0],[4,3],[4,7],[4,0],[2,4],[3,motor?6:0],[3,motor?9:0]];
 
 export function gardenViewer(gl,model,program,camera,bones){
- const flow=hydraulics(model);
- let last=0;
+ const flow=hydraulics(model),cars=addTraffic(model,flow);
+ model.advance=(dt,spine)=>{flow.update(dt,spine);cars?.update(dt,spine)};
  const header='#version 300 es\n'+camera;
  const shader=program(gl,header+landVertex(false),header+landFragment(false));
  gl.uniformBlockBinding(shader,gl.getUniformBlockIndex(shader,'Spine'),0);
@@ -35,12 +38,12 @@ export function gardenViewer(gl,model,program,camera,bones){
    const {mesh,roots}=p;
    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
    if(!meshes.has(mesh))meshes.set(mesh,buffer(mesh.points,gl.ARRAY_BUFFER,p.dynamic));
-   if(!instances.has(roots))instances.set(roots,buffer(roots));
-   layout.forEach(([n,offset],i)=>{
+   if(!instances.has(roots))instances.set(roots,buffer(roots,gl.ARRAY_BUFFER,p.motor));
+   layout(p.motor).forEach(([n,offset],i)=>{
      const instanced=i>2,slot=slots[i];
      gl.bindBuffer(gl.ARRAY_BUFFER,instanced?instances.get(roots):meshes.get(mesh));
      gl.enableVertexAttribArray(slot);
-     gl.vertexAttribPointer(slot,n,gl.FLOAT,false,instanced?24:44,4*offset);
+     gl.vertexAttribPointer(slot,n,gl.FLOAT,false,instanced?(p.motor?48:24):44,4*offset);
      gl.vertexAttribDivisor(slot,instanced?1:0);
    });
    if(mesh.indices)buffer(mesh.indices,gl.ELEMENT_ARRAY_BUFFER);
@@ -48,18 +51,22 @@ export function gardenViewer(gl,model,program,camera,bones){
    return {p,vao};
  });
  return (use,station,range,actor,cut)=>{
-   flow.update(actor.time-last,actor.spine);last=actor.time;
+
    if(cut)return;
    use(shader);gl.disable(gl.CULL_FACE);
    for(const {p,vao} of batches){
-     if(!withinPatch(p,station,range)||p.count===0)continue;
+     if(!withinPatch(p,station,range)||p.count===0||p.instances===0)continue;
+     if(p.motor){
+       gl.bindBuffer(gl.ARRAY_BUFFER,instances.get(p.roots));
+       gl.bufferSubData(gl.ARRAY_BUFFER,0,p.roots,0,p.instances*12);
+     }
      if(p.dynamic&&p.uploaded!==flow.version){
        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.get(p.mesh));
        gl.bufferSubData(gl.ARRAY_BUFFER,0,p.mesh.points,0,p.mesh.indices?p.mesh.points.length:p.count*11);
        p.uploaded=flow.version;
      }
      gl.bindVertexArray(vao);
-     if(p.mesh.indices)gl.drawElementsInstanced(gl.TRIANGLES,p.mesh.indices.length,gl.UNSIGNED_INT,0,p.roots.length/6);
+     if(p.mesh.indices)gl.drawElementsInstanced(gl.TRIANGLES,p.mesh.indices.length,gl.UNSIGNED_INT,0,p.instances??p.roots.length/6);
      else gl.drawArraysInstanced(gl.TRIANGLES,0,p.count??p.mesh.points.length/11,p.roots.length/6);
    }
    gl.enable(gl.CULL_FACE);
@@ -67,7 +74,7 @@ export function gardenViewer(gl,model,program,camera,bones){
 }
 
 export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume){
- const flow=hydraulics(model);
+ const flow=hydraulics(model),cars=addTraffic(model,flow);
  const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:landVertex(true),
    fragmentShaderSource:landFragment(true),attributeLocations:attributes});
  const sheet=new C.Texture({context,source:{arrayBufferView:leafPixels(),width:1024,height:1024},
@@ -94,18 +101,22 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    const {mesh,roots}=p;
    const indexBuffer=mesh.indices?C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
      typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;
-   const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout.map(([n,offset],index)=>({
-     index,vertexBuffer:buffer(index>2?roots:mesh.points,p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
-     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?24:44,instanceDivisor:index>2?1:0}))});
+   const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor).map(([n,offset],index)=>({
+     index,vertexBuffer:buffer(index>2?roots:mesh.points,index>2?p.motor:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
+     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor?48:24):44,instanceDivisor:index>2?1:0}))});
    const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:roots.length/6});
    return {p,cmd};
  });
  return {
-   flow,
+   flow,cars,
    draw(list,station,distance){
      if(distance>52000)return;
-     for(const {p,cmd} of batches)if(withinPatch(p,station,distance)&&p.count!==0){
+     for(const {p,cmd} of batches)if(withinPatch(p,station,distance)&&p.count!==0&&p.instances!==0){
+       if(p.motor){
+         cmd.instanceCount=p.instances;
+         buffers.get(p.roots).copyFromArrayView(p.roots.subarray(0,p.instances*12));
+       }
        if(p.dynamic&&p.uploaded!==flow.version){
          const data=p.mesh.points;
          cmd.count=p.count;
