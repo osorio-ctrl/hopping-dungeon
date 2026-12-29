@@ -1,6 +1,7 @@
 import {plus,times,normal,cross,dot} from './steps.js';
 import {Pilot,tricks,night,limit,mix,unit} from './pilot.js';
 import {pick,Climber} from './grip.js';
+import {Runner} from './bounds.js';
 import {skinRenderer} from './rider.js';
 
 const $=id=>document.getElementById(id);
@@ -8,41 +9,47 @@ const {sin,cos}=Math;
 export function studio(canvas,action,orbit,scale){
  const keys=new Set(),climber=new Climber(),sky=night($('mist'));
  let pilot,manual=false,actor,loading,last,near=false,choosing=false,notice='',expiry=0;
- let chase,previous,view;
+ let chase,previous,view,rabbit=false;
+ const actions={0:'Reposo',3:'Rascarse',4:'Comer',6:'Aseo',7:'Dormir'};
  function tip(text,duration=2800){notice=text;expiry=performance.now()+duration}
  function loadMage(){
    if(actor||loading)return;
    loading=true;
    let file=window.HD_FILES?.['mage/maga.glb'];
    if(!file&&parent!==window)try{file=parent.HD_FILES?.['mage/maga.glb']}catch{}
-   fetch(file||'./mage/maga.glb').then(r=>{
+   (window.mageBytes?window.mageBytes():fetch(file||'./mage/maga.glb').then(r=>{
      if(!r.ok)throw Error('Maga '+r.status);
      return r.arrayBuffer();
-   }).then(bytes=>{
+   })).then(bytes=>{
      actor=skinRenderer(canvas.getContext('webgl2'),new Uint8Array(bytes));
    }).catch(err=>{console.error(err);tip('No se pudo cargar la maga. Pulsa ⌂ para reintentar.',10000)}).finally(()=>loading=false);
  }
  function setView(close){
    near=close;choosing=false;orbit();chase=null;
-   $('follow').textContent=near?'Ver polilla':'Ver maga';
+   $('follow').textContent=near?(rabbit?'Ver conejo':'Ver polilla'):'Ver maga';
    $('relocate').setAttribute('aria-pressed','false');
  }
- function enter(mode){
+ function enter(mode,isRabbit){
+   rabbit=isRabbit;
    manual=mode===5;
-   keys.clear();pilot=manual||mode===1?new Pilot(!manual):null;
+   keys.clear();pilot=rabbit?(manual?new Runner():null):manual||mode===1?new Pilot(!manual):null;
    $('mist').hidden=!manual;$('flightDeck').hidden=!manual;
-   $('autoMove').hidden=mode!==1;
+   $('autoMove').hidden=rabbit||mode!==1;
    document.body.classList.toggle('manual',manual);
    if(manual){
+     $('drive').textContent=rabbit?'CORRER · WASD':'VUELO · WASD';
+     $('move').replaceChildren(new Option(rabbit?'Acciones…':'Maniobras…',''));
+     for(const [key,label] of Object.entries(rabbit?actions:tricks))$('move').add(new Option(label,key));
+     $('loop').textContent=rabbit?'Reposo':'Loop';
      setView(false);actor?.reset();loadMage();climber.attach(null);
      previous=null;last=null;
-     tip('Toca cualquier parte de la polilla para sujetarte. Arrastra para girar.',5200);
+     tip('Toca cualquier parte del animal para sujetarte. Arrastra para girar.',5200);
    }
  }
  function launch(){
    if($('pause').textContent==='▶')$('pause').click();
    pilot.toggle();
-   if(!pilot.takeoff)tip('Descendiendo · La maga conserva el agarre');
+   if(!rabbit&&!pilot.takeoff)tip('Descendiendo · La maga conserva el agarre');
  }
  function command(name){
    pilot.command(name);
@@ -56,9 +63,9 @@ export function studio(canvas,action,orbit,scale){
  }
  $('go').onclick=()=>{if($('pause').textContent==='▶')$('pause').click();action(5)};
  $('take').onclick=launch;
- $('loop').onclick=()=>command('loop');$('flip').onclick=()=>command('invert');
+ $('loop').onclick=()=>command(rabbit?'0':'loop');$('flip').onclick=()=>command(rabbit?'4':'invert');
  $('follow').onclick=()=>setView(!near);
- $('quit').onclick=()=>action(4);
+ $('quit').onclick=()=>action(rabbit?0:4);
  $('hold').onclick=()=>$('pause').click();
  $('more').onclick=()=>scale(.8);$('less').onclick=()=>scale(1.25);
  $('home').onclick=()=>{climber.attach(null);actor?.reset();setView(true);loadMage()};
@@ -66,7 +73,7 @@ export function studio(canvas,action,orbit,scale){
    if(choosing){setView(false);return}
    if(near)setView(false);
    choosing=true;$('relocate').setAttribute('aria-pressed','true');
-   tip('Toca un mechón, un ala, una pata o una antena.',7000);
+   tip(rabbit?'Toca cualquier parte del conejo.':'Toca un mechón, un ala, una pata o una antena.',7000);
  };
  for(const b of document.querySelectorAll('[data-key]')){
    const code=b.dataset.key;
@@ -79,7 +86,7 @@ export function studio(canvas,action,orbit,scale){
  function key(e){
    if(!manual)return false;
    if(e.target.tagName==='SELECT'&&e.code!=='Escape')return true;
-   if(e.code==='Escape'){action(4);return true}
+   if(e.code==='Escape'){action(rabbit?0:4);return true}
    const toggles={Space:launch,KeyC:()=>$('follow').click(),KeyL:()=>$('loop').click(),KeyI:()=>$('flip').click(),KeyP:()=>$('hold').click()};
    if(toggles[e.code]){e.preventDefault();if(!e.repeat)toggles[e.code]();return true}
    if(/^(Arrow|Key[WASDQE]|Shift)/.test(e.code)){e.preventDefault();keys.add(e.code)}
@@ -88,7 +95,7 @@ export function studio(canvas,action,orbit,scale){
  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
  function advance(dt){
    if(!pilot)return;
-   const input={turn:axis('KeyA','KeyD'),pitch:axis('KeyW','KeyS')*.89,bank:axis('KeyQ','KeyE'),boost:keys.has('ShiftLeft')||keys.has('ShiftRight')};
+   const input={turn:axis('KeyA','KeyD')+(rabbit?axis('KeyQ','KeyE'):0),pitch:axis('KeyW','KeyS')*.89,bank:axis('KeyQ','KeyE'),boost:keys.has('ShiftLeft')||keys.has('ShiftRight')};
    for(let left=dt;left>0;){
      const step=Math.min(1/90,left);pilot.step(step,input);left-=step;
    }
@@ -98,13 +105,13 @@ export function studio(canvas,action,orbit,scale){
    if(!manual||!last)return;
    const r=canvas.getBoundingClientRect();
    const g=pick(last,view,2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height);
-   if(!g){tip('Toca directamente la superficie de la polilla.');return}
+   if(!g){tip('Toca directamente la superficie del animal.');return}
    climber.attach(g);actor?.reset();setView(true);tip('Agarre fijado · Arrastra para girar la cámara');
  }
  function camera(cam,scene,dt,yaw,elev,zoom,paused){
    if(!pilot)return;
    const B=pilot.basis;
-   const angle=pilot.cameraYaw+(manual?1.04+pilot.air*1.79:.47)+yaw;
+   const angle=pilot.cameraYaw+(rabbit?.89:manual?1.04+pilot.air*1.79:.47)+yaw;
    const pitch=limit((manual?.33:.54)+elev,-1.52,1.52);
    let eye=B.local([sin(angle)*cos(pitch),sin(pitch),cos(angle)*cos(pitch)]);
    let right=B.local([cos(angle),0,-sin(angle)]);
@@ -115,6 +122,10 @@ export function studio(canvas,action,orbit,scale){
    const air=pilot.air;
    cam.radius=zoom*Math.max(48+18*air,(59+42*air)/cam.aspect);
    cam.focus=[0,8*(1-air),-13+10*air];
+   if(rabbit){
+     cam.radius=zoom*Math.max(40,40/cam.aspect);
+     cam.focus=[0,19+18*air-4*scene.motion.eat,2];
+   }
    last=scene;
    const grab=climber.step(scene,dt,axis('ArrowRight','ArrowLeft'),axis('ArrowUp','ArrowDown'),previous||{right,up});
    const rider=actor?.pose(grab,pilot,dt,scene.clock);
@@ -140,8 +151,13 @@ export function studio(canvas,action,orbit,scale){
    $('take').textContent=pilot.takeoff?'Aterrizar':'Despegar';
    $('hold').textContent=paused?'Seguir':'Pausa';
    $('flip').textContent=pilot.inverted?'Enderezar':'Invertir';
+   if(rabbit){
+     $('take').textContent='Saltar';$('flip').textContent='Comer';
+     const state=pilot.leap?'Salto':Math.abs(pilot.speed)>.6?'Carrera':actions[pilot.action];
+     $('instruments').textContent=state+' · '+Math.round(10*pilot.position[1])+' m · '+Math.round(10*Math.abs(pilot.speed))+' m/s';
+   }
    $('tips').textContent=performance.now()<expiry?notice:climber.blocked?'Sin pelo al alcance · Toca otro punto o pulsa ⌂':climber.to?'Cambiando de mano · '+climber.count+' pasos':
-     'WASD volar · Q/E inclinar · Mayús acelerar · Flechas trepar · C cámara';
+     rabbit?'WASD mover · Espacio saltar · Flechas trepar · C cámara':'WASD volar · Q/E inclinar · Mayús acelerar · Flechas trepar · C cámara';
    return rider;
  }
  return {enter,advance,key,tap,camera,get pilot(){return pilot},paint:(cam,pose)=>{if(pose)actor.draw(cam,pose.matrices)}};

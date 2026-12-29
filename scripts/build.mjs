@@ -29,5 +29,12 @@ if(!gallery.includes(viewer))throw Error('Missing bestiary entry point');
 await writeFile(site+'/mar.html',gallery.replace(viewer,
   '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
   '<script type="module" src="'+imports['./fauna/gallery.js']+'"></script>'));
+// The prey viewer is opened as its own document from the boss picker.
+const prey=await readFile(site+'/polilla.html','utf8');
+const preyEntry='<script type="module" src="./moth/viewer.js"></script>';
+if(!prey.includes(preyEntry))throw Error('Missing prey entry point');
+await writeFile(site+'/polilla.html',prey.replace(preyEntry,
+  '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
+  '<script type="module" src="'+imports['./moth/viewer.js']+'"></script>'));
 await cp('node_modules/cesium/Build/Cesium',site+'/cesium',{recursive:true});
 await cp('node_modules/cesium/LICENSE.md',site+'/cesium/LICENSE.md');

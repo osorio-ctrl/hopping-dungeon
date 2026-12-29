@@ -10,7 +10,7 @@ layout(location=5) in vec3 c;
 layout(location=6) in vec4 pigment;
 uniform vec3 right,up,eye,focus;
 uniform float floorY,wallZ,perched;
-uniform vec3 guard;
+uniform vec3 guard,habit;
 uniform float radius,aspect,clock,flight,fold,pitch,breath,openPose;
 out vec3 color;
 out vec3 headPoint;
@@ -23,7 +23,7 @@ void main(){
  vec3 n=normalize(mat3(normalize(a),normalize(b),normalize(c))*face);
  headPoint=id==4?p:vec3(0.);
  float ao=1.,t=clock,s=sign(origin.x);
- terrain=float(max(0,id-8));
+ terrain=id==9||id==10?float(id-8):id==11?-1.:0.;
  if(id==1||id==2){
    float rear=id==2?1.:0., x=abs(p.x)-4.;
    // Keep one bending frame wherever the two wing sheets overlap.
@@ -63,10 +63,14 @@ void main(){
  }
  if(id>=4&&id<=7){
    if(id==5){
+     float sweep=s<0.?habit.y:habit.z;
+     vec2 pivot=vec2(3.1*s,8.1);
+     p.xy=rot(-s*sweep*1.03)*(p.xy-pivot)+pivot;
+     p.z+=sweep*max(0.,abs(p.x)-3.)*.28;
      p.xy=rot(s*(.075*sin(t*2.1+s*.5)+flight*.06*sin(4.4*t)))*(p.xy-vec2(0,6))+vec2(0,6);
      ao=.93;
    }
-   p.yz=rot(.046*sin(1.75*t)-.07)*(p.yz-vec2(2,7))+vec2(2,7);
+   p.yz=rot(.046*sin(1.75*t)-.07-habit.x)*(p.yz-vec2(2,7))+vec2(2,7);
  }
  if(id<8){
    p.y+=breath;
@@ -112,12 +116,24 @@ in vec3 color;
 in vec3 headPoint;
 in vec3 pos;
 flat in float terrain;
-uniform vec3 toes[6];
+uniform vec3 toes[6],holes[8];
+uniform float cutRadius,inside;
+uniform int impacts;
 uniform float pitch;
 uniform vec3 eye;
 out vec4 outColor;
 void main(){
  vec3 rgb=color;
+ if(terrain==0.){
+   if(inside>.5)discard;
+   vec3 voxel=floor(pos*1.6+.5)/1.6;
+   for(int i=0;i<8;i++){
+     if(i>=impacts)break;
+     float dist=distance(voxel,holes[i]);
+     if(dist<cutRadius)discard;
+     if(dist<cutRadius+.86)rgb=mix(rgb,vec3(.51,.15,.23),.8);
+   }
+ }
  // Paint only the overlapping cheek pixels inside the compound eye.
  if(abs(headPoint.x)>3.&&headPoint.z>12.){
    vec3 q=vec3(abs(headPoint.x),headPoint.yz)-vec3(6.36,3.55,15.65);
@@ -193,7 +209,8 @@ export function renderer(canvas){
    for(const [name,value] of Object.entries({...uniforms,aspect:w/h})){
      if(!locations.has(name))locations.set(name,gl.getUniformLocation(program,name));
      const u=locations.get(name);
-     if(typeof value==='number')gl.uniform1f(u,value);else gl.uniform3fv(u,value);
+     if(name==='impacts')gl.uniform1i(u,value);
+     else if(typeof value==='number')gl.uniform1f(u,value);else gl.uniform3fv(u,value);
    }
    still(model);motion(new Float32Array(extra));
  };

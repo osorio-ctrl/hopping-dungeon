@@ -110,25 +110,59 @@ body.manual #flightDeck{background:linear-gradient(#08061788,transparent 19%)}
  #flightDeck .pad button{min-height:26px}#deckBottom{padding-top:0}
  #autoMove{top:62px}
 }
+#species{width:auto;font:600 13px system-ui;padding:0 13px;color:#a5e4e2;border-color:#9cdfd899;background:#16303c}
+#anatomy{position:absolute;right:clamp(18px,3vw,46px);top:calc(clamp(18px,3vw,46px) + 48px);gap:5px}
+#anatomy button{font-size:12px;padding:0 10px;min-height:31px}
+#anatomy button[aria-pressed=true]{background:#a5e4e2}
+#actions .row{justify-content:center;gap:5px}
+#actions button{padding:0 10px}
+#actions #detail{text-align:center;white-space:normal}
+#autoMove{top:125px}
+body.manual #anatomy{display:none}
+body.hit #model{cursor:crosshair}
+@media(max-width:1250px){
+ footer{padding:16px 20px 72px}#actions{bottom:15px;width:100%;gap:4px}#detail{display:none}
+}
+@media(max-width:850px){
+ header{display:block;padding:14px}header nav{margin-top:10px}header a,#species,#go{font-size:12px;padding:0 8px;min-height:32px}
+ #face{position:absolute;right:14px;top:16px}
+ #anatomy{top:60px;right:14px;flex-direction:column;align-items:end}
+ #autoMove{top:160px;right:14px}
+ h1{font-size:28px}.sub{font-size:14px}
+}
+@media(max-width:580px){
+ footer{padding:10px 12px 91px}#actions .row{flex-wrap:wrap;max-width:365px}
+ #actions button{font-size:11px;padding:0 9px;min-height:32px}
+ #anatomy{top:6px;right:60px;flex-direction:row}
+ #anatomy button{font-size:11px;padding:0 7px;min-height:27px}
+ small{font-size:8px;max-width:44%;letter-spacing:.04em}header nav{gap:4px;flex-wrap:wrap}
+ #autoMove{top:145px}
+}
+@media(max-height:510px){
+ #actions{bottom:6px}footer{padding:6px 12px 44px}#variant,#pattern{display:none}
+ header{display:flex}#face{position:static}#anatomy{top:56px;flex-direction:row}
+}
 </style></head>
 <body>
 <div id="sky" aria-hidden="true"></div>
 <canvas id="mist" hidden aria-hidden="true"></canvas>
 <canvas id="model" tabindex="0" aria-label="Modelo 3D de la polilla. Arrastra para girar y usa la rueda o dos dedos para acercar."></canvas>
 <header>
-<div><small>Bestiario de jefes &nbsp; / &nbsp; Presa 01</small>
-<h1>Polilla gigante</h1>
-<div class="sub">Leviatham lechuza <b>✦</b> <span id="span"></span> de envergadura</div></div>
+<div><small id="entry">Bestiario de jefes &nbsp; / &nbsp; Presa 01</small>
+<h1 id="speciesName">Polilla gigante</h1>
+<div class="sub">Leviatham lechuza <b>✦</b> <span id="span"></span><span id="measure"> de envergadura</span></div></div>
 <nav aria-label="Navegación">
+<button id="species">Conejo ›</button>
 <button id="go">Pilotar</button>
 <a id="switchWhale" href="./leviatham.html">‹ &nbsp; Ballena</a>
 <a id="backMap" href="./index.html">Volver al mapa</a>
 <button id="face" aria-label="Ver rostro" title="Ver rostro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg></button>
 </nav></header>
+<nav id="anatomy" aria-label="Anatomía y daño"><button id="hurt" aria-pressed="false">Dañar</button><button id="inside" aria-pressed="false">Interior</button><button id="heal" title="Restaurar la criatura" hidden>Curar</button></nav>
 <footer>
 <div><div id="variant" aria-live="polite"><span id="name"></span><span id="pattern"></span></div><div id="swatches" class="row" role="group" aria-label="Color y patrón"></div></div>
 <nav id="actions" aria-label="Movimiento"><div id="detail">Arrastra para girar · Rueda para acercar</div>
-<div class="row"><button data-mode="0">Extender</button><button data-mode="1">Volar</button><button data-mode="2">Caminar</button><button data-mode="3">Trepar</button><button data-mode="4">Posarse</button></div>
+<div class="row"><button data-mode="0">Extender</button><button data-mode="1">Volar</button><button data-mode="2">Caminar</button><button data-mode="3">Trepar</button><button data-mode="4">Posarse</button><button data-mode="6">Aseo</button><button data-mode="7">Dormir</button></div>
 </nav>
 <div class="tools">
 <select id="rate" aria-label="Velocidad"><option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
@@ -144,7 +178,7 @@ body.manual #flightDeck{background:linear-gradient(#08061788,transparent 19%)}
 <nav><button id="follow">Ver maga</button><button id="relocate">Elegir agarre</button><button id="hold">Pausa</button><button id="quit">Salir</button></nav>
 </div>
 <div id="deckBottom">
-<div class="pad"><b>VUELO · WASD</b>
+<div class="pad"><b id="drive">VUELO · WASD</b>
 <button data-key="KeyW" aria-label="Subir">↑</button><button data-key="KeyA" aria-label="Izquierda">←</button>
 <button data-key="KeyS" aria-label="Bajar">↓</button><button data-key="KeyD" aria-label="Derecha">→</button>
 <button data-key="KeyQ" class="smallKey">Q</button><button data-key="ShiftLeft" class="smallKey" aria-label="Acelerar">×2</button><button data-key="KeyE" class="smallKey">E</button></div>

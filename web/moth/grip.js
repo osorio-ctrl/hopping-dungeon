@@ -16,7 +16,7 @@ export function vertex(data,j,index,state){
  let x=data[j]+a*data[j+3]+b*data[j+6]+c*data[j+9];
  let y=data[j+1]+a*data[j+4]+b*data[j+7]+c*data[j+10];
  let z=data[j+2]+a*data[j+5]+b*data[j+8]+c*data[j+11];
- if(id===8)return [x,y,z];
+ if(id===8||state.rabbit)return [x,y,z];
  const s=sign(data[j]);
  if(id===1||id===2){
    const rear=id-1,r=abs(x)-4;
@@ -45,13 +45,17 @@ export function vertex(data,j,index,state){
  }
  if(id>=4&&id<=7){
    if(id===5){
+     const sweep=state.habit?.[s<0?1:2]||0,phi=-s*sweep*1.03;
+     const ox=x-3.1*s,oy=y-8.1;
+     x=3.1*s+cos(phi)*ox-sin(phi)*oy;y=8.1+sin(phi)*ox+cos(phi)*oy;
+     z+=sweep*Math.max(0,abs(x)-3)*.28;
      const a=s*(.075*sin(t*2.1+s*.5)+F*.06*sin(4.4*t));
      [x,y]=[cos(a)*x-sin(a)*(y-6),6+sin(a)*x+cos(a)*(y-6)];
    }
-   const v=rotate([x,y-2,z-7],.046*sin(1.75*t)-.07);
+   const v=rotate([x,y-2,z-7],.046*sin(1.75*t)-.07-(state.habit?.[0]||0));
    y=v[1]+2;z=v[2]+7;
  }
- return [x,y+state.breath,z];
+ return rotate([x,y+state.breath,z],state.pitch||0);
 }
 
 export function sample(grip,scene){
@@ -62,6 +66,7 @@ export function sample(grip,scene){
  const id=data[j+15];
  // Tufts lean backwards. Use the supporting surface for the suspension
  // direction so the camera and the climber don't follow individual bristles.
+ if(scene.rabbit)return {p,n,id};
  if(id===3||id===7){
    const [x,y,z]=p;
    const head=id===7,tail=!head&&z< -9;
@@ -104,7 +109,9 @@ export function pick(scene,cam,x,y){
 export function nextTuft(scene,from,dir){
  let best=Infinity,out=null;
  for(const model of [scene.model,scene.legs||[]])for(let j=0;j<model.length;j+=16){
-   const id=model[j+15],leg=id===8;
+   const id=model[j+15],leg=model===scene.legs;
+   if(scene.rabbit&&id!==3)continue;
+   if(leg&&id!==8)continue;
    if(leg?Math.hypot(model[j+6],model[j+7],model[j+8])>.9:id!==3&&id!==7)continue;
    const root=[model[j],model[j+1]+(leg?0:scene.breath),model[j+2]];
    if(norm(minus(root,from.p))>8)continue;
@@ -117,6 +124,7 @@ export function nextTuft(scene,from,dir){
  return out;
 }
 export function startGrip(scene){
+ if(scene.rabbit)return scene.home;
  return nextTuft(scene,{p:[0,6.5+scene.breath,18],n:[0,0,1]},[0,0,1]);
 }
 export class Climber{

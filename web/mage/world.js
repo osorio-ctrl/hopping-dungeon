@@ -37,20 +37,21 @@ export function mage(C,scene,query,widget,inLake){
     else child.src='./mar.html?grupo='+group;
     child.focus();
   };
-  function openBoss(moth){
+  function openBoss(moth,rabbit=false){
     widget.useDefaultRenderLoop=false;
     flyout.hidden=false;close.hidden=true;
-    child.title=moth?'Polilla gigante':'Leviatham ballena';
+    child.title=rabbit?'Conejo gigante':moth?'Polilla gigante':'Leviatham ballena';
     const page=moth?window.HD_MOTH:window.HD_WHALE;
-    if(page)child.srcdoc=page;
+    if(page)child.srcdoc=rabbit?page.replace('<body>','<body data-prey="rabbit">'):page;
     else {
       child.removeAttribute('srcdoc');
-      child.src=moth?'./polilla.html':'./leviatham.html';
+      child.src=rabbit?'./polilla.html#conejo':moth?'./polilla.html':'./leviatham.html';
     }
     child.focus();
   }
   for(const id of ['whaleEntry','pickWhale'])document.getElementById(id).onclick=()=>openBoss(false);
   for(const id of ['mothEntry','pickMoth'])document.getElementById(id).onclick=()=>openBoss(true);
+  for(const id of ['rabbitEntry','pickRabbit'])document.getElementById(id).onclick=()=>openBoss(true,true);
   inspect.onclick=()=>{
     close.hidden=false;child.title='Maga de rubí';
     const name=menu.value||active||'Idle';
