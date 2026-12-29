@@ -25,7 +25,7 @@ export function mage(C,scene,query,widget,inLake){
   let grid,equipment,actor,active,failed=false,rig,step,debug,clock=0,orientation,recovery=0;
   const frame=new C.Matrix4(),turn=new C.Matrix3(),origin=new C.Cartesian3();
   const flyout=document.getElementById('mageView'),child=flyout.querySelector('iframe');
-  const boss=document.getElementById('bossView'),close=document.getElementById('closeMage');
+  const close=document.getElementById('closeMage');
   const sea=document.getElementById('seaView');
   sea.onclick=()=>openFauna('mar');
   document.getElementById('birdView').onclick=()=>openFauna('aves');
@@ -37,14 +37,20 @@ export function mage(C,scene,query,widget,inLake){
     else child.src='./mar.html?grupo='+group;
     child.focus();
   };
-  boss.onclick=()=>{
+  function openBoss(moth){
     widget.useDefaultRenderLoop=false;
     flyout.hidden=false;close.hidden=true;
-    child.title='Leviatham';
-    if(window.HD_WHALE)child.srcdoc=window.HD_WHALE;
-    else child.src='./leviatham.html';
+    child.title=moth?'Polilla gigante':'Leviatham ballena';
+    const page=moth?window.HD_MOTH:window.HD_WHALE;
+    if(page)child.srcdoc=page;
+    else {
+      child.removeAttribute('srcdoc');
+      child.src=moth?'./polilla.html':'./leviatham.html';
+    }
     child.focus();
-  };
+  }
+  for(const id of ['whaleEntry','pickWhale'])document.getElementById(id).onclick=()=>openBoss(false);
+  for(const id of ['mothEntry','pickMoth'])document.getElementById(id).onclick=()=>openBoss(true);
   inspect.onclick=()=>{
     close.hidden=false;child.title='Maga de rubí';
     const name=menu.value||active||'Idle';
@@ -69,6 +75,9 @@ export function mage(C,scene,query,widget,inLake){
   };
   window.addEventListener('message',e=>{
     if(flyout.hidden||e.source!==child.contentWindow)return;
+    if(close.hidden&&['whale','moth'].includes(e.data?.bossPage)){
+      openBoss(e.data.bossPage==='moth');return;
+    }
     if(e.data?.trackLeviatham&&close.hidden){
       close.click();document.getElementById('trackBoss').click();return;
     }

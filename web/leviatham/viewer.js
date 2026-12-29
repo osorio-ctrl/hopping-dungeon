@@ -196,6 +196,7 @@ window.onkeydown=e=>{
  if(e.key==='Escape'){hide(false);focus(-1)}
  if(city)pan((e.key==='a'?1:e.key==='d'?-1:0)*32,(e.key==='s'?1:e.key==='w'?-1:0)*32);
 };
+if(parent!==window)$('switchMoth').onclick=e=>{e.preventDefault();parent.postMessage({bossPage:'moth'},'*')};
 if(parent!==window)$('exit').onclick=e=>{e.preventDefault();parent.postMessage({closeMage:true},'*')};
 if(location.protocol==='file:'&&parent===window)$('exit').hidden=true;
 new ResizeObserver(()=>dirty=true).observe(canvas);

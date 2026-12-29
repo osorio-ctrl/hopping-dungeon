@@ -25,12 +25,16 @@ export function gameMenu(pause){
   toggle.onclick=()=>show(panel.hidden);
   $('resume').onclick=()=>show(false);
   panel.onclick=e=>{if(e.target===panel)show(false)};
-  $('whaleEntry').onclick=()=>location.assign('./leviatham.html');
-  $('mothEntry').onclick=()=>location.assign('./polilla.html');
+  const choices=$('bossChoices'),boss=$('bossView');
+  boss.onclick=()=>{
+    choices.hidden=!choices.hidden;
+    boss.setAttribute('aria-expanded',String(!choices.hidden));
+    if(!choices.hidden)choices.scrollIntoView({block:'nearest'});
+  };
   $('openMagic').onclick=()=>$('grimoire').click();
   $('writeMode').onclick=()=>$('aim').click();
   $('closeClimate').onclick=()=>$('weather').click();
-  for(const id of ['grimoire','writeMode','weather','cloud','inspect','seaView','birdView','bossView','leaves','freeCamera','help','near','far','travelHere'])
+  for(const id of ['grimoire','writeMode','weather','cloud','inspect','seaView','birdView','whaleEntry','mothEntry','pickWhale','pickMoth','leaves','freeCamera','help','near','far','travelHere'])
     $(id).addEventListener('click',()=>show(false));
   return {get open(){return !panel.hidden},toggle:toggle.onclick};
 }

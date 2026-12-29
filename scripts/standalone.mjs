@@ -36,6 +36,8 @@ for(const file of ['approximateTerrainHeights.json',...(await readdir(cesium+'As
 const engine=await text(cesium+'Cesium.js');
 const portable=engine.replace(/importScripts\("\$\{\w+\(CESIUM_WORKERS\)\}"\);/,()=>'${CESIUM_WORKERS};');
 if(engine===portable)throw Error('Revisar empaquetado de workers de Cesium');
+const mothCode=await bundle('moth/viewer.js');
+const mothPage=(await text('web/polilla.html')).replace('<script type="module" src="./moth/viewer.js"></script>',()=>'<script>'+mothCode+'</script>');
 const setup=`
 const staticJson=${JSON.stringify(assets)};
 const fetchJson=Cesium.Resource.prototype.fetchJson;
@@ -47,6 +49,7 @@ Cesium.Resource.prototype.fetchJson=function(...args){
 window.HD_FILES=${JSON.stringify(files)};
 window.HD_SEA=${JSON.stringify(seaPage)};
 window.HD_WHALE=${JSON.stringify(whalePage)};
+window.HD_MOTH=${JSON.stringify(mothPage)};
 window.HD_MAGE=${JSON.stringify(magePage.replace(files["mage/maga.glb"].split(",")[1],"EMBED_MODEL"))}.replace("EMBED_MODEL",window.HD_FILES["mage/maga.glb"].split(",")[1]);
 window.HD_LOGO=${JSON.stringify(await url(cesium+'Assets/Images/ion-credit.png'))};
 window.HD_WORKERS={};

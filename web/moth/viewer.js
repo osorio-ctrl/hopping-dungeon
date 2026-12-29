@@ -8,6 +8,10 @@ function showError(e){
  $('err').hidden=false;$('err').textContent=e.message;
 }
 function viewer(){
+ if(parent!==window){
+   $('switchWhale').onclick=e=>{e.preventDefault();parent.postMessage({bossPage:'whale'},'*')};
+   $('backMap').onclick=e=>{e.preventDefault();parent.postMessage({closeMage:true},'*')};
+ }
  const draw=renderer(canvas);
  $('span').textContent=(moth.wingspan/1000).toLocaleString('es-ES')+' km';
  for(let i=1;i<=145;i++){

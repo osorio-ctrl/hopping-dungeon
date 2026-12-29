@@ -36,7 +36,10 @@
   <h3>Personaje y entorno</h3>
   <div id="characterTools"></div>
   <h3>Leviatham</h3>
-  <div class="options"><button id="trackBoss">Seguir en vivo</button><button id="bossView">Bestiario</button><button id="inkView">Agua SPH</button></div>
+  <div class="options"><button id="trackBoss">Seguir en vivo</button><button id="bossView" aria-controls="bossChoices" aria-expanded="false">Bestiario ▾</button><button id="inkView">Agua SPH</button></div>
+  <div id="bossChoices" class="options" hidden style="margin-top:7px" role="group" aria-label="Elegir criatura">
+   <button id="pickWhale">Ballena</button><button id="pickMoth" style="color:#ffda96;border-color:#ffda9680">Polilla gigante</button>
+  </div>
   <div class="options" style="margin-top:7px">
    <select id="bossAction" aria-label="Maniobra de Leviatham" style="background:#152c46;color:#edf7ff;border:1px solid #47647d">
     <option value="Dive">Inmersión y salida</option>
