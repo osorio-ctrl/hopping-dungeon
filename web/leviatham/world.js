@@ -137,6 +137,7 @@ export function worldBoss(C,scene,water){
    },
    locate(ms){utc=ms;boss.pose=migration(ms);},
    draw(player,dt){
+     boss.crest=0;
      const p=boss.pose;
      C.Cartesian3.fromDegrees(p.lon,p.lat,p.z,C.Ellipsoid.WGS84,centre);
      const range=C.Cartesian3.distance(scene.camera.positionWC,centre);
@@ -172,6 +173,11 @@ export function worldBoss(C,scene,water){
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
+     if(range<56000){
+       // The secondary mesh carries a 1.2 m z-fighting offset, not depth.
+       const level=cmd.gardens.flow.seaAt(along,side)[0];
+       if(Math.abs(level)>=1.4)boss.crest=level-1.2;
+     }
      station=along+7000;
      distance=Math.hypot(up-780,side);
      // In third person look at the mage, not at the orbiting camera.

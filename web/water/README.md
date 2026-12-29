@@ -1,0 +1,17 @@
+# Agua en Hopping Dungeon
+
+El juego usa la misma familia de núcleos de la prueba de Leviatham. La adaptación de Fluid-Sim de Sebastian Lague y las referencias del prototipo están en [LICENSE-Lague.txt](LICENSE-Lague.txt). Las magnitudes del juego se expresan en metros, segundos y metros cúbicos.
+
+## Escalas de simulación
+
+- **Chorros, esferas, salpicaduras y vertidos de Leviatham.** SPH tridimensional con búsqueda espacial, densidad Spiky, presión de corto alcance y viscosidad Poly6. Las fuerzas por pareja tienen en cuenta el volumen de cada partícula. El sistema de juego aplica después gravedad, colisiones y depósitos.
+- **Mar y lagos cercanos.** Una capa de 65 × 65 partículas a 40 Hz se desplaza por ventanas de 32 m. La presión del agua inferior se aproxima mediante una fuerza restauradora. Se reconstruyen 129 × 129 muestras para el material. El viento y la costa aportan energía. El océano lejano conserva el oleaje analítico para que el coste no crezca con el horizonte.
+- **Costa, charcas, ríos, estanques y estela de Leviatham.** Híbrido de columnas de agua y transporte conservativo. Se predicen los centros de las columnas según su velocidad, se estima la presión hidrostática con los núcleos SPH y se amortiguan diferencias de velocidad. Se redistribuye el volumen sobre la malla original respetando el lecho, las presas y el hielo. No hay partículas 3D a todas las profundidades.
+
+## Inmersión
+
+La altura del ojo se contrasta con la superficie local. Una banda de 4 cm estabiliza la transición. Al sumergirse, el pase de iluminación calcula la ventana de Snell y la absorción según la distancia. Se retira la cara superior del agua. La capa de ondas se suspende a partir de 48 m de profundidad y se reinicia al volver. Las burbujas y las corrientes locales siguen activas. Un impulso a 8 m o más deja de agitar la superficie.
+
+## Verificación
+
+Desde la raíz, con las dependencias del proyecto instaladas, ejecutar `node --test tests/*.test.mjs`. Para revisar el buceo en un navegador con WebGL 2, abrir `/?lon=-38.6&lat=-3.5&range=9&buceo=1` y luego `/?lon=-70&lat=16&range=9&buceo=1`. Subir con espacio y bajar con C. Comprobar la vista hacia arriba, la costa, la salida del agua y los hechizos sumergidos. Con `debug=1`, `window.hopping.water.info` muestra la capacidad de partículas de superficie y las actualizaciones de la textura.

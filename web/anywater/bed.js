@@ -117,8 +117,8 @@ export function seabed(C,scene,data,mobile,shore){
   }
   scene.primitives.add({update(f){if(active&&cmd&&f.passes.render)f.commandList.push(cmd);},
     isDestroyed:()=>destroyed,destroy(){destroyed=true;cmd?.vertexArray.destroy();shader.destroy();}});
-  function tick(p,h,depth,t,lake){
-    active=depth>.001;clock=t*.001;
+  function tick(p,h,depth,t,lake,visible=false){
+    active=visible||depth>.001;clock=t*.001;
     if(active&&(!anchor||distance(anchor,p)>18||Math.abs(h-level)>.35||lakeHere!==lake||coastFrame!==shore.coastFrame))rebuild(p,h,lake);
     scene.reef=active?items:null;
   }

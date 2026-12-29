@@ -1,3 +1,4 @@
+import {columns} from '../water/sph.js';
 import {clamp} from '../world.js';
 
 // Depth-averaged local solver. Face velocities live on a staggered grid.
@@ -44,6 +45,7 @@ export function onshore(air,bank){
 export function surf(heights,distances,n,dx,start=0){
   const count=n*n,array=()=>new Float32Array(count);
   const bed=array(),depth=array(),east=array(),north=array(),foam=array(),wet=array();
+  const fluid=columns(count),level=array();
   const volume=array(),bubbles=array(),windX=array(),windY=array();
   const pixels=new Uint8ClampedArray(4*count),nx=array(),ny=array();
   const exposure=array(),drive=array(),active=[];
@@ -108,7 +110,7 @@ export function surf(heights,distances,n,dx,start=0){
     // drawdown the signed flux carries both water and bubbles back to sea.
     const target=.5*(drive[i]*axis[i]+drive[j]*axis[j]);
     const drag=Math.min(1,Math.abs(axis[i])+Math.abs(axis[j]));
-    const v=clamp(speed[i]*friction+dt*(9.81*(a-b)/dx+
+    const v=clamp(speed[i]*friction+dt*(9.81*(fluid.head[i]-fluid.head[j])/dx+.25*(speed===east?fluid.du[i]:fluid.dv[i])+
       .00018*wind[i]*Math.abs(wind[i])+1.65*(target-drag*speed[i])),-6,6);
     speed[i]=v;
     const from=v>=0?i:j,to=v>=0?j:i;
@@ -134,6 +136,8 @@ export function surf(heights,distances,n,dx,start=0){
         }
       }
     }else drive.fill(0);
+    for(let i=0;i<count;i++)level[i]=bed[i]+depth[i];
+    fluid.solve(n,depth,level,east,north,dt,dx,dx);
     for(let i=0;i<count;i++){
       if(i%n<n-1)flow(i,i+1,east,windX,nx);
       if(i<count-n)flow(i,i+n,north,windY,ny);

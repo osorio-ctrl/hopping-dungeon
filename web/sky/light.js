@@ -7,6 +7,7 @@ import {common} from './volume.js';
 export const lightSource=common+`
 uniform sampler2D colorTexture;
 uniform float diveDepth;
+uniform vec2 waterSlope;
 uniform float deepView;
 uniform float magicLight;
 uniform sampler2D vapor;
@@ -120,7 +121,7 @@ void main(){
     float daylight=.29+.71*smoothstep(-.16,.3,sun);
     float energy=daylight*(.16+.84*exp(-diveDepth*.017))+.31*deepView;
     vec3 fog=mix(vec3(.018,.105,.213),vec3(.035,.49,.59),smoothstep(-.6,.85,incidence))*energy;
-    vec3 transmission=exp(-metres*vec3(.062,.034,.027));
+    vec3 transmission=exp(-metres*vec3(.058,.032,.0255));
     float deep=smoothstep(32.,98.,diveDepth);
     float nearLight=deep*(1.-smoothstep(4.,28.,metres));
     vec3 c=raw*vec3(.91,1.,1.)*(.6+.76*energy+.57*nearLight)*transmission+fog*(1.-transmission);
@@ -136,7 +137,8 @@ void main(){
       vec2 st=vec2(dot(ray,east),dot(ray,north))*path;
       float ripple=.55*sin(dot(st,vec2(5.,8.))+1.7*t)+.28*sin(dot(st,vec2(12.,-7.))-2.3*t)
          +.17*cos(dot(st,vec2(8.,22.))+2.9*t);
-      float windowLight=smoothstep(.54,.81,incidence+.028*ripple);
+      float tilt=dot(waterSlope,vec2(dot(ray,east),dot(ray,north)))*exp(-path*.10);
+      float windowLight=smoothstep(.54,.81,incidence+.028*ripple-.46*tilt);
       vec3 through=mix(vec3(.025,.25,.34),vec3(.43,.81,.90),windowLight);
       c=mix(c,through*daylight*(.96+.04*ripple),exp(-path*.055)*smoothstep(.45,.65,incidence));
     }

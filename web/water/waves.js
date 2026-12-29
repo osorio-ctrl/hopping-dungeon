@@ -1,10 +1,11 @@
+import {SPH} from './sph.js';
 import {offset,point} from '../magic/coordinates.js';
 import {clamp} from '../world.js';
 
 // A moving window, aligned to whole cells. Its vertical velocity and foam
 // are advected with the window so a wake stays in world coordinates.
 export const size=129,cell=.25,mid=size>>1,span=cell*mid;
-const dt=1/40,c2=4.6**2,tau=2*Math.PI;
+const dt=1/40,tau=2*Math.PI;
 export function amplitude(speed,lake=false){
   return (lake?.36:1)*Math.min(.76,.0028*speed*speed);
 }
@@ -12,19 +13,27 @@ export function waveField(){
   const n=size,total=n*n,arr=()=>new Float32Array(total);
   const h=arr(),v=arr(),foam=arr(),drive=arr(),wet=arr(),edge=arr();
   const pixels=new Uint8Array(total*4),tmp=arr(),white=arr();
+  // 65² mobile parcels over a deep reservoir. Only the render samples
+  // and the wind probes are interpolated. Integrate the parcels at 40 Hz.
+  const stride=mid+1,particles=new SPH(stride*stride);
+  const sx=arr(),sy=arr(),ux=arr(),uy=arr(),spacing=2*cell;
   let anchor,ox=0,oy=0,carry=0,time=0,windAge=1;
   const meteo=[];
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     edge[x+y*n]=clamp(Math.min(x,y,n-1-x,n-1-y)/12,0,1);
+  }
+  function reset(){
+    for(const f of [h,v,foam,sx,sy,ux,uy])f.fill(0);
+    anchor=null;ox=oy=carry=0;windAge=1;
   }
   function center(q,level,isWet,refresh=false){
     let shift=!anchor;
     if(anchor){
       const [a,b]=offset(anchor,q);
       if(Math.max(Math.abs(a),Math.abs(b))>=3||Math.abs(level-anchor.h)>1){
-        const x=Math.round(a/cell),y=Math.round(b/cell);
+        const x=2*Math.round(a/spacing),y=2*Math.round(b/spacing);
         const warp=Math.abs(x)>=n||Math.abs(y)>=n||Math.abs(level-anchor.h)>1;
-        for(const field of [h,v,foam]){
+        for(const field of [h,v,foam,sx,sy,ux,uy]){
           tmp.fill(0);
           if(!warp){
             const left=Math.max(0,-x),right=Math.min(n,n-x);
@@ -45,7 +54,7 @@ export function waveField(){
       wet[x+n*y]=isWet(point(anchor,(x-mid)*cell,(y-mid)*cell))?1:0;
     }
     interpolate(wet,4);
-    for(let i=0;i<total;i++)if(wet[i]<.5)h[i]=v[i]=foam[i]=0;
+    for(let i=0;i<total;i++)if(wet[i]<.5)h[i]=v[i]=foam[i]=sx[i]=sy[i]=ux[i]=uy[i]=0;
     windAge=1;
     return true;
   }
@@ -61,15 +70,18 @@ export function waveField(){
     return i<1||j<1||i>=n-1||j>=n-1?-1:i+j*n;
   }
   function impulse(q,m3,speed,dx=0,dy=0){
-    const k=index(q);
+    const center=index(q);
+    if(center<0)return;
+    const k=2*Math.round((center%n)/2)+2*n*Math.round(Math.floor(center/n)/2);
     if(k<0||!Number.isFinite(m3+speed+dx+dy)||!speed||!m3)return;
-    const scale=clamp(Math.cbrt(Math.abs(m3))*.9,.19,1.25);
+    const scale=clamp(Math.cbrt(Math.abs(m3))*.9,.38,1.25);
     const reach=Math.ceil(scale*2.6/cell),s=Math.hypot(dx,dy)||1;
     const force=Math.sign(m3)*Math.min(8,Math.abs(m3)*speed/(scale*scale)*1.5);
     // Balance uplift against the central depression even at a wet boundary.
     let sum=0,weight=0;
     for(let pass=0;pass<2;pass++)
     for(let y=-reach;y<=reach;y++)for(let x=-reach;x<=reach;x++){
+      if((x&1)||(y&1))continue;
       const j=k+x+y*n;
       if(k%n+x<1||k%n+x>=n-1||j<n||j>=total-n||wet[j]<.5)continue;
       const r2=(x*x+y*y)*cell*cell/(scale*scale),w=Math.exp(-r2);
@@ -106,17 +118,31 @@ export function waveField(){
         drive[i]=m.bank+m.height*(Math.sin(m.phase-2.617*time)+.33*Math.sin(m.cross-3.83*time));
       }
       interpolate(drive,4);
-      for(let y=1;y<n-1;y++)for(let i=y*n+1;i<y*n+n-1;i++){
-        if(wet[i]<.5)continue;
-        const lap=h[i-1]+h[i+1]+h[i-n]+h[i+n]-4*h[i];
-        const a=c2*lap/(cell*cell)+12*(drive[i]-h[i]);
-        v[i]=(v[i]+a*dt)*(.972-.16*(1-edge[i]));
+      const p=particles;
+      let k=0;
+      for(let y=0;y<n;y+=2)for(let x=0;x<n;x+=2,k++){
+        const i=y*n+x;
+        p.mass[k]=wet[i]>=.5?1:0;
+        p.u[k]=ux[i];p.v[k]=uy[i];p.w[k]=v[i];
+        p.x[k]=x*cell+sx[i];p.y[k]=y*cell+sy[i];p.z[k]=h[i]+v[i]*dt*.5;
       }
-      for(let i=n;i<total-n;i++){
+      p.solve(k,1.85*spacing,48,stride);
+      k=0;
+      for(let y=0;y<n;y+=2)for(let x=0;x<n;x+=2,k++){
+        const i=y*n+x;
+        if(!p.mass[k])continue;
+        ux[i]=.84*(ux[i]+dt*(p.ax[k]-94*sx[i]));
+        uy[i]=.84*(uy[i]+dt*(p.ay[k]-94*sy[i]));
+        sx[i]=clamp(sx[i]+dt*ux[i],-.07*spacing,.07*spacing);
+        sy[i]=clamp(sy[i]+dt*uy[i],-.07*spacing,.07*spacing);
+        const a=p.az[k]+12*(drive[i]-h[i]);
+        v[i]=clamp((v[i]+a*dt)*(.972-.16*(1-edge[i])),-14,14);
         h[i]=clamp(h[i]+dt*v[i],-1.6,1.6);
         foam[i]=wet[i]<.5?0:Math.max(white[i],Math.min(1,foam[i]*.968+.025*Math.max(0,Math.abs(v[i])-1.2)));
       }
     }
+    interpolate(h,2);interpolate(v,2);interpolate(foam,2);
+    for(let i=0;i<total;i++)if(wet[i]<.5)h[i]=v[i]=foam[i]=0;
   }
   function encode(){
     for(let i=0;i<total;i++){
@@ -126,7 +152,7 @@ export function waveField(){
     }
     return pixels;
   }
-  return {center,step,impulse,encode,index,h,v,foam,wet,
+  return {particles,reset,center,step,impulse,encode,index,h,v,foam,wet,
     height(q){const i=index(q);return i<0?0:h[i]*edge[i]*clamp((wet[i]-.55)*2.22,0,1)},
     get anchor(){return anchor},get time(){return time}};
 }

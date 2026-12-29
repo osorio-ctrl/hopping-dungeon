@@ -28,7 +28,7 @@ import {shoreline} from './shore.js';
 import {heightSampler} from './heights.js';
 import {grassLayer} from './grass/system.js';
 import {lakeMap} from './anywater/lakes.js';
-import {ocean} from './anywater/ocean.js';
+import {immersion} from './water/immersion.js';
 import {weather} from './weather/view.js';
 import {asset,bytes} from './assets.js';
 import {terrainProvider} from './terrain/provider.js';
@@ -200,8 +200,7 @@ async function boot(){
     $('spin').setAttribute('aria-pressed',String(on));
     $('spin').title=on?'Detener el giro':'Girar la cámara';
   }
-  const water=query.get('agua')==='clasica'?ocean(C,scene,mat,mobile):
-    liveOcean(C,scene,mat,ground,lakes,shore,runoff,mobile);
+  const water=liveOcean(C,scene,mat,ground,lakes,shore,runoff,mobile);
   field.disturb=water.disturb;
   field.waveHeight=water.height;
   const boss=scene.boss=worldBoss(C,scene,water);
@@ -552,12 +551,14 @@ async function boot(){
     const h=ground(lon,lat);
     if(state.free){
       const lake=lakes.contains(lon,lat);
+      const pool=runoff().at(observer);
       const wet=Number.isFinite(h)&&(h<.2||lake)&&!(field.cell(observer).heat<-.1);
       if(boss.tracking&&boss.pose.z<1600){
         // During a long camera jump the globe may still resolve a coarse
         // inland tile. A dive is confined to the charted ocean basins.
         flight.place(0,undefined,scene.waterDepth(observer,false));
-      }else flight.place(wet?h:scree?.top(lon,lat,h)??h,view.elevation,wet?scene.waterDepth(observer,lake):0);
+      }else if(pool?.depth>.5&&pool.ice<.02)flight.place(pool.level,view.elevation,pool.depth);
+      else flight.place(wet?h:scree?.top(lon,lat,h)??h,view.elevation,wet?scene.waterDepth(observer,lake):0);
       if(boss.tracking)watching.pose.altitude=observer.altitude;
     }
     else if(state.map){if(Number.isFinite(h))observer.floor=h}
@@ -609,15 +610,30 @@ async function boot(){
       if(!first&&view.elevation!==undefined&&range<26000)
         camera.lookUp((viewPitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
-    const eyeDepth=state.free?state.free.immersion:
-      playing&&state.body.swimming?Math.max(0,(spells.simulation.water.at(state)?.level??surface+(water.height?.(state)||0))-camera.positionCartographic.height):0;
     boss.draw(playing?state:null,dt);
+    let eyeDepth=0,inPool=false;
+    const geo=camera.positionCartographic;
+    const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
+    if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
+    else if((state.free||playing)&&geo.height<floor+3+Math.max(0,boss.crest)){
+      const pool=runoff().at(sampleEye);
+      const top=ground(sampleEye.lon,sampleEye.lat);
+      const lake=lakes.contains(sampleEye.lon,sampleEye.lat);
+      const wet=Number.isFinite(top)&&(top<.2||lake)&&!(field.cell(sampleEye).heat<-.1);
+      const level=pool?pool.ice<.02&&pool.depth>.04?pool.level:NaN:
+        wet?(lake?top:boss.crest)+water.height(sampleEye):NaN;
+      eyeDepth=immersion(geo.height,level,scene.diveDepth);
+      inPool=!!pool&&eyeDepth>0;
+    }
+    if(state.free)state.free.immersion=eyeDepth;
     scene.diveDepth=eyeDepth;
     mat.uniforms.submerged=eyeDepth;
-    bed.tick(observer,floor,eyeDepth,t,lakes.contains(lon,lat));
+    const lakeHere=lakes.contains(lon,lat);
+    const visibleBed=(lakeHere||h<.2)&&range<80&&!state.map;
+    bed.tick(observer,lakeHere?floor:0,inPool?0:eyeDepth,t,lakeHere,visibleBed&&!inPool);
     const depthLabel=$('diveGauge');
     depthLabel.hidden=eyeDepth<.1||!!state.free&&mobile;
-    if(!depthLabel.hidden&&frames%4===0)depthLabel.value=(state.free?eyeDepth:state.body.depth).toFixed(1)+' m';
+    if(!depthLabel.hidden&&frames%4===0)depthLabel.value=eyeDepth.toFixed(1)+' m';
     spells.step(dt,observer);
     spells.shake(camera);
     lakes.update(observer);

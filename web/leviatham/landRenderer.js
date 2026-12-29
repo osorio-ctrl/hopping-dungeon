@@ -8,6 +8,7 @@ import {withinPatch} from './landscape.js';
 // [position, tint/material, normal or leaf card] plus [root/scale, yaw/pin].
 // Non-vehicle draws alias the unused axes to the root to keep attribute
 // locations consistent on WebGL and Cesium without padding the plant data.
+const isWater=p=>[4,5,30,32].includes(p.mesh.points[6])||p.name==='displacement'||p.name==='overflow';
 const layout=motor=>[[3,0],[4,3],[4,7],[4,0],[motor?4:2,4],[3,motor?8:0],[3,motor?11:0]];
 
 export function gardenViewer(gl,model,program,camera,bones){
@@ -52,6 +53,7 @@ export function gardenViewer(gl,model,program,camera,bones){
 
    if(cut)return;
    use(shader);gl.disable(gl.CULL_FACE);
+   const blend=gl.isEnabled(gl.BLEND);
    for(const {p,vao} of batches){
      if(!withinPatch(p,station,range)||p.count===0||p.instances===0)continue;
      if(p.motor){
@@ -63,9 +65,12 @@ export function gardenViewer(gl,model,program,camera,bones){
        gl.bufferSubData(gl.ARRAY_BUFFER,0,p.mesh.points,0,p.mesh.indices?p.mesh.points.length:p.count*11);
        p.uploaded=flow.version;
      }
+     const water=isWater(p);
+     if(water){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}
      gl.bindVertexArray(vao);
      if(p.mesh.indices)gl.drawElementsInstanced(gl.TRIANGLES,p.mesh.indices.length,gl.UNSIGNED_INT,0,p.instances??p.roots.length/6);
      else gl.drawArraysInstanced(gl.TRIANGLES,0,p.count??p.mesh.points.length/11,p.roots.length/6);
+     if(water&&!blend)gl.disable(gl.BLEND);
    }
    gl.enable(gl.CULL_FACE);
  };
@@ -89,6 +94,8 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
  tile.generateMipmap();
  const uniformMap={...uniforms,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
+ const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,
+   blending:C.BlendingState.ALPHA_BLEND,cull:{enabled:false}});
  const buffers=new Map();
  function buffer(data,dynamic=false){
    if(!buffers.has(data))buffers.set(data,C.Buffer.createVertexBuffer({context,
@@ -102,7 +109,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor).map(([n,offset],index)=>({
      index,vertexBuffer:buffer(index>2?roots:mesh.points,index>2?p.motor:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
-   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState,
+   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState:isWater(p)?waterState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:roots.length/6});
    return {p,cmd};
  });

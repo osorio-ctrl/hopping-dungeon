@@ -1,3 +1,4 @@
+import {project} from '../water/density.js';
 // Local east / north / up in metres. Regularised vortex filaments produce a
 // velocity anywhere in space, including where there are no visible tracers.
 
@@ -18,27 +19,9 @@ export function velocity(x,y,z,air,sources){
   return [u,v,w];
 }
 
-// Pairwise short-range pressure, capillary cohesion and viscosity. Equal
-// and opposite changes conserve momentum before external forces are applied.
-function pair(a,b,h,h2,dt){
-  const x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;
-  const rr=x*x+y*y+z*z;
-  if(rr>=h2||rr<1e-10)return;
-  const d=Math.sqrt(rr),q=1-d/h;
-  const pressure=dt*q*(355*q-43)/d,viscosity=Math.min(.12,dt*4*q);
-  const u=x*pressure+(b.u-a.u)*viscosity;
-  const v=y*pressure+(b.v-a.v)*viscosity;
-  const w=z*pressure+(b.w-a.w)*viscosity;
-  a.u+=u;a.v+=v;a.w+=w;b.u-=u;b.v-=v;b.w-=w;
-}
+// Bound parcels are excluded from the free spray pass.
 export function liquid(particles,h,dt){
-  const h2=h*h;
-  for(let i=0;i<particles.length;i++){
-    const a=particles[i];
-    for(let j=i+1;j<particles.length;j++){
-      pair(a,particles[j],h,h2,dt);
-    }
-  }
+  project(particles,dt,h,2,true);
 }
 
 // The vortex source supplies force, not trajectories. Transport the resulting

@@ -1,3 +1,4 @@
+import {project} from '../water/density.js';
 import {Basin,gravity,entry,submerged} from '../water/basin.js';
 import {section} from './body.js';
 
@@ -319,6 +320,7 @@ export function hydraulics(model){
    hull(dt);
    for(const a of patches)integrate(a,dt);
    plumbing(dt);
+   project(parts,dt,30*1.85,1);
    let written=0;
    for(const p of parts){
      // Quadratic air drag decreases with the volume-to-area ratio.

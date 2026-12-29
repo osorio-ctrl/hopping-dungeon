@@ -184,9 +184,10 @@ export function landFragment(globe){
      if(mist>cloud.a)discard;
      col=cloud.rgb;
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
-   ${globe?'out_FragColor=vec4(col,1.);':`
+   float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?.95:1.;
+   ${globe?'out_FragColor=vec4(col,opacity);':`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);
    col=mix(col,vec3(.084,.274,.319),fog*.59);
-   frag=vec4(col,1.);`}
+   frag=vec4(col,opacity);`}
  }`;
 }

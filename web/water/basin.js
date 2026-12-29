@@ -1,3 +1,4 @@
+import {columns} from './sph.js';
 // SI units. Cell-centred depth, bed elevation and ice equivalent; velocities
 // live on the east and north faces. No negative-depth repair that creates water.
 export const gravity=9.81;
@@ -7,6 +8,7 @@ export class Basin {
    const size=nx*ny;
    for(const key of ['bed','h','ice','u','v','qx','qy','out','foam','drag','head'])
      this[key]=new Float64Array(size);
+   this.fluid=columns(size);
    this.low=0;this.high=size;
  }
  add(i,m3,u=0,v=0){
@@ -31,8 +33,9 @@ export class Basin {
    const fade=Math.exp(-.72*dt),decay=Math.exp(-1.04*dt);
    const face=(i,j,vel,flux,d,a)=>{
      if(!(h[i]+h[j]>1e-6)||!Number.isFinite(head[i]+head[j])){vel[i]=flux[i]=0;return}
-     const dh=head[i]-head[j]+(this.pressure?this.pressure[i]-this.pressure[j]:0);
-     let speed=(vel[i]+dt*(gravity*dh/d+a))*fade/(1+dt*(drag[i]+drag[j]));
+     const dh=this.fluid.head[i]-this.fluid.head[j]+(this.pressure?this.pressure[i]-this.pressure[j]:0);
+     const visc=vel===u?this.fluid.du[i]:this.fluid.dv[i];
+     let speed=(vel[i]+dt*(gravity*dh/d+a+1.8*visc))*fade/(1+dt*(drag[i]+drag[j]));
      // Hydrostatic reconstruction at a sill. An uphill dry neighbour
      // remains dry until the free surface reaches the crest.
      if(this.rapid&&dh*speed>0){
@@ -54,6 +57,7 @@ export class Basin {
    const left=this.left||0,right=this.right??nx;
    out.fill(0,low,high);
    for(let row=low;row<high;row+=nx)for(let i=row+left;i<row+right;i++)head[i]=bed[i]+ice[i]+h[i];
+   this.fluid.solve(nx,h,head,u,v,dt,dx,dy,low,high,left,right);
    for(let row=low;row<high;row+=nx)for(let i=row+left;i<row+right;i++){
      if(i<row+right-1)face(i,i+1,u,qx,dx,ax);
      if(i+nx<high)face(i,i+nx,v,qy,dy,ay);

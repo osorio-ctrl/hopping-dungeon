@@ -95,7 +95,7 @@ czm_material czm_getMaterial(czm_materialInput inputData){
     // Reconstruct the wet line from the transported column. A thin
     // remnant darkens the sand without leaving a stationary sheet of sea.
     float front=smoothstep(.022,.055,fluid.r);
-    float opacity=front*(.46+.54*(1.-exp(-fluid.r*3.6)));
+    float opacity=front*(.43+.57*(1.-exp(-fluid.r*3.35)));
     opacity*=1.-smoothstep(.45,1.6,h-fluid.a*4.+1.);
     cover=mix(original,opacity,strip);
   }

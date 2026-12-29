@@ -40,7 +40,7 @@ const compose=`
    float thick=clamp(a.x,0.,3.);
    vec2 warp=clamp(uv-.024*N.xy*min(1.,thick),vec2(0.),vec2(1.));
    vec3 transmitted=texture(colorTexture,warp).rgb;
-   vec3 absorption=exp(-vec3(1.85,.57,.31)*thick);
+   vec3 absorption=exp(-vec3(1.74,.54,.29)*thick);
    vec3 sky=mix(vec3(.055,.21,.32),vec3(.62,.88,.98),.5+.5*N.y);
    vec3 col=mix(transmitted*absorption+vec3(.045,.45,.55)*(1.-absorption),sky,fres);
    float glint=pow(max(0.,dot(reflect(-sun,N),vec3(0.,0.,1.))),52.);
@@ -50,7 +50,7 @@ const compose=`
    col+=vec3(.17,.39,.46)*pow(1.-N.z,2.)+.06*vec3(.2,.63,.95)*N.y;
    col=mix(col,vec3(.82,.97,1.),foam*.86);
    col=mix(col,vec3(.59,.84,.97)+.1*N.y,clamp(a.a/a.x,0.,1.)*.87);
-   out_FragColor=vec4(mix(base.rgb,col,smoothstep(.003,.095,thick)*.96),base.a);
+   out_FragColor=vec4(mix(base.rgb,col,smoothstep(.003,.095,thick)*.90),base.a);
  }`;
 export function waterScreen(C,scene,simulation){
  const {context,camera}=scene;

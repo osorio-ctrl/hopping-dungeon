@@ -33,7 +33,7 @@ export const groundColor=`
       // Preserve the terrain's triplanar rock shading on raised and cut faces.
       color*=1.-.16*smoothstep(1.,9.,stone);
       color=mix(color,vec3(.058,.039,.065)*(.62+noise),ash*ash*(1.-.76*smoothstep(1.,7.,stone)));
-      color=mix(color,color*vec3(.4,.64,.84)+vec3(.028,.074,.106),water*.86);
+      color=mix(color,color*vec3(.4,.64,.84)+vec3(.028,.074,.106),water*.81);
       color=mix(color,vec3(.42,.81,1.)*(.8+.3*noise),ice);
       color+=vec3(1.3,.24,.024)*ember*(noise*.65+.48+.16*sin(surfTime*9.+noise*3.));
       vec3 warmth=fireLight(sp);

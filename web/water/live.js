@@ -1,3 +1,4 @@
+import {surfaceCoupling} from './immersion.js';
 import {waveField,size,cell,mid,span} from './waves.js';
 import {point,offset} from '../magic/coordinates.js';
 import {waterLighting} from '../anywater/lighting.js';
@@ -73,7 +74,9 @@ void main(){
   vec2 p=(waterUV-.5)*32.25;
   vec3 rgb=waveColor(V,localSun,p+phaseOrigin,breeze,seconds,lakeSurface,grad,columnZ(a),a.b,a.a,length(eyeLocal));
   rgb+=vec3(1.,.4,.095)*.35*(fireGlow(lampA,p)+fireGlow(lampB,p)+fireGlow(lampC,p));
-  out_FragColor=vec4(rgb,1.);
+  // Preserve opaque foam and glancing reflections.
+  float transmission=.083*clamp(V.y*1.5,0.,1.)*(1.-a.b)*a.a;
+  out_FragColor=vec4(rgb,1.-transmission);
 }`;
 function displaced(C,scene,u){
   const context=scene.context,coords=new Float32Array(size*size*2),indices=new Uint16Array((size-1)**2*6);
@@ -91,7 +94,7 @@ function displaced(C,scene,u){
   const lamps=Array.from({length:3},()=>new C.Cartesian4());
   let texture,active=false,lakeSurface=0;
   const cmd=new C.DrawCommand({vertexArray:va,shaderProgram:program,pass:C.Pass.OPAQUE,cull:false,
-    renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}}),
+    renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,blending:C.BlendingState.ALPHA_BLEND,cull:{enabled:false}}),
     uniformMap:{waveMap:()=>texture,seconds:()=>u.uTime,localSun:()=>localSun,breeze:()=>breeze,
       phaseOrigin:()=>phaseOrigin,lakeSurface:()=>lakeSurface,lampA:()=>lamps[0],lampB:()=>lamps[1],lampC:()=>lamps[2]}});
   scene.primitives.add({update(f){if(active&&f.passes.render)f.commandList.push(cmd)},
@@ -133,9 +136,10 @@ function displaced(C,scene,u){
 
 export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
   const u=material.uniforms,context=scene.context;
+  scene.waterSlope=new C.Cartesian2();
   const waves=waveField(),air=aeration(Math.random,mobile?430:850),mist=drawAir(C,scene,air,mobile);
-  let sample=0,patch,active=false,then,lastUpload=-Infinity,lastMask=-Infinity,prior,datum=0;
-  const info={supported:true,frames:0,mode:'fluid',cell};
+  let sample=0,patch,active=false,then,lastUpload=-Infinity,lastMask=-Infinity,prior;
+  const info={supported:true,frames:0,mode:'SPH',cell,particles:waves.particles.capacity};
   const sampler=Object.keys(material._uniforms).find(k=>k.startsWith('uDisp0_'));
   material._uniforms[sampler]=()=>patch?.texture??context.defaultTexture;
   function height(q){return active?waves.height(q):0}
@@ -144,23 +148,25 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
     const speed=Math.hypot(u,v,w);
     if(!Number.isFinite(speed+depth+m3))return;
     const pool=runoff().at(q);
-    if(pool)runoff().stir(q,m3,u,v,w);
-    else if(active)waves.impulse(q,m3,Math.max(speed,Math.sqrt(9.81*Math.abs(m3)))*Math.exp(-depth),u,v);
+    const gain=surfaceCoupling(depth);
+    if(pool&&gain)runoff().stir(q,m3,u*gain,v*gain,w*gain);
+    else if(!pool&&active&&gain)waves.impulse(q,m3,Math.max(speed,Math.sqrt(9.81*Math.abs(m3)))*gain,u,v);
     if(speed>.25&&prior&&Math.hypot(...offset(prior,q))<35){
-      const base=pool?.level??(lakes.contains(q.lon,q.lat)?ground(q.lon,q.lat):datum);
+      const base=pool?.level??(lakes.contains(q.lon,q.lat)?ground(q.lon,q.lat):0);
       air.entrain(q,base+(pool?0:height(q)),depth,Math.abs(m3)*speed,u,v,w);
     }
   }
   function tick(state,h,t){
     const {lon,lat,range,lake}=state,dt=then==null?0:Math.min(.15,(t-then)*.001);
-    then=t;
+    then=t;scene.waterSlope.x=scene.waterSlope.y=0;
     const surface=lake?h:0;
     const close=range<130&&Number.isFinite(h)&&!state.map;
     const sea=lake||h<.2||shore.shoreDistance(state)<span;
+    const wasActive=active;
     active=close&&sea&&(scene.diveDepth||0)<48;
     u.awLive=active?2:3;u.uTime=t*.001;
     if(active){
-      datum=surface;
+      if(!wasActive)waves.reset();
       patch??=displaced(C,scene,u);
       const changed=waves.center(state,surface,q=>{
         const z=ground(q.lon,q.lat);
@@ -180,7 +186,15 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
         }
       }
       const write=changed||t-lastUpload>=(mobile?40:24);
+      // The sky pass handles the underside and Snell window. A second
+      // opaque draw would mask that window when the camera looks up.
       patch.draw(waves,state,changed,write);
+      if(scene.diveDepth)patch.off();
+      const i=waves.index(state);
+      if(i>=0&&scene.diveDepth){
+        scene.waterSlope.x=(waves.h[i+1]-waves.h[i-1])/(2*cell);
+        scene.waterSlope.y=(waves.h[i+size]-waves.h[i-size])/(2*cell);
+      }
       if(write){lastUpload=t;info.frames++}
     }else{
       patch?.off();

@@ -1,0 +1,64 @@
+Browser adaptations for Leviatham — JavaScript, WGSL, GLSL ES.
+Original projects by Sebastian Lague
+https://github.com/SebLague/Fluid-Sim/blob/main/Assets/Scripts/Simulation/Compute/FluidSim.compute
+Git blob be5eea5cc935fdaf84e18f9c0c40d8200d5dd4e6
+
+https://github.com/SebLague/Fluid-Sim/blob/main/Assets/Scripts/Simulation/Compute/FluidMaths3D.hlsl
+Git blob 330d817d3b7228bd514cffe0240580a51609f61e
+
+https://github.com/SebLague/Fluid-Sim/blob/main/Assets/Scripts/Simulation/FluidSim.cs
+Git blob 60836d2a0072e363f7cb4e594f788248451e5e7e
+
+https://github.com/SebLague/Fluid-Sim/blob/main/Assets/Scripts/Rendering/ScreenSpace/Smoothing/Bilateral_1D/BilateralPass.hlsl
+Git blob e8432663421ac2904aad391fa55c651809a2d049
+
+https://github.com/SebLague/Fluid-Planet/blob/main/Assets/Scripts/Simulation/Compute/FluidSim.compute
+Git blob 13724da269afec4859d6f160e8b7f382e7a70ae0
+
+Fluid-Sim
+MIT License
+
+Copyright (c) 2023 Sebastian Lague
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Fluid-Planet
+MIT License
+
+Copyright (c) 2025 Sebastian Lague
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
