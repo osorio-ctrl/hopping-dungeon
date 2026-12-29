@@ -141,20 +141,19 @@ export function buildMoth(k=0){
    // Compound eyes on the anterolateral faces of the head. The local
    // depth axis points outwards and forwards, so both silhouettes are convex.
    const out=[s*.8,0,.6],tangent=[.6,0,-s*.8],center=[s*6.36,3.55,15.65];
-   function facet(x,y,z,w,h,d,c){
+   function facet(x,y,z,w,h,d){
      const p=plus(plus(plus(center,tangent,x),out,z),[0,1,0],y);
-     block(p,times(tangent,w),[0,h,0],times(out,d),c,4);
+     block(p,times(tangent,w),[0,h,0],times(out,d),0x000000,4);
    }
    for(let row=-5;row<=5;row++)for(let col=-5;col<=5;col++){
      const x=col*.68,y=row*.72,r2=(x/3.58)**2+(y/3.9)**2;
      if(r2>1)continue;
      const z=Math.round(Math.sqrt(1-r2)*5)*.52;
-     const c=r2>.85?0x362936:y>1.5?0x231f30:y< -1.9?0x1d1b2e:0x10101b;
-     facet(x,y,(z-1.45)/2,.685,.725,z+1.45,c);
+     facet(x,y,(z-1.45)/2,.685,.725,z+1.45);
    }
-   facet(-s*.83,1.35,2.61,1.07,1.05,.29,0xfff7ec);
-   facet(-s*1.65,.6,2.42,.52,.52,.29,0xbac7e3);
-   facet(s*.78,-1.9,2.22,.73,.42,.18,0x726788);
+   facet(-s*.83,1.35,2.61,1.07,1.05,.29);
+   facet(-s*1.65,.6,2.42,.52,.52,.29);
+   facet(s*.78,-1.9,2.22,.73,.42,.18);
    beam([.35*s,.18,18.6],[1.66*s,-1.25,19.32],1.05,1.12,C[6],4);
    // Combed antennae rise from the brow and curve apart.
    const tip=t=>[s*(3.1+14*t+1.3*Math.sin(3.14*t)),8.1+14.6*t+1.45*Math.sin(3.14*t),15.3+7*Math.sin(2.14*t)-4*t];

@@ -12,6 +12,7 @@ uniform vec3 right,up,eye,focus;
 uniform float floorY,wallZ,perched;
 uniform float radius,aspect,clock,flight,fold,pitch,breath,openPose;
 out vec3 color;
+out vec3 headPoint;
 out vec3 pos;
 flat out float terrain;
 mat2 rot(float t){float x=cos(t),y=sin(t);return mat2(x,y,-y,x);}
@@ -19,6 +20,7 @@ void main(){
  int id=int(pigment.w+.5);
  vec3 p=origin+mat3(a,b,c)*corner;
  vec3 n=normalize(mat3(normalize(a),normalize(b),normalize(c))*face);
+ headPoint=id==4?p:vec3(0.);
  float ao=1.,t=clock,s=sign(origin.x);
  terrain=float(max(0,id-8));
  if(id==1||id==2){
@@ -48,8 +50,11 @@ void main(){
    if(id==2)ao*=.82+.18*smoothstep(6.,16.,-p.z);
  }else if(id==3||id==7){
    float k=corner.x+.5;
-   p.z+=k*(.37*sin(t*3.+p.x*.31+p.z*.26)-flight*.65);
-   p.y+=k*(.28*cos(t*2.+origin.z)+flight*.64*sin(t*4.4+p.x*.14));
+   // The facial tuft follows the head rigidly, including during flight.
+   if(id==3||origin.z<14.8){
+     p.z+=k*(.37*sin(t*3.+p.x*.31+p.z*.26)-flight*.65);
+     p.y+=k*(.28*cos(t*2.+origin.z)+flight*.64*sin(t*4.4+p.x*.14));
+   }
    ao=.84+.16*k;
  }
  if(id==4||id==7||id==5){
@@ -83,12 +88,14 @@ void main(){
  vec3 light=vec3(.64,.63,.73)+vec3(.424,.39,.31)*max(0.,dot(n,key));
  light+=vec3(.19,.17,.26)*max(0.,dot(n,normalize(vec3(.55,.3,-.75))));
  float rim=pow(1.-abs(dot(n,eye)),4.);
+ if(id==4&&all(equal(pigment.rgb,vec3(0.))))rim=0.;
  color=pigment.rgb*light*ao+vec3(.075,.063,.1)*rim;
  pos=p;
 }`;
 const fragment=`#version 300 es
 precision highp float;
 in vec3 color;
+in vec3 headPoint;
 in vec3 pos;
 flat in float terrain;
 uniform vec3 toes[6];
@@ -97,6 +104,14 @@ uniform vec3 eye;
 out vec4 outColor;
 void main(){
  vec3 rgb=color;
+ // Paint only the overlapping cheek pixels inside the compound eye.
+ if(abs(headPoint.x)>3.&&headPoint.z>12.){
+   vec3 q=vec3(abs(headPoint.x),headPoint.yz)-vec3(6.36,3.55,15.65);
+   vec2 stepSize=vec2(.68,.72);
+   vec2 cell=round(vec2(dot(q.xz,vec2(.6,-.8)),q.y)/stepSize)*stepSize;
+   vec2 uv=cell/vec2(3.58,3.9);
+   if(dot(uv,uv)<=1.&&dot(q.xz,vec2(.8,.6))>=-1.45)rgb=vec3(0.);
+ }
  if(terrain>.5){
    if(terrain>1.5?eye.z>.0:eye.y<.0)discard;
    vec2 q=vec2(pos.x,pos.z*cos(pitch)+pos.y*sin(pitch));
