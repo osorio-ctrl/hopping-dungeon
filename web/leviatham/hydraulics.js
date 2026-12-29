@@ -117,7 +117,7 @@ export function hydraulics(model,deck=null){
    for(const p of parts)total+=p.m3;
    for(const a of patches)total+=a.grid.volume();
    for(const packet of returns)total+=packet.m;
-   return total-initial;
+   return total-initial-stats.generated;
  }
  // Height envelope of airborne seawater. This is an extra surface of
  // the parcels already in flight, never a second source of volume.
@@ -125,7 +125,7 @@ export function hydraulics(model,deck=null){
  for(let x=100;x<13600;x+=200){
    const [w,h,c]=section(x);crossings.push({x,w,h,c,prev:null});
  }
- const stats={displaced:0,spray:0,returned:0,exchange:0,discharge:0,maximum:0};
+ const stats={generated:0,displaced:0,spray:0,returned:0,exchange:0,discharge:0,maximum:0};
  let elapsed=0,serial=0,version=0,clock=0,priorHeight,origin=0,center=0;
  let windX=0,windZ=0,stress=0;
  let pitch=0,baseZ=0,spine,speed=0,view=false,seaActive=false,travel=0,drift=0;
@@ -296,6 +296,14 @@ export function hydraulics(model,deck=null){
    while(returns.length&&returns[0].time<=clock){
      const packet=returns.shift();g.add(packet.i,packet.m);
    }
+   // The bestiary uses a height field. Supply its depleted fountain
+   // from the same inexhaustible spring, accounting for external volume.
+   if(sample(spine,pool.pin,5)>.22){
+     for(let k=0;k<g.h.length;k++){
+       const missing=max(0,pool.capacity-g.h[k]);
+       if(missing>0)stats.generated+=g.add(k,missing*g.area*(1-Math.exp(-dt*2)));
+     }
+   }
    const pressure=g.h[i]*2.55;
    const v=sqrt(2*gravity*pressure);
    const root=pool.nodes[i];
@@ -437,6 +445,7 @@ export function hydraulics(model,deck=null){
        stats.returned+=parcel;
      });
      reservoir-=(deck.stats.filled-before)*parcel;
+     stats.generated=deck.stats.generated*parcel;
      stats.sph=deck.stats;
    }
    elapsed+=min(.48,max(0,dt));

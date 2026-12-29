@@ -9,31 +9,58 @@ import {depthAt} from '../web/anywater/depth.js';
 import {sample} from '../web/world.js';
 
 const start=Date.UTC(2026,0,5),day=86400000;
-test('weekly UTC route reaches all four ports even after a year away',()=>{
- assert.equal(period,7*day);
- for(const jan of [start-7*day,start,start+52*period,start+114*period]){
-   const duration=period;
-   for(const [d,x,y] of [[0,-95,-61],[140,-70,16],[184,-.1276,51.5072],[258,-157.6,20.5],[365,-95,-61]]){
-     const time=jan+Math.round(duration*d/365);
+test('UTC arc-length route crosses all ports and repeats after a lap',()=>{
+ assert(period>0&&period<day);
+ for(const jan of [start-7*period,start,start+52*period,start+114*period]){
+   for(const [d,x,y] of [[0,-95,-61],[140,-70,16],[184,-.1276,51.5072],[258,-157.6,20.5]]){
+     let lo=0,hi=period;
+     while(hi-lo>1){
+       const t=Math.floor((hi+lo)/2);
+       if(migration(jan+t).phase<d)lo=t;else hi=t;
+     }
+     const time=jan+lo;
      const p=migration(time);
-     assert.ok(Math.abs(p.lon-x)<1e-6&&Math.abs(p.lat-y)<1e-6);
+     assert.ok(Math.abs(p.lon-x)<.0001&&Math.abs(p.lat-y)<.0001);
      if(d===184)assert.ok(p.z>2300);
      migration(time+day*71);
      assert.deepEqual(migration(time),p);
-     assert.deepEqual(migration(time+period),p);
+     const {beat,...again}=migration(time+period);
+     assert.deepEqual({...again,beat:p.beat},p);
    }
    const a=migration(jan-10),b=migration(jan+10);
-   assert.ok(Math.abs(a.lon-b.lon)<.0001&&Math.abs(a.lat-b.lat)<.0001);
+   assert.ok(Math.hypot((a.lon-b.lon)*.485,a.lat-b.lat)*111195<14);
    assert.ok(Math.abs(a.z-b.z)<.1&&Math.cos(a.heading-b.heading)>.9999);
  }
 });
 
-test('minute-by-minute positions clear terrain, with eight offshore dives and room for the camera',()=>{
+test('World displacement matches the 1x bestiary in all four modes',()=>{
+ const targets={Drift:1160,Breach:2470,Space:4200,Dive:660};
+ const matches={},peak={},events={};
+ let prev;
+ for(let i=0;i<period;i+=1000){
+   const p=migration(start+i),mode=p.mode;
+   if(mode!==prev)events[mode]=(events[mode]||0)+1;
+   prev=mode;
+   peak[mode]=Math.max(peak[mode]||0,p.z);
+   const a=migration(start+i-50),b=migration(start+i+50);
+   const v=Math.hypot((b.lon-a.lon)*1111950*Math.cos(p.lat*Math.PI/180),(b.lat-a.lat)*1111950,(b.z-a.z)*10);
+   assert(Math.abs(Math.hypot(p.speed,p.vertical)-v)<1e-6);
+   if(Math.abs(v-targets[mode])<targets[mode]*.01){
+     matches[mode]=(matches[mode]||0)+1;
+     assert(Math.abs(Math.sin(b.beat-a.beat)-Math.sin(.1*(.99+targets[mode]*.00032)))<.005);
+   }
+ }
+ for(const mode of Object.keys(targets))assert(matches[mode]>100);
+ assert(peak.Space>=83500&&peak.Breach>=17300);
+ assert(events.Space>40&&events.Breach>80);
+});
+
+test('second-by-second positions clear terrain, with eight offshore dives and room for the camera',()=>{
  const data=PNG.sync.read(readFileSync('web/maps/terrain.png')).data;
- let dives=0,below=migration(start-60000).z<0;
- for(let h=0;h<7*1440;h++){
-   const p=migration(start+h*60000),ground=sample(data,p.lon,p.lat).height;
-   assert.ok(p.speed>8&&p.speed<160&&Math.abs(p.pitch)<.5);
+ let dives=0,below=migration(start-1000).z<0;
+ for(let h=0;h*1000<period;h++){
+   const p=migration(start+h*1000),ground=sample(data,p.lon,p.lat).height;
+   assert.ok(p.speed>600&&p.speed<4300&&Math.abs(p.pitch)<1.02);
    assert.ok(p.z-(ground>0?ground:-depthAt(data,p))>2050);
    if(p.z<0){
      assert.ok(ground<0&&depthAt(data,p)>5000);
@@ -51,14 +78,14 @@ test('minute-by-minute positions clear terrain, with eight offshore dives and ro
  assert.ok(depthAt(data,migration(start),true)<20);
 });
 
-test('the wake recovers the historic tail path including vertical movement across the weekly loop',()=>{
+test('the wake recovers the historic tail path including vertical movement across the UTC loop',()=>{
  const time=start+60000,trail=wakePath(time);
  assert.equal(trail.length,5);
  for(const [i,age] of [[2,30],[3,70],[4,140]]){
    assert.deepEqual(trail[i],wakePath(time-age*1000)[1]);
  }
- const descent=wakePath(start+362*period/365);
- assert.ok(descent[0].z<descent[1].z&&descent[1].z<descent[4].z);
+ const descent=wakePath(start-38000);
+ assert.ok(descent[0].z<descent[1].z&&descent[1].z<descent[2].z);
 });
 
 test('migrating and bestiary rigs share the same neutral pose and articulated spine',()=>{

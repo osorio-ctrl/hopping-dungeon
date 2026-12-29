@@ -156,8 +156,7 @@ export function worldBoss(C,scene,water){
      }
      if(!cmd)cmd=buffers(C,scene,build(populate),{riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents});
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
-     // 100 beats per time window keeps both secondary wave phases continuous.
-     beat=(utc%1000000)*Math.PI/5000;
+     beat=p.beat;
      clock=(utc%86400000)*.001;
      const spine=solve(beat,p.pitch);
      if(range<56000){

@@ -1,3 +1,4 @@
+import {speeds,beatRate} from './flight.js';
 import {add,sub,mul,cross,unit} from './geometry.js';
 
 export const length=14400,spacing=200,count=length/spacing+1;
@@ -70,7 +71,7 @@ export function leviatham(){
    if(stage==='submerge'&&h< -2750&&path[count-1][1]< -1650){stage='surface';altitude=4800}
    if(stage==='surface'&&h>3800)command('Drift');
    const cruising=mode==='Space'||h>21000;
-   const target=mode==='Dive'?660:cruising?4200:stage?2470:1160;
+   const target=mode==='Dive'?speeds.Dive:cruising?speeds.Space:stage?speeds.Breach:speeds.Drift;
    speed+=(target-speed)*lag(dt,.88);
    const steering=turn*.18+(roam?.09*sin(time*.27):0);
    angular+=(steering-angular)*lag(dt,1.4);
@@ -79,7 +80,7 @@ export function leviatham(){
    yaw+=angular*dt;
    const goal=tilt-angular*2.95+.048*sin(beat*.6);
    bank+=clamp(goal-bank,-1.28,1.28)*lag(dt,1.07);
-   beat+=dt*(.99+speed*.00032+abs(desired-pitch)*.65);
+   beat+=dt*beatRate(speed,desired-pitch);
    const forward=[cos(yaw)*cos(pitch),-sin(pitch),sin(yaw)*cos(pitch)];
    path[0]=add(path[0],forward,-dt*speed);
    rolls[0]=bank;steer[0]=angular;incline[0]=pitch;
@@ -104,5 +105,5 @@ export function leviatham(){
  }
  solveSpine(path,rolls,steer,incline,beat,spine);
  return {step,at,command,spine,get mode(){return mode},get time(){return time},get beat(){return beat},
-   get heading(){return yaw},get height(){return path[0][1]},get bank(){return bank},get stage(){return stage}};
+   get speed(){return speed},get heading(){return yaw},get height(){return path[0][1]},get bank(){return bank},get stage(){return stage}};
 }

@@ -1,9 +1,6 @@
-// Absolute UTC phase. The calendar is independent of the sky time slider,
-// the observer, frame rate, saves and the bestiary's rehearsal controls.
-// Monday 00:00 UTC anchors a continuous week, including across New Year.
-// The original 365 route units are distances in calendar phase, not days.
-export const period=7*86400000;
-const epoch=Date.UTC(2026,0,5),rate=365/period;
+import {speeds,beatRate} from './flight.js';
+// All observers sample the same UTC journey, even after the tab was asleep.
+const epoch=Date.UTC(2026,0,5);
 const rad=Math.PI/180;
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 export const route=[
@@ -45,26 +42,111 @@ export function basinDistance(lon,lat){
  return km;
 }
 export function basinWeight(km){return ease((125-km)/47)}
-function point(d){
- const p=position(d),km=basinDistance(p.lon,p.lat);
- // The long overland crossing clears continental divides. A shallow
- // oscillation carries the back through stratus on ocean passages.
+
+// Equal time along the old spline did not mean equal distance. Invert a
+// cumulative arc-length table instead, keeping all the geographic waypoints.
+const resolution=24,arc=new Float64Array(365*resolution+1);
+let prev=position(0);
+for(let i=1;i<arc.length;i++){
+ const p=position(i/resolution);
+ arc[i]=arc[i-1]+111195*Math.hypot((p.lon-prev.lon)*Math.cos(rad*(p.lat+prev.lat)/2),p.lat-prev.lat);
+ prev=p;
+}
+const length=arc.at(-1);
+function lower(a,x,key){
+ let l=0,r=a.length-1;
+ while(l+1<r){
+   const m=(l+r)>>1;
+   if((key?a[m][key]:a[m])<=x)l=m;else r=m;
+ }
+ return l;
+}
+function phase(m){
+ m=(m%length+length)%length;
+ const i=lower(arc,m);
+ return (i+(m-arc[i])/(arc[i+1]-arc[i]))/resolution;
+}
+
+// Integrate the horizontal part of the 3D speed once for each manoeuvre.
+// Smooth takeoff and landing prevent abrupt camera or fluid impulses.
+const hz=16,cruise=6800;
+function profile(mode,duration,height){
+ const dist=new Float64Array(duration*hz+1),beats=new Float64Array(dist.length);
+ for(let i=1;i<dist.length;i++){
+   const t=(i-.5)/hz;
+   const speed=speeds.Drift+(speeds[mode]-speeds.Drift)*ease(Math.min(t,duration-t)/3);
+   const vz=hz*(height(i/hz)-height((i-1)/hz));
+   dist[i]=dist[i-1]+Math.sqrt(speed*speed-vz*vz)/hz;
+   beats[i]=beats[i-1]+beatRate(speed)/hz;
+ }
+ return {mode,duration,height,dist,beats,metres:dist.at(-1),angle:beats.at(-1)};
+}
+const lift=(t,begin,end)=>ease((t-begin)/(end-begin));
+const dive=profile('Dive',166,t=>cruise-9150*(lift(t,6,63)-lift(t,103,160)));
+const jump=profile('Breach',27,t=>cruise-3000*lift(t,1,5)+13500*lift(t,5,16)-10500*lift(t,17,26));
+const orbit=profile('Space',88,t=>cruise+76700*(lift(t,3,38)-lift(t,50,85)));
+// A slow vertical wave on open stretches, ending level for the next move.
+const glide=profile('Drift',28,t=>cruise+1700*Math.sin(Math.PI*t/14)**3);
+const legs=[];
+let metres=-dive.metres/2,seconds=0,angle=0,seed=7219;
+const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+function addLeg(move){
+ legs.push({metres,seconds,angle,move});
+ metres+=move.metres;seconds+=move.duration;angle+=move.angle;
+}
+function coast(end){
+ const gap=end-metres;
+ if(gap<=0)return;
+ const duration=gap/speeds.Drift;
+ addLeg({mode:'Drift',duration,metres:gap,angle:duration*beatRate(speeds.Drift)});
+}
+// Only dive in the charted ocean basins. Seeded choices keep the globe
+// consistent between visits, with upper bounds on consecutive missed turns.
+let sinceJump=0,sinceSpace=0;
+for(const d of [...dives].slice(1).concat(365)){
+ addLeg(dive);
+ const end=arc[d*resolution]-dive.metres/2;
+ while(end-metres>glide.metres+jump.metres){
+   addLeg(glide);
+   const roll=random();
+   const move=sinceSpace>=5?orbit:sinceJump>=3?jump:roll<.52?jump:roll<.78?orbit:glide;
+   const chosen=move.metres<=end-metres?move:jump;
+   addLeg(chosen);
+   sinceJump=chosen===jump?0:sinceJump+1;
+   sinceSpace=chosen===orbit?0:sinceSpace+1;
+ }
+ coast(end);
+}
+export const period=Math.round(seconds*1000);
+const cycle=200*Math.PI;
+function interpolate(a,k){
+ const i=Math.min(a.length-2,Math.floor(k));
+ return a[i]+(a[i+1]-a[i])*(k-i);
+}
+function point(ms){
+ const t=((ms%period+period)%period)*seconds/period;
+ const leg=legs[lower(legs,t,'seconds')],m=leg.move,u=t-leg.seconds;
+ const x=leg.metres+(m.dist?interpolate(m.dist,u*hz):u*speeds.Drift);
+ const beat=leg.angle+(m.beats?interpolate(m.beats,u*hz):u*beatRate(speeds.Drift));
+ const d=phase(x),p=position(d);
  const inland=ease((d-198)/10)*ease((239-d)/9);
- const cruise=3220+1470*Math.sin(2*Math.PI*39*d/365)+440*Math.sin(2*Math.PI*167*d/365);
- const level=2350+180*Math.log1p(Math.exp((cruise-2350)/180))+inland*5900;
- const deep=-2350+270*Math.sin(2*Math.PI*730*d/365);
- p.z=level+(deep-level)*ease((82-km)/43);
+ p.z=(m.height?m.height(u):cruise)+inland*5900;
+ p.phase=d;p.mode=m.mode;
+ // Carry the fractional wing and spine phases through the lap boundary.
+ p.beat=(beat+Math.floor(ms/period)*angle)%cycle;
  return p;
 }
 export function migration(utc){
- const d=(((utc-epoch)%period+period)%period)*rate,p=point(d);
- const a=point((d+365-500*rate)%365),b=point((d+500*rate)%365);
- const east=(b.lon-a.lon)*111195*Math.cos(p.lat*rad),north=(b.lat-a.lat)*111195;
- const speed=Math.hypot(east,north),vertical=b.z-a.z;
+ const ms=utc-epoch+Math.round(dive.duration*500);
+ const p=point(ms),a=point(ms-50),b=point(ms+50);
+ const east=(b.lon-a.lon)*1111950*Math.cos(p.lat*rad),north=(b.lat-a.lat)*1111950;
+ const speed=Math.hypot(east,north),vertical=(b.z-a.z)*10;
  const heading=Math.atan2(east,north),pitch=Math.atan2(vertical,speed);
- const next=route.find(([t,,,name])=>t>d&&name)??route[0];
- const stage=p.z< -1950?'En inmersión':Math.abs(p.z)<1200?'En superficie':vertical<-.62?'Descendiendo':vertical>.62?'Ascendiendo':p.z<0?'En inmersión':'En vuelo';
- return {...p,heading,pitch,speed,vertical,stage,next:next[3],phase:d};
+ const next=route.find(([t,,,name])=>t>p.phase&&name)??route[0];
+ const stage=p.mode==='Space'?(vertical>1?'Ascenso orbital':vertical< -1?'Regreso del espacio':'En el espacio'):
+   p.mode==='Breach'?'Salto entre nubes':p.z< -1950?'En inmersión':Math.abs(p.z)<1200?'En superficie':
+   vertical<-.62?'Descendiendo':vertical>.62?'Ascendiendo':p.z<0?'En inmersión':'En vuelo';
+ return {...p,heading,pitch,speed,vertical,stage,next:next[3]};
 }
 
 // Centreline along the direction of travel, positive toward the nose.

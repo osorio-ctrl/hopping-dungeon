@@ -29,14 +29,13 @@ export function deckSPH(model){
  const at=new Float64Array(3),next=new Float64Array(3);
  const wet=new Uint8Array(water.initial);
  const data=new Float32Array((water.x.length+8400+4800)*5);
- const stats={engine:'ink/SPH',particles:0,airborne:0,white:0,returned:0,filled:0};
+ const stats={engine:'ink/SPH',particles:0,airborne:0,white:0,returned:0,filled:0,generated:0,recycled:0,jets:0};
  let carry=0,wave=1.3,count=0,base=0,c=1,s=0,spine;
  const layers=model.landscape.filter(p=>[4,5].includes(p.mesh.points[6])||['falls','jet'].includes(p.name));
  for(const p of layers)p.count=0;
  function frame(x,y,z){place(at,spine,x,y,z,base,c,s)}
  function recharge(){
-   // Each original wet cell takes one parcel on emersion, at most once
-   // per immersion. Empty airborne streams cannot refill themselves.
+   // Capture sea water once on emersion, independently of the spring.
    const p=map.seed;
    for(let i=0;i<wet.length;i++){
      const j=i*3;
@@ -48,6 +47,54 @@ export function deckSPH(model){
      }
    }
  }
+ // The lake fountain has an inexhaustible supply, not an unbounded
+ // particle buffer. Its outlets use the model's actual nozzle positions.
+ const jets=model.landscape.filter(p=>p.name==='jet').map(p=>{
+   const [x,y,z]=p.mesh.points;
+   const dx=p.mesh.points[32*11]-x,dz=p.mesh.points[32*11+2]-z;
+   const span=Math.hypot(dx,dz)||1;
+   return {x,y,z,dx:dx/span,dz:dz/span};
+ });
+ const occupied=new Uint8Array(420*111);
+ const cell=(x,z)=>Math.round(x/30)+420*(55+Math.round(z/30));
+ let nozzle=0,cursor=0,pulse=0;
+ function spring(){
+   if(!jets.length)return;
+   const jet=jets[nozzle%jets.length];
+   frame(jet.x,jet.y,jet.z);
+   if(at[1]<=0)return;
+   // With a full lake draw from the intake, leaving the pump running.
+   // Otherwise new mass comes from the spring, including after spills.
+   if(++pulse%3===0){
+     if(water.n>=water.initial+120||water.n+free.n>=water.x.length){
+       let best=Infinity,inlet=-1;
+       for(let i=0;i<water.n;i++){
+         if(water.life[i]>.23)continue;
+         const d=(water.x[i]-jet.x)**2+(water.z[i]-jet.z)**2;
+         if(d<best){best=d;inlet=i}
+       }
+       if(inlet<0)return;
+       erase(water,inlet);stats.recycled++;
+     }else stats.generated++;
+     water.put(jet.x,jet.y,jet.z,jet.dx*94,330,jet.dz*94);
+     nozzle+=5;stats.jets++;
+   }
+   // A submerged distribution pipe feeds the original wet bed. Check
+   // only empty cells, never pin a wave or lift an escaping particle.
+   if(pulse%6||water.n>=water.initial||!wet.length)return;
+   occupied.fill(0);
+   for(let i=0;i<water.n;i++)if(water.life[i]<.24)occupied[cell(water.x[i],water.z[i])]=1;
+   const p=map.seed,budget=min(120,water.initial-water.n,water.x.length-water.n-free.n);
+   let added=0;
+   for(let n=0;n<wet.length&&added<budget;n++){
+     const j=3*cursor;cursor=(cursor+1)%wet.length;
+     const x=p[j],y=p[j+1],z=p[j+2];
+     if(occupied[cell(x,z)])continue;
+     frame(x,y,z);
+     if(at[1]<=0)continue;
+     water.put(x,y,z,13,18,0);added++;stats.generated++;
+   }
+ }
  function detach(i){
    const a=water;
    place(next,spine,a.x[i]+a.u[i]*step,a.y[i]+a.v[i]*step,a.z[i]+a.w[i]*step,base,c,s);
@@ -57,6 +104,7 @@ export function deckSPH(model){
  }
  let wx=0,wz=0,phase=0;
  function tick(hit){
+   spring();
    // The original local impulse is a breaker, in addition to continuous
    // travelling pressure driven by the two horizontal wind components.
    const speed=Math.hypot(wx,wz),power=min(1,speed/12);
@@ -83,7 +131,7 @@ export function deckSPH(model){
    water.step(step);
    for(let i=water.n-1;i>=0;i--){
      const x=water.x[i],y=water.y[i],z=water.z[i];
-     if(y>=175&&abs(z)<2100&&x>220&&x<12400&&base>4600)continue;
+     if(y>=175&&abs(z)<2100&&x>220&&x<12400&&base>4600+7600*abs(s))continue;
      frame(x,y,z);
      if(at[1]<=0){
        hit(at[0],at[2]);erase(water,i);stats.returned++;

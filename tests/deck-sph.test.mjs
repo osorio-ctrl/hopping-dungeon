@@ -25,3 +25,25 @@ test('Globe uses the approved SPH solver, spills freely and recharges on emersio
  advance(-5500,90);assert.equal(deck.water.n,0);
  advance(6000,60);assert(deck.water.n>3000&&deck.stats.filled>0);
 });
+
+test('The spring refills a dry flying deck without dipping into the ocean',async()=>{
+ const model=build(await loadDorsal(f=>new Response(readFileSync('web/'+f)).body));
+ const deck=deckSPH(model),flow=hydraulics(model,deck),spine=migratingSpine();
+ const {water,stats}=deck;
+ water.n=0;
+ const initialBalance=flow.inventory();
+ for(let i=0;i<660;i++){
+   flow.update(1/60,spine(i*.024,0),{z:83500,pitch:0,speed:4200},[8,-3]);
+   assert(water.n+deck.free.n<=water.x.length);
+ }
+ assert.equal(stats.filled,0);
+ assert.equal(stats.jets,220);
+ assert(stats.generated>=water.initial);
+ assert(water.n>water.initial*.8);
+ assert(Math.abs(flow.inventory()-initialBalance)<.01);
+ assert(deck.pack({x:0,y:1},flow.parts).every(Number.isFinite));
+ const previous=stats.jets;
+ for(let i=0;i<180;i++)flow.update(1/60,spine(i*.02,.8),{z:16000,pitch:.8,speed:1600},[18,5]);
+ assert(stats.jets>previous);
+ assert(Math.abs(flow.inventory()-initialBalance)<.01);
+});
