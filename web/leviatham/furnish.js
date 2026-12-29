@@ -1,44 +1,99 @@
-import {mix,X,Z,N,dirs,neighbour} from './homes.js';
+import {floorCount,mix,X,Z,N,dirs,neighbour} from './homes.js';
 const chalk=0xffedce,iron=0x29303b,steel=0x93adbb,brass=0xe7aa58,porcelain=0xe3eceb,
  water=0x43dbe9,glass=0x8ad8ee;
 const wood=[0x925138,0xb7734a,0xaa7356,0x674037,0xd89a60,0x82543e,0xe1b685];
 const cloth=[0x27767c,0x536caa,0xae4c4e,0xe5a343,0x728957,0x48436c,0xb0756a,0x875176];
-const plans=[
- ['kitchen','couch','dining','tv','bed','bath','plants','shelf'],
- ['desk','desk','shelf','conference','kitchen','plants','tv','bath'],
- ['bench','rack','machine','desk','kitchen','rack','bath','bench'],
- ['bed','tv','couch','dining','kitchen','bath','shelf','plants'],
- ['dining','kitchen','shelf','dining','plants','counter','counter','dining'],
- ['shelf','desk','shelf','couch','kitchen','shelf','counter','plants']
+// A floor is planned as a graph. The first edge into each new room becomes
+// its doorway, so every connected wing has a continuous route to its landing.
+const suites=[
+ ['Sala','Cocina','Dormitorio','Baño','Estudio'],
+ ['Recepción','Oficina','Reunión','Archivo','Cocina','Baño'],
+ ['Taller','Almacén','Oficina','Baño'],
+ ['Sala','Dormitorio','Cocina','Estudio','Baño'],
+ ['Cafetería','Comedor','Cocina','Almacén','Baño'],
+ ['Biblioteca','Lectura','Archivo','Estudio','Baño']
 ];
-export function furnishing(map,p,i,j){
- const id=mix(p.seed^Math.imul(i,317)^Math.imul(j,3917)),dir=dirs[id%4];
- let d=dir;
- for(const side of dirs)if(!map.owner[neighbour(i,side)]){d=side;break}
- const entrance=i===p.entry&&j===0;
- if(entrance)d=Math.abs(p.dir)===1?N:1;
- // Keep a route through the larger open plans. Group the adjacent bays
- // by use so a workstation faces other desks, a sofa faces a TV, etc.
- const u=Math.round((X(i)-X(p.entry))/5),v=Math.round((Z(i)-Z(p.entry))/5);
- const zone=mix(p.seed+Math.floor(u/3)*119+Math.floor(v/3)*853+j*61);
- const main=p.type===0||p.type===3;
- let kind=plans[p.type][id%8];
- if(p.cells.length>=9){
-   if(main)kind=[['couch','tv','plants','shelf'],['bed','shelf','bath','plants'],
-     ['kitchen','dining','dining','plants']][zone%3][(u+v*2+64)&3];
-   if(p.type===1&&zone%3!==0)kind=id%4?'desk':'shelf';
-   if(p.type===4&&zone%3!==0)kind=id%3?'dining':'plants';
-   if((u%4===0&&v%3!==0)||(v%4===0&&u%3!==0))kind='aisle';
+const contents={
+ Sala:['couch','tv','plants','shelf'],Cocina:['kitchen','dining','shelf'],
+ Dormitorio:['bed','shelf','desk'],Baño:['bath','plants'],Estudio:['desk','shelf','plants'],
+ Recepción:['counter','couch','plants'],Oficina:['desk','shelf','desk','plants'],
+ Reunión:['conference','tv','plants'],Archivo:['shelf','desk','rack'],
+ Taller:['bench','machine','rack'],Almacén:['rack','shelf','bench'],
+ Cafetería:['counter','dining','plants'],Comedor:['dining','plants','counter'],
+ Biblioteca:['shelf','counter','shelf'],Lectura:['couch','shelf','desk']
+};
+const cache=new WeakMap();
+export function floorPlan(map,p,j){
+ let floors=cache.get(p);
+ if(!floors)cache.set(p,floors=new Map());
+ if(floors.has(j))return floors.get(j);
+ const cells=new Map(),rooms=[],doors=new Set(),seed=mix(p.seed+3917*j);
+ const suite=suites[p.type],left=new Set(p.cells.filter(i=>j<floorCount(p,map.heights[i])));
+ const root=j&&p.stair?p.stair.i:p.entry;
+ const queue=left.has(root)?[[root]]:[];
+ const edge=(i,k)=>Math.min(i,k)*2+(Math.abs(i-k)===1?0:1);
+ for(let n=0;left.size;){
+   const [first,parent]=n<queue.length?queue[n++]:[left.values().next().value];
+   if(!left.has(first))continue;
+   const r=mix(seed+rooms.length),w=2+r%3,h=2+(r>>>4)%3;
+   const name=suite[(rooms.length+(j?seed%suite.length:0))%suite.length];
+   const room={name,cells:[first]};
+   rooms.push(room);
+   if(parent!=null)doors.add(edge(first,parent));
+   left.delete(first);
+   for(const i of room.cells){
+     const id=mix(seed^Math.imul(i,317));
+     cells.set(i,{room,kind:'aisle',id,d:N,entrance:i===p.entry&&!j});
+     for(let k=0;k<4;k++){
+       const a=neighbour(i,dirs[(r+k)%4]);
+       if(!left.has(a))continue;
+       if(Math.abs(X(a)-X(first))<w*5&&Math.abs(Z(a)-Z(first))<h*5&&room.cells.length<w*h){
+         left.delete(a);room.cells.push(a);
+       }else queue.push([a,i]);
+     }
+   }
  }
- if(entrance){
-   d*=p.seed&8?1:-1;
-   kind=['couch','desk','bench','kitchen','counter','shelf'][p.type];
+ // 0 open, 1 door, 2 solid. Keep the full width of the stairwell.
+ function wall(i,k){
+   if(cells.get(i)?.room===cells.get(k)?.room||map.stairs.has(i)||map.stairs.has(k))return 0;
+   return doors.has(edge(i,k))?1:2;
  }
- return {kind,d,id,entrance};
+ for(const room of rooms){
+   const slots=[];
+   for(const i of room.cells){
+     if(map.stairs.has(i))continue;
+     const f=cells.get(i);
+     for(const d of dirs){
+       const k=neighbour(i,d);
+       if(f.entrance&&d===p.dir)continue;
+       if(cells.has(k)?wall(i,k)!==2:map.owner[k]&&map.owner[k]!==p.id)continue;
+       slots.push({i,d,f});
+     }
+   }
+   let first;
+   for(const kind of contents[room.name]){
+     let best,score=-Infinity;
+     for(const a of slots){
+       if(a.f.kind!=='aisle')continue;
+       const dist=first?Math.hypot(X(a.i)-X(first.i),Z(a.i)-Z(first.i)):0;
+       const value=(first&&a.d===-first.d&&kind==='tv'?40:0)+dist+(a.f.id%100)*.01-(a.f.entrance?10:0);
+       if(value>score){best=a;score=value}
+     }
+     if(!best)break;
+     first??=best;best.f.kind=kind;best.f.d=best.d;
+   }
+ }
+ const plan={rooms,cells,wall};
+ if(floors.size>=6)floors.delete(floors.keys().next().value);
+ floors.set(j,plan);return plan;
 }
+export function furnishing(map,p,i,j){return floorPlan(map,p,j).cells.get(i)}
 // Local X is parallel to the wall. Positive Z points toward the furniture.
 export function furniture(b,kind,id,theme,near,entrance=false){
  if(kind==='aisle')return;
+ // Compress the depth against the wall, including pulled-out chairs.
+ const emit=b;
+ b=(x,y,z,w,h,d,...args)=>emit(.84*x,y,1.15+.52*z,.84*w,h,.52*d,...args);
  const oak=wood[theme%wood.length],fabric=cloth[(id>>>5)%cloth.length],accent=cloth[theme%cloth.length];
  const pair=[-1,1];
  function legs(w,h,z,y=0){

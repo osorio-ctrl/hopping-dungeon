@@ -44,7 +44,7 @@ export function advance(body,place,input,dt,sample){
   let speed=(water?(input.run?3.8:2.05):(input.run?6.4:2.45))*strength*(input.factor??1);
   if(burst){
     direction=body.direction;
-    speed=body.roll?8.4:6.5;
+    speed=body.roll?11.7:9.1;
   }else if(body.lift&&!strength){
     speed=body.speed*Math.exp(-dt*2.3);
     direction=body.direction;

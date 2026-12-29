@@ -160,16 +160,19 @@ void main(){
     float distanceEye=z>=.9999999||z<=0.?1.e6:length(q.xyz/q.w);
     float metres=min(400.,distanceEye*mix(1.,.00125,deepView));
     float incidence=dot(ray,up);
-    float daylight=.29+.71*smoothstep(-.16,.3,sun);
-    float energy=daylight*(.16+.84*exp(-diveDepth*.017))+.31*deepView;
+    float daylight=.43+.57*smoothstep(-.16,.3,sun);
+    float energy=daylight*(.34+.66*exp(-diveDepth*.011))+.26*deepView;
     vec3 fog=mix(vec3(.018,.105,.213),vec3(.035,.49,.59),smoothstep(-.6,.85,incidence))*energy;
-    vec3 transmission=exp(-metres*vec3(.058,.032,.0255));
+    vec3 transmission=exp(-metres*vec3(.039,.022,.017));
     // Dissolve the finite seafloor into the same scattering colour as
     // open water before its shortest edge can enter the view.
     transmission*=1.-smoothstep(42.,62.,metres);
     float deep=smoothstep(32.,98.,diveDepth);
-    float nearLight=deep*(1.-smoothstep(4.,28.,metres));
+    float beam=1.-smoothstep(.19,.72,length(uv-vec2(.5,.47)));
+    float nearLight=(.45+.34*deep+.45*beam)*(1.-smoothstep(5.,38.,metres));
     vec3 c=raw*vec3(.91,1.,1.)*(.6+.76*energy+.57*nearLight)*transmission+fog*(1.-transmission);
+    // Lift shadow detail around the swimmer without whitening open water.
+    c+=nearLight*transmission*(vec3(.31,.52,.57)*sqrt(max(raw,vec3(0.))))*max(vec3(0.),1.-c);
     vec3 direction=normalize(ray+.012*vec3(bend,0.));
     float rim=smoothstep(.65,.99,incidence)*exp(-.036*diveDepth);
     float glints=field3(direction*31.+t*.51);

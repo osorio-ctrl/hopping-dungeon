@@ -1,3 +1,4 @@
+import {scarShader} from './scars.js';
 import {deckAperture} from '../mage/visibility.js';
 import {foamVolume} from '../water/aeration.js';
 import {openings,glazing} from './glazing.js';
@@ -111,9 +112,10 @@ export function landFragment(globe){
  ${waterLighting}
  ${foamVolume}
  ${glazing}
- ${globe?'uniform vec3 roomEye;'+deckAperture:''}
+ ${globe?'uniform vec3 roomEye;'+deckAperture+scarShader:''}
  ${brickwork}
  void main(){
+   ${globe?'if(kind<30&&kind!=4&&kind!=5&&missingCity(chart))discard;':''}
    vec3 col=tint;
    vec3 sun=normalize(vec3(-.48,.82,.38));
    vec3 V=normalize(surfaceView);

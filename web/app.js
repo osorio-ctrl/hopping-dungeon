@@ -1,3 +1,4 @@
+import {floorMap} from './leviatham/floorMap.js';
 import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
@@ -329,6 +330,7 @@ async function boot(){
   }
   $('boardCity').onclick=()=>boardCity();
   const panel=$('addresses'),address=$('addressId'),category=$('addressType');
+  const showPlan=floorMap($('floorNo'),$('roomMap'));
   function visit(id=7,level=0){
     if(!state.deck)boardCity();
     if(!state.deck)return;
@@ -368,7 +370,8 @@ async function boot(){
       panel.dataset.current=address.value=building.id;
       category.selectedIndex=Array.from(category.options).findIndex(o=>o.text===building.name);
     }
-    const name=building?'P'+(number+1):'Calle';
+    showPlan(homes,room,q,boss.streets.damage);
+    const name=building?'P'+(number+1)+' · '+(homes.plan(building,number).cells.get(room.i)?.room.name??'Escalera'):'Calle';
     if($('floorNo').textContent!==name)$('floorNo').textContent=name;
     $('lowerFloor').disabled=!number;
     $('higherFloor').disabled=!building||number+1>=floorCount(building);
@@ -601,14 +604,14 @@ async function boot(){
       if(state.deck){
         if(!boss.streets)return false;
         const moved=strideOnDeck(boss.streets,state.deck,state.body,{...input,direction,strength,remaining,
-          run:input.run||keys.has('shift'),mobility:mobility(state),factor:spells.speed},dt);
+          run:input.run||keys.has('shift'),mobility:mobility(state),factor:spells.speed*1.48},dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
         state.travel=state.deck.travel;
         return moved;
       }
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
       const moved=advance(state.body,state,{...input,jump:input.jump&&(!state.body.swimming||strength>0),direction,strength,remaining,
-        run:input.run||keys.has('shift'),mobility:mobility(state),factor:spells.speed},dt,support);
+        run:input.run||keys.has('shift'),mobility:mobility(state),factor:spells.speed*1.48},dt,support);
       const body=state.body;
       if(!body.lift)wounds.land(down);
       const dive=(Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' ')))*mobility(state);

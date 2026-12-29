@@ -1,5 +1,6 @@
 import {canCast} from '../combat/injury.js';
-import {traceWall,wallMark,passage} from './walls.js';
+import {hitEscort} from '../leviatham/escort.js';
+import {wallMark,passage} from './walls.js';
 import {playRange} from '../mage/motion.js';
 import {writing} from './writing.js';
 import {recipe,balls} from './book.js';
@@ -56,7 +57,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    cast=null;
  }
  function orbitPoint(){
-   if(!orbit)return;
+   if(!orbit||state.deck)return;
    const h=support(state.lon,state.lat);
    if(!Number.isFinite(h))return;
    const a=orbit.angle,r=(orbit.radius??2.12)*Math.min(1,orbit.age*2.5);
@@ -86,18 +87,33 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    const spell=rune<4&&!jet?balls.find(b=>b.a===rune):(orbit||ui).spell;
    const self=spell.family==='ward'||['renew','rebirth','sanctuary','life'].includes(spell.op);
    distance=self?0:distance??10+level*3;
-   const wall=!self&&traceWall(state,support(state.lon,state.lat),dir,distance,fastHeight,field.cuts);
-   const target=wall||point(state,Math.sin(dir)*distance,Math.cos(dir)*distance);
-   if(wall){
-     distance=wall.distance;
-     const pin=wall.pin;
-     pin.h=fastHeight(pin.lon,pin.lat)-field.delta(pin);
-   }
-   else if(field.cuts.length){
-     const cut=passage(field.cuts,target,fastHeight(target.lon,target.lat),state.walkZ);
-     if(cut)Object.assign(target,{h:cut.height,base:cut.height,wall:true,interior:true});
-   }
    const stream=!spell.ball&&['water','current'].includes(spell.op);
+   const pitch=clamp(6-(state.tilt??16),-82,82)*Math.PI/180;
+   const z=(state.walkZ??0)+(state.body.lift||0)+2.55;
+   const sample=d=>({...point(state,Math.sin(dir)*d*Math.cos(pitch),Math.cos(dir)*d*Math.cos(pitch)),h:z+d*Math.sin(pitch)});
+   let target=sample(distance);
+   // Ballistics resolve contacts during flight. Formations end at their
+   // first solid intersection or burst in the air at the requested range.
+   if(!self&&!state.deck&&!spell.ball&&!stream){
+     target.air=true;
+     let last=state.walkZ;
+     for(let i=1;i<=Math.ceil(distance/.35);i++){
+       const d=Math.min(distance,i*.35),q=sample(d),top=fastHeight(q.lon,q.lat);
+       if(!Number.isFinite(top))continue;
+       const cut=passage(field.cuts,q,top,q.h);
+       if(!cut&&q.h<=top+.02){
+         distance=d;target=q;
+         if(top-last>.48||top-q.h>1){
+           const pin=sample(Math.max(0,d-.65));
+           pin.h=fastHeight(pin.lon,pin.lat)-field.delta(pin);
+           Object.assign(target,{wall:true,base:last,pin});
+         }else target.h=top;
+         break;
+       }
+       last=cut?.height??top;
+     }
+   }
+
    let radius;
    if(spell.family==='ward')radius=2.3*area;
    else if(spell.ball&&spell.op==='rock')radius=2.6*1.03*(.66+level*.19)*area;
@@ -105,20 +121,18 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    else radius=Math.max(...formation(spell,level,dir,target,area).map(s=>
      Math.hypot(...offset(target,s.q))+impactRadius(s.spell,s.level,false,area)));
    if(target.wall)radius=wallMark(target,spell,level,dir,area).r;
-   return {target,spell,level,self,distance,radius,area,stream};
+   return {pitch,target,spell,level,self,distance,radius,area,stream};
  }
  function start(dir=face(),held=false,distance,area=1){
    if(!canCast(state)){ui.notify(state.dead?'Sin corazón':'Espera a que se regenere un brazo');return}
-   if(cast||state.free||state.map||state.body?.lift||state.body?.roll)return;
+   if(cast||state.free||state.map||state.body?.roll)return;
    if(state.range>playRange){activate();ui.notify('Acercando la cámara. Vuelve a lanzar.');return}
    const planAtRelease=plan(dir,held,distance,area);
    const {target,spell,level,self,stream}=planAtRelease;
-   const floor=target.h??height(target.lon,target.lat);
-   if(!Number.isFinite(floor)){ui.notify('Apunta a una zona de terreno visible');return}
    const heavy=['void','lava','stone'].includes(spell.family);
    const action=self?'Shield':spell.b===15||['fire','wind','mud'].includes(spell.family)?'Attack':'Spell';
    const release=(heavy?.65:.37)+level*.072,hit=release+(self?.05:heavy?.55:.31);
-   cast={age:0,wall:target.wall?target:null,pending:orbit,area,orb:orbitPoint(),channel:ui.holding&&['solar','water','current','healray'].includes(spell.op),held:0,action,dir,target,spell,level,release,hit,progress:0,duration:release*2.03};
+   cast={...planAtRelease,deck:state.deck,age:0,wall:target.wall?target:null,pending:orbit,area,orb:orbitPoint(),channel:ui.holding&&['solar','water','current','healray'].includes(spell.op),held:0,action,dir,target,spell,level,release,hit,progress:0,duration:release*2.03};
    if(cast.orb&&!self){
      // Bring even a short swipe onto the line from the mage to the target.
      const r=launchRadius(planAtRelease.distance);
@@ -129,7 +143,14 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    if(stream){
      cast.jet=true;cast.aim=target;
    }
-   if(spell.ball&&!simulation.begin(cast,state)){
+   if(state.deck){
+     const city=scene.boss.streets?.damage;
+     if(!city){cast=null;return}
+     if(spell.ball&&spell.op==='rock'){
+       cast.mine=city.quarry(state.deck,dir,Math.min(1.65,1.12*area));
+       if(!cast.mine){ui.notify('Acércate a un objeto o material para extraerlo');cast=null;return}
+     }
+   }else if(spell.ball&&!simulation.begin(cast,state)){
      ui.notify(spell.op==='rock'?'Busca suelo firme para extraer roca':'Espera a que cargue el terreno');
      cast=null;return;
    }
@@ -146,6 +167,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    if(p.family==='ward'){
      shield={area:e.area,time:4+l*3,color:rgb(p.color),op:p.op,level:l,spell:p};return;
    }
+   if(q.air){blast(e,q,p,l);return}
    const hit=(q,p,l)=>{
      const h=height(q.lon,q.lat);
      blast(e,q,p,l);
@@ -166,7 +188,37 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      shock=(.4+.2*l)*(['void','lava','stone','storm'].includes(p.family)?1:.4);
    }
  }
+ let deck;
+ function stepCity(dt){
+   const city=scene.boss.streets?.damage,q=state.deck;
+   if(!city)return;
+   const e=cast,lift=state.body.lift||0;
+   if(e){
+     const sustain=e.channel&&ui.holding&&e.age>=e.release&&e.held<4;
+     if(sustain)e.held+=dt;else e.age+=dt;
+     e.progress=clamp(e.age/e.duration,0,1);
+     if(e.age>=e.release&&(!e.struck||sustain&&e.held>=e.pulse)){
+       e.struck=true;e.pulse=e.held+.22;
+       if(e.spell.family==='ward')impact(e);
+       else if(!e.self&&!['healray','spring'].includes(e.spell.op))city.launch(e,q,lift);
+     }
+     if(e.progress>=1){
+       if(!state.body.speed)state.travel=q.travel=e.dir;
+       cast=null;casts=[];
+     }
+   }
+   city.step(dt,q,orbit,cast,shield,lift,time,(b,t)=>{
+     if(!field.spirits?.length||!q.rotate)return false;
+     const [x,y,z]=q.rotate(b.x-q.x,q.z-b.z,b.y-q.y);
+     const [u,v,w]=q.rotate(b.u,-b.w,b.v);
+     return hitEscort(field.spirits,point(state,x,y),{u,v,w,z:state.walkZ+z,radius:b.size,rock:b.rock,op:b.spell.op},t);
+   });
+ }
  function step(dt,observer){
+   if(deck!==state.deck){
+     if(cast&&!cast.struck&&!cast.deck)simulation.cancel(cast);
+     deck=state.deck;cast=shield=null;casts=[];shock=0;
+   }
    time+=dt;
    if(!canCast(state)){
      if(cast?.channel){cast.channel=false;cast.held=4}
@@ -195,6 +247,9 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    const a=field.cell(state);
    slip=a.wet>.45&&a.heat>-.1?.58:a.heat<-.3?1.36:1;
    if(shield){shield.time-=dt;if(shield.time<=0)shield=null;else slip=shield.op==='glide'?1.65:1}
+   if(state.deck){stepCity(dt);return}
+   const city=scene.boss?.streets?.damage;
+   if(city&&(city.bits.length||city.shots.length))city.step(dt);
    for(const e of casts){
      if(e.wave)e.wave.age+=dt;
      if(e.initialOffset&&e.age<e.release){
@@ -214,6 +269,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
        if(e.held>=1+(e.pulses||0)){
          e.pulses=(e.pulses||0)+1;
          blast(e,e.target,e.spell,1);
+         if(e.target.air)continue;
          water.interact(e.target,e.spell,1,e.dir,e.area,0);
          field.impact(e.target,e.spell,1,e.dir,inLake(e.target.lon,e.target.lat)||height(e.target.lon,e.target.lat)<.2,false,e.area);
        }
@@ -252,6 +308,9 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      const world=C.Cartesian3.fromDegrees(ruby.lon,ruby.lat,ruby.h);
      const pt=C.SceneTransforms.worldToWindowCoordinates(scene,world);
      if(pt)socket=[pt.x,pt.y];
+   }
+   if(state.deck){
+     scene.spellEmission=!!(orbit||cast||shield);return;
    }
    if(cast&&cast.age>=cast.release&&(!cast.origin||cast.channel))cast.origin=cast.orb||ruby;
    const lamp=draw(observer,h,time,ruby,casts,shield,(state.free||state.map)?null:orbit);

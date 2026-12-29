@@ -219,7 +219,7 @@ export function traffic(lanes,flow,capacity=224){
    for(let i=0;i<pairs.length;i+=2)if(impact(pairs[i],pairs[i+1]))stats.contacts++;
    for(let i=cars.length-1;i>=0;i--){
      const c=cars[i];
-     if(c.state==='road'?c.d>c.lane.length||c.stall>34+c.id%11:c.age>=c.ttl){
+     if(c.destroyed||(c.state==='road'?c.d>c.lane.length||c.stall>34+c.id%11:c.age>=c.ttl)){
        for(const j of junctions)if(j.owner===c)j.owner=null;
        cars.splice(i,1);stats.removed++;
      }
@@ -279,11 +279,13 @@ export function addTraffic(model,flow){
  sim.update=(dt,spine,pose,eye)=>{
    advance(dt,spine,pose);
    const a=-Math.atan(.19);
+   signals.instances=0;
    for(const t of [-1,1]){
      const x=5092+t*(26*cos(a)+270*sin(a)),z=t*(270*cos(a)-26*sin(a));
+     if(model.damage?.missing(x,1166,z))continue;
      const {P,X,Y,Z}=poseAt(spine,x);
      const pos=add(add(P,Y,1161),Z,z);
-     signals.roots.set([...pos,0,0,sim.clock,0,0,...add(mul(X,sin(a)),Z,cos(a)),...Y],t<0?0:motorStride);
+     signals.roots.set([...pos,0,0,sim.clock,0,0,...add(mul(X,sin(a)),Z,cos(a)),...Y],signals.instances++*motorStride);
    }
    for(const g of groups)g.instances=0;
    for(const c of sim.cars){

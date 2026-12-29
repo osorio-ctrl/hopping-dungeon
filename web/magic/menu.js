@@ -39,7 +39,7 @@ export function menu(start,reset,activate,prepare,cancel,adjustArea,cancelLaunch
    if(!aim)return;
    const label=aim.target.wall&&!aim.target.interior?
      'Pared '+aim.distance.toFixed(1)+' m · R '+aim.radius.toFixed(1)+' m':
-     (aim.self?'Sobre ti':aim.distance.toFixed(1)+' m')+' · Radio '+aim.radius.toFixed(1)+' m';
+     (aim.self?'Sobre ti':aim.distance.toFixed(1)+' m · '+Math.round(aim.pitch*180/Math.PI)+'°')+' · Radio '+aim.radius.toFixed(1)+' m';
    if($('measurement').textContent!==label)$('measurement').textContent=label;
  }
  let holding=false,spell=balls[0],level=2,first=null,armed=false,targeting=false,timer;
@@ -99,7 +99,7 @@ export function menu(start,reset,activate,prepare,cancel,adjustArea,cancelLaunch
    show(false);
  }
  $('dismiss').onclick=close;
- $('equip').onclick=()=>{drawn=false;armed=targeting=true;activate();prepare(spell,level);show(false);notify('Desliza para lanzar o mantén para apuntar')};
+ $('equip').onclick=()=>{drawn=false;armed=targeting=true;activate();prepare(spell,level);show(false);notify('Inclina la cámara para ajustar la altura · Desliza para lanzar')};
  $('unequip').onclick=()=>{armed=targeting=holding=false;cancel();show(false)};
  $('renew').onclick=()=>{if(!reset())return;close();notify('Relieve y clima restaurados')};
  aim.onclick=()=>{

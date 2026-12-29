@@ -1,4 +1,5 @@
 import {add,mul,cross,unit} from './geometry.js';
+import {cityDamage} from './damage.js';
 import {interiors} from './interiors.js';
 import {front} from './homes.js';
 import {advance} from '../mage/motion.js';
@@ -47,10 +48,13 @@ export function courseVector(p,[x,y,z]){
 // Keep overhead spans separate so the player can pass through an arch.
 export function streetMap(model){
  const cells=new Map(),{city}=model;
- const homes=city.blocks&&interiors(city.blocks);
+ const damage=cityDamage(model);
+ const homes=city.blocks&&interiors(city.blocks,damage);
+ damage.bind(homes);
  for(const {layer,values:v} of model.batches){
    if(layer!==6)continue;
    for(let i=0;i<v.length;i+=18){
+     damage.addBlock(v,i);
      const x=v[i],z=v[i+2],y=v[i+1],h=v[i+7]*.5;
      if(h<.25||y-h>1200||y+h<1110||x<2950||x>5650||v[i+4]||v[i+10])continue;
      const w=hypot(v[i+3],v[i+5]),d=hypot(v[i+9],v[i+11]);
@@ -68,15 +72,21 @@ export function streetMap(model){
    if(x<3001||x>5599||abs(z)>1299)return {height:Infinity};
    const room=homes?.sample(x,z,feet,radius);
    if(room)return room;
-   let height=city.pavement(x,z),ceiling=Infinity;
+   let height=city.pavement(x,z),ceiling=Infinity,broken=false;
+   if(damage.missing(x,height,z)){
+     height=damage.substrate(x,height,z);broken=true;
+   }
    for(const b of cells.get(key(x,z))||[]){
      const dx=x-b.x,dz=z-b.z;
      if(abs(dx*b.c+dz*b.s)>b.w+radius||abs(dz*b.c-dx*b.s)>b.d+radius)continue;
+     if(damage.version&&damage.clear(x,max(b.base,min(b.top-.05,feet+.12)),z,min(b.top,feet+3.7))){
+       broken=true;continue;
+     }
      if(b.base>feet+3.7)ceiling=min(ceiling,b.base);
      else height=max(height,b.top);
    }
    if(!Number.isFinite(height)||height<1110)return {height:Infinity};
-   return {height,ceiling};
+   return {height,ceiling,broken};
  }
  // Measure the finished pavement, including raised kerbs and boardwalks.
  if(homes)for(const p of homes.plots.slice(1)){
@@ -85,7 +95,7 @@ export function streetMap(model){
    if(rise>.28&&rise<1.75)p.sill=rise;
    if(rise<-.24&&rise>-2.45)homes.addPorch(p,-rise);
  }
- return {sample,homes,lanes:city.lanes};
+ return {damage,sample,homes,lanes:city.lanes};
 }
 
 export function passenger(offset=0){
@@ -96,9 +106,13 @@ export function strideOnDeck(map,q,body,input,dt){
  // Reuse the mage's jump, gravity, wall sliding and dodge solver on a
  // tangent chart. A changing altitude or roll can never create a fall.
  const place={lon:0,lat:0,travel:q.travel};
+ const support=map.sample(q.x,q.z,q.y+body.lift);
+ if(support.broken&&support.height<q.y&&Number.isFinite(support.height)){
+   body.lift+=q.y-support.height;q.y=support.height;
+ }
  const probe=(u,v)=>{
    const h=map.sample(q.x+u*metre,q.z-v*metre,q.y+body.lift);
-   if(h.height<q.y-3||h.height===Infinity)return {height:q.y+100};
+   if(h.height<q.y-3&&!h.broken||h.height===Infinity)return {height:q.y+100};
    return {...h,ceiling:h.ceiling-1.4};
  };
  const moved=advance(body,place,input,dt,probe);

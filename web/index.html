@@ -113,7 +113,8 @@
  <select id="addressType" aria-label="Visitar otro interior"></select>
  <form id="addressJump"><input type="number" min="1" id="addressId" aria-label="Número de edificio"><button>Ir</button></form>
  <button id="lowerFloor" aria-label="Bajar planta">−</button>
- <output id="floorNo" aria-label="Planta"></output>
+ <button id="floorNo" aria-label="Ver plano de planta" aria-expanded="false" title="Ver plano de planta"></button>
+ <canvas id="roomMap" width="448" height="416" hidden aria-label="Plano de habitaciones, puertas y posición de la maga"></canvas>
  <button id="higherFloor" aria-label="Subir planta">+</button>
  <button id="hideAddresses" aria-label="Cerrar directorio">×</button>
 </div>
@@ -167,7 +168,7 @@
 <p><b>Heridas</b> · Las piernas dañadas reducen la velocidad. Con un brazo aún puedes conjurar. Tras 3 segundos sin daño, el cuerpo vuelve a formarse si conserva el corazón.</p>
 <p><b>Celular</b> · Activa <b>Dibujar</b>. Usa la palanca con un pulgar y dibuja con el otro. Gira la cámara con dos dedos. Pulsa × para cancelar.</p>
 <p>Traza ∧ para fuego, una onda para agua, un círculo para aire o V para tierra. Dibuja otro signo para fusionarlos. Con magia en órbita, desliza para lanzar o mantén pulsado y arrastra para elegir dirección y distancia. La maga apunta en la dirección del gesto en pantalla, incluso si corres en otro sentido. Ajusta el radio con la rueda o los botones − y +. Suelta para lanzar.</p>
-<p>Abre <b>Magia</b>, elige Fuego, Agua, Tierra o Viento en la primera fila y pulsa <b>Equipar</b>. También puedes equiparlos con 1, 2, 3 y 4. Pulsa <b>Lanzar</b> para disparar hacia donde mira la maga. Tierra necesita suelo firme.</p>
+<p>Abre <b>Magia</b>, elige Fuego, Agua, Tierra o Viento en la primera fila y pulsa <b>Equipar</b>. También puedes equiparlos con 1, 2, 3 y 4. Pulsa <b>Lanzar</b> para disparar hacia donde mira la maga. Inclina la cámara hacia arriba para lanzar al aire. En Londres, Tierra puede extraer asfalto, hormigón o muebles. Las roturas se guardan en este navegador. Pulsa el nombre de la planta en el directorio para abrir el plano.</p>
 <p><b>Cámara de la maga</b>. Arrastra con dos dedos o con el botón derecho para mirar hacia arriba o hacia abajo. El terreno se abre visualmente delante de la maga. Tras la vegetación verás su silueta dorada.</p>
 <p><b>Paredes</b>. Apunta hasta que aparezca «Pared». Usa Tierra (V) para perforar la roca y repite en el fondo para avanzar. Fuego (∧) quema la zona del impacto.</p>
 <p><b>Libre</b> separa la cámara de la maga. Arrastra con un dedo o el ratón para mirar en cualquier dirección. Usa la palanca para volar, las flechas laterales para subir y bajar y el botón central para nivelar la vista. Pellizca o usa la rueda para avanzar y retroceder.</p>

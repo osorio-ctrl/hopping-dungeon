@@ -111,7 +111,7 @@ export function effects(C,scene,field,height,simulation){
        const n=Math.min(128,Math.ceil(40+aim.radius*3));
        for(let i=0;i<n;i++){
          const a=tau*i/n;
-         if(aim.target.wall){
+         if(aim.target.wall||aim.target.air||aim.spell.ball||aim.stream){
            const dx=end[0],dy=end[1],side=aim.radius*sin(a)/Math.max(.001,Math.hypot(dx,dy));
            dot(dx+dy*side,dy-dx*side,end[2]+aim.radius*cos(a),.4,i%4?col:white,.97);
            continue;
@@ -122,7 +122,7 @@ export function effects(C,scene,field,height,simulation){
        }
        for(let i=0;i<=24;i++){
          const u=i/24,p=lerp(center,end,u);
-         dot(p[0],p[1],p[2]+1.3*sin(PI*u),.34,i%3?col:white,.95);
+         dot(p[0],p[1],p[2]+(aim.target.air||aim.spell.ball||aim.stream?0:1.3*sin(PI*u)),.34,i%3?col:white,.95);
        }
      }
    }
@@ -169,7 +169,7 @@ export function effects(C,scene,field,height,simulation){
      }
 
      const u=clamp((age-release)/(hit-release),0,1);
-     const meteor=['meteor','star','asteroid','doom','comet','shower','thunder'].includes(op);
+     const meteor=!target.air&&['meteor','star','asteroid','doom','comet','shower','thunder'].includes(op);
      const start=meteor?[to[0]-sin(dir)*3,to[1]-cos(dir)*3,to[2]+13]:from;
      if(delay<.23&&(thunder||f==='light'||op==='healray')){
        light(lerp(start,to,.5),14,col,3.2);
@@ -183,7 +183,7 @@ export function effects(C,scene,field,height,simulation){
      }else if(delay<0){
        for(let j=0;j<34;j++){
          const k=Math.max(0,u-j*.009),p=lerp(start,to,k);
-         p[2]+=sin(PI*k)*(meteor?0:heavy?3.2:1.3);
+         p[2]+=sin(PI*k)*(meteor||target.air?0:heavy?3.2:1.3);
          if(!j)light(p,11,col,2.9);
          dot(...p,(1-j/36)*(meteor?2.2:.98),j%3?col:white,(1-j/35)*.54);
          const a=j*2+time*19;
@@ -194,7 +194,7 @@ export function effects(C,scene,field,height,simulation){
      const [x,y,z]=to,k=clamp(1-delay/1.32,0,1);
      if(k>0){
        light([x,y,z+.48],10+level*2,col,5*k*k);
-       if(!target.wall)lamp={q:target,rgb:col,strength:1.58*k*k,size:12+level*10};
+       if(!target.wall&&!target.air)lamp={q:target,rgb:col,strength:1.58*k*k,size:12+level*10};
        dot(x,y,z,5.4*k,col,k*.91);
        ring(to,(1-k*k)*(3+level*2)*e.area,col,k,time,114,0,true);
        for(let i=0;i<138;i++){

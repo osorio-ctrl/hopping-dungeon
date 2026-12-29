@@ -1,8 +1,9 @@
+import {scarShader} from './scars.js';
 import {deckAperture,foliageStencil} from '../mage/visibility.js';
 import {streetGlass} from './streets.js';
 import {glazing,surfaceLight} from './glazing.js';
 import {streetView,streetBlocks} from './streetView.js';
-import {streetMap,streetFrame,passengerSpine} from './footing.js';
+import {streetMap,streetFrame,passengerSpine,courseVector} from './footing.js';
 import {leviathamGrid} from '../combat/volume.js';
 import {cutSheet,cutGLSL} from '../combat/skin.js';
 import {bindBody,contact,damage,mend,mobility} from '../combat/injury.js';
@@ -41,6 +42,7 @@ ${glazing}
 out vec4 paint;
 out vec3 edges;
 out float deckHeight;
+out vec3 cityPoint;
 flat out int deckLayer;
 void main(){
  int layer=int(joint.z);
@@ -83,6 +85,8 @@ void main(){
  edges=corner*(1.-abs(faceNormal));
  float alpha=layer==1?.46:1.;
  ${surfaceLight}
+ cityPoint=p;
+ if(layer==22)light=pigment.rgb*1.38+vec3(.14);
  paint=vec4(light,alpha);
  deckHeight=p.y;deckLayer=layer;
  gl_Position=czm_modelViewProjection*vec4(offset,1.);
@@ -92,11 +96,15 @@ const fragment=`
 in vec4 paint;
 in vec3 edges;
 in float deckHeight;
+in vec3 cityPoint;
+${scarShader}
 flat in int deckLayer;
 uniform bool furniture;
 ${deckAperture}
 void main(){
- if(!furniture&&cutDeck(deckLayer==6||deckLayer>=14?deckHeight:1e6))discard;
+ bool cityLayer=deckLayer==6||(deckLayer>=14&&deckLayer<=20);
+ if(!furniture&&deckLayer<21&&cutDeck(cityLayer?deckHeight:1e6))discard;
+ if(cityLayer&&missingCity(cityPoint))discard;
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
  out_FragColor=vec4(paint.rgb*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
@@ -208,9 +216,23 @@ function buffers(C,scene,model,uniformMap){
    }
    for(const room of rooms)if(room.size)list.push(room.cmd);
  }
+ const particles=new Float32Array(2048*19);
+ const stream=C.Buffer.createVertexBuffer({context,sizeInBytes:particles.byteLength,usage:C.BufferUsage.DYNAMIC_DRAW});
+ const debris=pass(mesh(null,stream),0);
+ function drawDebris(list){
+   const a=model.damage.display;
+   if(!a.length)return;
+   const count=Math.min(a.length,particles.length/19);
+   for(let i=0;i<count;i++){
+     const [x,y,z,r,c,angle,glow]=a[i],u=Math.cos(angle)*r,v=Math.sin(angle)*r;
+     particles.set([x,y,z,u,0,-v,0,r,0,v,0,u,(c>>16)/255,(c>>8&255)/255,(c&255)/255,0,-1,0,glow?22:21],i*19);
+   }
+   stream.copyFromArrayView(particles.subarray(0,count*19));
+   debris.instanceCount=count;list.push(debris);
+ }
  const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume);
  const shadow=shadowPass(C,context,{source:vertex,attributes,draws:commands.slice(0,2)},gardens.island);
- return {commands,props,nearby,drawRooms,gardens,shadow,boundingVolume,modelMatrix,destroy(){shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
+ return {commands,props,nearby,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
  const heading=p.heading-(p.yaw||0)*.72+2.13;
@@ -293,7 +315,16 @@ export function worldBoss(C,scene,water){
      if(!cmd){
        const model=build(populate);
        grid=leviathamGrid(model);boss.streets=streetMap(model);
+       model.damage=boss.streets.damage;
+       model.damage.setPosition((x,y,z)=>boss.spine&&streetFrame(boss.spine,x,y,z).pos);
+       model.damage.setSea((x,z)=>{
+         if(!boss.spine||boss.pose.z>2500)return -Infinity;
+         const f=streetFrame(boss.spine,x,0,z);
+         const up=courseVector(boss.pose,f.Y)[2];
+         return up>.15?(-boss.pose.z-courseVector(boss.pose,f.pos)[2])/up:-Infinity;
+       });
        cmd=buffers(C,scene,model,{
+         ...model.damage.mask.uniforms,
          deckWindow:()=>scene.globe.material.uniforms.mageWindow,
          deckFloor:()=>rider&&scene.globe.material.uniforms.mageFloor.y>=0?rider.y+.06:-1e5,
          whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
@@ -343,6 +374,7 @@ export function worldBoss(C,scene,water){
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};
  scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render){
+     boss.streets.damage.mask.sync(C,scene.context);
      const [inside,depth,skin]=cmd.commands;
      if(rider){
        const list=frame.commandList;
@@ -352,6 +384,7 @@ export function worldBoss(C,scene,water){
        list.push(depth,skin);
        if(cmd.props[2])list.push(cmd.props[2]);
        cmd.drawRooms(rider,boss.streets.homes,list);
+       cmd.drawDebris(list);
        return;
      }
      frame.commandList.push(inside);

@@ -21,7 +21,11 @@ export function velocity(x,y,z,air,sources){
 
 // Bound parcels are excluded from the free spray pass.
 export function liquid(particles,h,dt){
+  // Tracers without an explicit volume represent equal parcels.
+  const unit=particles.every(p=>p.m3==null);
+  if(unit)for(const p of particles)p.m3=1;
   project(particles,dt,h,2,true);
+  if(unit)for(const p of particles)delete p.m3;
 }
 
 // The vortex source supplies force, not trajectories. Transport the resulting
@@ -89,22 +93,10 @@ export function airVolume(){
   return {sample,update};
 }
 
-// Use the same pressure and viscosity kernel as the confined ball. Hash the
-// stream in 3D so detached splashes do not pay for all pairs in a long jet.
+// Jet parcels use the ball's spatial hash and pressure solver.
 export function streamForces(drops,h,dt){
-  const cells=new Map();
-  for(const a of drops){
-    if(!a.jet||a.bounces)continue;
-    const key=Math.floor(a.x/h)+4096*(Math.floor(a.y/h)+4096*Math.floor(a.z/h));
-    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
-      const neighbors=cells.get(key+i+4096*(j+k*4096));
-      if(neighbors)for(const b of neighbors)pair(a,b,h,h*h,dt);
-    }
-    if(!cells.has(key))cells.set(key,[]);
-    cells.get(key).push(a);
-  }
+  liquid(drops.filter(p=>p.jet&&!p.bounces),h,dt);
 }
-
 // Sweep instead of testing only the end of a step. Resolve velocity along
 // the surface normal so a cliff sends water back and a slope sheds it.
 export function sweep(p,t,sample){
