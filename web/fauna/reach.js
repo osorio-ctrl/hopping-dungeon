@@ -19,7 +19,7 @@ export function prepare(rig){
      [j.x-list[j.parent].x,j.y-list[j.parent].y,j.z-list[j.parent].z]:
      j.tip?[j.tip.x,j.tip.y,j.tip.z]:[0,.1,-.02];
    const length=hypot(...v)||1;
-   return {tail,k,u:(level+1)/n,prev:level/n,level,v:v.map(x=>x/length)};
+   return {tail,k,length,u:(level+1)/n,prev:level/n,level,v:v.map(x=>x/length)};
  });
  return rig.bends=bends;
 }
@@ -40,7 +40,26 @@ export function targetOf(a,q){
  const [x,y]=offset(a,target),h=a.heading||0,size=a.rigSize||a.size||1;
  const b=(x*sin(h)+y*cos(h))/size,d=(target.z-(a.rigZ??a.z))/size,p=a.pitch||0;
  if(!Number.isFinite(d))return;
- return [(x*cos(h)-y*sin(h))/size,b*cos(p)+d*sin(p),-b*sin(p)+d*cos(p),max(.024,(target.r||.2)/size)];
+ return [(x*cos(h)-y*sin(h))/size,b*cos(p)+d*sin(p),-b*sin(p)+d*cos(p),max(.024,(target.r||.2)/size),target.round?1:0,target.profile,target.angle];
+}
+// Project the next hinge onto a tangent of the contacted surface. A trunk
+// remains vertical, while a rock permits passing above or below its crown.
+export function wrap(p,aim,length,side,phase){
+ const [x,y,z,r,round]=aim;
+ const dx=p[0]-x,dy=p[1]-y,dz=round?p[2]-z:0;
+ const d=hypot(dx,dy,dz),R=r+.012;
+ const step=min(.85,length/R),near=max(0,min(1,1-(d-R)/max(.001,2*length)));
+ const theta=atan2(dy,dx)+side*(.14+step*.94)*near;
+ const height=round?clamp(dz/max(d,.0001)+.19*step*sin(phase),.93):.65*sin(phase);
+ let width=round?R*Math.sqrt(1-height*height):R,h=R*height;
+ const profile=aim[5];
+ if(profile){
+   const level=Math.max(0,min(7,Math.floor(4+4*height)));
+   const index=(Math.round((theta-aim[6])*16/PI)+64)%32;
+   width=.012+r*profile.rings[level*32+index];
+   h=r*height*profile.height*.5;
+ }
+ return [x+width*cos(theta)-p[0],y+width*sin(theta)-p[1],z+h-p[2]];
 }
 export function flex(j,i,b,base,link,a,q,aim,dt,s){
  const k=base+12*i;
@@ -62,13 +81,7 @@ export function flex(j,i,b,base,link,a,q,aim,dt,s){
  const h=min(.09,max(0,dt)),t=(a.soft?.time??a.coast?.time??0);
  const gain=grip*(.72+.28*sin(f.seed+3*(q?.seed||0)));
  const target=aim||[0,jelly?.16:.37,jelly?.12:.2,.081];
- const radius=target[3]+.012;
- // Resolve a moving cylindrical contact. Proximal links reach, distal
- // links slide tangentially around the near surface instead of stabbing it.
- const curl=side*max(0,u-.32)*5.4*gain;
- const theta=atan2(p[1]-target[1],p[0]-target[0])+curl;
- const reach=[target[0]+radius*cos(theta)-p[0],target[1]+radius*sin(theta)-p[1],
-    target[2]+radius*(sin(f.seed)*.66+u-.5)-p[2]];
+ const reach=wrap(p,target,link.length,side,f.seed+1.5*u+(q?.seed||0)+.17*sin(t*2+u));
  const d=hypot(...reach)||1;
  const axis=[dot(0,link.v),dot(4,link.v),dot(8,link.v)];
  const step=max(1,Math.ceil(h*100)),delta=h/step;

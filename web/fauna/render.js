@@ -191,7 +191,7 @@ export function renderer(C,scene,mobile,info){
       // swimmers from the limited underwater draw budget.
       if(scene.diveDepth&&(!s.water&&height>g.h||length>(scene.boss?.tracking?94:62)+size*1.6))continue;
       const facing=ex*dir.x+ey*dir.y+ez*dir.z;
-      if(facing+size*1.55<length*cutoff)continue;
+      if(!a.attack&&facing+size*1.55<length*cutoff)continue;
       const fade=smooth((max-d)/(max*.23))*(a.fade??1);
       if(fade<=0)continue;
       M.multiplyByPoint(inverse,pos,pos);

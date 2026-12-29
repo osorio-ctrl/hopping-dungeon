@@ -152,6 +152,15 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
   else if(rig.tail&&a.coast)a.coast.trail=null;
   if(!body&&swim?.fold)tuck(rig,swim,buf,base);
   if(attack)attackBody(s,rig,attack,buf,base);
+  if(attack&&a.dry&&s.body==='penguin'&&!body){
+    let sole=Infinity;
+    rig.joints.forEach((j,i)=>{
+      if(j.name!=='foot'&&j.name!=='toes')return;
+      const k=base+i*12+8;
+      for(const p of j.ends||[])sole=Math.min(sole,buf[k]*p.x+buf[k+1]*p.y+buf[k+2]*p.z+buf[k+3]);
+    });
+    if(Number.isFinite(sole))bottom=sole;
+  }
   if(s.body==='crab'&&!body&&!a.dead){crabLegs(rig,a,dt,buf,base);return}
   if(swim&&a.dry&&Number.isFinite(bottom)){
     for(let i=0;i<rig.joints.length;i++)buf[base+i*12+11]+=swim.lift/s.size-bottom;

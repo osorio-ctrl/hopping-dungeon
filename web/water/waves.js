@@ -96,6 +96,30 @@ export function waveField(){
       foam[j]=Math.min(1,foam[j]+w*Math.abs(force)*.22);
     }
   }
+  // Transfer the pressure impulse to the existing 40 Hz SPH surface.
+  // Pair each wet depression with a wet bank, even near a curved shoreline.
+  function divide(start,end,power){
+    if(!anchor||!(power>0))return;
+    const [a,b]=offset(anchor,start),[x,y]=offset(anchor,end);
+    const length=Math.hypot(x-a,y-b);
+    if(length<.01)return;
+    const dx=(x-a)/length,dy=(y-b)/length;
+    for(let j=2;j<n-2;j+=2)for(let i=2;i<n-2;i+=2){
+      const k=j*n+i;
+      if(wet[k]<.5||edge[k]<.1)continue;
+      const u=(i-mid)*cell-a,v0=(j-mid)*cell-b;
+      const along=u*dx+v0*dy,side=u*dy-v0*dx;
+      if(along<0||along>length||Math.abs(side)>1.65)continue;
+      const s=side<0?-1:1;
+      const m=i+2*Math.round(dy*s*2.5/spacing),l=j-2*Math.round(dx*s*2.5/spacing);
+      if(m<2||m>=n-2||l<2||l>=n-2)continue;
+      const bank=m+n*l;
+      if(wet[bank]<.5||edge[bank]<.1)continue;
+      const push=Math.min(14+v[k],14-v[bank],power*9*(1-(side/1.65)**2));
+      v[k]-=push;v[bank]+=push;
+      foam[bank]=Math.max(foam[bank],Math.min(1,push*.19));
+    }
+  }
   function step(elapsed,q,windAt,lake,coast,wind){
     if(!anchor)return;
     carry+=Math.min(elapsed,.16);windAge+=elapsed;
@@ -157,7 +181,7 @@ export function waveField(){
     }
     return pixels;
   }
-  return {particles,sea,reset,center,step,impulse,encode,index,h,v,foam,wet,
+  return {particles,sea,reset,center,step,impulse,divide,encode,index,h,v,foam,wet,
     height(q){
       if(!anchor)return 0;
       const i=index(q),[x,y]=offset(anchor,q);

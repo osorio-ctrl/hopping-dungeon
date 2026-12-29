@@ -1,3 +1,4 @@
+import {preyMobility} from './contact.js';
 import {preyStrike,attackStep} from './attacks.js';
 import {damage,contact,mend,mobility} from '../combat/injury.js';
 import {moveBird} from './landing.js';
@@ -362,14 +363,13 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       if(!flank&&!v&&withinDepth){
         a.chew=Math.max(0,(a.chew||0)-dt);
         if(!a.chew&&!a.attack?.hostile){
-          preyStrike(a,s);
-          a.attack.target={lon:prey.lon,lat:prey.lat,z:(prey.z||0)+prey.alt,r:Math.max(.035,(species[prey.kind]?.size||.2)*.33)};
-          const mouth={lon:a.lon,lat:a.lat,z:(a.z||0)+a.alt};
+          const target={lon:prey.lon,lat:prey.lat,z:(prey.z||0)+prey.alt,r:Math.max(.035,(species[prey.kind]?.size||.2)*.33)};
+          const mouth=preyStrike(a,s,prey,target);
           const power=clamp(.32+.13*s.size/species[prey.kind].size,.38,1.15);
-          if(damage(prey,contact(prey,mouth),power,[Math.sin(heading)*3,Math.cos(heading)*3,1])){
+          if(mouth&&damage(prey,contact(prey,mouth),power,[Math.sin(heading)*3,Math.cos(heading)*3,1])){
             die(prey,utc);feed(a,c,prey,dt);
           }
-          a.chew=.53;
+          if(mouth)a.chew=.53;
         }
       }
     }else if(s.body==='penguin'&&shore&&!shore.water&&a.entry&&a.energy<.6){
@@ -556,7 +556,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     a.speed+=clamp(v-a.speed,-dt*pace*4,dt*pace*3);
     a.speed=Math.min(a.speed,arrival);
     a.action=action;
-    const travel=a.speed*dt;
+    const travel=a.speed*dt*preyMobility(a);
     if(travel<.0001)continue;
     let next=shift(a,Math.sin(a.heading)*travel,Math.cos(a.heading)*travel);
     let dest=cells.get(cellAt(next.lon,next.lat).key);

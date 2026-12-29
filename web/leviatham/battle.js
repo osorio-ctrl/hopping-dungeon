@@ -95,6 +95,22 @@ export function impact(a,where){
  if(a.grace>0)return;
  a.shock=.082;a.grace=.38;a.flashAt=where;
 }
+// A rotating, entraining column. Advect the centre with the ambient wind,
+// then feed the same circulation and pressure to air, actors and the volume.
+export function cyclone(a,air,dt){
+ const v=a.column??={x:0,y:0,spin:0,core:360,phase:0,lift:0,wet:0};
+ const h=min(dt,.12),k=1-Math.exp(-h*3.1);
+ const rh=sat((air?.rh??75)/100),turb=sat((air?.turb||0)/100);
+ const speed=hypot(air?.u||0,air?.v||0);
+ v.x+=(h*(air?.u||0)-v.x*h*.24);
+ v.y+=(h*(air?.v||0)-v.y*h*.24);
+ v.core+=k*(320+180*turb+min(170,speed*2)-v.core);
+ v.spin+=k*(a.side*(39+speed*.19)*a.charge-v.spin);
+ v.lift+=k*(abs(v.spin)*.32+(air?.w||0)*.14-v.lift);
+ v.wet+=k*(rh-v.wet);
+ v.phase+=v.spin*h*19/v.core;
+ return v;
+}
 export function resolve(a,p,s,player,dt,flow,water,hurt,field){
  const {id,time:t,age:u,strength:f}=a;
  const live=!a.preview&&player&&!player.dead&&!player.deck;
@@ -141,46 +157,70 @@ export function resolve(a,p,s,player,dt,flow,water,hurt,field){
    }
  }
  const beam=[];
- if(id==='jet'&&f>0)beam.push([mouth,target]);
+ if(id==='jet'&&f>0){
+   const length=hypot(...target.map((v,i)=>v-mouth[i]))||1;
+   const travel=min(length+1400,max(0,u)*4900);
+   beam.push([mouth,mouth.map((v,i)=>v+(target[i]-v)*travel/length)]);
+ }
  if(id==='vents'&&f>0)for(let i=-2;i<=2;i++){
    const x=target[0]+i*665,y=target[1]+240*sin(i*1.6);
-   beam.push([[x,y,-p.z],[x,y,4750-p.z+900*cos(i+u*2)]]);
+   beam.push([[x,y,-p.z],[x,y,min(4900*u,4750+900*cos(i+u*2))-p.z]]);
  }
  a.beams=beam;
  for(const [b,e] of beam){
-   if(u>=0&&lineDistance(q,b,e)<90)hit(b,.4);
+   if(!live||u<0||lineDistance(q,b,e)>135)continue;
+   // In a live simulation the front can be slowed, diverted or exhausted.
+   // Only a parcel reaching the target can deliver momentum.
+   const x=-q[0]*sin(p.heading)-q[1]*cos(p.heading);
+   const z=-q[0]*cos(p.heading)+q[1]*sin(p.heading);
+   if(!flow.parts||flow.parts.some(v=>{
+     if(v.stream!=='pressure')return false;
+     const dx=v.x-x,dy=v.y-p.z-q[2],dz=v.z-z;
+     const speed2=v.u*v.u+v.v*v.v+v.w*v.w;
+     const lag=min(.08,max(0,(dx*v.u+dy*v.v+dz*v.w)/(speed2||1)));
+     return hypot(dx-lag*v.u,dy-lag*v.v,dz-lag*v.w)<135;
+   }))hit(b,.4);
  }
+ if(id==='vortex')cyclone(a,player?.air,dt);
  if((id==='storm'||id==='vortex')&&!a.preview&&field?.squall){
    const focus=id==='storm'?a.target:p;
-   Object.assign(field.squall,{lon:focus.lon,lat:focus.lat,strength:a.charge,vortex:id==='vortex'});
+   Object.assign(field.squall,{lon:focus.lon,lat:focus.lat,strength:a.charge,vortex:id==='vortex',column:a.column});
  }
  if(id==='vortex'&&f>.15&&live){
    const r=hypot(q[0],q[1])||1;
    if(r<4300){
-     const speed=f*min(19,r*.026)*dt/r;
-     Object.assign(player,point(player,(-q[0]-.86*q[1])*speed,(q[0]*.86-q[1])*speed));
+     const speed=f*min(19,r*.026)*dt/r,spin=a.column.spin/43;
+     Object.assign(player,point(player,(-q[0]-spin*q[1])*speed,(q[0]*spin-q[1])*speed));
      if(r<1300)hit([0,0,0],.22);
    }
  }
  const wet=id==='jet'||a.water&&['surge','vortex','vents'].includes(id);
- flow.force=wet&&f>0?{id,f,beam,heading:p.heading,z:p.z,beat:p.beat}:null;
+ flow.force=wet&&f>0?{id,f,beam,heading:p.heading,z:p.z,beat:p.beat,wet:a.water,age:u}:null;
  if(wet&&a.water&&live&&u>=0&&f>.08&&t>=(a.wake||0)){
    a.wake=t+.11;
    const across=[cos(p.heading),-sin(p.heading)];
-   if(id==='jet'&&lineDistance(q,mouth,target)<330&&abs(player.walkZ)<48){
+   if(id==='jet'&&beam.length&&lineDistance(q,...beam[0])<330&&abs(player.walkZ)<48){
      const v=target[0]-mouth[0],w=target[1]-mouth[1],l=hypot(v,w)||1;
      across[0]=w/l;across[1]=-v/l;
-     for(const side of [-1,1])for(let i=-2;i<=2;i++){
+     water.waves?.divide?.(a.mouth,geo(p,beam[0][1]),f);
+     if(!water.waves?.divide)for(const side of [-1,1])for(let i=-2;i<=2;i++){
        const dx=across[0]*side,dy=across[1]*side;
        water.disturb(point(player,dx*1.8-dy*i,dy*1.8+dx*i),4*f,dx*21,dy*21,7);
      }
    }else if(id!=='jet'&&abs(player.walkZ)<35)water.disturb(player,6*f,7,2,id==='vortex'?-8:16);
  }
- if(id==='surge'&&f>.3&&live&&player.body?.swimming&&abs(player.walkZ)<65&&hypot(q[0],q[1])<3800)hit([0,0,0],.24);
+ if(id==='surge'&&f>.3&&live&&player.body?.swimming&&abs(player.walkZ)<65){
+   const x=-q[0]*sin(p.heading)-q[1]*cos(p.heading);
+   const z=-q[0]*cos(p.heading)+q[1]*sin(p.heading);
+   if(!flow.parts||flow.parts.some(v=>v.stream==='tidal'&&v.y<660&&hypot(v.x-x,v.z-z)<345))
+     hit([0,0,0],.24);
+ }
  if((id==='storm'||id==='rocks')&&u>=-.92&&u<a.duration-1&&u>=a.next-.92){
-   const n=a.stones.length,rad=n%3?420+140*n:0;
+   const n=a.stones.length,rad=n%3?(live?5+2*n:420+140*n):0;
    const focus=live?actor(player):a.target;
-   a.stones.push({time:t,at:geo(focus,[sin(n*2.4)*rad,cos(n*2.4)*rad,0]),seed:n});
+   const at=geo(focus,[sin(n*2.4)*rad,cos(n*2.4)*rad,0]);
+   if(live)at.z=field?.impactSurface?.(at)?.z??at.z;
+   a.stones.push({time:t,at,seed:n});
    a.next+=.72;
  }
  for(const b of a.stones){
@@ -189,10 +229,10 @@ export function resolve(a,p,s,player,dt,flow,water,hurt,field){
    if(distance(at)<210)warn(b.left,at,a.name,.92);
    if(b.left<=0&&!b.done){
      b.done=true;
-     if(distance(at)<(id==='storm'?95:180))hit(at,.49);
+     if(distance(at)<(id==='storm'?4:8))hit(at,.49);
      impact(a,b.at);
-     if(live&&abs(b.at.z)<20)water.disturb(b.at,10,1,0,17);
-     a.blasts.push({...b.at,life:.8,r:id==='rocks'?240:95});
+     if(live)field?.bossImpact?.(b.at,id,b.seed*2.4);
+     a.blasts.push({...b.at,life:.8,r:live?(id==='rocks'?12:6):id==='rocks'?240:95});
    }
  }
  for(const b of a.blasts)b.life-=dt;

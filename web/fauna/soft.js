@@ -1,3 +1,4 @@
+import {wrap} from './reach.js';
 import {whip,propulsive} from './wave.js';
 export const reefNames={
  'giant-manta-ray':'Mobula birostris','sea-star':'Asterias rubens','sea-nettle':'Chrysaora fuscescens',
@@ -178,17 +179,21 @@ export function softTransform(s,rig,a,state,j,i,buf,base,dt,attack,link,aim){
  let dz=pt.z+(pt.z-pt.pz)*d-f*(oral?2.8:1.6)-z;
  // Propagate the impulse without discarding the existing Verlet strand.
  const u=link?.u??0;
+ // Each joint receives the preceding joint's turn with its own inertia.
+ const targetTurn=root?.turn??(a.turn||0),targetPitch=root?.pitch??(a.pitch||0);
+ pt.turn=(pt.turn||0)+(targetTurn-(pt.turn||0))*(1-exp(-h*16));
+ pt.pitch=(pt.pitch||0)+(targetPitch-(pt.pitch||0))*(1-exp(-h*18));
+ dx+=f*(pt.turn-(a.turn||0))*5;
+ dy+=f*3*sin(pt.pitch-(a.pitch||0));
  if(attack){
    dx+=f*whip(attack,u)*11;
    dy+=f*propulsive(attack,u)*8;
  }
  const grip=aim?(attack?.index?attack.grip:attack?0:.36):0;
  if(grip){
-   const angle=Math.atan2(y-aim[1],x-aim[0])+u*(j.slot%2?1:-1)*3.4;
-   const k=grip*f*68;
-   dx+=k*(aim[0]+aim[3]*cos(angle)-x);
-   dy+=k*(aim[1]+aim[3]*sin(angle)-y);
-   dz+=k*(aim[2]-z);
+   const v=wrap([x,y,z],aim,len,j.slot%2?1:-1,j.slot+u*1.8+(attack?.seed||0));
+   const k=grip*f*90;
+   dx+=k*v[0];dy+=k*v[1];dz+=k*v[2];
  }
  dz=min(dz,len*(grip-.32));
  const r=len/max(.00001,Math.hypot(dx,dy,dz));

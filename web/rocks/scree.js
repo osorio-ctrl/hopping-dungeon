@@ -132,6 +132,31 @@ function triangles(mesh,x,y){
  }
  return bins.get(Math.floor(y*6)*2048+Math.floor(x*6))||[];
 }
+// Use the actual faceted outline at eight heights for flexible contacts.
+// Each cross section is cached once per shared rock mesh, never serialized.
+const outlines=new WeakMap();
+export function outline(mesh){
+ if(outlines.has(mesh))return outlines.get(mesh);
+ let height=0;
+ for(let i=2;i<mesh.length;i+=3)height=Math.max(height,mesh[i]);
+ const rings=new Float32Array(8*32);
+ for(let i=0;i<mesh.length;i+=9)for(let edge=0;edge<3;edge++){
+   const a=i+edge*3,b=i+((edge+1)%3)*3;
+   const dz=mesh[b+2]-mesh[a+2];
+   if(Math.abs(dz)<1e-7)continue;
+   for(let j=0;j<8;j++){
+     const u=((j+.5)*height/8-mesh[a+2])/dz;
+     if(u<0||u>1)continue;
+     const x=mesh[a]+u*(mesh[b]-mesh[a]),y=mesh[a+1]+u*(mesh[b+1]-mesh[a+1]);
+     for(let k=0;k<32;k++){
+       const t=k*Math.PI/16,n=j*32+k;
+       rings[n]=Math.max(rings[n],x*Math.cos(t)+y*Math.sin(t));
+     }
+   }
+ }
+ const profile={height,rings};
+ outlines.set(mesh,profile);return profile;
+}
 export function stoneTop(mesh,x,y){
   let z=-Infinity;
   const list=triangles(mesh,x,y);
@@ -209,16 +234,17 @@ export function rubble(C,scene,inLake,field,ground){
     return rockFloor(field,p,surfaceHeight(C,globe,work,false)+field.delta(p));
   }
   function airAt(p){
-    if(!field.sources.length)return;
+    if(!field.sources.length&&!field.squall?.strength)return;
     return field.affect({u:0,v:0,w:0,temp:16,rh:40,pressure:1010,cloud:0,turb:0},p.lon,p.lat);
   }
+  const surfaces=new WeakMap();
   function advanceStones(observer,player,dt,t){
     bodies.length=0;
     for(const entry of dynamic){
       const {body:b,group,i}=entry;
       if(!b.r)continue;
       const d=distance(observer,b);
-      if(d<75&&b.r>.12)bodies.push(b);
+      if(d<75&&b.r>.12){bodies.push(b);surfaces.set(b,group.mesh)}
       const active=d<14||b.moved&&b.sleep<=.45;
       if(!active&&entry.revision===field.revision&&entry.next>t)continue;
       if(!active&&d>75&&entry.revision===field.revision)continue;
@@ -390,5 +416,6 @@ export function rubble(C,scene,inLake,field,ground){
       shove(b,u*.5,v*.5,Math.max(1,Math.abs(w)*.34));
     }
   }
-  return {tick,info,ready,top,bodies,hit,strike,candidates};
+  const profile=b=>surfaces.has(b)?outline(surfaces.get(b)):null;
+  return {tick,info,ready,top,bodies,hit,strike,candidates,profile};
 }

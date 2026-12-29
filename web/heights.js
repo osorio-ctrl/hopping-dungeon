@@ -23,7 +23,7 @@ function localPick(C,globe){
   const scheme=globe._surface?._tileProvider?.tilingScheme;
   if(!scheme||!(scheme instanceof C.GeographicTilingScheme))return;
   const earth=scheme.ellipsoid,ray=new C.Ray(),point=new C.Cartesian3();
-  const hit=new C.Cartographic(),v=[new C.Cartesian3(),new C.Cartesian3(),new C.Cartesian3()];
+  const hit=new C.Cartographic(),decoded=new WeakMap();
   return (tile,mesh,p)=>{
     if(tile.level<12||tile.data.mesh!==mesh||mesh.vertexCountWithoutSkirts!==65*65||
        Math.abs(p.latitude)>1.4)return;
@@ -34,13 +34,25 @@ function localPick(C,globe){
     earth.geodeticSurfaceNormal(point,ray.direction);
     if(!earth.getSurfaceNormalIntersectionWithZAxis(point,11500,ray.origin))return;
     const col=Math.floor(x),row=Math.floor(y),{encoding,vertices,indices}=mesh;
+    let cells=decoded.get(mesh);
+    if(!cells)decoded.set(mesh,cells=new Map());
     let near=Infinity;
     for(let j=Math.max(0,row-1);j<=Math.min(63,row+1);j++){
       for(let i=Math.max(0,col-1);i<=Math.min(63,col+1);i++){
         const k=6*(j*64+i);
-        for(let a=k;a<k+6;a+=3){
-          for(let b=0;b<3;b++)encoding.getExaggeratedPosition(vertices,indices[a+b],v[b]);
-          const t=C.IntersectionTests.rayTriangleParametric(ray,v[0],v[1],v[2],false);
+        let v=cells.get(k);
+        if(!v){
+          if(cells.size>=128)cells.clear();
+          v=[];
+          for(let b=0;b<6;b++){
+            const point=new C.Cartesian3();
+            encoding.getExaggeratedPosition(vertices,indices[k+b],point);
+            v.push(point);
+          }
+          cells.set(k,v);
+        }
+        for(let a=0;a<6;a+=3){
+          const t=C.IntersectionTests.rayTriangleParametric(ray,v[a],v[a+1],v[a+2],false);
           if(t>=0&&t<near)near=t;
         }
       }
@@ -55,9 +67,10 @@ export function heightSampler(C,globe){
   // fallback. A moving camera must not accumulate an unbounded trail of keys.
   const meshes=new WeakMap();
   const stats={hits:0,misses:0};
-  function get(position){
+  function get(position,clearance){
     const tile=residentTile(C,globe,position),mesh=tile?.data.renderedMesh;
     if(!mesh)return globe.getHeight(position);
+    if(clearance!=null&&clearance>upper(position,tile,mesh))return -Infinity;
     let points=meshes.get(mesh);
     if(!points){points=new Map();meshes.set(mesh,points);}
     const key=position.longitude+'/'+position.latitude;
@@ -72,6 +85,30 @@ export function heightSampler(C,globe){
       points.set(key,height);
     }
     return height;
+  }
+  // Broad phase only. Cache a conservative ceiling over the same nine
+  // triangle pairs as localPick. Never approximate a collision height.
+  const bounds=new WeakMap();
+  function upper(position,tile,mesh){
+    if(!pick||Math.abs(position.latitude)>1.4)return Infinity;
+    if(!mesh||tile.level<12||tile.data.mesh!==mesh||mesh.vertexCountWithoutSkirts!==4225)return Infinity;
+    const r=tile.rectangle;
+    const x=Math.floor(64*(position.longitude-r.west)/(r.east-r.west));
+    const y=Math.floor(64*(r.north-position.latitude)/(r.north-r.south));
+    if(x<1||y<1||x>62||y>62)return Infinity;
+    let cache=bounds.get(mesh);
+    if(!cache)bounds.set(mesh,cache=new Map());
+    const key=y*64+x;
+    if(cache.has(key))return cache.get(key);
+    const earth=globe._surface._tileProvider.tilingScheme.ellipsoid;
+    const v=new C.Cartesian3(),geo=new C.Cartographic();
+    let top=-Infinity;
+    for(let j=y-1;j<=y+2;j++)for(let i=x-1;i<=x+2;i++){
+      mesh.encoding.getExaggeratedPosition(mesh.vertices,j*65+i,v);
+      top=Math.max(top,earth.cartesianToCartographic(v,geo)?.height??Infinity);
+    }
+    cache.set(key,top+.06);
+    return top+.06;
   }
   return {get,stats};
 }

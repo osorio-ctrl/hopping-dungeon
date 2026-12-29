@@ -65,7 +65,8 @@ function viewer(){
  moves.onchange=()=>{
    if(!moves.selectedIndex)return;
    const index=moves.selectedIndex-1;moves.selectedIndex=0;
-   action(rabbit?0:4);
+   if(mode!==5)action(rabbit?0:4);
+   demo.travel=0;
    beginAttack(demo,{size:6},index);
    if(paused)$('pause').click();
  };
@@ -146,7 +147,26 @@ function viewer(){
    }
    const idle=habits(mode,t);
    const {body,angle}=ground?traverse(idle.rest?0:t,wall):{body:[0,0,0],angle:0};
-   const charge=strike&&!strike.index?21*strike.hit-5*strike.load:0;
+   let charge=0;
+   if(strike&&!strike.index){
+     // Move the pilot through the lunge once. Recovery folds the neck,
+     // it must not rewind the pilot to the launch point.
+     const u=Math.max(0,Math.min(1,(strike.progress-.67)/.36));
+     const travel=21*u*u*(3-2*u);
+     if(manual){
+       const delta=travel-demo.travel;
+       for(const i of [0,2])sim.position[i]+=sim.basis.f[i]*delta;
+       demo.travel=travel;
+       charge=4*strike.hit-3*strike.load;
+     }else{
+       charge=travel*(1-Math.max(0,strike.progress-1)**2)-5*strike.load;
+       if(ground&&charge>0){
+         const front=plus(body,[0,0,1],22);
+         const stop=cast(front,[0,0,1],charge);
+         if(stop)charge=Math.max(0,stop.point[2]-front[2]);
+       }
+     }
+   }
    if(charge)body[2]+=charge;
    const height=manual?sim.position[1]:0;
    const breath=.12*charge+.24*sin(clock*(idle.sleep?1.1:2.6))-idle.sleep*3.85-F*1.72*sin(clock*4.4-.65);

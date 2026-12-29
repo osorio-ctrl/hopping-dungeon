@@ -120,29 +120,33 @@ export function hunt(a,target,dt,utc){
  a.biting=false;
  const {dx,dy}=delta(a,target),dz=target.z-a.z,d=hypot(dx,dy,dz);
  const reach=clamp(a.size*.2,.86,3.6)+target.radius;
- const move=min(d,dt*mobility(a)*min(1250,4.2+max(0,d-7)*1.42));
+ const tail=(a.attack?.index??a.nextAttack)===1&&/^(whale|fish|angler|snake)$/.test(species[a.kind].body)&&species[a.kind].id!=='walrus';
+ const gap=target.player?min(reach*.82,a.size*(tail?.37:.23)):0;
+ const move=min(max(0,d-gap),dt*mobility(a)*min(1250,4.2+max(0,d-7)*1.42));
  const dodge=a.cool>1.03?-min(dt*2.6,1):move;
  const k=dodge/max(.001,d);
  const side=sin(a.age*4+a.phase)*min(3,d*.16)*dt;
  Object.assign(a,shift(a,dx*k+side*dy/(d||1),dy*k-side*dx/(d||1)));
- a.z+=dz*k;a.heading=atan2(dx,dy);a.pitch=atan2(dz,hypot(dx,dy));
+ a.z+=dz*k;
+ const bearing=atan2(dx,dy),turn=bearing+(tail?PI:0)-(a.heading??bearing);
+ a.heading=(a.heading??bearing)+atan2(sin(turn),cos(turn))*(1-Math.exp(-dt*8));
+ a.pitch=(tail?-1:1)*atan2(dz,hypot(dx,dy));
  a.action='caza';
- const hit=()=>{
+ const hit=(_,at)=>{
    a.cool=2.15;a.biting=true;
-   const h=contact(victim,a);
+   const h=contact(victim,at||a);
    if(target.player)target.hurt?.(h,.14,[sin(a.heading)*2,cos(a.heading)*2,1]);
    else if(!victim.dead){
      victim.escape=a.heading;victim.panic=1.35;
      if(damage(victim,h,.09))die(victim,utc);
    }
  };
- if(target.player)threaten(a,species[a.kind],victim,dt,!a.cool,d,reach,a.heading+PI,hit);
+ if(target.player)threaten(a,species[a.kind],victim,dt,!a.cool,d,reach,bearing+PI,hit,!!victim.body);
  else{
    attackStep(a,dt);
    if(d<=reach&&!a.cool){
-      preyStrike(a,species[a.kind]);
-      a.attack.target={lon:target.lon,lat:target.lat,z:target.z,r:target.radius};
-      hit();
+      const at=preyStrike(a,species[a.kind],victim,{lon:target.lon,lat:target.lat,z:target.z,r:target.radius});
+      if(at)hit(0,at);
     }
  }
 }

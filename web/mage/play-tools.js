@@ -108,8 +108,9 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      return true;
    }
    const q=geographic(p);
-   if(flora.strike(q,r,sword,near?.plants)||scree?.strike(q,r,sword,near?.rocks))return true;
-   const floor=ground(q.lon,q.lat);
+   if(near?.plants?.length!==0&&flora.strike(q,r,sword,near?.plants))return true;
+   if(near?.rocks?.length!==0&&scree?.strike(q,r,sword,near?.rocks))return true;
+   const floor=ground.collision?ground.collision(q,r):ground(q.lon,q.lat);
    if(Number.isFinite(floor)&&q.z<=floor+r){
      if(sword&&hypot(x,y)>.76&&floor>.2){
        field.quarry({lon:q.lon,lat:q.lat},{angle:state.heading,radius:.55,mesh:1});
@@ -117,6 +118,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      }
      return true;
    }
+   if(near?.actors&&!near.actors.animals.length&&!near.actors.spirits.length)return false;
    return wounds.weaponHit(q,r,velocity,sword,near?.actors);
  }
  function aim(){

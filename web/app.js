@@ -1,3 +1,4 @@
+import {restraint} from './fauna/contact.js';
 import {playTools} from './mage/play-tools.js';
 import {chase} from './mage/camera.js';
 import {floorMap} from './leviatham/floorMap.js';
@@ -170,6 +171,11 @@ async function boot(){
     const h=heights.get(work);
     return Number.isFinite(h)?h+field.delta({lon,lat}):h;
   }
+  ground.collision=(q,r)=>{
+    work.longitude=q.lon*rad;work.latitude=q.lat*rad;
+    const edit=field.edits.length?field.delta(q):0;
+    return heights.get(work,q.z-r-edit)+edit;
+  };
   // Avoid hundreds of whole-mesh raycasts for each local weather refresh.
   const climate=weather(C,scene,mat,data,buffers,(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
@@ -214,6 +220,27 @@ async function boot(){
   field.disturb=water.disturb;
   field.waveHeight=water.height;
   const boss=scene.boss=worldBoss(C,scene,water,field);
+  field.impactSurface=q=>{
+    const h=ground(q.lon,q.lat);
+    if(!Number.isFinite(h))return;
+    const wet=h<.2||lakes.contains(q.lon,q.lat);
+    return {z:wet?Math.max(0,h):h,wet};
+  };
+  field.bossImpact=(q,id,dir)=>{
+    const surface=field.impactSurface(q);
+    if(!surface)return;
+    const rock=id==='rocks',at={...q,z:surface.z};
+    if(surface.wet){
+      water.disturb(at,rock?12:6,Math.sin(dir)*7,Math.cos(dir)*7,rock?20:10);
+    }else{
+      // The normal terrain pipeline owns persistence, heat and regrowth.
+      if(rock)field.impact(at,{family:'void',op:'pit'},2,dir,false,false,1.45);
+      field.impact(at,{family:'fire',op:rock?'meteor':'thunder'},2,dir);
+      flora.strike(at,rock?7:3,true);
+      if(rock)scree.strike(at,6,true);
+    }
+    field.blast(at,rock?10:5,rock?.68:.39,dir,boss);
+  };
   // A volume transfer belongs to a single local sea solver.
   field.toShore=(q,m,u=0,v=0)=>{
     if(!boss.receive(q,m,u,v))shore.receive(q,m,u,v);
@@ -643,12 +670,13 @@ async function boot(){
         state.travel=state.deck.travel;
         return moved;
       }
+      const hold=restraint(state,dt);
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
       const moved=advance(state.body,state,{...input,jump:state.body.swimming?input.dodge:input.jump,direction,strength,remaining,
-        run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48},dt,support);
+        run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*hold},dt,support);
       const body=state.body;
       if(!body.lift)wounds.land(down);
-      const dive=(Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' ')))*mobility(state);
+      const dive=(Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' ')))*mobility(state)*hold;
       if(dive||moved)body.holdDepth=false;
       if(entering&&body.swimming&&down>.1)terrainState.simulation.displace(state,.075,down);
       buoyancy(body,dive,body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0,dt,input.run||keys.has('shift'));

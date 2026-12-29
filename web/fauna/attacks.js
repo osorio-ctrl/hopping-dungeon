@@ -1,3 +1,4 @@
+import {touch,latch,resident,preyContact} from './contact.js';
 // The same timeline drives bone motion, the threat indicator and a single
 // contact test. Living actors, spectral escorts and the gallery share it.
 const moves={
@@ -38,16 +39,22 @@ export function guarded(player,bearing){
  const t=player.tool;
  return !!t?.shield&&t.block&&cos(bearing-(player.bearing??player.follow?.heading??player.heading)+(t.guardAngle||0))>.12;
 }
-// Animal prey may already be in contact on the first simulation tick.
-// In that case begin at the contact pose and play the recovery immediately.
-export function preyStrike(a,s){
+export function preyStrike(a,s,victim,target){
  if(a.attack?.hostile)return;
- const p=beginAttack(a,s,a.nextAttack||0);
- a.nextAttack=1-p.index;p.time=p.wind;
+ const local=victim&&resident(a);
+ let p=a.attack;
+ if(!local||!p||!p.hunting){
+   p=beginAttack(a,s,a.nextAttack||0);
+   a.nextAttack=1-p.index;
+   p.hunting=true;p.coils=['octopus','vampire','jelly','siphon'].includes(s.body);
+   if(!local)p.time=p.wind;
+ }
+ p.target=target;
+ return local?preyContact(a,victim,target):target;
 }
 // Bearing points from the player to the attacker. The attacker commits
 // to its line during the final part of the wind-up, so sidesteps also work.
-export function threaten(a,s,player,dt,ready,d,reach,bearing,impact){
+export function threaten(a,s,player,dt,ready,d,reach,bearing,impact,posed=false){
  if(!techniques(s))return;
  if(!player||player.dead||player.free||player.scout||player.map||a.dead||a.ragdoll||!Number.isFinite(d)){
    if(a.attack?.hostile)a.attack=null;
@@ -70,12 +77,16 @@ export function threaten(a,s,player,dt,ready,d,reach,bearing,impact){
  const valid=d<=reach*(p.index?1.13:1.04)&&cos(p.bearing-bearing)>(p.index?-.32:.38);
  if(left>0&&valid&&(!player.danger||left<player.danger.left))
    player.danger={left,wind:p.wind,bearing,move:techniques(s)[p.index]};
- if(attackStep(a,dt)){
-   a.restAttack=1.45+.44*p.index;
-   if(!valid||evade(player))return;
-   if(guarded(player,bearing)){player.parry=.21;return}
-   impact(p.index);
- }
+ const crossed=attackStep(a,dt);
+ if(crossed)a.restAttack=1.45+.44*p.index;
+ if(p.resolved||(!crossed&&(!posed||left>0||left<-.17)))return;
+ if(!valid||evade(player)){p.resolved=true;return}
+ const at=posed?touch(a,player,p):null;
+ if(posed&&!at)return;
+ p.resolved=true;
+ if(guarded(player,bearing)){player.parry=.21;return}
+ if(posed&&p.index&&['vampire','octopus','jelly','siphon'].includes(s.body))latch(player,a,p);
+ impact(p.index,at);
 }
 
 export function motion(p){
@@ -125,7 +136,7 @@ export function toRestSpace(s,rig,q,aim){
  const {c,u,v,w,advance,j}=torso(s,rig,q);
  const x=aim[0]-j.x,y=aim[1]-j.y-advance,z=aim[2]-j.z;
  const f=c*y-u*x;
- return [j.x+c*x+u*y,j.y+v*f+w*z,j.z-w*f+v*z,aim[3]];
+ return [j.x+c*x+u*y,j.y+v*f+w*z,j.z-w*f+v*z,...aim.slice(3)];
 }
 export function attackBody(s,rig,q,buf,base){
  const {c,u,v,w,advance,j}=torso(s,rig,q);

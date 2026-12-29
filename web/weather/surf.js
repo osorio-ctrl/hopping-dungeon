@@ -149,7 +149,9 @@ export function surf(heights,distances,n,dx,start=0){
       const breaking=Math.max(0,1-water*.64)*Math.max(0,surge-.018);
       foam[i]=water>.005?clamp((before*foam[i]+bubbles[i])/water*.956+breaking*1.75,0,1):0;
       depth[i]=water;
-      wet[i]=Math.max(wet[i]*.992,Math.min(1,depth[i]*12));
+      // A receding shallow film stains sand before it is deep enough to
+      // carry foam. This is a surface response, never extra fluid mass.
+      wet[i]=Math.max(wet[i]*.992,Math.min(1,depth[i]*(bed[i]>=0?42:12)));
     }
   }
   function inject(packets){

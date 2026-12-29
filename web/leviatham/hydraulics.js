@@ -327,8 +327,38 @@ export function hydraulics(model,deck=null){
  }
  // All forcing uses existing finite-volume cells or transfers existing SPH
  // parcels. The pressure wake is an equal withdrawal/deposit on each side.
- let force;
+ let force,trench;
+ // Move each intersecting column once per substep, including oblique rays.
+ // Deposit the exact displaced volume on the two banks, then leave the
+ // finite-volume solver to close the channel once pressure falls.
+ function splitSea(dt){
+   if(!trench)return;
+   const {a,x,y,w,l,f}=trench;
+   const span=dx*2.3;
+   const range=(a,b,origin,mid)=>[
+     max(4-mid,Math.floor((min(a,b)-origin-span)/dx)),
+     min(mid-4,Math.ceil((max(a,b)-origin+span)/dx))];
+   const [left,right]=range(a[0],a[0]+x,origin,midX);
+   const [top,bottom]=range(a[2],a[2]+w,center,midZ);
+   const rx=w/l,rz=-x/l;
+   for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
+     const X=origin+i*dx,Z=center+j*dx,px=X-a[0],pz=Z-a[2];
+     const u=clamp((px*x+pz*w)/(l*l));
+     const r=Math.hypot(px-x*u,pz-w*u);
+     if(r>=span)continue;
+     const force=f*clamp(1-abs(a[1]+y*u)/540)*(1-(r/span)**2);
+     if(!force)continue;
+     const index=seaIndex(X,Z);
+     const volume=-sea.add(index,-sea.area*sea.h[index]*(1-Math.exp(-dt*25*force)));
+     for(const side of [-1,1]){
+       const k=seaIndex(a[0]+x*u+side*rx*dx*3.32,a[2]+w*u+side*rz*dx*3.32);
+       sea.add(k,volume*.5,side*rx*52,side*rz*52);
+       sea.foam[k]=max(sea.foam[k],force);
+     }
+   }
+ }
  function forcing(dt){
+   trench=null;
    if(!force)return;
    const {id,f,beam,heading,z,beat}=force;
    const c=cos(heading),s=sin(heading);
@@ -351,7 +381,8 @@ export function hydraulics(model,deck=null){
    }
    if(id==='surge'&&seaActive){
      for(let j=-16;j<=16;j++){
-       const x=origin-820+dx*1.5*cos(beat+j*.23),y=center+j*dx;
+       const front=force.age==null?0:clamp(force.age/3);
+       const x=origin-1780+1100*front+dx*1.5*cos(beat+j*.23),y=center+j*dx;
        const k=seaIndex(x,y),power=f*(.61+.39*sin(beat-.31*abs(j))**2);
        const n=take(k,sea.area*dt*31*power);
        // The updraft acts on free parcels until they reach the beating fins.
@@ -363,28 +394,18 @@ export function hydraulics(model,deck=null){
      const a=toSea(pair[0]),b=toSea(pair[1]);
      const x=b[0]-a[0],y=b[1]-a[1],w=b[2]-a[2],l=Math.hypot(x,w)||1;
      const span=Math.hypot(x,y,w)||1;
-     const n=id==='jet'&&deck?.drawParcels?parcel*deck.drawParcels(Math.ceil(11*f)):
-       seaActive&&within(a[0],a[2])?take(seaIndex(a[0],a[2]),sea.area*dt*44*f):0;
-     if(n>0)for(let i=0;i<6;i++){
-       const t=i*.08/6*min(1,span/3500),v=span<1000?1550:4900;
-       const j=sin(++serial*2.4);
-       release(a[0]+x*t*v/span,a[1]+y*t*v/span+12*j,a[2]+w*t*v/span,n/6,
-         v*x/span+21*j,v*y/span,v*w/span-18*j,1,'pressure');
+     const jet=id==='jet';
+     const fromDeck=jet&&deck?.drawParcels?parcel*deck.drawParcels(Math.ceil(12*f)):0;
+     const n=fromDeck||(force.wet!==false&&seaActive&&within(a[0],a[2])?
+       take(seaIndex(a[0],a[2]),sea.area*dt*44*f):0);
+     const packets=jet?22:12;
+     if(n>0)for(let i=0;i<packets;i++){
+       const v=4900,t=(i+.5)/packets*min(dt*v/span,1);
+       const angle=++serial*2.4,dx=cos(angle),dz=sin(angle),r=13+22*(i%4)/3;
+       release(a[0]+x*t+r*dx,a[1]+y*t+r*dz,a[2]+w*t+r*dz,n/packets,
+         v*x/span-32*dz,v*y/span+18*dx,v*w/span+32*dx,1,'pressure');
      }
-     if(!seaActive||id!=='jet')continue;
-     const count=min(280,Math.ceil(l/dx));
-     for(let i=0;i<=count;i++){
-       const t=i/count,px=a[0]+x*t,py=a[2]+w*t;
-       const h=abs(a[1]+y*t);
-       if(h>520||!within(px,py))continue;
-       const k=seaIndex(px,py),pressure=f*(1-h/520);
-       const m=take(k,sea.area*dt*122*pressure);
-       for(const sign of [-1,1]){
-         const rx=sign*w/l,ry=-sign*x/l;
-         const j=seaIndex(px+rx*dx*2.5,py+ry*dx*2.5);
-         sea.add(j,m*.5,rx*45,ry*45);sea.foam[j]=max(sea.foam[j],pressure);
-       }
-     }
+     if(jet&&seaActive&&force.wet!==false&&l>dx&&n>0)trench={a,x,y,w,l,f};
    }
  }
  function advance(dt){
@@ -401,24 +422,32 @@ export function hydraulics(model,deck=null){
      // in the same packet array and goes back through the same exchange.
      if(p.stream==='tidal'){
        const lift=force?.id==='surge'?force.f:0;
-       const goal=max(180,baseZ+6800*sin(pitch));
-       p.v+=dt*(lift*max(0,goal-p.y)*.76-540);
-       if(p.y>goal*.9)p.v*=Math.exp(-dt*2.8);
+       const goal=max(180,elevation(spine[12],spine[13]));
+       const speed=clamp((goal-p.y)*2.4,0,goal*.82);
+       const drive=lift*(.89+.11*cos((force?.beat||0)+p.z*.003));
+       p.v+=dt*(drive*(speed-p.v)*5.2-470*(1-drive));
+       if(p.y>goal*.9)p.v*=Math.exp(-dt*2.1);
      }
-     if(p.stream==='pressure'&&clock-p.time>2.9)p.v-=dt*1850;
+     if(p.stream==='pressure'){
+       const age=clock-p.time;
+       if(age>2.9)p.v-=dt*1850;
+       if(p.v>0&&p.y>4250)p.v*=Math.exp(-dt*6);
+     }
      const resistance=p.kind ? .011/max(1,Math.cbrt(p.m3)):.00085+.034/max(1,Math.cbrt(p.m3));
-     const drag=1/(1+dt*resistance*Math.hypot(p.u-windX,p.v,p.w-windZ));
+     // Coherent flow has much less exposed area than detached spray.
+     const exposure=p.stream==='pressure'&&clock-p.time<1.4?.012:p.stream==='tidal'&&force?.id==='surge'?.04:1;
+     const drag=1/(1+dt*resistance*exposure*Math.hypot(p.u-windX,p.v,p.w-windZ));
      p.u=windX+(p.u-windX)*drag;p.v*=drag;p.w=windZ+(p.w-windZ)*drag;
      p.x+=dt*p.u;p.z+=dt*p.w;
      p.y+=dt*(p.v-.5*gravity*dt);p.v-=dt*gravity;
      const k=seaIndex(p.x,p.z);
-     if(p.y<=sea.h[k]-depth&&p.v<0){
+     if(p.y<=sea.h[k]-depth&&p.v<0||p.stream==='pressure'&&p.y< -depth){
        exchange(k,p.m3,p.kind?p.m3:p.m3*.055);sea.foam[k]=min(1,sea.foam[k]+p.m3/(dx*dx));
        stats.returned+=p.m3;
      }else parts[written++]=p;
    }
    parts.length=written;
-   if(seaActive)sea.step(dt,windX*stress,windZ*stress);
+   if(seaActive){sea.step(dt,windX*stress,windZ*stress);splitSea(dt)}
  }
  for(const a of patches)a.spills={};
  function geometry(){

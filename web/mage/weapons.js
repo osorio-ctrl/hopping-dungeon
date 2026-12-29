@@ -17,10 +17,11 @@ export function edge(tool,hand,heading){
  return {hand,axis,tip:add(hand,axis,1.99)};
 }
 export function sweep(previous,current,hit){
- const n=min(40,max(1,Math.ceil(hypot(...add(current.tip,previous.tip,-1))/.155)));
+ const dh=add(current.hand,previous.hand,-1),dp=add(current.tip,previous.tip,-1);
+ const n=min(40,max(1,Math.ceil(hypot(...dp)/.155)));
  for(let k=1;k<=n;k++){
-   const hand=add(previous.hand,add(current.hand,previous.hand,-1),k/n);
-   const tip=add(previous.tip,add(current.tip,previous.tip,-1),k/n);
+   const hand=add(previous.hand,dh,k/n);
+   const tip=add(previous.tip,dp,k/n);
    const line=add(tip,hand,-1);
    for(let j=2;j<=13;j++)if(hit(add(hand,line,j/13),.115))return true;
  }

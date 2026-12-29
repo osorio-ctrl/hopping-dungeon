@@ -196,9 +196,24 @@ export function deckSPH(model){
      }
    }
    // Pressure jets and the lifted sea sheet already use horizontal metres.
-   for(const p of spray)write(p.stream==='pressure'||p.stream==='tidal'?p.x:
-      p.x*c+(p.y-base+p.x*s)/c*s,p.y,p.z,
-      min(125,max(6,Math.cbrt(p.m3)*.82)),.8);
+   for(const p of spray){
+     const jet=p.stream==='pressure',wave=p.stream==='tidal';
+     const x=jet||wave?p.x:p.x*c+(p.y-base+p.x*s)/c*s;
+     const r=min(125,max(6,Math.cbrt(p.m3)*(jet?2.35:wave?1.52:.82)));
+     write(x,p.y,p.z,r,.8);
+   }
+   // Reconstruct the swept surface between successive 80 ms launches.
+   // Interpolate only connected rising sheets, never a falling splash.
+   const limit=min(30000,data.length/5);
+   for(const p of spray){
+     if(p.stream!=='tidal'||p.v<600||p.y>8500)continue;
+     const r=min(125,Math.cbrt(p.m3)*1.52);
+     const n=min(6,Math.ceil(.08*p.v/max(15,r*1.3)));
+     for(let j=1;j<n&&count<limit;j++){
+       const h=.08*j/n;
+       write(p.x-h*p.u,p.y-h*p.v,p.z-h*p.w,r,.42);
+     }
+   }
    return data.subarray(0,count*5);
  }
  function drawParcels(n){

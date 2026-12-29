@@ -6,7 +6,7 @@ import {offset} from '../magic/coordinates.js';
 export const k1=2*Math.PI/12,k2=2*Math.PI/5.6,k3=2*Math.PI/84;
 const tau=2*Math.PI;
 export function waveAmplitude(speed,lake=false){
- return (lake?.50:1)*Math.min(.68,.032*speed+.0016*speed*speed);
+ return (lake?.50:1)*Math.min(.68,.016*speed+.0034*speed*speed);
 }
 export function windSea(){
  let last;

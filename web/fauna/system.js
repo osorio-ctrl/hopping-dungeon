@@ -20,10 +20,10 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
   const journal=document.getElementById('wildlife'),log=document.getElementById('wildlifeLog');
   let anchor,waiting,sequence=0,loadTime=0,last=0,lastSaved=0,nextList=0,actors=[],cells=[],utc;
   field.hitAnimal=(q,b,dt)=>field.hitSpirit?.(q,b,dt)||hitAnimal(actors,q,b,dt,utc,ground)||!!scene.boss?.hit?.({...q,z:b.z},b.radius,b.rock?.9:.45,[b.u*dt,b.v*dt,b.w*dt]);
-  field.blast=(q,r,power,dir)=>{
+  field.blast=(q,r,power,dir,source)=>{
     if(!Number.isFinite(q.z))return;
     field.blastSpirit?.(q,r,power);
-    scene.boss?.hit?.(q,r,power);
+    if(source!==scene.boss)scene.boss?.hit?.(q,r,power);
     for(const a of actors){
       const s=species[a.kind];
       if(a.dead||s.body==='fungus'||distance(q,a)>r+s.size*2.6)continue;
@@ -207,13 +207,22 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         v.anchorObject=null;
         let closest=s.size*1.5;
         const z=v.g.h+(v.alt||0);
-        const consider=(p,r,base,height)=>{
+        const consider=(p,r,base,height,round=false)=>{
           if(Math.abs(p.lat-v.lat)*111195>closest+r||z<base-closest||z>base+height+closest)return;
           const gap=distance(v,p)-r;
-          if(gap<closest){closest=gap;v.anchorObject={lon:p.lon,lat:p.lat,z:Math.max(base,Math.min(base+height,z)),r}}
+          if(gap<closest){closest=gap;v.anchorObject={lon:p.lon,lat:p.lat,z:round?base+r:Math.max(base,Math.min(base+height,z)),r,round}}
         };
-        for(const rock of scree.bodies)if(rock.r)consider(rock,rock.r,rock.z,2*rock.r);
+        for(const rock of scree.bodies)if(rock.r)consider(rock,rock.r,rock.z,2*rock.r,true);
         for(const tree of flora.trunks)consider(tree,tree.radius,tree.z,tree.height);
+        const o=v.anchorObject;
+        if(o?.round){
+          const rock=scree.bodies.find(b=>b.lon===o.lon&&b.lat===o.lat);
+          const profile=rock&&scree.profile?.(rock);
+          if(profile){
+            o.z=rock.z+.5*profile.height*rock.r;
+            o.profile=profile;o.angle=(v.heading||0)+(rock.angle||0);
+          }
+        }
       }
       if(s.body==='crab'&&v.g){
         v.footHeight=d<30&&!v.g.water?(x,y)=>{

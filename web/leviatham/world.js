@@ -248,10 +248,15 @@ function buffers(C,scene,model,uniformMap){
 }
 export function followPose(p,aspect){
  const heading=p.viewHeading??(p.heading-(p.yaw||0)*.72+2.13);
- const r=Math.min(47000,Math.max(16900,16500/aspect,7800*aspect));
- const [lon,lat]=destination(p.lon,p.lat,heading+Math.PI,r);
+ const shot=p.inspection;
+ const vertical=shot==='surge'||shot==='ambush',close=['jet','vents','rocks','storm','hunt','swarm'].includes(shot);
+ const r=Math.min(47000,Math.max(vertical?22200:close?14300:16900,(close?11500:16500)/aspect,(vertical?11800:7800)*aspect));
+ const f=close?(shot==='vents'?2150:4400):0;
+ const focus=f?point(p,f*Math.sin(p.heading),f*Math.cos(p.heading)):p;
+ const [lon,lat]=destination(focus.lon,focus.lat,heading+Math.PI,r);
  const altitude=p.z+Math.min(r*.24,960+Math.max(0,p.z+1950)*.63);
- return {lon,lat,heading,altitude,pitch:Math.atan2(p.z-altitude-110,r)};
+ const aim=p.z+(shot==='surge'?1800:shot==='vents'?1200:-110);
+ return {lon,lat,heading,altitude,pitch:Math.atan2(aim-altitude,r)};
 }
 export function worldBoss(C,scene,water,field){
  const effects=phenomena(C,scene),glow=new C.Cartesian2();
@@ -339,7 +344,10 @@ export function worldBoss(C,scene,water,field){
        }
      }
      if(active&&!steer(active,p,player,dt)){active=null;cooldown=2.8}
-     if(active?.preview)p.viewHeading=active.base.heading+2.13;
+     if(active?.preview){
+       p.viewHeading=active.base.heading+(active.id==='surge'?2.47:active.id==='jet'?1.27:2.13);
+       p.inspection=active.id;
+     }
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },
    drawWater(){ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,true)},
@@ -407,7 +415,7 @@ export function worldBoss(C,scene,water,field){
      }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
      boss.chart=cmd.modelMatrix;
-     effects.draw(active,p,boss.chart);
+     effects.draw(active,p,boss.chart,cmd.gardens.flow);
      if(!active?.hidden&&!rider&&range<56000)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);

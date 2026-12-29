@@ -1,4 +1,5 @@
 import {W,H,plane,paint,expression} from '../mage/face.js';
+import {capture} from '../fauna/contact.js';
 import {bindBody} from './injury.js';
 import {wildlifeGrid} from './volume.js';
 
@@ -105,7 +106,7 @@ export function bindWildlife(a,model,s,z,scale,h,tilt,pitch,palette,emit){
   const m=palette.slice(0,model.rig.joints.length*12);
   model.grid??=wildlifeGrid(s,model.source);
   model.source=null;
-  bindBody(a.actor,model.grid,anchor,scale,p=>{
+  const frame=bindBody(a.actor,model.grid,anchor,scale,p=>{
     const j=p.joint*12;
     const row=i=>m[j+i]*p.x+m[j+i+1]*p.y+m[j+i+2]*p.z+m[j+i+3];
     const x=row(0),y=row(4),v=row(8);
@@ -114,4 +115,5 @@ export function bindWildlife(a,model,s,z,scale,h,tilt,pitch,palette,emit){
     return [(right*cs+forward*sn)*scale,(forward*cs-right*sn)*scale,
       (x*tilt/r+y*pitch/(u*r)+v/u)*scale];
   },emit);
+  capture(a.actor,s,model.rig,frame);
 }

@@ -267,8 +267,16 @@ export function landscape(storage,fields){
    if(squall.strength){
      const [dx,dy]=offset(squall,{lon,lat}),d=Math.hypot(dx,dy);
      const k=squall.strength*Math.exp(-(d*d)/(squall.vortex?1.6e7:6.4e7));
-     a.u-=dy/(d+1)*38*k;a.v+=dx/(d+1)*38*k;
-     a.w+=k*8;a.pressure-=k*35;a.rh+=(100-a.rh)*k;
+     const column=squall.column;
+     if(column){
+       const x=dx-column.x,y=dy-column.y,r=Math.hypot(x,y);
+       const flow=k/Math.max(column.core,r);
+       a.u-=flow*(y*column.spin+x*7);a.v+=flow*(x*column.spin-y*7);
+       a.w+=k*column.lift;
+     }else{
+       a.u-=dy/(d+1)*38*k;a.v+=dx/(d+1)*38*k;a.w+=k*8;
+     }
+     a.pressure-=k*35;a.rh+=(100-a.rh)*k;
      a.cloud+=(100-a.cloud)*k;a.turb+=(100-a.turb)*k;
    }
    for(const s of sources){

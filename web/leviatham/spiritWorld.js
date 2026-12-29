@@ -96,7 +96,7 @@ export function spiritWorld(C,scene,field){
    };
    for(const a of echoes.length?[...group,...echoes]:group){
      if(a.mode==='lost'||!spine&&a.mode!=='chase'&&a.mode!=='burst'||!Number.isFinite(a.lon))continue;
-     const fixed=spine&&toEye&&['orbit','forming'].includes(a.mode)?orbit(a,spine,realm.clock):null;
+     const fixed=!boss.frozen&&spine&&toEye&&['orbit','forming'].includes(a.mode)?orbit(a,spine,realm.clock):null;
      if(fixed){
        M.multiplyByPoint(boss.chart,V.fromArray(courseVector(p,fixed.pos)),place);
        const g=C.Cartographic.fromCartesian(place);
@@ -107,7 +107,7 @@ export function spiritWorld(C,scene,field){
      // Preserve AI and hit coordinates before culling the procedural pose.
      V.clone(place,bounds.center);
      bounds.radius=Math.max(a.size*(a.drops?3:1.45),a.resident?0:d*.065);
-     if(frustum.computeVisibility(bounds)===C.Intersect.OUTSIDE)continue;
+     if(!a.attack&&frustum.computeVisibility(bounds)===C.Intersect.OUTSIDE)continue;
      if(player?.deck&&a.resident&&d>Math.max(180,36*a.size))continue;
      sphere.radius=Math.max(sphere.radius,d+bounds.radius+100);
      M.multiplyByPoint(inverse,place,local);

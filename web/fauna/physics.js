@@ -151,7 +151,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
     if(!g)continue;
     const r=radius(s);
     const breeze=observer.windAt?.(dx,dy)??observer.air??{};
-    const spell=field.sources.length?airAt(field,a):{u:0,v:0,w:0};
+    const spell=field.sources.length||field.squall?.strength?airAt(field,a):{u:0,v:0,w:0};
     const wind=Math.hypot(breeze.u||0,breeze.v||0)>Math.hypot(spell.u,spell.v)?
       {u:breeze.u||0,v:breeze.v||0,w:breeze.w||0}:spell;
     const force=Math.hypot(wind.u,wind.v);
@@ -202,12 +202,11 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       const level=clamp(z,floor+.18,floor+2.9);
       const span=Math.hypot(q.d,level-z),reach=.85+s.size*worldScale*(s.body==='bird'?.34:.56);
       const annoyed=a.huntPlayer||a.retaliate>0||(q.d<r+.64&&!s.chick&&a.action!=='dormir');
-      threaten(a,s,player,dt,annoyed,span,reach,bearing,index=>{
+      threaten(a,s,player,dt,annoyed,span,reach,bearing,(index,at)=>{
         const n=Math.sin(bearing),c=Math.cos(bearing);
-        const at={...shift(player,n*.24,c*.24),z:level};
         const hit=contact(player,at,.72);
         if(hit)field.hurtPlayer?.(hit,clamp(.095+s.size*(index?.072:.085),.1,.6),[-n*4,-c*4,index?1.5:.65]);
-      });
+      },true);
       if(a.attack?.hostile){
         a.attack.target.z=level;
         const tail=a.attack.index&&['whale','fish','snake','angler'].includes(s.body)&&s.id!=='walrus';

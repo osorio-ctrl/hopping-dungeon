@@ -11,6 +11,7 @@ uniform vec3 axisEC;
 uniform vec2 focusUV;
 uniform vec4 burst;
 uniform vec3 tempest;
+uniform vec4 circulation;
 in vec2 v_textureCoordinates;
 void main(){
  vec2 uv=v_textureCoordinates;
@@ -39,11 +40,11 @@ void main(){
        vec2 plane=vec2(dot(p,side),dot(p,cross(axisEC,side)));
        float h=clamp(y*.14+.5,0.,1.);
        plane+=vec2(.37*sin(y+burst.x),.19*cos(1.3*y-burst.x));
-       float phi=atan(plane.y,plane.x)+burst.x*2.-2.6*y;
-       float band=.36+1.93*h*h+.13*sin(4.*phi);
+       float phi=atan(plane.y,plane.x)+circulation.x-2.6*y+circulation.z*.15*h;
+       float band=circulation.y+1.93*h*h+.13*sin(4.*phi);
        float eddy=.58+.21*sin(phi*3.+sin(phi*6.+y))+.19*sin(11.*phi+7.*y);
        float cloud=exp(-3.*abs(length(plane)-band))*eddy*(1.-smoothstep(3.15,4.0,abs(y)));
-       float tau=(1.-fog)*(1.-exp(-cloud*stride*.0022));
+       float tau=(1.-fog)*(1.-exp(-cloud*stride*(.002+.0018*circulation.w)));
        lit+=tau*(.62+.28*sin(phi)+.1*h);fog+=tau;
      }
      rgb=mix(rgb,vec3(.6,.89,1.)*lit/max(.001,fog),fog*tempest.y);
@@ -62,11 +63,11 @@ void main(){
 export function phenomena(C,scene){
  let renderer,stage;
  const eye=new C.Cartesian3(),up=new C.Cartesian3(),uv=new C.Cartesian2();
- const burst=new C.Cartesian4(),storm=new C.Cartesian3();
+ const circulation=new C.Cartesian4(),burst=new C.Cartesian4(),storm=new C.Cartesian3();
  const calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
  const V=C.Cartesian3,M=C.Matrix4;
  function clear(){renderer?.mesh.clear();if(stage)stage.enabled=false}
- function draw(a,p,frame){
+ function draw(a,p,frame,flow){
    clear();
    if(!a)return;
    const {id,strength:f,charge,time:t}=a;
@@ -74,14 +75,16 @@ export function phenomena(C,scene){
    if(wind||cry||a.shock||a.inside){
      const m=M.multiply(scene.camera.viewMatrix,frame,new M());
      const drop=wind?Math.min(15500,Math.max(0,p.z-(a.preview?0:a.target.z))):0;
-     M.multiplyByPoint(m,new V(0,0,-drop*.42),eye);M.multiplyByPointAsVector(m,new V(0,0,1),up);
+     const col=a.column;
+     C.Cartesian4.fromElements(col?.phase||0,(col?.core||360)/1000,col?.lift||0,col?.wet||0,circulation);
+     M.multiplyByPoint(m,new V(col?.x||0,col?.y||0,-drop*.42),eye);M.multiplyByPointAsVector(m,new V(0,0,1),up);
      const at=a.shock&&a.flashAt||a.mouth;
      const q=C.SceneTransforms.worldToWindowCoordinates(scene,V.fromDegrees(at.lon,at.lat,at.z));
      uv.x=q?q.x/scene.canvas.clientWidth:.5;uv.y=q?1-q.y/scene.canvas.clientHeight:.5;
      C.Cartesian4.fromElements(t,a.age,calm?0:cry,calm?0:a.shock/.082,burst);
      V.fromElements(max(1,drop/5550),wind,+!!a.inside,storm);
      if(!stage)stage=scene.postProcessStages.add(new C.PostProcessStage({name:'LeviathanTempest',fragmentShader:post,
-       uniforms:{originEC:()=>eye,axisEC:()=>up,focusUV:()=>uv,burst:()=>burst,tempest:()=>storm}}));
+       uniforms:{circulation:()=>circulation,originEC:()=>eye,axisEC:()=>up,focusUV:()=>uv,burst:()=>burst,tempest:()=>storm}}));
      stage.enabled=true;
    }
    renderer??=weaponRenderer(C,scene,36000,52000);
@@ -107,36 +110,40 @@ export function phenomena(C,scene){
    if(cry>.01||id==='vortex'&&a.water&&f>.02){
      for(let k=0;k<3;k++)halo(cry?point:[0,0,60-p.z],(cry?7500:2750)*((k/3+t*.57)%1),glow,24*f,!!cry);
    }
-   for(const [b,e] of a.beams){
-     const d=e.map((x,i)=>x-b[i]);
-     bolt(b,e,63*f,0xeaffff);
-     for(let k=0;k<3;k++){
-       let prev;
-       for(let i=0;i<=28;i++){
-         const u=i/28,theta=13*u-t*8+2.094*k,w=88*f;
-         const pt=[b[0]+d[0]*u+w*sin(theta),b[1]+d[1]*u+w*cos(theta),b[2]+d[2]*u+w*sin(theta+.7)];
-         if(prev)bolt(prev,pt,26*f,k?0x4ceaff:0x338bd8);
-         prev=pt;
-       }
+   // Specular flecks travel on material parcels. Both the continuous
+   // fluid surface and its highlights disappear when the source runs dry.
+   if(a.beams.length||id==='surge'){
+     const sn=sin(p.heading),cs=cos(p.heading);
+     let budget=360;
+     for(let i=flow.parts.length-1;i>=0&&budget;i--){
+       const v=flow.parts[i];
+       if((v.stream!=='pressure'&&v.stream!=='tidal')||v.y<0)continue;
+       const s=min(62,Math.cbrt(v.m3)*.86);
+       const at=[-sn*v.x-cs*v.z,-cs*v.x+sn*v.z,v.y-p.z];
+       const h=min(.018,s*2.8/(Math.hypot(v.u,v.v,v.w)||1));
+       const end=[at[0]-h*(sn*v.u+cs*v.w),at[1]+h*(sn*v.w-cs*v.u),at[2]+h*v.v];
+       bolt(at,end,s*.57,i%4?0x91faff:0xeaffff);budget--;
      }
    }
    for(const b of a.stones){
      const [x,y,z]=local(p,b.at),u=b.left;
      if(u<-.22)continue;
-     if(u>0)halo([x,y,z+4],190+400*u,glow,12);
+     if(u>0)halo([x,y,z+(a.preview?4:.15)],a.preview?190+400*u:(id==='rocks'?8:4)+2*u,glow,a.preview?12:.16);
      if(id==='storm'){
        if(u>.11)continue;
+       const scale=a.preview?1:.026;
        let last=[x,y,z];
        for(let k=1;k<=24;k++){
-         const v=[x+280*sin(k*19.7+b.seed),y+200*cos(k*7.8),z+355*k];
-         bolt(last,v,46,0xe4fbff);
-         if(k%5===1)bolt(v,[v[0]+750*sin(k),v[1]-510,v[2]-780],18,0x64d4ff);
+         const v=[x+scale*280*sin(k*19.7+b.seed),y+scale*200*cos(k*7.8),z+scale*355*k];
+         bolt(last,v,scale*46,0xe4fbff);
+         if(k%5===1)bolt(v,[v[0]+scale*750*sin(k),v[1]-510*scale,v[2]-780*scale],18*scale,0x64d4ff);
          last=v;
        }
      }else if(u>0){
-       const end=[x+2800*u,y-1450*u,z+8500*u-1500*u*u];
-       bolt(end,[end[0]+830,end[1]-420,end[2]+2100],92,0xff722e);
-       cube(end,266,0x442031);cube([end[0],end[1],end[2]-76],187,0xffce70);
+       const scale=a.preview?1:.018;
+       const end=[x+2800*u*scale,y-1450*u*scale,z+scale*(8500*u-1500*u*u)];
+       bolt(end,[end[0]+830*scale,end[1]-420*scale,end[2]+2100*scale],92*scale,0xff722e);
+       cube(end,266*scale,0x442031);cube([end[0],end[1],end[2]-76*scale],187*scale,0xffce70);
      }
    }
    for(const b of a.blasts){

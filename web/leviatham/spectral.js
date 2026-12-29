@@ -1,5 +1,6 @@
 import {ghostLight} from '../fauna/ghostLight.js';
 import {silhouette} from './school.js';
+import {capture} from '../fauna/contact.js';
 import {bindBody} from '../combat/injury.js';
 import {wildlifeGrid} from '../combat/volume.js';
 import {bytes} from '../assets.js';
@@ -69,11 +70,12 @@ export function spectral(emit,gpu){
    pose(s,m.rig,a,t,mat,0,dt);
    if(emit){
      const palette=mat.slice(0,m.rig.joints.length*12);
-     bindBody(a,m.grid,{lon:a.lon,lat:a.lat,z:a.z},L,c=>{
+     const frame=bindBody(a,m.grid,{lon:a.lon,lat:a.lat,z:a.z},L,c=>{
        const row=i=>palette[i]*c.x+palette[i+1]*c.y+palette[i+2]*c.z+palette[i+3];
        const b=c.joint*12,r=row(b),f=row(b+4),u=row(b+8)-(a.resident?0:m.height*.5);
        return [0,1,2].map(i=>L*(R[i]*r+F[i]*f+U[i]*u));
      },emit);
+     capture(a,s,m.rig,frame);
      // Detached voxels still use the exact per-triangle wound mask.
      if(gpu&&!a.missile?.clone&&!a.wound?.holes.size)return gpu.put(m,a,p,R,F,U,d,fade,palette);
    }
