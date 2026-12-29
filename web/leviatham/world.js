@@ -1,3 +1,4 @@
+import {inkSurface} from './inkSurface.js';
 import {gardenGlobe} from './landRenderer.js';
 import {gazeAt,moveIris,toWhaleFrame} from './gaze.js';
 import {migratingSpine,count} from './motion.js';
@@ -127,6 +128,7 @@ export function worldBoss(C,scene,water){
  const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
  const centres=vectors(),tangents=vectors();
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
+ const ink=inkSurface(C,scene);
  const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
    receive(q,m,u,v){
      if(!visible||!cmd||!boss.pose||!m)return false;
@@ -137,6 +139,7 @@ export function worldBoss(C,scene,water){
    },
    locate(ms){utc=ms;boss.pose=migration(ms);},
    draw(player,dt){
+     ink.hide();
      boss.crest=0;
      const p=boss.pose;
      C.Cartesian3.fromDegrees(p.lon,p.lat,p.z,C.Ellipsoid.WGS84,centre);
@@ -170,6 +173,7 @@ export function worldBoss(C,scene,water){
        C.Cartesian3.fromArray(spine,i*16+12,centres[i]);
      }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
+     if(range<56000)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
@@ -198,6 +202,6 @@ export function worldBoss(C,scene,water){
      cmd.gardens.draw(frame.commandList,station,distance);
      frame.commandList.push(depth,skin);
    }},
-   isDestroyed:()=>disposed,destroy(){disposed=true;cmd?.destroy();}});
+   isDestroyed:()=>disposed,destroy(){disposed=true;ink.destroy();cmd?.destroy();}});
  return boss;
 }

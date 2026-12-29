@@ -77,13 +77,13 @@ function chart(model){
  return {grid,nodes,base,limit,level,bindings,pin:-1,p:{name:'river'}};
 }
 
-export function hydraulics(model){
- const patches=model.landscape.filter(p=>layouts[p.name]).map(waterPatch);
- if(model.floor)patches.push(chart(model));
+export function hydraulics(model,deck=null){
+ const patches=deck?[]:model.landscape.filter(p=>layouts[p.name]).map(waterPatch);
+ if(!deck&&model.floor)patches.push(chart(model));
  const find=name=>patches.find(a=>a.p.name===name);
  const river=find('river'),pool=find('pool');
  const outlets=patches.filter(p=>p.p.name==='sluice');
- const pipes=model.landscape.filter(p=>p.name==='jet'||p.name==='falls');
+ const pipes=deck?[]:model.landscape.filter(p=>p.name==='jet'||p.name==='falls');
  for(const p of pipes){p.dynamic=true;p.count=0;p.template=p.mesh.points.slice()}
  const sea=new Basin(width,height,dx);
  sea.h.fill(depth);sea.bed.fill(-depth);
@@ -94,11 +94,13 @@ export function hydraulics(model){
  }
  const waves=dynamic('displacement',width*height,indices),spray=dynamic('runoff',6*maxPackets);
  const sheets=dynamic('overflow',6*maxPackets);
- model.landscape.push(waves,spray,sheets);
+ model.landscape.push(waves);
+ if(!deck)model.landscape.push(spray,sheets);
  const parts=[],crossings=[];
  // Track the deep ocean separately from the thin layer resolved near the
  // surface. The enclosed hull changes the available space, not the mass.
- const initial=patches.reduce((v,a)=>v+a.grid.volume(),sea.volume());
+ const parcel=30**3;
+ const initial=parcel*(deck?.water.initial||0)+patches.reduce((v,a)=>v+a.grid.volume(),sea.volume());
  let reservoir=0;
  function exchange(i,total,surface=total){
    reservoir+=total-sea.add(i,surface);
@@ -111,7 +113,7 @@ export function hydraulics(model){
    return true;
  }
  function inventory(){
-   let total=reservoir+sea.volume();
+   let total=reservoir+sea.volume()+parcel*(deck?deck.water.n+deck.free.n:0);
    for(const p of parts)total+=p.m3;
    for(const a of patches)total+=a.grid.volume();
    for(const packet of returns)total+=packet.m;
@@ -319,7 +321,7 @@ export function hydraulics(model){
    clock+=dt;
    hull(dt);
    for(const a of patches)integrate(a,dt);
-   plumbing(dt);
+   if(!deck)plumbing(dt);
    project(parts,dt,30*1.85,1);
    let written=0;
    for(const p of parts){
@@ -386,6 +388,7 @@ export function hydraulics(model){
        data[i*11+10]=fade;
      }
    }
+   if(deck)return;
    // Connect consecutive packets from the same overflow. Once packets
    // separate in space or time, only free spray continues downwards.
    const data=spray.mesh.points,film=sheets.mesh.points,previous=new Map();
@@ -425,6 +428,17 @@ export function hydraulics(model){
    view=!pose;
    const angle=pose?.pitch||0,z=pose?.z||0;
    speed=pose?.speed||0;
+   if(deck){
+     const before=deck.stats.filled;
+     deck.update(dt,bones,pose,wind,(x,side)=>{
+       // The detached solver uses horizontal distance. Transform the
+       // sea impact back to the mesh station before exchanging volume.
+       exchange(seaIndex(x*cos(angle)+z*sin(angle),side),parcel);
+       stats.returned+=parcel;
+     });
+     reservoir-=(deck.stats.filled-before)*parcel;
+     stats.sph=deck.stats;
+   }
    elapsed+=min(.48,max(0,dt));
    if(version&&elapsed+1e-9<.08)return;
    const n=version?Math.floor((elapsed+1e-9)/.08):1;
@@ -436,7 +450,7 @@ export function hydraulics(model){
      for(const p of parts){reservoir+=p.m3;stats.returned+=p.m3}
      parts.length=0;
      for(const c of crossings)c.prev=null;
-     reservoir+=sea.volume()-sea.h.length*depth;
+     reservoir+=sea.volume()-sea.h.length*depth*sea.area;
      sea.h.fill(depth);sea.u.fill(0);sea.v.fill(0);sea.foam.fill(0);
    }
    priorHeight=h;
@@ -471,5 +485,5 @@ export function hydraulics(model){
      y(k+width+1)*(a+b-1)+(1-b)*y(k+1)+(1-a)*y(k+width);
    return [level,blend(sea.u),blend(sea.v)];
  }
- return {update,receive,inventory,stats,patches,parts,sea,seaAt,get version(){return version}};
+ return {update,receive,inventory,stats,deck,patches,parts,sea,seaAt,get version(){return version}};
 }

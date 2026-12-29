@@ -1,0 +1,120 @@
+// Run the very same solver as leviatham-ink.html in the chart of the
+// moving back. Never sample the ribbons/overflow geometry as water.
+import {chart} from '../ink/fluid.js';
+import {SPH} from '../ink/sph.js';
+
+const step=1/60;
+const {min,max,floor,abs,sin,cos}=Math;
+const fields=['x','y','z','u','v','w','life','foam'];
+function erase(s,i){
+ const end=--s.n;
+ for(const f of fields)s[f][i]=s[f][end];
+ s.lost++;
+}
+function sample(b,x,j){
+ const f=min(72,max(0,x*.005)),i=min(71,floor(f)),k=16*i+j;
+ return b[k]+(b[k+16]-b[k])*(f-i);
+}
+// Convert from the dorsal chart to the horizontal course frame in metres.
+// The third coordinate is across the whale. The second is sea-relative.
+function place(out,b,x,y,z,base,c,s){
+ const a=sample(b,x,12)+sample(b,x,4)*y+sample(b,x,8)*z;
+ const h=sample(b,x,13)+sample(b,x,5)*y+sample(b,x,9)*z;
+ out[0]=a*c+h*s;out[1]=base+h*c-a*s;
+ out[2]=sample(b,x,14)+sample(b,x,6)*y+sample(b,x,10)*z;
+}
+export function deckSPH(model){
+ const map=chart(model);
+ const water=new SPH(map),free=new SPH({seed:[]});
+ const at=new Float64Array(3),next=new Float64Array(3);
+ const wet=new Uint8Array(water.initial);
+ const data=new Float32Array((water.x.length+8400+4800)*5);
+ const stats={engine:'ink/SPH',particles:0,airborne:0,white:0,returned:0,filled:0};
+ let carry=0,wave=1.3,count=0,base=0,c=1,s=0,spine;
+ const layers=model.landscape.filter(p=>[4,5].includes(p.mesh.points[6])||['falls','jet'].includes(p.name));
+ for(const p of layers)p.count=0;
+ function frame(x,y,z){place(at,spine,x,y,z,base,c,s)}
+ function recharge(){
+   // Each original wet cell takes one parcel on emersion, at most once
+   // per immersion. Empty airborne streams cannot refill themselves.
+   const p=map.seed;
+   for(let i=0;i<wet.length;i++){
+     const j=i*3;
+     frame(p[j],p[j+1],p[j+2]);
+     if(at[1]<-30)wet[i]=1;
+     else if(wet[i]&&at[1]>4&&water.n+free.n<water.x.length){
+       wet[i]=0;
+       water.put(p[j],p[j+1],p[j+2],13,0,0);stats.filled++;
+     }
+   }
+ }
+ function detach(i){
+   const a=water;
+   place(next,spine,a.x[i]+a.u[i]*step,a.y[i]+a.v[i]*step,a.z[i]+a.w[i]*step,base,c,s);
+   free.put(at[0],at[1],at[2],(next[0]-at[0])/step,(next[1]-at[1])/step,(next[2]-at[2])/step);
+   free.foam[free.n-1]=a.foam[i];
+   erase(a,i);
+ }
+ function tick(hit){
+   if(water.time>=wave){water.wave(7240);wave=water.time+7}
+   // Tangential gravity from the moving spine. The solver integrates
+   // the normal component, contacts, pressure, viscosity and white water.
+   for(let i=0;i<water.n;i++){
+     const x=water.x[i],slope=sample(spine,x,1)*c-sample(spine,x,0)*s;
+     water.u[i]-=530*step*slope;
+     water.v[i]+=530*step*(1-sample(spine,x,5)*c+sample(spine,x,4)*s);
+   }
+   water.step(step);
+   for(let i=water.n-1;i>=0;i--){
+     const x=water.x[i],y=water.y[i],z=water.z[i];
+     if(y>=175&&abs(z)<2100&&x>220&&x<12400&&base>4600)continue;
+     frame(x,y,z);
+     if(at[1]<=0){
+       hit(at[0],at[2]);erase(water,i);stats.returned++;
+     }else if(y<175||abs(z)>=2100||x<=220||x>=12400)detach(i);
+   }
+   // Once clear of the deck, solve in the sea frame. A tail movement
+   // must not pull a falling drop back toward the spine.
+   if(free.n||free.whiteN){
+     free.contacts(step);
+     for(let i=free.n-1;i>=0;i--){
+       free.v[i]-=530*step;
+       free.x[i]+=free.u[i]*step;free.y[i]+=free.v[i]*step;free.z[i]+=free.w[i]*step;
+       if(free.y[i]<=0){hit(free.x[i],free.z[i]);erase(free,i);stats.returned++}
+     }
+   }
+ }
+ function update(dt,bones,pose,wind,hit){
+   spine=bones;base=pose.z;c=cos(pose.pitch);s=sin(pose.pitch);
+   water.wind=max(-1,min(1,wind[1]/35));
+   carry=min(.1,carry+dt);
+   if(base<5000||wet.includes(1))recharge();
+   while(carry+1e-10>=step){tick(hit);carry-=step}
+   stats.particles=water.n+free.n;
+   stats.airborne=free.n;
+   stats.white=water.whiteN+free.whiteN;
+ }
+ // ENU data for the globe, including the separate displaced ocean spray.
+ function pack(course,spray){
+   count=0;
+   function write(x,y,z,r,f){
+     if(y<0)return;
+     const j=count++*5;
+     data[j]=-course.x*x-course.y*z;data[j+1]=-course.y*x+course.x*z;
+     data[j+2]=y-base;data[j+3]=r;data[j+4]=f;
+   }
+   for(const sim of [water,free]){
+     const a=sim.pack();
+     for(let j=0;j<a.length;j+=4){
+       const f=a[j+3],r=f<0?-6.8*f:34;
+       if(sim===water){
+         frame(a[j],a[j+1],a[j+2]);write(at[0],at[1],at[2],r,f);
+       }else write(a[j],a[j+1],a[j+2],r,f);
+     }
+   }
+   for(const p of spray)write(p.x*c+(p.y-base+p.x*s)/c*s,p.y,p.z,
+      min(125,max(6,Math.cbrt(p.m3)*.82)),.8);
+   return data.subarray(0,count*5);
+ }
+ return {water,free,stats,update,pack};
+}

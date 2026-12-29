@@ -1,3 +1,4 @@
+import {deckSPH} from './deckSPH.js';
 import {addTraffic,motorStride} from './traffic.js';
 import {hydraulics} from './hydraulics.js';
 import {leafPixels} from '../flora/leaves.js';
@@ -77,7 +78,7 @@ export function gardenViewer(gl,model,program,camera,bones){
 }
 
 export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume){
- const flow=hydraulics(model),cars=addTraffic(model,flow);
+ const flow=hydraulics(model,deckSPH(model)),cars=addTraffic(model,flow);
  const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:landVertex(true),
    fragmentShaderSource:landFragment(true),attributeLocations:attributes});
  const sheet=new C.Texture({context,source:{arrayBufferView:leafPixels(),width:1024,height:1024},
@@ -102,7 +103,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
       usage:dynamic?C.BufferUsage.DYNAMIC_DRAW:C.BufferUsage.STATIC_DRAW,typedArray:data}));
    return buffers.get(data);
  }
- const batches=model.landscape.map(p=>{
+ const batches=model.landscape.filter(p=>![4,5].includes(p.mesh.points[6])&&!["jet","falls"].includes(p.name)).map(p=>{
    const {mesh,roots}=p;
    const indexBuffer=mesh.indices?C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
      typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;

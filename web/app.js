@@ -304,6 +304,7 @@ async function boot(){
     delete state.free.initialAGL;
     watching={boss:true};setSpin(false);dome.ui.reset();
   }
+  if($('inkView'))$('inkView').onclick=()=>location.assign('./leviatham-ink.html');
   $('trackBoss').onclick=()=>{trackBoss();if(menu.open)menu.toggle()};
   // Observe a real member of the population. The first camera input releases
   // tracking, and returning to the mage leaves her exactly where she was.
