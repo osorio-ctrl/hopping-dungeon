@@ -13,7 +13,11 @@ export function placeWindow(C,scene,u,state,surface,visible){
   const cut=u.mageWindow;
   cut.z=0;
   if(!visible||state.free||state.map||state.range>120||!Number.isFinite(surface))return;
-  const center=C.Cartesian3.fromDegrees(state.lon,state.lat,surface+(state.body.lift||0)+(state.body.swimming?.55:1.16));
+  // On Leviatham the rig's origin already includes the jump and the
+  // moving street's orientation. Earth altitude alone fails during rolls.
+  const focus=state.deck?.focus;
+  const center=focus??
+    C.Cartesian3.fromDegrees(state.lon,state.lat,surface+(state.body.lift||0)+(state.body.swimming?.55:1.16));
   const screen=C.SceneTransforms.worldToWindowCoordinates(scene,center);
   if(!screen)return;
   const depth=-C.Matrix4.multiplyByPoint(scene.camera.viewMatrix,center,new C.Cartesian3()).z;
@@ -21,15 +25,31 @@ export function placeWindow(C,scene,u,state,surface,visible){
   const {drawingBufferWidth:w,drawingBufferHeight:h,canvas}=scene;
   cut.x=screen.x*w/canvas.clientWidth;
   cut.y=h-screen.y*h/canvas.clientHeight;
-  cut.z=Math.max(23,2.32*h*scene.camera.frustum.projectionMatrix[5]/(2*depth));
+  cut.z=Math.max(23,(focus?3.75:2.32)*h*scene.camera.frustum.projectionMatrix[5]/(2*depth));
   // From above, the near half of the supporting floor is closer than
   // the centre of the model, but it is not an obstacle.
+  if(focus){
+    cut.w=depth-.08;
+    u.mageFloor.x=0;
+    u.mageFloor.y=state.deck.cameraHeight;
+    return;
+  }
   const down=Math.max(0,Math.sin(state.aimView?.pitch||0));
   cut.w=depth-.34-down*(state.body.swimming?.55:1.16);
   const feet=C.SceneTransforms.worldToWindowCoordinates(scene,C.Cartesian3.fromDegrees(state.lon,state.lat,surface));
   u.mageFloor.x=feet?h-feet.y*h/canvas.clientHeight:0;
   u.mageFloor.y=scene.camera.positionCartographic.height-surface;
 }
+
+// Screen-space depth uses reciprocal clip W, independent of logarithmic Z.
+// Preserve the supporting surface unless the camera is looking up through it.
+export const deckAperture=aperture+`
+uniform vec4 deckWindow;
+uniform float deckFloor;
+bool cutDeck(float height){
+  return deckWindow.z>0.&&height>deckFloor&&
+    betweenMageAndEye(vec3(0.,0.,-1./gl_FragCoord.w),deckWindow);
+}`;
 
 // The foliage shaders already discard holes in their leaf and grass atlases.
 // Mark only surviving fragments that pass the scene depth test.
@@ -41,7 +61,7 @@ export function foliageStencil(C){
     frontOperation:op,backOperation:op}};
 }
 
-// Replay the model's actual skinned vertices in muted ochre only behind leaves.
+// Replay the actual skinned vertices in muted ochre behind foliage and furniture.
 // The regular opaque draw follows, so every exposed part retains its shading.
 export function silhouette(C,scene,actor,cutaway){
   const shaders=new Map(),copies=new WeakMap();

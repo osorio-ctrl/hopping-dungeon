@@ -62,6 +62,19 @@ test('each staircase reaches the next landing using normal locomotion',()=>{
  assert.equal(count,910);
 });
 
+test('only room props use the foliage silhouette pass, independently of their surface finish',()=>{
+ const types=new Set(),props=new Set();
+ for(const p of plots.slice(1)){
+   homes.emitCell(p.entry,p,0,true,(_x,_y,_z,_w,_h,_d,_c,m,yaw,prop)=>{
+     if(m===5||m===6)assert.equal(prop,false);
+     if(m===3||m===2)assert.equal(prop,true);
+     if(prop){types.add(p.type);props.add(m)}
+   });
+ }
+ assert.equal(types.size,6);
+ assert.ok(props.has(0)&&props.has(2)&&props.has(3));
+});
+
 test('furniture and transparent panes stream only around the visitor',()=>{
  for(const p of [plots[7],...plots.slice(-5)]){
    const q=front(p);let n=0,glass=0;

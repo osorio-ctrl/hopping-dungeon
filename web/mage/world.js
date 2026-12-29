@@ -142,7 +142,6 @@ export function mage(C,scene,query,widget,inLake){
     for(const [name,mesh] of equipment){
       if(mesh)mesh.show=(!(name==='Vara'||name==='Gema')||hasArm(state,'R')&&hasArm(state,'L'))&&magePartVisible(name,action,debug.staff,!!cast);
     }
-    if(state.deck?.firstPerson)actor.show=false;
     return true;
   }
   return {tick,ready,get debug(){return debug},get model(){return actor;}};

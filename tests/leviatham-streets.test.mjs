@@ -5,6 +5,8 @@ import {readFile} from 'node:fs/promises';
 import {loadDorsal} from '../web/leviatham/dorsal.js';
 import {build,dot,sub,add,mul} from '../web/leviatham/geometry.js';
 import {streetMap,passenger,strideOnDeck,deckCamera,streetFrame,courseVector,streetTap} from '../web/leviatham/footing.js';
+import {placeWindow} from '../web/mage/visibility.js';
+import {front} from '../web/leviatham/homes.js';
 import {patrol} from '../web/leviatham/residents.js';
 import {escort,orbit,hunt} from '../web/leviatham/escort.js';
 import {spectral} from '../web/leviatham/spectral.js';
@@ -27,6 +29,41 @@ function at(t){
  const chart=C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(pose.lon,pose.lat,pose.z));
  return {pose,chart,spine,streets};
 }
+test('The room aperture follows the rig during jumps, steep views and inverted rolls',()=>{
+ const state={deck:front(streets.homes.plots[7]),body:locomotion(),range:7,heading:0};
+ const start=now+nextPassage(now,'Back');
+ const u={mageWindow:new C.Cartesian4(),mageFloor:new C.Cartesian2()};
+ let inverted=false;
+ for(const [w,h] of [[360,780],[1280,720]]){
+   const cam=new C.Camera({drawingBufferWidth:w,drawingBufferHeight:h,mapProjection:new C.GeographicProjection(),mode:C.SceneMode.SCENE3D});
+   const scene={camera:cam,canvas:{clientWidth:w*2,clientHeight:h*2},drawingBufferWidth:w,drawingBufferHeight:h,frameState:{mode:C.SceneMode.SCENE3D}};
+   for(let i=0;i<=140;i++){
+     state.body.lift=1.3*Math.abs(Math.sin(i*.13));
+     state.heading=i*.23;
+     const boss=at(start+i*200),pitch=1.2*Math.sin(i*.28);
+     const q=state.deck;
+     deckCamera(C,cam,boss,state,pitch);
+     const up=V.fromArray(courseVector(boss.pose,streetFrame(boss.spine,q.x,q.y,q.z).Y));
+     inverted||=up.z<-.96;
+     placeWindow(C,scene,u,state,state.walkZ,true);
+     const cut=u.mageWindow;
+     assert.ok(Math.hypot(cut.x-w*.5,cut.y-h*.5)<.01);
+     const dist=V.distance(cam.positionWC,q.focus);
+     assert.ok(dist>=6.99&&Math.abs(dist-cut.w-.08)<.001);
+     const local=M.multiplyByPoint(M.inverseTransformation(q.frame,new M()),cam.positionWC,new V());
+     assert.ok(Math.abs(local.z+state.body.lift+.025-u.mageFloor.y)<.001);
+     for(const z of [0,3.8]){
+       const point=M.multiplyByPoint(q.frame,new V(0,0,z),new V());
+       const screen=C.SceneTransforms.worldToWindowCoordinates(scene,point);
+       assert.ok(Math.hypot(screen.x/2-cut.x,h-screen.y/2-cut.y)<cut.z*.64);
+     }
+   }
+   placeWindow(C,scene,u,state,state.walkZ,false);
+   assert.equal(u.mageWindow.z,0);
+ }
+ assert.ok(inverted);
+});
+
 test('The mage can cross the bridge, jump, stop at a tower and reach London',()=>{
  const q=passenger(),body=locomotion();
  for(let i=0;i<1400;i++){

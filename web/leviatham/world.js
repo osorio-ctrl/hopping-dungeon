@@ -1,3 +1,4 @@
+import {deckAperture,foliageStencil} from '../mage/visibility.js';
 import {streetGlass} from './streets.js';
 import {glazing,surfaceLight} from './glazing.js';
 import {streetView,streetBlocks} from './streetView.js';
@@ -39,6 +40,8 @@ uniform vec3 visitor;
 ${glazing}
 out vec4 paint;
 out vec3 edges;
+out float deckHeight;
+flat out int deckLayer;
 void main(){
  int layer=int(joint.z);
  vec2 attach=joint.xy;
@@ -81,13 +84,19 @@ void main(){
  float alpha=layer==1?.46:1.;
  ${surfaceLight}
  paint=vec4(light,alpha);
+ deckHeight=p.y;deckLayer=layer;
  gl_Position=czm_modelViewProjection*vec4(offset,1.);
  #endif
 }`;
 const fragment=`
 in vec4 paint;
 in vec3 edges;
+in float deckHeight;
+flat in int deckLayer;
+uniform bool furniture;
+${deckAperture}
 void main(){
+ if(!furniture&&(deckLayer==6||deckLayer>=14)&&cutDeck(deckHeight))discard;
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
  out_FragColor=vec4(paint.rgb*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
@@ -96,6 +105,7 @@ function buffers(C,scene,model,uniformMap){
  const cube=[],inside=[],skin=[],street=[],trim=[],panes=[];
  const visitor=new C.Cartesian3(-20000,0,0);
  uniformMap.visitor=()=>visitor;
+ uniformMap.furniture=()=>false;
  for(let n=0;n<3;n++)for(const s of [-1,1]){
    for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
      const p=[0,0,0],normal=[0,0,0];
@@ -160,8 +170,8 @@ function buffers(C,scene,model,uniformMap){
    pass(shell,skin.length/19,{depthTest:{enabled:true,func:C.DepthFunction.EQUAL},
      depthMask:false,blending:C.BlendingState.ALPHA_BLEND})
  ];
- // Two instance batches for opaque furnishings and the translucent panes.
- const rooms=[0,1].map(i=>({data:new Float32Array(19*1024),size:0,capacity:0}));
+ // Keep structural cutaways, stencil-writing props and glass in draw order.
+ const rooms=[0,1,2].map(i=>({data:new Float32Array(19*1024),size:0,capacity:0}));
  let last=[Infinity,Infinity,Infinity];
  function drawRooms(q,homes,list){
    if(!homes)return;
@@ -169,8 +179,8 @@ function buffers(C,scene,model,uniformMap){
    if(Math.hypot(q.x-last[0],q.z-last[2])>3.8||Math.abs(q.y-last[1])>1.35){
      last=[q.x,q.y,q.z];
      for(const room of rooms)room.size=0;
-     homes.stream(q,(x,y,z,w,h,d,rgb,m=0,angle=0)=>{
-       const target=rooms[m===4||m===6?1:0],k=target.size;
+     homes.stream(q,(x,y,z,w,h,d,rgb,m=0,angle=0,prop=false)=>{
+       const target=rooms[m===4||m===6?2:prop?1:0],k=target.size;
        if(k+19>target.data.length){
          const larger=new Float32Array(target.data.length*2);
          larger.set(target.data);target.data=larger;
@@ -187,7 +197,10 @@ function buffers(C,scene,model,uniformMap){
          room.cmd?.vertexArray.destroy();
          room.capacity=room.data.length;
          room.gpu=C.Buffer.createVertexBuffer({context,sizeInBytes:4*room.capacity,usage:C.BufferUsage.DYNAMIC_DRAW});
-         room.cmd=pass(mesh(null,room.gpu),1,room===rooms[1]?{depthMask:false,blending:C.BlendingState.ALPHA_BLEND}:{});
+         const prop=room===rooms[1];
+         room.cmd=pass(mesh(null,room.gpu),1,prop?foliageStencil(C):
+           room===rooms[2]?{depthMask:false,blending:C.BlendingState.ALPHA_BLEND}:{});
+         if(prop)room.cmd.uniformMap={...uniformMap,furniture:()=>true};
        }
        room.gpu.copyFromArrayView(room.data.subarray(0,room.size));
        room.cmd.instanceCount=room.size/19;
@@ -279,7 +292,11 @@ export function worldBoss(C,scene,water){
      if(!cmd){
        const model=build(populate);
        grid=leviathamGrid(model);boss.streets=streetMap(model);
-       cmd=buffers(C,scene,model,{whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
+       const closedWindow=new C.Cartesian4();
+       cmd=buffers(C,scene,model,{
+         deckWindow:()=>rider?scene.globe.material.uniforms.mageWindow:closedWindow,
+         deckFloor:()=>rider&&scene.globe.material.uniforms.mageFloor.y>=0?rider.y+.06:-1e5,
+         whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
      }
      if(boss.wound)sheet.sync(boss.wound);
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);

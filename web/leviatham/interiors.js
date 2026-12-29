@@ -5,9 +5,9 @@ const cream=0xf2e6d1,iron=0x24323e,rail=0xdb923e,glass=0x90cfe2;
 const tile=[0xbe916a,0xe5cab0,0xa7aaaf,0x9b6649,0xd3c7b1,0x819a97];
 const sideAngle=d=>d===N?0:d===-N?Math.PI:d===1?Math.PI/2:-Math.PI/2;
 const steps=24;
-function local(emit,x,y,z,dir=N){
+function local(emit,x,y,z,dir=N,prop=false){
  const yaw=sideAngle(dir),c=Math.cos(yaw),s=Math.sin(yaw);
- return (u,v,w,l,h,b,col,mat=0)=>emit(x+c*u+s*w,y+v,z+c*w-s*u,l,h,b,col,mat,yaw);
+ return (u,v,w,l,h,b,col,mat=0)=>emit(x+c*u+s*w,y+v,z+c*w-s*u,l,h,b,col,mat,yaw,prop);
 }
 // A central corridor remains clear across neighbouring modules. Party walls
 // separate dwellings, with passages to landings in enclosed lots.
@@ -149,7 +149,7 @@ export function interiors(map){
      return;
    }
    const f=furnishing(map,p,i,j);
-   const a=local(emit,x,base,z,f.d);
+   const a=local(emit,x,base,z,f.d,true);
    if(near){
      furniture(a,f.kind,f.id,p.seed,true,f.entrance);
      // Twelve inlaid tiles encode the address, even in one-bay studios.

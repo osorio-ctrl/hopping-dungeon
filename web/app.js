@@ -359,7 +359,7 @@ async function boot(){
         if(k!=null){q.x=X(k);q.z=Z(k);q.y=p.base+level*H}
       }
       state.body=locomotion();state.travel=state.heading=q.travel;
-      state.range=6.8;zoom(Math.log(state.range));state.tilt=6;walking=null;
+      state.range=10.5;zoom(Math.log(state.range));state.tilt=18;walking=null;
       delete q.visit;panel.hidden=false;panel.dataset.current='';
     }
     const room=homes.room(q.x,q.z,q.y);
@@ -784,8 +784,8 @@ async function boot(){
     const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
-    // No terrain cutaway or duplicate foliage-silhouette draw while swimming.
-    placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
+    // The deck keeps its local up vector and its occlusion pass during dives.
+    placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&(!!state.deck||(!character.debug?.swimming&&!eyeDepth)));
     spells.render(observer,floor,character.debug?.origin,hasModel?character.debug.emitters:[]);
     const count=cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
     if(frames++%3===0){

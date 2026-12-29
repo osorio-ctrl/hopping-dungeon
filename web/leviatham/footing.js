@@ -102,18 +102,13 @@ export function deckCamera(C,camera,boss,state,pitch){
  q.axes=M.multiply(enu,world,new M());
  q.rotate=(x,y,z)=>{const v=M.multiplyByPointAsVector(q.axes,new V(x,y,z),new V());return [v.x,v.y,v.z]};
  q.frame=M.multiplyByTranslation(world,new V(0,0,state.body.lift+.025),new M());
- let arm=range;
- const pivot=2.35+state.body.lift;
- for(let d=.45;d<range;d+=.32){
-   const x=q.x-sin(h)*cos(pitch)*d,z=q.z+cos(h)*cos(pitch)*d,y=q.y+pivot+sin(pitch)*d;
-   const hit=boss.streets.sample(x,z,y,.2);
-   if(hit.height+.24>y||hit.ceiling-.24<y){arm=max(.4,d-.35);break}
- }
- // Keep the view clear when the follow camera meets a door or a low ceiling.
- const indoor=boss.streets.homes?.room(q.x,q.z,q.y);
- q.firstPerson=!!indoor&&(range<=7.5||arm<4.7);
- if(q.firstPerson)arm=.08;
- const focus=M.multiplyByTranslation(world,new V(0,0,q.firstPerson?3.13+state.body.lift:pivot),new M());
+ // The camera can orbit through the shell of a room. Do not retract the
+ // boom at every chair, doorway or ceiling: the visibility pass cuts them out.
+ const pivot=2.06+state.body.lift;
+ const arm=max(range,2.79*camera.frustum.projectionMatrix[5]);
+ const focus=M.multiplyByTranslation(world,new V(0,0,pivot),new M());
+ q.focus=M.getTranslation(focus,q.focus||new V());
+ q.cameraHeight=pivot+arm*sin(pitch);
  camera.lookAtTransform(focus,new C.HeadingPitchRange(h,-pitch,arm));
  state.aimView={heading:h,pitch};
 }

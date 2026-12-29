@@ -1,3 +1,4 @@
+import {deckAperture} from '../mage/visibility.js';
 import {foamVolume} from '../water/aeration.js';
 import {openings,glazing} from './glazing.js';
 import {brickwork} from './brickwork.js';
@@ -110,7 +111,7 @@ export function landFragment(globe){
  ${waterLighting}
  ${foamVolume}
  ${glazing}
- ${globe?'uniform vec3 roomEye;':''}
+ ${globe?'uniform vec3 roomEye;'+deckAperture:''}
  ${brickwork}
  void main(){
    vec3 col=tint;
@@ -139,7 +140,7 @@ export function landFragment(globe){
        if(kind>=10)col=londonBlocks(chart,N,col,kind,detail,sun,V);
        else col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
      }
-     ${globe?openings:''}
+     ${globe?openings+'if(kind>=8&&cutDeck(chart.y))discard;':''}
    }else if(kind==4){
      if(detail.z<.02)discard;
      vec2 waterPos=chart.xz*.09;
