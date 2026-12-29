@@ -1,4 +1,4 @@
-import {moth,varieties,buildMoth,boxes} from './model.js';
+import {moth,varieties,buildMoth,boxes,dressLeg} from './model.js';
 import {legs,minus,plus,times,normal,rotate,cross,castBoxes,terrain,traverse} from './steps.js';
 import {renderer} from './render.js';
 
@@ -72,7 +72,7 @@ function viewer(){
    if(e.key==='ArrowLeft'||e.key==='ArrowRight')choose((variant+(e.key==='ArrowLeft'?5:1))%6);
    if(e.key==='Escape')reset();
  };
- choose(0);action(0);
+ choose(0);action(4);
  const cast=(o,v,d)=>castBoxes(blocks,o,v,d);
  let last=performance.now();
  function frame(now){
@@ -90,7 +90,7 @@ function viewer(){
      const dy=ground?.24*sin((clock-lag)*2.6):breath;
      footPose=pose(dt/steps,plus(at.body,rotate([0,dy,0],at.angle)),at.angle,ground?cast:null,clock-lag);
    }
-   const {box,beam,data}=boxes(),C=varieties[variant].palette;
+   const g=boxes(),{box,data}=g,C=varieties[variant].palette;
    for(const b of blocks){
      const p=minus(b.p,body);
      if(Math.abs(p[2])<100&&Math.abs(p[1])<100)box(p,...b.size,[0x403854,0x39334c,0x4b415b,0x463e5c,0x39344f][b.k],b.p[2]>90&&b.size[2]<16?10:9);
@@ -98,27 +98,22 @@ function viewer(){
    const toes=[];
    for(const f of footPose){
      const [a,b,c]=[f.hip,f.knee,f.foot].map(p=>minus(p,body));
-     beam(a,b,2.1,2.1,C[6],8);
-     beam(a,plus(a,minus(b,a),.64),2.8,2.8,C[7],8);
-     beam(b,c,1.02,1.02,C[0],8);
-     beam(b,plus(b,minus(c,b),.6),1.44,1.44,C[6],8);
-     box(b,1.8,1.8,1.8,C[7],8);
-     const end=plus(c,f.n,.39);
-     box(end,1.42,.86,.86,C[0],8);
+     dressLeg(g,a,b,c,f.n,C);
      toes.push(...c);
    }
    const aspect=canvas.clientWidth/canvas.clientHeight;
-   const a=yaw+(face?0:wall?1.96:ground?.71:0);
-   const e=Math.max(-1.52,Math.min(1.52,elev+(face?.16:wall?.48:ground?.41:flying?.65:.93)));
+   const rest=mode===4;
+   const a=yaw+(face?.46:wall?1.96:rest?.94:ground?.71:0);
+   const e=Math.max(-1.52,Math.min(1.52,elev+(face?.13:wall?.48:rest?.16:ground?.41:flying?.65:.93)));
    const eye=rotate([sin(a)*cos(e),sin(e),cos(a)*cos(e)],face?angle:0);
    const right=rotate([cos(a),0,-sin(a)],face?angle:0),up=normal(cross(eye,right));
-   const r=face?[21,31]:wall?[60,60]:ground?[45,55]:flying?[65,103]:[52,93];
+   const r=face?[24,30]:wall?[60,60]:rest?[47.5,56]:ground?[45,55]:flying?[65,103]:[52,93];
    const compact=innerWidth<680&&innerHeight>510;
    const radius=zoom*Math.max(r[0]*(compact?1.58:1),r[1]/aspect);
-   const center=face?[0,3+breath,12]:wall?[0,-2,-17]:ground?[0,-2,-9]:[0,0,-3];
+   const center=face?[0,4.5+breath,12]:rest?[0,12,-12]:wall?[0,-2,-17]:ground?[0,-2,-9]:[0,0,-3];
    const focus=plus(rotate(center,angle),up,radius*(compact?.04:0));
    draw(model,data,{clock,breath,flight:+flying,openPose:+(mode===0),fold:mode===4?1:ground?.89:0,
-     pitch:angle,floorY:ground?2.1-body[1]:-100,wallZ:wall?90-body[2]:120,right,eye,up,radius,focus,toes});
+     perched:+rest,pitch:angle,floorY:ground?2.1-body[1]:-100,wallZ:wall?90-body[2]:120,right,eye,up,radius,focus,toes});
    model=null;
    $('detail').textContent=ground?(wall?'Acantilado':'Suelo rocoso')+' · '+footPose.filter(f=>f.contact).length+' de 6 patas apoyadas':'Arrastra para girar · Rueda para acercar';
    requestAnimationFrame(frame);

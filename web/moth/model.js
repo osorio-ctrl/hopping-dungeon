@@ -84,11 +84,11 @@ export function boxes(){
    const v=minus(b,a),u=normal(v),side=normal(cross(u,Math.abs(u[1])>.91?[1,0,0]:[0,1,0]));
    block(times(plus(a,b),.5),v,times(side,w),times(cross(u,side),d),c,part);
  }
- return {box,beam,data};
+ return {box,beam,block,data};
 }
 
 export function buildMoth(k=0){
- const {box,beam,data}=boxes(),C=varieties[k].palette;
+ const {box,beam,block,data}=boxes(),C=varieties[k].palette;
  let seed=47;
  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
  for(const h of [0,1]){
@@ -118,35 +118,91 @@ export function buildMoth(k=0){
    }
    for(let i=0;i<count;i++){
      const t=rand()*6.283,b=rand()*2-1,r=Math.sqrt(1-b*b),a=r*Math.cos(t),f=r*Math.sin(t);
-     if(face&&f>.36&&b<.63)continue;
+     if(face&&f>.05&&b<.68&&Math.abs(a)>.28)continue;
+     if(face&&f>.54&&b<.35)continue;
      const p=[a*(rx-.65),y+b*(ry-.65),z+f*(rz-.65)];
-     const len=(face?2:2.4)+rand()*(face?1.8:2.3),w=.48+rand()*.68;
-     const v=normal([a+.35*(rand()-.5),b-.18,f-(face?.13:.68)]);
+     const len=(face?1.55:2.1)+rand()*(face?1.27:1.85),w=.42+rand()*.58;
+     const v=normal([a+.22*(rand()-.5),b-(face?.46:.26),f-(face?.29:1.05)]);
      const color2=rand()<.31?color:coat;
      beam(p,plus(p,v,len),w,w*.84,color2,face?7:3);
-     if(i%4===0)beam(p,plus(p,v,len+1.3),w*.48,w*.48,coat,face?7:3);
+     if(i%4===0)beam(p,plus(p,v,len+.8),w*.48,w*.48,coat,face?7:3);
    }
  }
  fluff(-.5,-13,5,5,15,C[6],C[7],670);
  fluff(0,1,8,8,11,C[6],C[7],980);
- fluff(2,11,7,7,6,C[7],C[7],480,true);
+ fluff(2.7,11.8,8,8,7,C[7],C[7],690,true);
+ // The median tuft parts between the two eyes, above the mouthparts.
+ for(let i=0;i<48;i++){
+   const x=rand()*4.6-2.3,y=rand()*5.6+3;
+   beam([x,y,16.2],[x*.82,y-2.6,19.9-.06*y],.58,.5,i%4?C[7]:C[6],7);
+ }
+ box([0,.25,18.6],2.35,1.35,1.4,0x382836,4);
  for(const s of [-1,1]){
-   // Stepped compound eyes, two catchlights, palps.
-   const x=4.3*s;
-   box([x,2.9,15.45],4.3,4.6,3.2,0x1c1527,4);
-   box([x,3,15.55],2.55,6.1,2.6,0x1c1527,4);
-   box([x,3,17.1],3,3.8,.7,0x0f1020,4);
-   box([x-.58,4.2,17.55],1.18,1.18,.3,0xfffdf1,4);
-   box([x+.8,1.86,17.52],.65,.66,.24,0x968aae,4);
-   beam([.5*s,.3,16],[2*s,-1,18],1.15,1.15,C[6],4);
-   const tip=t=>[s*(2+21*t),6+6*Math.sin(t*2.5)+1.2*t,13+8*t];
+   // Compound eyes on the anterolateral faces of the head. The local
+   // depth axis points outwards and forwards, so both silhouettes are convex.
+   const out=[s*.8,0,.6],tangent=[.6,0,-s*.8],center=[s*6.36,3.55,15.65];
+   function facet(x,y,z,w,h,d,c){
+     const p=plus(plus(plus(center,tangent,x),out,z),[0,1,0],y);
+     block(p,times(tangent,w),[0,h,0],times(out,d),c,4);
+   }
+   for(let row=-5;row<=5;row++)for(let col=-5;col<=5;col++){
+     const x=col*.68,y=row*.72,r2=(x/3.58)**2+(y/3.9)**2;
+     if(r2>1)continue;
+     const z=Math.round(Math.sqrt(1-r2)*5)*.52;
+     const c=r2>.85?0x362936:y>1.5?0x231f30:y< -1.9?0x1d1b2e:0x10101b;
+     facet(x,y,(z-1.45)/2,.685,.725,z+1.45,c);
+   }
+   facet(-s*.83,1.35,2.61,1.07,1.05,.29,0xfff7ec);
+   facet(-s*1.65,.6,2.42,.52,.52,.29,0xbac7e3);
+   facet(s*.78,-1.9,2.22,.73,.42,.18,0x726788);
+   beam([.35*s,.18,18.6],[1.66*s,-1.25,19.32],1.05,1.12,C[6],4);
+   // Combed antennae rise from the brow and curve apart.
+   const tip=t=>[s*(3.1+14*t+1.3*Math.sin(3.14*t)),8.1+14.6*t+1.45*Math.sin(3.14*t),15.3+7*Math.sin(2.14*t)-4*t];
    for(let j=0;j<20;j++){
      const t=j/20,p=tip(t),q=tip(t+.05);
      beam(p,q,1.04-t*.57,1-t*.55,C[0],5);
      if(j<3)continue;
-     const size=3.8*Math.sin((t-.09)*3.4);
-     for(const b of [-1,1])beam(p,plus(p,[s*.36,-.72+b*.25,b*.69],size*(b===1?1:.67)),.45,.45,j%3?C[0]:C[1],5);
+     const size=3.05*Math.sin((t-.09)*3.4);
+     for(const b of [-1,1])beam(p,plus(p,[s*.68*b,-.58*b,-.49],size*(b===1?1:.67)),.45,.45,j%3?C[0]:C[1],5);
    }
  }
  return new Float32Array(data);
+}
+
+// Fixed azimuths in the joint's own frame keep the tufts attached while
+// stepping. The coat tapers before the tarsus, leaving a dark hooked tip.
+const rings=Array.from({length:8},(_,j)=>Array.from({length:12},(_,i)=>{
+ const a=(i+.5*(j%2))*Math.PI/6;
+ return [Math.sin(a),Math.cos(a),.5+.5*Math.sin(i*5.19+j*8.73)];
+}));
+export function dressLeg(g,hip,knee,foot,n,C){
+ const {beam,box}=g,upper=minus(knee,hip),lower=minus(foot,knee);
+ const axis=normal(cross(upper,lower));
+ const shade=C[0],silk=C[7],base=C[6];
+ function sleeve(start,length,width,end,count){
+   const across=normal(cross(axis,length));
+   const at=t=>plus(start,length,t);
+   beam(start,at(end),width*1.41,width*1.41,base,8);
+   for(let j=0;j<count;j++){
+     const t=j/count;
+     const r=width*(.69+.30*Math.sin(t*3.55));
+     const center=at(t*end);
+     for(const [u,v,h] of rings[j]){
+       const tuft=plus(times(axis,u),across,v);
+       const root=plus(center,tuft,r*.63);
+       const tip=plus(at(t*end+.158+.069*h),tuft,r*(1.05+.17*h-.24*t*t));
+       const w=.46+width*.131;
+       beam(root,tip,w,w*.93,h<.2?base:silk,8);
+       if(j>0)beam(root,plus(tip,length,.06*h),w*.51,w*.54,silk,8);
+     }
+   }
+ }
+ sleeve(hip,upper,2.02,.94,5);
+ sleeve(knee,lower,2.54,.66,8);
+ box(knee,2.72,2.72,2.72,silk,8);
+ const toe=plus(foot,n,.36);
+ const ankle=plus(plus(knee,lower,.925),normal(cross(axis,lower)),.78);
+ beam(plus(knee,lower,.62),ankle,1.18,1.18,shade,8);
+ beam(ankle,toe,1.09,1.09,0x57485c,8);
+ box(toe,1.25,.78,.78,0x292338,8);
 }

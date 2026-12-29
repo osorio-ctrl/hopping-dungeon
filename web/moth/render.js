@@ -9,7 +9,7 @@ layout(location=4) in vec3 b;
 layout(location=5) in vec3 c;
 layout(location=6) in vec4 pigment;
 uniform vec3 right,up,eye,focus;
-uniform float floorY,wallZ;
+uniform float floorY,wallZ,perched;
 uniform float radius,aspect,clock,flight,fold,pitch,breath,openPose;
 out vec3 color;
 out vec3 pos;
@@ -31,13 +31,26 @@ void main(){
    vec3 folded=vec3(s*(3.+span),8.+p.y-.47*span-.041*x,6.-.81*x+.58*(p.z-5.));
    p=mix(vec3(s*(4.+q.x),q.y,p.z),folded,fold);
    n.xy=rot(s*mix(angle,-.44,fold))*n.xy;
+   if(perched>.5){
+     float z=origin.z+1.012*c.z*corner.z-5.;
+     // Project each wing into its own raised plane at rest.
+     float rise=.46*x+(.64-.19*rear)*z;
+     float open=.42+.045*sin(t*1.65-.28*rear)+rear*.17;
+     vec2 sail=rot(-open)*vec2(-(origin.y+b.y*corner.y),rise);
+     p=vec3(s*(5.6+sail.x),4.5+sail.y,4.-.81*x+.55*z);
+     vec3 across=vec3(s*sin(open),cos(open),0.);
+     vec3 dx=.46*across+vec3(0.,0.,-.81);
+     vec3 dz=(.64-.19*rear)*across+vec3(0.,0.,.55);
+     vec3 dy=vec3(-s*cos(open),sin(open),0.);
+     n=normalize(s*face.x*cross(dy,dz)+face.y*dy+s*face.z*cross(dx,dy));
+   }
    ao=(.77+.23*smoothstep(3.,18.,x))*(1.-.13*rear);
    if(id==2)ao*=.82+.18*smoothstep(6.,16.,-p.z);
  }else if(id==3||id==7){
    float k=corner.x+.5;
    p.z+=k*(.37*sin(t*3.+p.x*.31+p.z*.26)-flight*.65);
    p.y+=k*(.28*cos(t*2.+origin.z)+flight*.64*sin(t*4.4+p.x*.14));
-   ao=.78+.22*k;
+   ao=.84+.16*k;
  }
  if(id==4||id==7||id==5){
    if(id==5){

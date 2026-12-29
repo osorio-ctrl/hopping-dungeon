@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {length} from '../web/leviatham/motion.js';
-import {buildMoth,moth,varieties} from '../web/moth/model.js';
+import {buildMoth,moth,varieties,boxes,dressLeg} from '../web/moth/model.js';
 import {legs,castBoxes,terrain,traverse,minus,norm,plus,rotate} from '../web/moth/steps.js';
 
 test('Six different wing maps, four wings and the whale span in metres',()=>{
@@ -54,4 +54,40 @@ for(const wall of [false,true])test(wall?'Corner, ascent and descent':'Stepped g
 test('No fictitious support in free flight',()=>{
  const f=legs()(.01,[0,0,0],0,()=>null,0);
  assert.equal(f.length,6);assert.ok(f.every(a=>!a.contact));
+});
+
+test('Both convex eyes face outwards and forward',()=>{
+ const data=buildMoth(0);
+ const eyes=[[],[]];
+ for(let i=0;i<data.length;i+=16){
+   if(data[i+15]!==4||data[i+12]>.225||Math.abs(data[i])<2)continue;
+   const x=data[i+9],z=data[i+11];
+   assert.ok(x*data[i]>0&&z>0);
+   eyes[+(x>0)].push([Math.abs(data[i]),Math.hypot(x,z)]);
+ }
+ for(const cells of eyes){
+   assert.ok(cells.length>50);
+   assert.ok(cells.reduce((n,[x])=>n+x,0)/cells.length>6);
+   assert.ok(new Set(cells.map(([,z])=>z.toFixed(2))).size>=4);
+ }
+});
+
+test('Each of the six coats moves rigidly with its leg and ends before the foot',()=>{
+ const rocks=terrain(false);
+ const feet=legs()(.02,[0,13,0],0,(...args)=>castBoxes(rocks,...args),0);
+ for(const {hip,knee,foot,n} of feet){
+   const g=boxes(),shifted=boxes(),C=varieties[0].palette;
+   dressLeg(g,hip,knee,foot,n,C);
+   const d=[2,4,-3];
+   dressLeg(shifted,plus(hip,d),plus(knee,d),plus(foot,d),n,C);
+   let tufts=0;
+   for(let i=0;i<g.data.length;i+=16){
+     for(let j=0;j<3;j++)assert.ok(Math.abs(shifted.data[i+j]-g.data[i+j]-d[j])<1e-6);
+     if(g.data[i+12]>.85){
+       assert.ok(norm(minus(g.data.slice(i,i+3),foot))>2);
+       tufts++;
+     }
+   }
+   assert.ok(tufts>150);
+ }
 });
