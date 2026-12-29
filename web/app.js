@@ -322,14 +322,14 @@ async function boot(){
     }
     const a=fauna.actors.find(v=>v.id===watching.id);
     if(!a||a.dead){watching=null;return;}
-    const s=species[a.kind],r=Math.max(s.small?.64:2.4,s.size*worldScale*(s.air?3.4:2.45));
+    const s=species[a.kind],r=Math.max(s.small?.64:2.4,s.size*worldScale*(s.body==='bird'?3.4:s.body==='siphon'?.82:2.45));
     const heading=watching.azimuth;
     const offset=shift(a,-Math.sin(heading)*r,-Math.cos(heading)*r);
     const surface=ground(a.lon,a.lat),base=ground(offset.lon,offset.lat);
     if(!Number.isFinite(surface)||!Number.isFinite(base))return;
     const target=surface+a.alt+(s.water?0:s.size*worldScale*.36);
     const wet=base<.2||lakes.contains(offset.lon,offset.lat);
-    const altitude=s.water&&wet?
+    const altitude=s.water&&s.body!=='bird'&&wet?
       Math.max(base-scene.waterDepth(offset,lakes.contains(offset.lon,offset.lat))+.8,Math.min(base-.7,target+r*.18)):
       Math.max(1.7+Math.max(0,base),target+r*.24);
     watching.pose={...offset,altitude,heading,pitch:Math.atan2(target-altitude,r)};

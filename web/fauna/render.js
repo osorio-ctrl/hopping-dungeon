@@ -52,7 +52,7 @@ void main(){
   }
   tone=vec4(life.x*clarity,life.y,depth,life.w);
   normal=mat3(czm_model)*frame*n;
-  st=vec2(animalUV.x,(animalUV.y+coatPage.x)/coatPage.y);
+  st=vec2(animalUV.x,sign(animalUV.y)*(abs(animalUV.y)+coatPage.x)/coatPage.y);
   eyeSpace=(czm_modelView*vec4(v,1.)).xyz;
   gl_Position=czm_projection*vec4(eyeSpace,1.);
 }`;
@@ -69,12 +69,13 @@ void main(){
   if(betweenMageAndEye(eyeSpace,mageWindow))discard;
   float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
   if(mask>tone.x)discard;
-  vec3 col=texture(coat,st).rgb;
+  vec3 pigment=texture(coat,abs(st)).rgb,col=pigment;
   vec3 n=normalize(normal);
   float sun=max(0.,dot(n,lightDir.xyz));
   float lit=clamp(lightDir.w,.13,1.);
   col*=vec3(.4,.48,.62)*(.59+.64*lit)+vec3(.65,.57,.45)*sun*lit;
   col*=tone.y;
+  if(st.y<0.)col=max(col,pigment*1.16);
   col=mix(col,vec3(.23,.14,.092),max(0.,tone.w)*.61);
   col+=vec3(.33,.067,.005)*max(0.,-tone.w);
   float submerged=1.-exp(-tone.z*.83);
@@ -162,11 +163,11 @@ export function renderer(C,scene,mobile,info){
       if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&!s.shore&&s.id!=='walrus')continue;
       const size=a.fixed?s.size*(.63+.91*a.variation):displaySize(s,model.height)*(.92+.16*a.variation)*(s.chick?1:.37+.63*Math.sqrt(maturity(a,utc)))*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
-      a.dry=!!(s.id==='walrus'||s.shore)&&!g.water&&!a.ragdoll;
+      a.dry=!!(s.id==='walrus'||s.shore&&s.body!=='bird')&&!g.water&&!a.ragdoll;
       const alt=a.alt;
       const rooted=!a.ragdoll&&(s.bottom&&!(s.id==='dancer'&&a.action==='huida')||s.body==='star'||s.id==='common-octopus'&&a.action!=='huida'&&a.alt< -g.depth+.5);
       const burrow=a.action==='enterrado en el barro'?model.height*size*.44:0;
-      const height=g.h-burrow+(s.body==='bird'&&!a.ragdoll?alt:a.dry?0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
+      const height=g.h-burrow+(s.body==='bird'&&!a.ragdoll?alt+(g.water?(a.afloat?-.045*size:0):0):a.dry?0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
         Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);

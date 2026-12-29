@@ -1,6 +1,6 @@
 # Fauna marina · Anatomía y comportamiento
 
-En **Bucear → Bestiario → Fauna marina**, abre **Catálogo** y elige una de las 49 miniaturas. Pausa el movimiento para avanzar fotograma a fotograma. El botón **Boca** mantiene la apertura para inspeccionarla y acerca la cámara si la comparación con la maga está desactivada. Otra pulsación restaura la vista. Gira el modelo para ver la superficie ventral. En el mapa, el hambre, la disponibilidad de alimento, la profundidad y el alcance de la presa determinan el gesto.
+En **Bucear → Bestiario → Fauna marina**, abre **Catálogo** y elige una de las 55 miniaturas. Pausa el movimiento para avanzar fotograma a fotograma. El botón **Boca** mantiene la apertura para inspeccionarla y acerca la cámara si la comparación con la maga está desactivada. Otra pulsación restaura la vista. Gira el modelo para ver la superficie ventral. En el mapa, el hambre, la disponibilidad de alimento, la profundidad y el alcance de la presa determinan el gesto.
 
 Las fotos se interpretan como referencias de forma y color. La especie representativa de cada modelo figura en el visor. La identificación exacta de un ejemplar a partir de la foto no está garantizada.
 
@@ -29,11 +29,11 @@ Las fotos se interpretan como referencias de forma y color. La especie represent
 
 ## Distribución y tamaños del catálogo
 
-Los 49 modelos representan 48 especies y dos etapas del pingüino emperador. Los 29 modelos nuevos aparecen en el mismo orden que en el catálogo. La lámina ajusta cada encuadre para mostrar los detalles. El botón **Maga** del visor compara los modelos a la misma escala con la malla humana de 1,697 m.
+Los 55 modelos representan 54 especies y dos etapas del pingüino emperador. Las seis últimas fichas se suman a las 49 anteriores. La lámina ajusta cada encuadre para mostrar los detalles. El botón **Maga** del visor compara los modelos a la misma escala con la malla humana de 1,697 m.
 
 ![Veintinueve modelos nuevos y la maga, renderizados a partir de las mallas del juego](media/litoral.png)
 
-La medida corresponde al largo total, salvo en cangrejos (extensión lateral de las patas), pingüinos y caballito (altura), manta y albatros (envergadura), estrella (diámetro), medusa (altura con filamentos) y narval (cuerpo sin el colmillo). Son ejemplares de referencia. En el mapa el tamaño cambia con la edad y el individuo.
+La medida corresponde al largo total, salvo en cangrejos (extensión lateral de las patas), pingüinos y caballito (altura), manta y aves voladoras (envergadura), estrella (diámetro), medusa (altura con filamentos) y narval (cuerpo sin el colmillo). Son ejemplares de referencia. En el mapa el tamaño cambia con la edad y el individuo.
 
 | Animal | Nombre científico | Medida (m) | Distribución y profundidad de juego | Paletas |
 |---|---|---:|---|---:|
@@ -86,6 +86,12 @@ La medida corresponde al largo total, salvo en cangrejos (extensión lateral de 
 | Pingüino de penacho amarillo | *Eudyptes chrysocome* | 0,55 | Islas subantárticas · 0–80 m | 1 |
 | Albatros viajero | *Diomedea exulans* | 3,16 | Océano austral · vuelo rasante | 3 |
 | Rape de aletas en abanico | *Caulophryne jordani* | 0,18 | Aguas profundas · 300–1500 m | 3 |
+| Sifonóforo gigante | *Praya dubia* | 40 | Mar abierto · 100–700 m | 1 |
+| Calamar vampiro | *Vampyroteuthis infernalis* | 0,30 | Aguas pobres en oxígeno · 600–900 m | 3 |
+| Albatros de ceja negra | *Thalassarche melanophris* | 2,30 | Mares australes · sobre el agua | 3 |
+| Petrel gigante austral | *Macronectes giganteus* | 1,98 | Antártida y mares australes · sobre el agua | 3 |
+| Fulmar boreal | *Fulmarus glacialis* | 1,06 | Atlántico y Pacífico norte · sobre el agua | 3 |
+| Paíño de Wilson | *Oceanites oceanicus* | 0,40 | Océano austral y rutas migratorias · vuelo rasante | 1 |
 
 **Cómo leer la profundidad**. Los intervalos son bandas de aparición y de movimiento elegidas para el juego. Las especies de fondo requieren un lecho en esa banda. Para los nadadores se indica la capa que pueden recorrer, aunque la columna de agua sea más profunda. El juego consulta la batimetría antes de comprimir la profundidad, y en los primeros metros de costa usa el relieve local. La profundidad que marca el buceo puede ser menor que la de la tabla. Por ejemplo, el cangrejo araña aparece sobre el lecho del talud japonés. El rape permanece suspendido en aguas profundas. Los límites geográficos aproximan la distribución mediante rectángulos que se intersectan con el agua salada o con la costa. No reproducen corrientes de gran escala, salinidad, hielo estacional ni cada tipo de sustrato. Las reglas nuevas se aplican a las apariciones futuras y conservan los animales que ya estaban guardados.
 
@@ -97,7 +103,17 @@ La vista previa muestra las mallas del juego con encuadres independientes. El mo
 
 **Color**. Pulsa **Color** en las fichas con tres paletas. En el mapa la variante se asigna a cada individuo de forma estable, incluida la variante oscura del pez payaso en torno a Darwin. Las paletas son interpretaciones artísticas y no estimaciones de frecuencia genética. Las especies del collage de babosas son representativas, en especial las que solo se ven parcialmente. La babosa lechuga es un sacogloso.
 
+### Mar abierto y vuelo
+
+El sifonóforo representa una colonia extendida. Sus campanas impulsan 44 tramos y los tentáculos forman una cortina de pesca. **Boca** enfoca un pólipo alimentario. En el calamar vampiro, **Defensa** abre la membrana y **Boca** permite ver el pico. El alimento suspendido se representa con la reserva de la celda.
+
+Las aves suman la velocidad respecto al aire al viento local en cada posición. Corrigen su rumbo mediante el alabeo. Las aves grandes se posan para alimentarse y el paíño roza la superficie con los pies. Los rangos son aproximaciones jugables. La migración del paíño se representa por las áreas que puede ocupar, sin simular un calendario anual.
+
 ### Fuentes para las nuevas fichas
+
+- [Colección de sifonóforos del MBARI](https://artsandculture.google.com/story/IQVx-CzUeGW3Ig) y [calamar vampiro](https://www.mbari.org/animal/vampire-squid/).
+- [Albatros de ceja negra](https://www.antarctica.gov.au/about-antarctica/animals/flying-birds/black-browed-albatross/), [petrel gigante austral](https://www.antarctica.gov.au/about-antarctica/animals/flying-birds/petrels-and-shearwaters/southern-giant-petrel/), [fulmar boreal](https://www.audubon.org/field-guide/bird/northern-fulmar) y [paíño de Wilson](https://www.antarctica.gov.au/about-antarctica/animals/flying-birds/petrels-and-shearwaters/wilsons-storm-petrel/).
+
 
 - Cangrejos [de Japón](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/japanese-spider-crab), [de Tasmania](https://tasfisheriesresearch.org/gc/biology/), [cocotero](https://ielc.libguides.com/sdzg/factsheets/coconut-crab), [real rojo](https://www.fisheries.noaa.gov/species/red-king-crab), [de barro](https://www.redmap.org.au/species/2/172/), [real azul](https://www.adfg.alaska.gov/index.cfm?adfg=bluekingcrab.uses) y [centollo mediterráneo](https://doris.ffessm.fr/Especes/Maja-squinado-Grande-araignee-de-Mediterranee-1766).
 - Babosas de mar en [SeaLifeBase](https://www.sealifebase.org/), [Texas A&M](https://txmarspecies.tamug.edu/invertdetails.cfm?scinameID=Glaucus+atlanticus) y las fichas de Solitary Islands sobre [la bailarina](https://www.surg.org.au/species/hexabranchus-sanguineus-ruppell-and-leuckart-1830/), [la doris espléndida](https://www.surg.org.au/species/goniobranchus-splendidus-angas-1864/) y [la de borde negro](https://www.surg.org.au/species/doriprismatica-atromarginata-cuvier-1804/).

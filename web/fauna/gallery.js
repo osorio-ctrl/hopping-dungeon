@@ -18,6 +18,8 @@ function error(e){$('notice').hidden=false;$('notice').textContent=e.message;con
 function framing(s){
  switch(s.body){
    case 'crab':return [-1.21,.54,1.07];
+   case 'siphon':return [-.16,.39,1.23];
+   case 'vampire':return [-.84,.24,1];
    case 'bird':return [-1.22,.32,1.22];
    case 'penguin':return [-.58,.12,1];
    case 'turtle':return [-.79,.86,1.06];
@@ -71,8 +73,8 @@ async function select(id){
    variant=0;$('coat').hidden=coatCount(id)===1;$('coat').textContent='Color 1';
    $('land').hidden=id!=='walrus'&&!(s.body==='penguin'&&!s.chick);
    const modes=document.querySelectorAll('[data-mode]');
-   modes[0].textContent=air?'Aleteo':s.landOnly?'Marcha':crawl?'Avance':id==='fanfin'?'Acecho':id==='blue-dragon'?'Deriva':'Nado';
-   modes[2].textContent=air?'Planeo':'Inmersión';
+   modes[0].textContent=s.body==='siphon'?'Deriva':air?'Aleteo':s.landOnly?'Marcha':crawl?'Avance':id==='fanfin'?'Acecho':id==='blue-dragon'?'Deriva':'Nado';
+   modes[2].textContent=s.body==='vampire'?'Defensa':s.body==='siphon'?'Captura':air?'Planeo':'Inmersión';
    modes[2].hidden=s.landOnly||crawl||id==='blue-dragon';
    land=+(walking||air);reset();motion(walking&&!s.landOnly?'land':'swim');$('notice').hidden=true;
    if(location.protocol.startsWith('http'))history.replaceState(null,'','?animal='+id);
@@ -108,6 +110,7 @@ async function getMage(){
 // Focus the oral joint itself, including underside mouths. Keep the
 // regular framing available with Reset or when comparing to the mage.
 const oralViews={
+ 'giant-siphonophore':[-.44,-.32,9],'vampire-squid':[-1.54,-.08,2.45],
  'blue-whale':[-.54,-.21,2.15],orca:[-.72,-.15,2.8],
  'sperm-whale':[-.58,-.37,2.1],'bottlenose-dolphin':[-.68,-.12,2.85],
  narwhal:[-.67,-.35,3.2],walrus:[-1.14,-.41,2.4],manatee:[-.98,-.32,2.7],
@@ -168,17 +171,25 @@ function tick(now){
    const speed=actor.dry&&s.body==='penguin'&&!s.chick?.42:s.pace??(actor.dry?1.2:min(4,s.size*1.26));
    actor.speed=v*speed;actor.action=actor.openMouth?'alimentación':'explorar';
    actor.turn=mode==='turn'?.98*sin(time*1.55):.074*sin(.74*time);
+   actor.defend=s.body==='vampire'&&mode==='dive';
+   if(s.body==='siphon'&&mode==='dive')actor.action='alimentación';
    if(s.body==='bird')actor.flight=mode==='dive'?'glide':'flap';
-   actor.pitch=mode==='dive'&&s.body!=='bird'&&!compare?-.55*cos(time*1.35):0;
+   actor.pitch=mode==='dive'&&!['bird','siphon','vampire'].includes(s.body)&&!compare?-.55*cos(time*1.35):0;
    // Supply local current to the same procedural solver as the open sea.
    actor.flowX=.38*sin(.73*time+.4);actor.flowY=.26*cos(.51*time);
+   if(s.body==='bird'){
+     // Inspection camera tracks the bird, with the horizon moving past it.
+     actor.turn+=.12*actor.flowX;
+     actor.pitch=.061*sin(time*.92)+.042*actor.flowY;
+   }
    land+=(Number(actor.dry||s.body==='bird')-land)*(1-Math.exp(-dt*6));
    pose(s,model.rig,actor,time,matrices,0,dt);
    const aspect=canvas.width/canvas.height,L=s.size,extra=s.id==='narwhal'?tusk:0;
    const width=L*(model.dimensions?max(1,model.dimensions[0]):1)+extra+(compare?1.87:0),h=max(L*(s.procedural?max(.81,model.height*1.1):mode==='dive'?1.12:reefNames[s.id]?max(.8,model.height*1.14):s.id==='walrus'?.72:.61),compare?2.12:0);
-   const zoom=k*min(1.68*aspect/width,1.06/h);
+   const spread=s.body==='vampire'?max(0,actor.coast?.defence||0):0;
+   const zoom=(compare?1:k)*min(1.68*aspect/width,1.06/max(h,spread*L*1.11));
    const center=compare&&actor.dry?max(mageHeight,model.height*L)*.5:model.height*L*.5;
-   const habitat=s.body==='bird'?2:['humboldt','rockhopper','coconut-crab'].includes(s.id)?1:0;
+   const habitat=s.body==='bird'?2:['siphon','vampire','angler'].includes(s.body)?3:['humboldt','rockhopper','coconut-crab'].includes(s.id)?1:0;
    const paint=gpu.draw({time,habitat,yaw:compare?0:yaw+actor.turn*.84,land,pitch:compare?0:pitch,zoom,aspect,ground:.522-center*zoom*.5});
    if(compare&&human)paint(human,identity,1,[0,width*.5-.83,-mageHeight*.5*(1-land)-center*land]);
    let offset=[0,-(extra+(compare?1.87:0))*.5,-center];

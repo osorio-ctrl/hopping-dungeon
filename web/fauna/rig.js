@@ -74,7 +74,7 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
       else theta=Math.atan2(Math.sin(body.roll),Math.cos(body.roll))*body.blend;
       scale+=(1-scale)*body.blend;
     }
-    if(swim?.chain&&!body&&j.name!=='jaw'){
+    if(swim?.chain&&!body&&i<swim.chain.yaw.length){
       snakeFrame(swim.chain,j,i,buf,base);
       continue;
     }

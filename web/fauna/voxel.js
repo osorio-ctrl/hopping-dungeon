@@ -37,19 +37,27 @@ function grid(){
 // Skin by position, independent of the voxel that owns each exposed
 // face. Coincident vertices must get identical weights on both LODs.
 function flexibleSkin(s,joints,center,extent){
- if(s.body==='snake'){
+ if(s.body==='vampire'){
+   const base=joints.findIndex(j=>j.name==='cloak');
+   return (bone,x,y,z)=>{
+     if(joints[bone].name!=='cloak')return [bone,bone,0];
+     const f=(Math.atan2(z,x)*4/Math.PI+8)%8,i=Math.floor(f);
+     return [base+i,base+(i+1)%8,f-i];
+   };
+ }
+ if(s.body==='snake'||s.body==='siphon'){
    const last=joints.findLastIndex(j=>j.name==='spine');
    const head=joints[0].y*extent+center[1];
    return (bone,x,y)=>{
-     if(joints[bone].name==='jaw')return [bone,bone,0];
-     const f=Math.max(0,Math.min(last,(head-y)/2)),a=Math.floor(f);
+     if(!['root','spine'].includes(joints[bone].name))return [bone,bone,0];
+     const f=Math.max(0,Math.min(last,(head-y)/(s.body==='siphon'?4:2))),a=Math.floor(f);
      return [a,Math.min(a+1,last),f-a];
    };
  }
  if(s.body==='bird'){
    const shoulders=signs.map(side=>joints.findIndex(j=>j.name==='wing'&&j.side===side));
    return (bone,x)=>{
-     if(bone!==0&&!joints[bone].side)return [bone,bone,0];
+     if(bone!==0&&(!joints[bone].side||joints[bone].name==='webfoot'))return [bone,bone,0];
      const r=Math.abs(x),start=shoulders[+(x>0)];
      for(let i=0;i<4;i++){
        const b=start+i,pivot=Math.abs(joints[b].x*extent+center[0]),radius=i===0?2:4;
@@ -91,7 +99,7 @@ function surface(cells,center,extent,step,skin){
      for(const f of [0,1,2,3]){
        const q=p.slice();if((f===1||f===2)===(dir>0))q[u]+=step*width;
        if(f>=2)q[w]+=step*height;
-       const [b0,b1,weight]=skin?skin(c.bone,q[0]+center[0],q[1]+center[1]):[c.bone,c.bone,0];
+       const [b0,b1,weight]=skin?skin(c.bone,q[0]+center[0],q[1]+center[1],q[2]+center[2]):[c.bone,c.bone,0];
        v.push(q[0]/extent,q[1]/extent,q[2]/extent,...normal,(c.color+.5)/16,.5,b0,b1,weight);
      }
      idx.push(first,first+1,first+2,first+2,first+3,first);
@@ -114,9 +122,13 @@ export function coastModel(s){
  // Remove internal faces inside a continuous skin, keeping jaw seams.
  if(skin)for(const cell of cells.values()){
    const j=joints[cell.bone];
-   if(j.name==='spine'||s.body==='bird'&&j.side)cell.bone=0;
+   if(j.name==='spine'||s.body==='bird'&&j.side&&j.name!=='webfoot')cell.bone=0;
  }
  const levels=[1,2].map(step=>surface(cells,center,extent,step,skin));
+ // Negative atlas V marks the luminous tips; keep regular UVs for all other species.
+ if(['siphon','vampire'].includes(s.body))for(const {vertices:v} of levels){
+   for(let i=0;i<v.length;i+=11)if(Math.floor(16*v[i+6])===5)v[i+7]=-.5;
+ }
  const dimensions=hi.map((x,i)=>(x-lo[i])/extent);
  return {levels,rig:{joints,coast:true},height:dimensions[2],dimensions,colors};
 }

@@ -75,7 +75,7 @@ test('new meshes use the stated reference axis, retain mouth pivots and hold sti
  }
 });
 test('colors persist through save and reload and black clownfish stay around Darwin',()=>{
- assert.equal(catalog.filter(s=>coatCount(s.id)>1).length,33);
+ assert.equal(catalog.filter(s=>coatCount(s.id)>1).length,37);
  const fish={variation:.04,lon:130.8,lat:-12.4};
  assert.equal(coatIndex('clownfish',fish),1);
  assert.notEqual(coatIndex('clownfish',{...fish,lon:111}),1);
@@ -200,5 +200,60 @@ test('the snake skin has identical influences at shared positions, near and far'
      weights.add(v[i+8]);if(v[i+10]>0)weights.add(v[i+9]);
    }
    assert.equal(weights.size,39);
+ }
+});
+
+test('air velocity and weather advection remain separate at waypoints and unloaded edges',()=>{
+ const p=cellAt(50,-49),g={water:true,h:0,depth:140,metres:3000};
+ for(const s of catalog.filter(x=>x.body==='bird')){
+   const run=u=>{
+     const c=seedCell(p,lookup(),0,g.metres,false,utc),a=animal(s,s.id,p,utc,.45,0);
+     c.animals=[a];Object.assign(a,{alt:4,heading:0,energy:.95,target:{...p}});
+     let samples=0;
+     for(let i=0;i<75;i++){
+       const from={lon:a.lon,lat:a.lat};
+       simulate([c],p,utc,.1,()=>g,shift(p,500,0),i,(x,y)=>{
+         samples++;assert(Number.isFinite(x+y));return {u,v:0};
+       });
+       assert(delta(from,a).d>.005&&a.airspeed>0&&a.alt>0,s.id);
+     }
+     assert.equal(samples,75);
+     return delta(p,a).dx;
+   };
+   assert(run(18)>40&&run(-18)<-40,s.id);
+ }
+});
+test('birds break a headwind stall and can drift on the surface, never hover to eat',async()=>{
+ const {sail}=await import('../web/fauna/flight.js'),s=species.albatross;
+ const a={heading:0,alt:4,variation:.25,turn:0,drift:2,airspeed:12};
+ const [x,y]=sail(a,s,.02,{u:0,v:-12/(.69+.15*Math.log1p(4))},0,'caza',true);
+ assert(Math.hypot(x,y)>.02);
+ a.alt=.04;sail(a,s,.1,{u:4,v:0},0,'alimentación',true);
+ assert(a.afloat&&a.alt<.1&&a.speed>0&&a.airspeed===0);
+ sail(a,s,.1,{u:4,v:0},0,'explorar',true);
+ assert(!a.afloat&&a.airspeed>0&&a.flight==='flap');
+});
+test('deep animals stay in their own water band and defend or filter without chasing fish',()=>{
+ const p=cellAt(-123,35),g={water:true,h:0,depth:140,metres:3000};
+ for(const id of ['giant-siphonophore','vampire-squid']){
+   const s=species[id],a=animal(s,id,p,utc,.48,0),c=seedCell(p,lookup(),0,g.metres,false,utc);
+   assert(!canSpawn(s,p,{...g,metres:50}));
+   c.animals=[a];a.alt=spawnHeight(s,g,.4);a.depthReady=true;
+   const [lo,hi]=waterBand(s,g);
+   for(let i=0;i<45;i++){
+     simulate([c],p,utc,.1,()=>g,{...p,body:{depth:-a.alt}});
+     assert(-a.alt>=lo&&-a.alt<=hi);
+   }
+   if(s.body==='vampire')assert.equal(a.action,'defensa');
+   const {rig}=decode(null,s),buf=new Float32Array(12*bones);
+   pose(s,rig,a,0,buf,0,.1);
+   if(s.body==='siphon'){
+     const q=a.coast.chain,ds=rig.joints[0].y-rig.joints[1].y;
+     assert.equal(q.yaw.length,45);
+     for(let i=3;i<q.points.length;i+=3){
+       const d=[0,1,2].map(k=>q.points[i+k]-q.points[i+k-3]);
+       assert(Math.abs(Math.hypot(...d)-ds)<1e-7);
+     }
+   }else assert(a.coast.defence>0);
  }
 });

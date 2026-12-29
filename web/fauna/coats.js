@@ -2,6 +2,10 @@
 // New voxel recipes replace only the specified material ramp. Existing
 // atlases retain dark eyes, white markings and relative lightness.
 const ramps={
+ 'giant-petrel':['302922 554a40 837261 b7aa93 cdbfaa afab73 d7c998','97968a cecab9 dddacd f2efdc fff8e9 abb484 e0d598'],
+ fulmar:['353a44 525962 606872 889198 989da6 997f48 cbb77c','424652 6b7481 818e98 b2bdc9 d7dada ac8654 e3cb84'],
+ 'black-browed':['19202a 313947 525969 bacaec edefe9 a38475 c1a58d','171c2a 232a35 3a4451 e5e4de fffff2 ef9753 ffd271'],
+ 'vampire-squid':['270e1a 461a29 71263b 963942 bb564e 90dbd6 ffd385','1c1623 302030 472437 64293b 783844 7bcfe7 f79e62'],
  'spider-crab':['873928 cb5c37 eb8551 fcbf91 fff2d6','8c482f bb633a e7995c f7c898 ffe6c1'],
  'tasmanian-crab':['572422 96312a c9482d ed8051 ffe2b6','542924 793f2d 9e583d c9784f f0ba86'],
  'coconut-crab':['211d3e 343564 425597 708fc4 b9b5cf 1c2148 9eacca','481b20 772922 b44028 dd743c ffbd83 681d22 cf8755'],

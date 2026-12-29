@@ -161,6 +161,18 @@ export function populate(c,cell,lookup,ground,depth,utc){
       }
     }
   }
+  // One pass for pre-existing populated cells. Do not resurrect depleted ones.
+  if(!c.pelagicSurvey){
+    c.pelagicSurvey=1;
+    if(c.residents&&c.animals.length&&seed(cell.i,cell.j,95070)<.43){
+      const g=ground(cell);
+      const pool=['giant-siphonophore','vampire-squid','black-browed','giant-petrel','fulmar','wilson']
+        .map(id=>species[id]).filter(s=>canSpawn(s,cell,g)&&!c.animals.some(a=>a.kind===s.id));
+      let n=0;
+      const r=()=>seed(cell.i,cell.j,95071+n++);
+      if(pool.length)place(c,pool[Math.floor(r()*pool.length)],shift(cell,0,0),utc,r,6.28*r(),g);
+    }
+  }
   if(c.residents)return;
   c.residents=1;
   const {i,j}=cell;

@@ -59,6 +59,12 @@ set('emperor-chick','Colonias antárticas',[[-180,180,-79,-64]],0,0,'land');
 set('rockhopper','Islas subantárticas',[[-70,-54,-57,-50],[35,78,-55,-44],[162,-175,-55,-46]],0,80,'swim',.5,800);
 set('albatross','Océano austral',[[-180,180,-63,-32]],0,0,'air',4);
 set('fanfin','Aguas profundas',[[-180,180,-58,62]],300,1500,'deep',340);
+set('giant-siphonophore','Mar abierto · zona crepuscular',[[-180,180,-48,54]],100,700,'deep',180);
+set('vampire-squid','Aguas pobres en oxígeno',[[-180,180,-40,42]],600,900,'deep',680);
+set('black-browed','Mares australes',[[-180,180,-66,-26]],0,0,'air',3);
+set('giant-petrel','Antártida y mares australes',[[-180,180,-74,-30]],0,0,'air',2);
+set('fulmar','Atlántico y Pacífico norte',[[-82,45,38,81],[135,-116,33,71]],0,0,'air',2);
+set('wilson','Océano austral y rutas migratorias',[[-180,180,-72,-22],[-78,22,-22,55],[22,103,-22,22]],0,0,'air',3);
 export const profile=s=>profiles[s.id];
 export function inRange(s,p){
  const range=profile(s);
@@ -92,7 +98,7 @@ export function waterBand(s,g){
 export function spawnHeight(s,g,r,requested){
  if(!g.water)return 0;
  const {mode}=profile(s);
- if(mode==='air')return 3+8*r;
+ if(mode==='air')return s.id==='wilson'?.4+1.6*r:3+8*r;
  if(mode==='bed')return -g.depth;
  if(mode==='surface')return -.012;
  const [lo,hi]=waterBand(s,g);

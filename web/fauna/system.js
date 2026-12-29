@@ -127,7 +127,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       b.type='button';
       b.textContent=s.name+' × '+count+' · '+Math.round(d)+' m';
       const tag=document.createElement('small');
-      tag.textContent=modes[s.diet]+' · '+a.action+(a.due?' · en gestación':maturity(a,utc)<1?' · cría':'');
+      tag.textContent=(s.body==='vampire'?'detritívoro':modes[s.diet])+' · '+a.action+(a.due?' · en gestación':maturity(a,utc)<1?' · cría':'');
       b.append(tag);
       b.onclick=()=>look(a);
       fragment.append(b);
@@ -177,6 +177,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       v.heading+=Math.atan2(Math.sin(a.heading-v.heading),Math.cos(a.heading-v.heading))*blend;
       v.alt+=(a.alt-v.alt)*blend;
       v.pitch=(v.pitch||0)+((a.pitch||0)-(v.pitch||0))*blend;v.ragdoll=a.ragdoll;v.fade=opacity(a);v.burning=a.burning||0;
+      v.airspeed=a.airspeed;v.flight=a.flight;v.afloat=a.afloat;
       v.drift=a.drift;v.action=a.action;v.biting=a.biting;v.flowX=a.flowX;v.flowY=a.flowY;v.turn=a.turn;v.speed=a.speed;v.dead=a.dead;v.mass=a.mass;
       if(t>v.next||step.d>(d<50?.12:2.5)){
         v.next=t+(d<36?90:365)+a.variation*50;

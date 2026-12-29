@@ -1,6 +1,13 @@
+import {siphon,vampire,seabird} from './pelagic.js';
 // 0..3 shell / plumage ramp, 4 belly, 5..6 markings. The last
 // five slots are shared mouth, eye, white, soft tissue and horn.
 const swatches={
+ 'giant-siphonophore':'182a44 344c69 527d9e 91c9d7 f7cb55 fff6a3 fdf2da',
+ 'vampire-squid':'210e1c 631d2a 9b2e32 cd4534 f07a52 95f7f2 ffc286',
+ 'black-browed':'192130 344051 586575 fdfbef f9f7ec e88946 ffc164',
+ 'giant-petrel':'231d21 392e2b 554139 766050 483934 b29879 e1c69a',
+ fulmar:'3a424f 637083 909fae f5f0df f9f5eb ad875f e8bf78',
+ wilson:'121620 2e272a 3b3131 665657 f6f0e6 16141a f0b451',
  'spider-crab':'75342b c05632 e78846 f9b965 fff0cb a63b26 fff1d9',
  'tasmanian-crab':'411f21 783837 a84d38 cf7451 f6ce97 221b21 e9a579',
  'coconut-crab':'361e2a 613344 8d4742 bb6a50 e7ad78 492432 d69776',
@@ -35,8 +42,8 @@ const {abs,max,min,round,sin,cos,PI}=Math;
 const sides=[-1,1];
 const speck=(x,y,z)=>(abs(x)*17+y*13+z*7+777)%23;
 export function sculptCoast(s,g){
- g.joint('root',-1,0,s.body==='snake'?37.5:0,s.body==='penguin'?24:0,s.body==='penguin'?0:1);
- ({crab,slug,penguin,bird,turtle,snake,angler})[s.body](s.id,g);
+ g.joint('root',-1,0,s.body==='snake'?37.5:s.body==='siphon'?86:0,s.body==='penguin'?24:0,s.body==='penguin'?0:1);
+ ({crab,slug,penguin,bird:s.id==='albatross'?bird:seabird,turtle,snake,angler,siphon,vampire})[s.body](s.id,g);
  return (swatches[s.id]+' 55192b 070c18 fffaf0 ef9491 857970').split(' ').map(c=>parseInt(c,16));
 }
 function crab(id,{joint,oval,line,dot}){

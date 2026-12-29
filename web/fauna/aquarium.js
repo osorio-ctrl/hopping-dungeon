@@ -40,6 +40,11 @@ void main(){
    h=floor(h*92.)/92.;
    if(uv.y<h)c=mix(c,vec3(.008,.067,.122),.47+.21*f);
  }
+ if(habitat==3.){
+   // Midwater: dim blue scattering and slowly drifting marine snow.
+   float stars=hash(floor((p+vec2(.011*t,.037*t))*vec2(121.,92.)));
+   c=c*.16+vec3(.004,.026,.063)*uv.y+vec3(.29,.62,.72)*smoothstep(.997,1.,stars);
+ }
  if(land>.0){
    vec3 ice=mix(vec3(.23,.47,.62),vec3(.045,.149,.29),uv.y);
    ice+=vec3(.52,.68,.73)*light;
@@ -52,7 +57,19 @@ void main(){
      ice*=1.-.43*exp(-dot(p*vec2(3.6,27.)+vec2(0.,(.5-ground)*27.),p*vec2(3.6,27.)+vec2(0.,(.5-ground)*27.)));
    }
    if(habitat==1.)ice=uv.y<ground+.076?ice*vec3(1.18,.81,.49):mix(ice,vec3(.21,.57,.69),.42);
-   if(habitat==2.)ice=mix(vec3(.1,.3,.46),vec3(.45,.74,.87),smoothstep(.25,.76,uv.y))+.06*light;
+   if(habitat==2.){
+     float h=.32+.07*sin(yaw*.73);
+     float roll=noise(vec2(p.x*11.+t*1.7,2.*t));
+     ice=mix(vec3(.77,.87,.91),vec3(.18,.49,.72),smoothstep(h,1.1,uv.y));
+     vec2 sky=vec2(p.x+yaw*.36+t*.22,uv.y)*vec2(4.,10.);
+     ice+=.23*smoothstep(.48,.86,noise(sky)+.21*noise(2.4*sky));
+     if(uv.y<h+.017*roll){
+       float z=1./max(.04,h-uv.y+.05);
+       vec2 tile=vec2(p.x*z+yaw*3.+t*6.,z+t*8.);
+       float swell=noise(tile*vec2(1.4,4.))+.23*noise(tile*vec2(8.,9.));
+       ice=mix(vec3(.024,.116,.188),vec3(.19,.52,.64),swell)+.45*smoothstep(.97,1.12,swell);
+     }
+   }
    c=mix(c,ice,land);
  }
  c*=1.-.74*dot(uv-.5,uv-.5);
@@ -108,9 +125,10 @@ void main(){
  float rim=pow(1.-abs(n.x),3.);
  vec2 p=world.xy*34./scale+world.z*9./scale;
  float c=sin(p.x+time*.72+sin(p.y))+sin(p.y-time*.6+cos(p.x));
- vec3 rgb=texture(coat,vec2(tex.x,(tex.y+page.x)/page.y)).rgb;
+ vec3 rgb=texture(coat,vec2(tex.x,(abs(tex.y)+page.x)/page.y)).rgb;
  rgb*=vec3(.43,.54,.67)+vec3(.73,.71,.65)*key;
  rgb+=vec3(.04,.17,.21)*rim+vec3(.14,.25,.245)*smoothstep(1.4,2.,c)*max(0.,n.z)*step(1.1,scale);
+ if(tex.y<0.)rgb+=vec3(.32,.48,.53)*(.73+.27*sin(time*3.+world.y*1.7));
  color=vec4(rgb,opacity);
 }`;
 export function aquarium(canvas){

@@ -29,12 +29,18 @@ const rows=[
  ['emperor-chick','Polluelo de emperador','Aptenodytes forsteri','penguin',.46,.18],
  ['rockhopper','Pingüino de penacho amarillo','Eudyptes chrysocome','penguin',.55,1.55],
  ['albatross','Albatros viajero','Diomedea exulans','bird',3.16,12],
- ['fanfin','Rape de aletas en abanico','Caulophryne jordani','angler',.18,.046]
+ ['fanfin','Rape de aletas en abanico','Caulophryne jordani','angler',.18,.046],
+ ['giant-siphonophore','Sifonóforo gigante','Praya dubia','siphon',40,.21],
+ ['vampire-squid','Calamar vampiro','Vampyroteuthis infernalis','vampire',.3,.11],
+ ['black-browed','Albatros de ceja negra','Thalassarche melanophris','bird',2.3,13],
+ ['giant-petrel','Petrel gigante austral','Macronectes giganteus','bird',1.98,11],
+ ['fulmar','Fulmar boreal','Fulmarus glacialis','bird',1.06,10],
+ ['wilson','Paíño de Wilson','Oceanites oceanicus','bird',.4,6.8]
 ];
 export const littoral=rows.map(([id,name,latin,body,size,pace])=>{
  const bird=body==='penguin',chick=id==='emperor-chick',landOnly=chick||id==='coconut-crab';
  const shore=bird||landOnly||body==='bird';
- const diet=body==='turtle'||id==='lettuce-slug'?'graze':body==='crab'?'mixed':'hunt';
+ const diet=body==='siphon'||body==='vampire'||id==='wilson'?'plankton':body==='turtle'||id==='lettuce-slug'?'graze':body==='crab'?'mixed':'hunt';
  return {id,name,latin,body,diet,size,pace,shore,landOnly,chick,procedural:true,
    measure:bird?'de alto':body==='bird'?'de envergadura':body==='crab'?'de extremo a extremo':'de largo',
    realm:'*',habitats:['coast','reef','ocean','polar'],group:bird?5:1,rut:0,
