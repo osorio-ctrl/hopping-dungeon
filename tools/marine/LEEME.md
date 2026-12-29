@@ -1,10 +1,14 @@
 # Hopping Dungeon · Fauna marina
 
-Importa cada GLB en Blender desde Archivo → Importar → glTF 2.0. Usa la vista previa de materiales para ver los colores. Cada archivo contiene la malla de detalle alto a escala métrica, los pesos y una armadura de 16 articulaciones. La maga equivale a 1,697 m. La referencia del narval mide 4,6 m de cuerpo más unos 1,95 m de colmillo.
+Importa cada GLB en Blender desde Archivo → Importar → glTF 2.0. Usa la vista previa de materiales para ver los colores. Cada archivo contiene la malla de detalle alto a escala métrica, los pesos y una armadura de hasta 76 articulaciones. La maga equivale a 1,697 m. La referencia del narval mide 4,6 m de cuerpo más unos 1,95 m de colmillo.
 
 Los GLB se abren en posición de reposo. El bestiario ejecuta el movimiento en vivo. No se hornearon secuencias de fotogramas. La morsa salta al detectar suelo firme y se propulsa con las aletas en agua.
 
 ## Control en JavaScript
+
+Para los diez modelos HDW3, el catálogo está en `reefNames` de `soft.mjs`. Para reproducir la deformación completa, usa `decode` y `pose` de `web/fauna/rig.js` en el repositorio. Descomprime el archivo .bin con gzip antes de llamar a `decode`. La pose escribe tres filas de cuatro componentes por articulación, en el orden de la armadura. Los nombres de los huesos pueden repetirse en los brazos. Usa el índice para diferenciarlos. La dinámica de los filamentos y la extensión de los tentáculos requieren esas matrices, incluidas las escalas y traslaciones.
+
+El ejemplo siguiente corresponde a los diez modelos HDW2. En ambas familias pon `a.openMouth=true` para inspeccionar la apertura y vuelve a `false` para devolver el control a la alimentación autónoma.
 
 El módulo incluido usa segundos y metros. Conserva el mismo objeto de estado entre pasos para mantener la inercia. El identificador coincide con el nombre del GLB sin extensión. El tipo para los tres tiburones es `fish`. Para el resto usa `whale`, que identifica la familia de movimiento vertical en el motor.
 

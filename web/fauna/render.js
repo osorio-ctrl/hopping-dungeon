@@ -1,4 +1,4 @@
-import {visibleGroups,wildlifeLimit} from '../anywater/depth.js';
+import {visibleGroups,wildlifeLimit,colonyLimit} from '../anywater/depth.js';
 import {reefModels} from '../anywater/bed.js';
 import {aperture} from '../mage/visibility.js';
 import {bytes} from '../assets.js';
@@ -82,7 +82,7 @@ void main(){
 const stride=12,states=11;
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 export function renderer(C,scene,mobile,info){
-  const {context}=scene,V=C.Cartesian3,M=C.Matrix4,limit=wildlifeLimit(mobile)+(mobile?62:115);
+  const {context}=scene,V=C.Cartesian3,M=C.Matrix4,limit=wildlifeLimit(mobile)+colonyLimit(mobile)+(mobile?62:115);
   const data=new Float32Array(limit*bones*12);
   const palette=new C.Texture({context,width:bones*3,height:limit,flipY:false,
     pixelFormat:C.PixelFormat.RGBA,pixelDatatype:C.PixelDatatype.FLOAT,
@@ -162,7 +162,7 @@ export function renderer(C,scene,mobile,info){
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
       a.dry=s.id==='walrus'&&!g.water&&!a.ragdoll;
       const alt=a.alt;
-      const rooted=!a.ragdoll&&(s.body==='shore'||s.body==='lobster');
+      const rooted=!a.ragdoll&&(s.body==='star'||s.id==='common-octopus'&&a.action!=='huida'&&a.alt< -g.depth+.5||s.body==='shore'||s.body==='lobster');
       const height=g.h+(a.dry?0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
         Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
@@ -192,18 +192,19 @@ export function renderer(C,scene,mobile,info){
     const chosen=visibleGroups(list,mobile);
     const wildlife=chosen.length;
     garden.sort((a,b)=>a.length-b.length);
-    chosen.push(...garden.slice(0,limit-wildlife));
+    chosen.push(...garden.slice(0,Math.min(limit-wildlife,mobile?62:115)));
     const count=chosen.length;
     for(let i=0;i<count;i++){
       const {a,s,model,x,y,z,length,size,fade,depth}=chosen[i];
-      const level=model.levels[+(length>size*(mobile?15:23)+4)];
+      const level=model.levels[+(length>(a.haulout?14:size*(mobile?15:23)+4))];
       if(!live.has(level)){level.count=0;live.add(level);}
       const freq=s.body==='fly'?10:s.air?1.6:s.water?.65:Math.min(3.5,a.speed/Math.max(.15,model.height*size*.91));
       const eating=['carroñeo','alimentación','caza'].includes(a.action)&&a.speed<.16;
       a.browse=(a.browse||0)+(+eating-(a.browse||0))*(1-Math.exp(-dt*4));
       if(!a.dead)a.phase=(a.phase+dt*6.283*freq)%6.2831853;
       pose(s,model.rig,a,t/1000,data,i*bones*12,dt);
-      const h=a.heading+(s.body==='shore'?Math.PI/2:0),cs=Math.cos(h),sn=Math.sin(h);
+      const jet=['longfin-squid','cuttlefish','common-octopus'].includes(s.id)&&a.action==='huida';
+      const h=a.heading+(jet?Math.PI:0)+(s.body==='shore'?Math.PI/2:0),cs=Math.cos(h),sn=Math.sin(h);
       const tilt=clamp((a.slopeX||0)*cs-(a.slopeY||0)*sn,-.78,.78);
       const pitch=clamp((a.slopeX||0)*sn+(a.slopeY||0)*cs,-.85,.85);
       const hop=s.body==='hop'&&a.speed>.14&&!a.dead?Math.max(0,Math.sin(a.phase))*size*.28:0;

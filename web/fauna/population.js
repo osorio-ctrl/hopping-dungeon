@@ -1,3 +1,5 @@
+import {reefNames} from './soft.js';
+import {social,groupSize} from './behaviour.js';
 import {animal,habitat,shift,span,suitable,distance} from './ecology.js';
 import {species,catalog} from './species.js';
 import {seed} from '../world.js';
@@ -39,9 +41,44 @@ function place(c,s,p,utc,r,heading,g,alt){
   return a;
 }
 
+// A haul-out occupies a gently sloping Arctic shoreline. The members are
+// ordinary persisted actors. Only a subset is skinned each frame.
+export function haulout(c,cell,ground,utc,r){
+  if(cell.lat<60||cell.lat>82)return;
+  let centre,entry;
+  outer:for(const x of [0,-42,42])for(const y of [0,-42,42]){
+    const p=shift(cell,x,y),g=ground(p);
+    if(!g||g.lake||g.water||g.h>2.4)continue;
+    for(const [dx,dy] of [[24,0],[-24,0],[0,24],[0,-24]]){
+      const wet=ground(shift(p,dx,dy));
+      if(wet?.water&&!wet.lake){centre=p;entry=shift(p,dx,dy);break outer;}
+    }
+  }
+  if(!centre)return;
+  const heading=2*Math.PI*r();
+  const sn=Math.sin(heading),cs=Math.cos(heading);
+  for(let i=-10;i<=10;i++)for(let j=-9;j<=9;j++){
+    if(i*i+j*j>102)continue;
+    // Stagger the resting animals along the local herd axis, breaking
+    // up straight rows without creating isolated individuals offshore.
+    const across=4.35*(i+.5*(j&1)+.36*(r()-.5)+.48*Math.sin(.63*j));
+    const along=7.25*(j+.18*(r()-.5)+.32*Math.sin(.71*i));
+    const p=shift(centre,cs*across+sn*along,-sn*across+cs*along);
+    const g=ground(p);
+    if(!g||g.water||g.lake||g.h>3.2||c.animals.length>=320)continue;
+    const a=place(c,species.walrus,p,utc,r,heading+(r()-.5)*.62+(r()<.26?Math.PI:0),g,0);
+    a.herd=c.key+':haulout';a.haulout=true;a.entry=entry;a.action='descanso en colonia';
+  }
+}
 // One upgrade for existing saves, including cells which used to be almost
 // empty. Never replace an existing individual or refill a hunted group.
 export function populate(c,cell,lookup,ground,depth,utc){
+  if(!c.coastalSurvey){
+    c.coastalSurvey=1;
+    let n=0;
+    const random=()=>seed(cell.i,cell.j,28687+n++);
+    if((!c.residents||c.animals.length)&&random()<.12)haulout(c,cell,ground,utc,random);
+  }
   // Seed deep foragers in world coordinates, including on existing saves.
   // They live in the ordinary cell ledger and never follow the camera.
   if(!c.deepSurvey&&c.zone==='ocean'){
@@ -76,8 +113,39 @@ export function populate(c,cell,lookup,ground,depth,utc){
           let n=0;
           const r=()=>seed(cell.i,cell.j,1994+n++);
           const s=choices[Math.floor(r()*choices.length)];
-          const a=place(c,s,site,utc,r,r()*Math.PI*2,g,null);
-          a.herd=c.key+':marine';
+          const count=groupSize(s,r,1),heading=r()*Math.PI*2;
+          for(let k=0;k<count;k++){
+            const p=shift(site,k*s.size*1.6,Math.sin(k)*s.size*1.3),floor=ground(p);
+            if(!floor?.water||floor.lake)continue;
+            const a=place(c,s,p,utc,r,heading,floor,null);
+            a.herd=c.key+':marine';
+          }
+        }
+      }
+    }
+  }
+  // Existing surveyed ocean saves won't run the resident seeder again.
+  // Add one local group only once, and preserve depopulated cells.
+  if(!c.reefSurvey){
+    c.reefSurvey=1;
+    if(c.residents&&c.animals.length){
+      const g=ground(cell);
+      if(g?.water&&!g.lake){
+        const env=lookup(cell.lon,cell.lat),zone=habitat(env,g.h,cell,false,depth);
+        const choices=Object.keys(reefNames).map(id=>species[id]).filter(s=>
+          suitable(s,zone,env.realm,cell)&&!c.animals.some(a=>a.kind===s.id));
+        let n=0;
+        const r=()=>seed(cell.i,cell.j,58037+n++);
+        if(choices.length){
+          const s=choices[Math.floor(r()*choices.length)],count=groupSize(s,r,s.group);
+          const heading=r()*Math.PI*2;
+          for(let i=0;i<count;i++){
+            const p=shift(cell,(i-count/2)*s.size*1.7,r()*s.size),floor=ground(p);
+            if(!floor?.water||floor.lake||floor.depth<s.size*.6)continue;
+            const a=place(c,s,p,utc,r,heading,floor,null);
+            a.herd=c.key+':reef';
+            if(s.id==='clownfish')a.home={lon:cell.lon,lat:cell.lat};
+          }
         }
       }
     }
@@ -110,13 +178,14 @@ export function populate(c,cell,lookup,ground,depth,utc){
     const s=chooseGroup(center,lookup(center.lon,center.lat),g,depth,r,sky);
     if(!s)continue;
     const herd=c.key+':resident:'+k,dir=r()*Math.PI*2;
-    const count=s.size>3.5?1:s.water&&s.size<.6?3:2;
-    const spread=Math.max(5,s.size*3.1);
+    const count=groupSize(s,r,s.size>3.5?1:s.water&&s.size<.6?3:2);
+    const spread=social[s.id]?Math.max(.24,s.size*2.1):Math.max(5,s.size*3.1);
     for(let m=0;m<count;m++){
       const p=shift(center,(m-(count-1)*.5)*spread*.66,(r()-.5)*spread);
       const floor=ground(p);
       if(!floor||!sky&&(floor.water!==s.water||s.water&&floor.depth<s.size*.6))continue;
       const a=place(c,s,p,utc,r,dir+r()*.45,floor,sky?6+k%3*7+r()*3:null);
+      if(s.id==='clownfish')a.home={...center};
       a.herd=herd;
     }
   }

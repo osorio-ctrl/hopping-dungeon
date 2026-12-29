@@ -1,6 +1,7 @@
+import {unpackReef,softPose,softTransform} from './soft.js';
 import {marineRig,driveMarine} from './marine.js';
 import {clamp} from '../world.js';
-export const bones=16;
+export const bones=76;
 const sat=t=>clamp(t,0,1);
 const ramp=(v,c,r)=>sat(.5+(v-c)/(2*r));
 // Fractions measured from muzzle to tail, and sole to crown. Shoulder, hip,
@@ -197,7 +198,8 @@ function looseAngle(j,i,a,theta,buf,base,dt){
 
 export function pose(s,rig,a,t,buf,base,dt=1/60){
   const body=a.ragdoll;
-  const swim=rig.marine&&!a.dead?driveMarine(s,a,dt):null;
+  const soft=rig.soft&&!a.dead?softPose(s,rig,a,dt):null;
+  const swim=soft||(rig.marine&&!a.dead?driveMarine(s,a,dt):null);
   if(body){if(a.lastBody!==body)a.loose=[];}
   else a.loose=null;
   a.lastBody=body;
@@ -261,6 +263,7 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
         buf[k+3]+=(x-buf[k])*j.x+(y-buf[k+1])*j.y;
       }
     }
+    if(soft&&!body)softTransform(s,rig,a,soft,j,i,buf,base,dt);
     if((body||swim&&a.dry)&&j.ends){
       const k=base+i*12+8;
       for(const p of j.ends)bottom=Math.min(bottom,buf[k]*p.x+buf[k+1]*p.y+buf[k+2]*p.z+buf[k+3]);
@@ -276,6 +279,9 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
 
 export function decode(bytes,s){
   const view=new DataView(bytes);
+  if(view.getUint32(0)===0x48445733){
+    const m=unpackReef(bytes);fitSegments(m.rig,m.levels[0].vertices);return m;
+  }
   const explicit=view.getUint32(0)===0x48445732;
   if(!explicit&&view.getUint32(0)!==0x48445731)throw Error('Invalid wildlife model '+s.id);
   let p=4,rig,low,high;

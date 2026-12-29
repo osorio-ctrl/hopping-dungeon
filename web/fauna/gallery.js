@@ -1,3 +1,4 @@
+import {reefNames} from './soft.js';
 import {bytes} from '../assets.js';
 import {marine,tusk,mageHeight} from './marine.js';
 import {species} from './species.js';
@@ -6,13 +7,13 @@ import {decode as readMage} from '../mage/skin.js';
 import {aquarium} from './aquarium.js';
 
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
-const ids=Object.keys(marine),latin=['Balaenoptera musculus','Orcinus orca','Physeter macrocephalus','Tursiops truncatus','Monodon monoceros','Odobenus rosmarus','Trichechus manatus','Rhincodon typus','Carcharodon carcharias','Sphyrna lewini'];
+const ids=Object.keys({...marine,...reefNames}),latin=['Balaenoptera musculus','Orcinus orca','Physeter macrocephalus','Tursiops truncatus','Monodon monoceros','Odobenus rosmarus','Trichechus manatus','Rhincodon typus','Carcharodon carcharias','Sphyrna lewini'];
 const matrices=new Float32Array(bones*12),identity=matrices.slice();
 identity[0]=identity[5]=identity[10]=1;
 let gpu,model,actor,s,body,human,loading=false,request=0;
-let yaw,pitch,k,mode='swim',playing=true,showBones=false,compare=false,land=0,time=0,dirty=true;
+let focus=null,previous=null,yaw,pitch,k,mode='swim',playing=true,showBones=false,compare=false,land=0,time=0,dirty=true;
 function error(e){$('notice').hidden=false;$('notice').textContent=e.message;console.error(e)}
-function reset(){yaw=s?.id==='hammerhead-shark'?.56:s?.id==='walrus'?.46:.28;pitch=s?.id==='hammerhead-shark'?.59:.155;k=1;dirty=true}
+function reset(){focus=previous=null;yaw=s?.id==='hammerhead-shark'?.56:s?.id==='walrus'?.46:s?.id==='giant-manta-ray'?1.12:s?.id==='common-octopus'?-1:.28;pitch=({'hammerhead-shark':.59,'sea-star':1.14,'common-octopus':.84,'giant-manta-ray':.76})[s.id]??.155;k=1;dirty=true}
 function resize(){
  const d=Math.min(Math.max(devicePixelRatio,1.5),1.95,1550/Math.max(canvas.clientWidth,canvas.clientHeight));
  canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);dirty=true;
@@ -35,10 +36,11 @@ async function select(id){
    if(ticket!==request){img.close();return}
    const next=gpu.mesh(m.levels[0],img);img.close();body?.destroy();body=next;
    model=m;s=species[id];const i=ids.indexOf(id);
-   $('name').textContent=s.name;$('latin').textContent=latin[i];
-   $('number').textContent=String(i+1).padStart(2,'0')+' / 10';$('animal').value=id;
-   $('scale').textContent=String(s.size).replace('.',',')+' m de largo'+(id==='narwhal'?'  +  1,95 m de colmillo':'');
+   $('name').textContent=s.name;$('latin').textContent=latin[i]??reefNames[id];
+   $('number').textContent=String(i+1).padStart(2,'0')+' / '+ids.length;$('animal').value=id;
+   $('scale').textContent=String(s.size).replace('.',',')+' m '+(id==='giant-manta-ray'?'de envergadura':id==='seahorse'||id==='sea-nettle'?'de alto':id==='sea-star'?'de diámetro':'de largo')+(id==='narwhal'?'  +  1,95 m de colmillo':'');
    actor={phase:1.4,turn:0,pitch:0,speed:0,variation:.37,action:'explorar'};
+   $('mouth').setAttribute('aria-pressed','false');
    $('land').hidden=id!=='walrus';
    land=0;reset();motion('swim');$('notice').hidden=true;
    if(location.protocol.startsWith('http'))history.replaceState(null,'','?animal='+id);
@@ -71,6 +73,20 @@ async function getMage(){
    human=gpu.mesh({vertices:v,indices:array(m.indices)},atlas);dirty=true;
  }catch(e){error(e)}finally{loading=false}
 }
+// Focus the oral joint itself, including underside mouths. Keep the
+// regular framing available with Reset or when comparing to the mage.
+const oralViews={
+ 'blue-whale':[-.54,-.21,2.15],orca:[-.72,-.15,2.8],
+ 'sperm-whale':[-.58,-.37,2.1],'bottlenose-dolphin':[-.68,-.12,2.85],
+ narwhal:[-.67,-.35,3.2],walrus:[-1.14,-.41,2.4],manatee:[-.98,-.32,2.7],
+ 'whale-shark':[-1.18,-.17,2.55],'great-white-shark':[-.9,-.44,3.1],
+ 'hammerhead-shark':[-.9,-.82,3.25],'giant-manta-ray':[-1.31,-.29,2.55],
+ 'sea-star':[0,-1.47,1.65],'common-octopus':[-.5,-1.49,1.85],
+ 'sea-nettle':[0,-.85,1.65],cuttlefish:[-1.56,-.04,2.45],
+ 'longfin-squid':[-1.56,-.03,2.45],seahorse:[-.61,-.06,2.7],
+ 'leafy-seadragon':[-.55,-.19,2.85],clownfish:[-.78,-.15,1.9],
+ 'yellowfin-tuna':[-.68,-.19,2.4]
+};
 let last=0;
 function tick(now){
  const dt=playing?Math.min(.1,(now-last)*.001):0;last=now;
@@ -78,18 +94,26 @@ function tick(now){
    dirty=false;time+=dt;
    const {sin,cos,min,max}=Math,v=Number($('pace').value)/100;
    const speed=actor.dry?1.2:min(4,s.size*1.26);
-   actor.speed=v*speed;
+   actor.speed=v*speed;actor.action=actor.openMouth?'alimentación':'explorar';
    actor.turn=mode==='turn'?.98*sin(time*1.55):.074*sin(.74*time);
    actor.pitch=mode==='dive'?-.55*cos(time*1.35):0;
    land+=(Number(actor.dry)-land)*(1-Math.exp(-dt*6));
    pose(s,model.rig,actor,time,matrices,0,dt);
    const aspect=canvas.width/canvas.height,L=s.size,extra=s.id==='narwhal'?tusk:0;
-   const width=L+extra+(compare?1.87:0),h=max(L*(mode==='dive'?.86:s.id==='walrus'?.66:.57),compare?2.12:0);
+   const width=L+extra+(compare?1.87:0),h=max(L*(mode==='dive'?1.12:reefNames[s.id]?max(.8,model.height*1.14):s.id==='walrus'?.72:.61),compare?2.12:0);
    const zoom=k*min(1.68*aspect/width,1.06/h);
    const center=model.height*L*.5;
    const paint=gpu.draw({time,yaw:yaw+actor.turn*.84,land,pitch,zoom,aspect,ground:.522-center*zoom*.5});
    if(compare&&human)paint(human,identity,1,[0,width*.5-.83,-mageHeight*.5*(1-land)-center*land]);
-   paint(body,matrices,L,[0,-(extra+(compare?1.87:0))*.5,-center],actor.pitch,showBones?model.rig:null);
+   let offset=[0,-(extra+(compare?1.87:0))*.5,-center];
+   if(focus&&!compare){
+     const {x,y,z}=model.rig.joints[focus.index],idx=12*focus.index;
+     offset=[0,4,8].map(r=>{
+       const p=idx+r;
+       return -L*(matrices[p]*x+matrices[p+1]*y+matrices[p+2]*z+matrices[p+3]);
+     });
+   }
+   paint(body,matrices,L,offset,actor.pitch,showBones?model.rig:null);
  }
  requestAnimationFrame(tick);
 }
@@ -97,8 +121,22 @@ function step(i){const j=ids.indexOf($('animal').value);select(ids[(j+i+ids.leng
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 $('animal').onchange=e=>select(e.target.value);
 $('skeleton').onclick=()=>{$('skeleton').setAttribute('aria-pressed',String(showBones=!showBones));dirty=true};
-$('human').onclick=()=>{$('human').setAttribute('aria-pressed',String(compare=!compare));if(compare)getMage();dirty=true};
+$('human').onclick=()=>{$('human').setAttribute('aria-pressed',String(compare=!compare));if(compare){reset();getMage()}dirty=true};
 $('reset').onclick=reset;
+$('mouth').onclick=()=>{
+ if(!actor)return;
+ actor.openMouth=!actor.openMouth;
+ $('mouth').setAttribute('aria-pressed',String(actor.openMouth));
+ if(actor.openMouth&&!compare){
+   previous=[yaw,pitch,k];
+   [yaw,pitch,k]=oralViews[s.id];
+   focus={index:model.rig.joints.findIndex(j=>['mandible','jaw','stomach','beak','oral','tube'].includes(j.name))};
+ }else if(previous){
+   [yaw,pitch,k]=previous;previous=focus=null;
+ }
+ if(!playing)$('play').click();
+ dirty=true;
+};
 $('play').onclick=()=>{
  playing=!playing;$('play').setAttribute('aria-label',playing?'Pausar':'Reproducir');
  $('play').querySelector('path').setAttribute('d',playing?'M9 5v14m6-14v14':'M7 5l11 7-11 7Z');

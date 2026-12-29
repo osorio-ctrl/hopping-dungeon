@@ -12,6 +12,20 @@ export const marine={
  'great-white-shark':[.327,.089,-.042,.53,1.18],
  'hammerhead-shark':[.278,.060,-.023,.67,1.31]
 };
+// Hinge station, bite line, maximum gape, first mobile station, oral structure.
+// The angles are animation limits in radians, not measured maximum gapes.
+export const mouths={
+ 'blue-whale':[.226,-.013,.80,0,'baleen'],
+ orca:[.145,-.021,.52,0,'cone'],
+ 'sperm-whale':[.268,-.055,.59,.027,'lower'],
+ 'bottlenose-dolphin':[.145,-.027,.45,0,'fine'],
+ narwhal:[.096,-.025,.25,0,'suction'],
+ walrus:[.116,.069,.28,.016,'suction'],
+ manatee:[.119,-.068,.28,0,'pad'],
+ 'whale-shark':[.129,-.006,.57,0,'filter'],
+ 'great-white-shark':[.158,-.034,.71,.052,'blade'],
+ 'hammerhead-shark':[.135,-.027,.44,.061,'cusps']
+};
 export const tusk=1.95;
 export const mageHeight=1.697;
 export function marineRig(s,base){
@@ -26,7 +40,8 @@ export function marineRig(s,base){
    seal?[-.004,-.009,-.022,-.047,-.074,-.104,-.14][i]:0,fish?2:0));
  const neck=s.id==='sperm-whale'?.313:seal?.225:.201;
  link('cranium',0,0,neck,seal?.052:0,0);
- link('mandible',8,0,neck-.034,seal?.047:-.034,0);
+ const [hinge,line]=mouths[s.id];
+ link('mandible',8,0,hinge,line,0);
  for(const side of [-1,1]){
    const id=side<0?'L':'R';
    link('shoulder.'+id,0,width*side,shoulder,z,1);
@@ -85,7 +100,13 @@ export function driveMarine(s,a,dt){
        target=.038*sin(p+.39)+pitch*.24+dry*(.14+.16*air);
        yaw=-.21*turn;
      }else if(i===9){
-       target=-.016-.031*(1+cos(t*1.9))-(a.action==='caza'||a.action==='alimentación'?.18:0);
+       const [, ,gape,,type]=mouths[s.id];
+       const active=a.action==='alimentación'||a.biting;
+       const pump=.55+.45*cos(t*(type==='pad'?5:3.4));
+       const opening=a.openMouth?1:active?
+         type==='filter'?.9:type==='baleen'?.5+.49*sin(t*1.6):.18+.82*pump:
+         fish?.05+.055*pump:0;
+       target=-gape*opening;
      }else if(i<14){
        const side=i<12?-1:1;
        const paddle=sin(p+.47*side);

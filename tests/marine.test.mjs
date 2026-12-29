@@ -23,7 +23,7 @@ test('Ten rigged marine models, both LODs in mage scale and no detached voxel is
      const edges=new Map();
      for(let i=0;i<vertices.length;i+=11){
        front=Math.max(front,vertices[i+1]);rear=Math.min(rear,vertices[i+1]);
-       const p=vertices.slice(i,i+3).join(),weights=vertices.slice(i+8,i+11).join();
+       const p=vertices.slice(i,i+3).join()+(vertices[i+8]===9?'jaw':''),weights=vertices.slice(i+8,i+11).join();
        if(edges.has(p))assert.equal(edges.get(p),weights);
        edges.set(p,weights);
      }

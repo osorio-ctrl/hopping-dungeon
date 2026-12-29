@@ -1,5 +1,5 @@
 // Normalized sections: distance aft, half beam, half depth, centre height.
-import {marine,tusk} from '../../web/fauna/marine.js';
+import {marine,tusk,mouths} from '../../web/fauna/marine.js';
 import {seed} from '../../web/world.js';
 const {abs,round,min,max,sin,cos,PI,sqrt}=Math;
 const whales=[
@@ -91,7 +91,7 @@ export function sculpt(id,N){
    for(let j=-Math.floor(w*N);j<=w*N;j++)for(let k=round((m-h)*N);k<=(m+h)*N;k++){
      const x=j/N,z=k/N,f=(z-m)/h;
      if(abs(x/w)**e+abs(f)**e>1)continue;
-     put(i,j,k,color(u,x,z,f,i,j,k),u<.157&&z<-.033&&!seal?9:-1);
+     put(i,j,k,color(u,x,z,f,i,j,k),-1);
    }
  }
  // The hammer is a flattened, scalloped cephalofoil with lateral eyes.
@@ -183,13 +183,6 @@ export function sculpt(id,N){
    if(seal){
      for(let i=0;i<6;i++)for(let j=0;j<4;j++)dot(.006+.008*j,s*(.031+i*.013+j*.002),.121-.015*j-.003*i,i%2?0xcfaf8c:0xe8cc9d,8);
    }
-   if(!seal&&!cow)for(let j=0;j<eye*N*.9;j++){
-     const u=j/N,b=kind===2?-.044:kind===3?-.029:kind===7?-.008:-.018;
-     const z=b-.009*sin(PI*u/eye);
-     dot(u,s*sideAt(u,z),z,ink,9);
-     if(kind===2&&j%2===0)dot(u,s*(sideAt(u,z)-.003),z-.013,bone,9);
-     if(kind===8&&j%2===0)dot(u,s*sideAt(u,z-.013),z-.013,white,9);
-   }
  }
  if(seal||cow)ball(.079,0,seal?.061:-.089,.052,.075,.028,deep,9);
  if(kind===4)for(let i=1;i<=round(N*tusk/4.6);i++){
@@ -199,6 +192,36 @@ export function sculpt(id,N){
  if(kind<=4){
    const u=kind===2?.045:kind===3?.193:.242,[,h,z]=sample(profile,u);
    dot(u,kind===2?-.033:0,h+z,ink,8);
+ }
+ // Separate the dentary from the rostrum, leaving the tusks on the skull.
+ const [hinge,line,,start,type]=mouths[id];
+ for(let i=round(start*N);i<round(hinge*N);i++){
+   const u=i/N;
+   const split=round(N*(line-.005*sin(PI*(u-start)/(hinge-start))));
+   let w=-1;
+   for(let j=0;j<=.15*N;j++){
+     const cap=voxels.get(key(i,j,split));
+     if(cap&&!(seal&&j>=.038*N)&&!(kind===9&&j>.046*N))w=j;
+   }
+   if(w<0)continue;
+   if(type==='lower')w=min(w,round((.012+.12*u)*N));
+   if(seal)w=min(w,round(.037*N));
+   for(let j=-round(.14*N);j<=round(.14*N);j++){
+     if(abs(j)>w&&type!=='lower')continue;
+     const top=voxels.get(key(i,j,split));
+     if(!top)continue;
+     if(type==='lower'&&abs(j)>w){
+       for(let k=split-1;k>=-N*.14;k--)voxels.delete(key(i,j,k));
+       continue;
+     }
+     for(let k=split-1;k>=-N*.15;k--){
+       const v=voxels.get(key(i,j,k));
+       if(v&&!(seal&&v.b===8&&abs(j)>.034*N))v.b=9;
+     }
+     if(!voxels.has(key(i,j,split-1)))put(i,j,split-1,seal?deep:white,9);
+     if(type==='lower')put(i,j,split-2,back,9);
+     if(abs(j)===w)top.c=ink;
+   }
  }
  // Diagonal one-cell details (tips, baleen and tusks) need face support
  // after rounding, especially on the far mesh.

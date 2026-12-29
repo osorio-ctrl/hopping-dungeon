@@ -1,3 +1,4 @@
+import {marineDepth} from '../fauna/behaviour.js';
 import {basinDistance,basinWeight} from '../leviatham/migration.js';
 import {clamp,wrap} from '../world.js';
 
@@ -45,6 +46,8 @@ export function swimTarget(a,s,depth,dt){
   const speed=s.body==='whale'?.12:s.body==='octopus'?.23:.18;
   a.dive=((a.dive??a.phase)+dt*speed*(.76+a.variation*.48))%(2*Math.PI);
   const wave=.5-.5*Math.cos(a.dive);
+  const custom=marineDepth(a,s,depth,wave,bottom);
+  if(custom!=null&&!a.benthic)return custom;
   if(a.benthic)return -Math.max(.4,bottom-1.2-Math.min(6,bottom*.3)*(.27+.73*wave));
   if(s.body==='whale')return -Math.min(bottom,s.size*.087+bottom*.72*Math.max(0,(wave-.19)/.81)**1.8);
   if(s.body==='octopus')return -bottom+Math.min(3,bottom*.42)*wave**3;
@@ -55,17 +58,24 @@ export function swimTarget(a,s,depth,dt){
 }
 
 export const wildlifeLimit=mobile=>mobile?18:32;
+// Overflow actors use the far mesh and share the existing instance buffer.
+export const colonyLimit=mobile=>mobile?44:128;
 export function visibleGroups(list,mobile){
-  const picked=[],groups=new Map(),max=wildlifeLimit(mobile);
+  const picked=[],resting=[],groups=new Map(),max=wildlifeLimit(mobile);
   let close=0;
   for(const row of list){
+    if(row.a.haulout&&row.a.action==='descanso en colonia'){
+      if(resting.length<colonyLimit(mobile))resting.push(row);
+      continue;
+    }
+    if(picked.length>=max)continue;
     const near=row.length<32;
-    if(near&&close>=(mobile?5:8))continue;
+    if(near&&!row.a.haulout&&close>=(mobile?5:8))continue;
     const id=row.a.kind,n=groups.get(id)||0;
-    if(n>=(row.s.size>3?2:row.s.water?6:4))continue;
+    if(n>=(row.a.haulout?(mobile?12:24):['orca','walrus','narwhal','hammerhead-shark','yellowfin-tuna'].includes(id)?8:row.s.size>3?2:row.s.water?6:4))continue;
     groups.set(id,n+1);picked.push(row);
     if(near)close++;
-    if(picked.length===max)break;
+
   }
-  return picked;
+  return picked.concat(resting);
 }

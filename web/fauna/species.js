@@ -70,9 +70,16 @@ honey-bee|Abeja|fly|nectar|.019|*|meadow woods savanna jungle scrub alpine|5|5|2
 monarch-butterfly|Mariposa monarca|fly|nectar|.098|NSAO|meadow woods jungle|5|5|5|range
 oyster-mushroom|Seta de ostra|fungus|rot|.26|*|woods jungle taiga|4|0|5
 brown-mushroom|Champiñón silvestre|fungus|rot|.125|*|land|5|0|4
-great-white-shark|Tiburón blanco|fish|hunt|4.7|*|ocean coast|2|4|365|current
+great-white-shark|Tiburón blanco|fish|hunt|4.7|*|ocean coast|1|4|365|current
 blacktip-reef-shark|Tiburón de arrecife|fish|hunt|1.6|*|reef|3|5|310
 hammerhead-shark|Tiburón martillo|fish|hunt|3.2|*|reef ocean|4|6|330|current
+sea-star|Estrella de mar|star|mixed|.29|*|coast polar|2|5|25
+sea-nettle|Ortiga de mar|jelly|plankton|1.1|*|coast ocean|4|0|8
+cuttlefish|Sepia común|octopus|hunt|.45|*|coast|1|4|60
+longfin-squid|Calamar de aleta larga|octopus|hunt|.53|*|coast ocean|7|0|20
+yellowfin-tuna|Atún de aleta amarilla|fish|hunt|1.54|*|ocean reef|9|0|2|current
+leafy-seadragon|Dragón de mar foliado|fish|plankton|.34|*|coast|1|10|35
+seahorse|Caballito de mar|fish|plankton|.16|*|coast reef|2|0|20
 sardine-fish|Sardina|fish|plankton|.23|*|ocean coast reef polar|15|4|3|current
 bluefin-tuna|Atún rojo|fish|hunt|2.34|*|ocean coast|5|6|3|current
 atlantic-cod|Bacalao|fish|hunt|.93|*|polar ocean|5|3|18|current
@@ -117,7 +124,7 @@ rainbow-trout|Trucha arcoíris|fish|hunt|.43|*|lake|5|4|33
 `;
 export const catalog=table.trim().split('\n').map(line=>{
   const [id,name,body,diet,size,realm,habitats,group,rut,gestation,migration]=line.split('|');
-  const water=['fish','whale','fin','shore','octopus','lobster'].includes(body)||id==='blue-crab';
+  const water=['star','jelly','fish','whale','fin','shore','octopus','lobster'].includes(body)||id==='blue-crab';
   const air=['soar','wing','fly'].includes(body);
   return {id,name,body,diet,size:+size,realm,habitats:habitats.split(' '),group:+group,rut:+rut,gestation:+gestation,migration,
     water,air,small:body==='fly'||body==='bug'||body==='fungus'};

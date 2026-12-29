@@ -1,3 +1,4 @@
+import {bones} from './rig.js';
 // Orthographic inspection pass. Uses the same rest vertices, UVs and joint
 // palette as the globe. The camera orbits the swimmer, not the surface.
 const water=`#version 300 es
@@ -64,7 +65,7 @@ layout(location=0)in vec3 point;
 layout(location=1)in vec3 normal;
 layout(location=2)in vec2 uv;
 layout(location=3)in vec3 skin;
-uniform vec4 bones[48];
+uniform vec4 bones[${bones*3}];
 uniform vec3 shift;
 uniform float zoom,aspect,scale,yaw,pitch,bank;
 out vec2 tex;
