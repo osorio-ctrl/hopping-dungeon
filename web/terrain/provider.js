@@ -1,3 +1,4 @@
+import {installTerraces} from './voxel.js';
 import {carveWalls} from '../rocks/walls.js';
 import {uplift} from '../rocks/relief.js';
 import {SIZE,MAX_Z,MAX_LITHIC_Z,bbox,measuredGrid,diagnostics,tileAt} from './dem.js';
@@ -28,6 +29,7 @@ export function terrainProvider(C,base,mobile,rocks){
     width:SIZE,height:SIZE,credit:'Mapzen / AWS Terrain Tiles · NOAA ETOPO · IGN LiDAR HD · Copernicus DEM',
     callback:(x,y,z)=>stream.request(x,y,z)
   });
+  installTerraces(C,provider);
   provider.getTileDataAvailable=available;
   function plan(lon,lat,height,heading,descending){
     const focus=[];

@@ -1,3 +1,4 @@
+import {terraceAt} from '../terrain/voxel.js';
 // Angular height profiles, in camera-local metres. Walk each ray through
 // the DEM, recording the highest intervening angle before each sample.
 // A ridge may hide a valley and still leave the mountains beyond it visible.
@@ -79,6 +80,6 @@ export function surfaceHeight(C,globe,position,rayFallback=true){
     tile=north?(west?tile._northwestChild:tile._northeastChild)
       :(west?tile._southwestChild:tile._southeastChild);
   }
-  const height=best?.data.terrainData.interpolateHeight(best.rectangle,position.longitude,position.latitude);
+  const height=terraceAt(best,position)??best?.data.terrainData.interpolateHeight(best.rectangle,position.longitude,position.latitude);
   return Number.isFinite(height)||!rayFallback?height:globe.getHeight(position);
 }

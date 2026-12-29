@@ -1,3 +1,4 @@
+import {optics} from './optics.js';
 import {plants} from '../magic/surface.js';
 import {side,spacing} from '../weather/air.js';
 
@@ -16,9 +17,9 @@ uniform vec3 sunWorld;
 uniform float seconds;
 uniform float visibility;
 out vec3 leafColor;
-out vec3 atlasCoord;
+out vec3 facet;
 out vec3 woodPoint;
-out float crownLight;
+out vec3 lightDir;
 void main(){
   float angle=traits.x,part=pigment.w;
   bool dry=traits.z>.5,fallen=traits.z>1.5;
@@ -34,7 +35,6 @@ void main(){
   mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
   p.xy=turn*p.xy;
   float phase=angle*2.+seconds*1.83;
-  float flutter=0.;
   if(!fallen&&!grove){
     vec2 uv=.5+(root.xy-focus.xy+airShift)/${(side*spacing).toFixed(1)};
     vec2 wind=(textureLod(localMap,uv,0.).rg*255.-128.)/3.;
@@ -44,13 +44,12 @@ void main(){
     float flex=mix(.18,.04,smoothstep(1.,5.,size));
     p.xy+=direction*speed*gust*flex*p.z*p.z;
     if(part>.5){
-      flutter=speed*sin(phase*2.1+dot(p.xy,vec2(19.,13.)));
+      float flutter=speed*sin(phase*2.1+dot(p.xy,vec2(19.,13.)));
       p.z+=flutter*.009;
       if(part>2.){
         float age=fract(seconds*.195+part*.031+angle);
         p.xy+=direction*age*5.*speed*min(10./size,1.)+vec2(sin(age*18.),cos(age*21.))*.025;
         p.z-=age*age*.82;
-        flutter=age*65.;
         if(speed<.095||age>.975){gl_Position=vec4(2.,2.,2.,1.);return;}
       }
     }
@@ -59,61 +58,31 @@ void main(){
   vec3 pos=root.xyz+p*size;pos.z+=traceGround.x;
   if(grove)pos.z=root.z+point.z*traits.w*visibility;
   vec4 ec=czm_modelView*vec4(pos,1.);
-  vec2 corner=sign(spray.xy);
-  float roll=spray.z+.145*flutter;
-  vec2 lateral=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*spray.xy;
-  if(grove){
-    float overhead=abs(dot(czm_viewRotation*czm_model[2].xyz,vec3(0.,0.,1.)));
-    lateral.y*=mix(min(.84,traits.w/max(1.,size)),1.,overhead);
-  }
-  ec.xy+=lateral*size;
-  vec2 uv=corner*.48+.5;
-  atlasCoord=vec3((vec2(mod(spray.w,4.),3.-floor(spray.w*.25))+uv)*.25,spray.w);
-  woodPoint=point*size;
-  vec3 normal=normalize(vec3(p.xy,p.z-.72)+vec3(.00001));
-  float backlight=max(0.,dot(normalize(pos-eyeLocal),sun));
-  crownLight=.72+.35*max(0.,normal.z)+.24*dot(normal,sun)+.17*pow(backlight,4.);
-  float facing=dot(lateral,(czm_viewRotation*sunWorld).xy);
-  crownLight+=facing*.83;
+  woodPoint=pos;
+  lightDir=sun;
+  vec2 openSide=turn*spray.xy;
+  float sky=clamp(-spray.w-1.+dot(openSide,sun.xy),0.,1.);
+  float opticalDepth=mix(${optics.thin},${optics.dense},spray.z);
+  float passLight=part>.5?(1.-${optics.skin})*exp(-opticalDepth):0.;
+  float back=max(0.,dot(normalize(pos-eyeLocal),sun));
+  facet=vec3(sky,passLight,back*back*back*passLight);
   leafColor=pigment.rgb*traits.y;
-  if(part==1.)leafColor*=mix(vec3(.69,.93,.95),vec3(1.24,1.15,.79),smoothstep(.47,1.41,crownLight));
-  if(grove)crownLight=.8+.35*normal.z+.24*dot(normal,sun)+.84*facing;
+  if(part==1.)leafColor*=mix(vec3(.76,.95,1.05),vec3(1.16,1.09,.83),sky);
   if(spellFocus.z>.5)leafColor+=fireLight(pos.xy-focus.xy+spellFocus.xy)*(.29/(1.+abs(pos.z-root.z)*.36));
   if(dry)leafColor=mix(leafColor,vec3(.31,.26,.215),.35);
   gl_Position=czm_projection*ec;
 }`;
 export const fragmentShaderSource=`
-uniform sampler2D leafSheet;
 in vec3 leafColor;
-in vec3 atlasCoord;
+in vec3 facet;
 in vec3 woodPoint;
-in float crownLight;
-float speckle(vec2 p){
-  vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
-  q+=dot(q,q.yzx+33.33);
-  return fract((q.x+q.y)*q.z);
-}
-float bark(vec2 p){
-  vec2 f=fract(p),i=floor(p);
-  f=f*f*(3.-2.*f);
-  return mix(mix(speckle(i),speckle(i+vec2(1.,0.)),f.x),
-             mix(speckle(i+vec2(0.,1.)),speckle(i+1.),f.x),f.y);
-}
+in vec3 lightDir;
 void main(){
-  vec3 col=leafColor;
-  if(atlasCoord.z>-.5){
-    vec4 texel=texture(leafSheet,atlasCoord.xy);
-    if(texel.a<.36)discard;
-    float light=mix(crownLight,1.17,step(11.5,atlasCoord.z)*(1.-step(14.5,atlasCoord.z)));
-    col*=texel.rgb*(.49+.62*light);
-    col+=vec3(.12,.077,.016)*smoothstep(1.02,1.5,light)*texel.r;
-    col+=vec3(.6,.39,.05)*max(0.,texel.r-texel.b);
-  }else{
-    vec2 p=vec2(woodPoint.x+woodPoint.y*.72,woodPoint.z);
-    float moss=bark(p*2.)+.37*bark(p*13.);
-    float strip=bark(p*vec2(17.,1.2)+moss*1.8);
-    col=mix(col,vec3(.29,.40,.145),smoothstep(.79,.99,moss)*.84);
-    col*=vec3(.84,.96,1.)*(.44+.68*smoothstep(.24,.8,strip)+.23*moss);
-  }
-  out_FragColor=vec4(col/(1.+max(vec3(0.),col-.64)*.92),1.);
+  vec3 n=normalize(cross(dFdx(woodPoint),dFdy(woodPoint)));
+  float sun=dot(n,lightDir);
+  float diffuse=max(0.,sun)*(.38+.62*facet.x);
+  float scattered=facet.y*max(-sun,0.)*${optics.scatter}+facet.z*.43;
+  vec3 ambient=vec3(.55,.61,.67)+.24*facet.x;
+  vec3 col=leafColor*(ambient+vec3(1.,.93,.71)*(.53*diffuse+scattered));
+  out_FragColor=vec4(col,1.);
 }`;

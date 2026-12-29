@@ -1,3 +1,4 @@
+import {terraceAt} from './terrain/voxel.js';
 // Follow the same resident child order and renderedMesh selection as
 // Cesium 1.127 Globe.getHeight, including temporary fill geometry. Traversing
 // public child getters would allocate quadtree nodes outside the current view.
@@ -25,7 +26,7 @@ function localPick(C,globe){
   const earth=scheme.ellipsoid,ray=new C.Ray(),point=new C.Cartesian3();
   const hit=new C.Cartographic(),decoded=new WeakMap();
   return (tile,mesh,p)=>{
-    if(tile.level<12||tile.data.mesh!==mesh||mesh.vertexCountWithoutSkirts!==65*65||
+    if(tile.level<12||tile.data.mesh!==mesh||(!mesh.voxelTops&&mesh.vertexCountWithoutSkirts!==65*65)||
        Math.abs(p.latitude)>1.4)return;
     const r=tile.rectangle;
     const x=64*(p.longitude-r.west)/(r.east-r.west),y=64*(r.north-p.latitude)/(r.north-r.south);
@@ -79,7 +80,7 @@ export function heightSampler(C,globe){
       return points.get(key);
     }
     stats.misses++;
-    const height=pick?.(tile,mesh,position)??globe.getHeight(position);
+    const height=terraceAt(tile,position)??pick?.(tile,mesh,position)??globe.getHeight(position);
     if(Number.isFinite(height)){
       if(points.size>=256)points.delete(points.keys().next().value);
       points.set(key,height);

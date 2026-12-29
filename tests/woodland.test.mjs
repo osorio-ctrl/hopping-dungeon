@@ -30,7 +30,7 @@ test('groves are anchored to geographic coordinates at long zoom, including the 
   assert.deepEqual(new Set(a.map(v=>v.band)),new Set([0,1,2]));
   for(let i=0;i<3;i++)assert.equal(groveMesh(i).length%66,0);
 });
-test('particle cards use one world anchor per spray and retain bare wood separately',()=>{
+test('voxel plants consist of solid blocks, retain bare wood and shed leaves separately',()=>{
   for(let group=1;group<=14;group++){
     const source=decodeModels(read(group).buffer);
     for(let k=0;k<20;k++){
@@ -38,18 +38,23 @@ test('particle cards use one world anchor per spray and retain bare wood separat
       const v=foliage(source[k],s,group*10+i,k>=10);
       assert.equal(v.length%33,0);
       assert.ok(v.every(Number.isFinite));
-      if(['pads','cactus'].includes(s.habit))continue;
+      assert.equal(v.length%396,0);
       let wood=0,leaves=0,drifting=0;
-      for(let j=0;j<v.length;){
-        if(v[j+10]===-1){wood++;j+=33;continue;}
-        assert.ok(v[j+10]>=0&&v[j+10]<16);
-        for(let m=1;m<6;m++)for(let axis=0;axis<3;axis++)assert.equal(v[j+axis],v[j+m*11+axis]);
+      for(let j=0;j<v.length;j+=396){
+        const points=new Set();
+        for(let m=j;m<j+396;m+=11){
+          assert.ok(v[m+10]<=-1&&v[m+10]>=-2);
+          points.add(v[m]+'/'+v[m+1]+'/'+v[m+2]);
+        }
+        assert.equal(points.size,8,s.name);
+        if(v[j+6]===0)wood++;
         if(v[j+6]===1)leaves++;
         if(v[j+6]>2)drifting++;
-        j+=66;
       }
       assert.ok(leaves>0,s.name);
-      if(k<5)assert.ok(wood>0&&drifting>0,s.name);
+      if(i<5)assert.ok(wood>0,s.name);
+      if(k<5)assert.ok(drifting>0,s.name);
+      if(k<10)assert.ok(foliage(null,s,group*10+i,true).length<v.length,s.name);
     }
   }
 });

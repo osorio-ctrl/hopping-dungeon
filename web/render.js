@@ -59,7 +59,8 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   float footprint=sqrt(max(dot(dx,dx),dot(dy,dy)));
   vec3 face=normalize(cross(dx,dy));
   vec3 normal=normalize(czm_inverseViewRotation*face);
-  normal*=sign(dot(normal,up)+.000001);
+  // Upright risers face the viewer. A near-zero dot must not flip half a wall.
+  if(dot(normal,up)<-.08)normal=-normal;
   vec3 east=hdEast(up),north=cross(up,east);
   normal=hdJoined(normal,east,north,up,inputData.st);
   float h=inputData.height;
@@ -116,6 +117,23 @@ czm_material czm_getMaterial(czm_materialInput inputData){
     }
     float haze=(1.-exp(-dist*.000153))*(1.-smoothstep(9000.,29000.,dist));
     color=mix(color,vec3(.41,.63,.85),haze*.85*smoothstep(380.,980.,h));`:''}
+    // Small turf overhangs and square chips stay anchored to the tile UV grid.
+    if(dist<1350.&&h>.3){
+      vec2 cell=floor(inputData.st*64.);
+      float grain=hdHash(floor(inputData.st*512.));
+      float chip=hdHash(cell)*.12+.115*grain;
+      float side=1.-smoothstep(.08,.5,abs(dot(normal,up)));
+      float grass=smoothstep(.018,.105,surface.g-surface.r)*surface.a*
+        smoothstep(3.,10.,h)*(1.-smoothstep(1650.,2550.,h));
+      float light=.53+.55*max(0.,dot(normal,sunWorld));
+      vec3 turf=surface.rgb*vec3(1.18,1.33,.86)*light;
+      float cap=step(.74-.27*grain,fract(h*4.+.04))*smoothstep(.31,.67,hdHash(cell+floor(h*4.)));
+      vec3 earth=mix(vec3(.46,.285,.183)*light,turf*.88,cap);
+      vec3 block=mix(color,turf,grass*.64);
+      block=mix(block,vec3(.64,1.13,.52)*color.g,.35*surface.a*(1.-side)*smoothstep(11.,22.,h)*(1.-smoothstep(2300.,2800.,h)));
+      block=mix(block,earth,side*grass*.88);
+      color=mix(color,block*(.89+chip),1.-smoothstep(380.,1350.,dist));
+    }
     if(strip>0.)color=coastalBed(color,eyeWorld,h,pos,bank,fluid,strip);
   }
   if(cover>.001){

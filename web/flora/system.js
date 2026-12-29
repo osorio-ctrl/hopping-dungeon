@@ -6,12 +6,11 @@ import {foliage,groveMesh} from './particles.js';
 import {point as pointAt} from '../magic/coordinates.js';
 import {uprooted} from './roots.js';
 import {biomes} from './catalog.js';
-import {leafPixels} from './leaves.js';
-import {forestLight,leafCards} from './light.js';
+import {forestLight} from './light.js';
 import {woodland,groveCells} from './woodland.js';
 import {surfaceHeight} from '../grass/horizon.js';
 import {wrap,clamp,seed} from '../world.js';
-import {loadMaps,candidates,density,models} from './habitat.js';
+import {loadMaps,candidates,density} from './habitat.js';
 import {vertexShaderSource,fragmentShaderSource} from './material.js';
 
 const rad=Math.PI/180;
@@ -20,10 +19,6 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const info={trees:0,understory:0,submitted:0,fallen:0,bare:0,site:null};
   let lookup,enabled=false,destroyed=false,seconds=0,visibility=0;
   const woods=woodland(C,context),light=forestLight(C,context,woods,mobile);
-  const texels=leafPixels();
-  const sheet=new C.Texture({context,source:{arrayBufferView:texels,width:1024,height:1024},flipY:true,sampler:new C.Sampler({
-    minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
-  sheet.generateMipmap();
   const ready=loadMaps().then(fn=>{
     lookup=(lon,lat)=>{
       const env=fn(lon,lat),woodsHere=woods.sample(lon,lat);
@@ -38,7 +33,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
     attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4}});
   const renderState=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
-  const uniformMap={...plantUniforms(uniforms),leafSheet:()=>sheet,seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
+  const uniformMap={...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
     visibility:()=>visibility,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
   function batch(vertices,count){
@@ -52,7 +47,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       attr(0,buf,3,44,0),attr(1,buf,4,44,12),attr(4,buf,4,44,28),attr(2,instances,4,32,0,1),attr(3,instances,4,32,16,1)]});
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,uniformMap,renderState,pass:C.Pass.OPAQUE,
       primitiveType:C.PrimitiveType.TRIANGLES,count:vertices.length/11});
-    return {draw,instances,cards:leafCards(vertices)};
+    return {draw,instances,blocks:vertices.blocks};
   }
   function release(key){
     batches.get(key).draw.vertexArray.destroy();
@@ -173,7 +168,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         }else counts.understory++;
         // Stagger the switch by a stable trait, not a frame-wide threshold.
         const factor=.84+.32*angle/(2*Math.PI);
-        const far=plan.range>3*(tree?260:118)*factor||c.distance>3*(tree?(mobile?65:89):(mobile?26:39))*factor;
+        const far=plan.range>3*(tree?260:118)*factor||c.distance>(tree?(mobile?72:115):(mobile?28:45))*factor;
         if(!far)counts.detailed++;
         const variant=id+(far?10:0),key=env.biome*20+variant;
         if(!groups.has(key))groups.set(key,{variant,biome:env.biome,values:[]});
@@ -208,9 +203,6 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       pending=null;
       return;
     }
-    const loaded=new Map();
-    for(const {biome} of plan.groups.values())if(biome&&!loaded.has(biome))loaded.set(biome,models(biome));
-    await Promise.all([...loaded].map(async ([id,data])=>loaded.set(id,await data)));
     if(plan!==pending||destroyed)return;
     // Prepare large meshes in slices, then swap all roots on the same frame.
     // The previous patch stays visible until the replacement is complete.
@@ -225,8 +217,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         }
         const rec={ids,roots:new Float32Array(values),packed:new Float32Array(values.length)};
         if(!batches.has(key)||batches.get(key).instances.sizeInBytes<values.length*4){
-          const src=biome?loaded.get(biome)[variant]:null;
-          const vertices=key<0?groveMesh(band):foliage(src,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
+          const vertices=key<0?groveMesh(band):foliage(null,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
           rec.fresh=batch(vertices,values.length/8);
         }
         prepared.set(key,rec);
@@ -298,7 +289,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     if(range<345&&current.counts.trees+current.counts.understory){
       C.Cartesian3.clone(eye,light.uniforms.canopyEye);
       if(dirtyRoots)light.hide();
-      light.project(current,beam,batches);
+      light.project(current,beam,batches,seconds,observer.windAt,focus);
     }else light.hide();
   }
   scene.primitives.add({
@@ -318,7 +309,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       }
       dirtyRoots=false;
     },
-    destroy(){destroyed=true;off();light.destroy();woods.destroy();sheet.destroy();for(const key of batches.keys())release(key);shader.destroy();}
+    destroy(){destroyed=true;off();light.destroy();woods.destroy();for(const key of batches.keys())release(key);shader.destroy();}
   });
   return {ready,tick,info,trunks,strike,candidates:nearbyPlants,lighting:light.uniforms,get lookup(){return lookup;}};
 }

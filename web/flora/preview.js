@@ -1,7 +1,6 @@
 // The specimen viewer uses the game shaders and packed geometry directly.
 // Supply the Cesium automatic uniforms explicitly in a small WebGL2 context.
 import {vertexShaderSource,fragmentShaderSource} from './material.js';
-import {leafPixels} from './leaves.js';
 import {foliage} from './particles.js';
 
 export function specimen(canvas){
@@ -47,7 +46,7 @@ export function specimen(canvas){
     gl.uniform1i(loc(name),unit);
   }
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-  texture(0,'leafSheet',1024,leafPixels());
+
   texture(1,'localMap',1,new Uint8Array([128,128,0,255]));
   let count=0,height=1,span=1,last,far=false;
   const wind=new Uint8Array([128,128,0,255]);
@@ -57,8 +56,8 @@ export function specimen(canvas){
     count=data.length/11;height=species.height;far=reduced;span=0;
     for(let i=0;i<data.length;i+=11){
       if(data[i+6]>2)continue;
-      span=Math.max(span,Math.hypot(data[i],data[i+1])+Math.abs(data[i+7]),
-        Math.abs(data[i+2]-.5)+Math.abs(data[i+8]));
+      span=Math.max(span,Math.hypot(data[i],data[i+1]),
+        Math.abs(data[i+2]-.5));
     }
     span=Math.max(.55,span)*height;
     gl.vertexAttrib4f(gl.getAttribLocation(program,'root'),0,0,0,height);

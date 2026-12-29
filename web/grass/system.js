@@ -1,3 +1,4 @@
+import {corners as boxCorners,faces,quad} from '../blocks.js';
 import {offset} from '../magic/coordinates.js';
 import {shadeMap} from '../mage/shadows.js';
 import {foliageStencil} from '../mage/visibility.js';
@@ -57,8 +58,15 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   }
   const ready=createGrassTextures().then(image=>{
     noise=createGrassNoise(187);
+    // Two solid shoots at close range, one for the outer rings. The base
+    // is buried. Skip the underside and shade each exposed face separately.
+    const vertices=[];
+    for(const [x,y,w,h] of [[0,0,.19,.72],[.236,.125,.146,.47]]){
+      const v=boxCorners(x,y,h*.5,w,w,h);
+      for(let f=1;f<6;f++)quad(vertices,v,faces[f],[f]);
+    }
     corners=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
-      typedArray:new Float32Array([-.5,0,.5,0,-.5,1,.5,1])});
+      typedArray:new Float32Array(vertices)});
     corners.vertexArrayDestroyable=false;
     try{
       const url=globalThis.HD_WORKERS?.['grass-worker.js']??'./grass/grass-worker.js';
@@ -110,6 +118,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   function command(c,instances,old){
     if(!instances.length)return null;
     const count=instances.length/11;
+    const vertexCount=c.tier===2&&c.sparse===1&&!mobile?60:30;
     const born=old?.draw?old.born:seconds;
     c.born=born;
     info.instances+=count;
@@ -118,13 +127,14 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
       c.buffer=old.buffer;
       const draw=old.draw;
       draw.instanceCount=count;
+      draw.count=vertexCount;
       draw.boundingVolume=c.bounds;
       return draw;
     }
     const floats=C.ComponentDatatype.FLOAT;
     const vertexBuffer=c.buffer=C.Buffer.createVertexBuffer({context,
       sizeInBytes:instances.byteLength,usage:C.BufferUsage.DYNAMIC_DRAW});
-    const attrs=[{index:0,vertexBuffer:corners,componentsPerAttribute:2,componentDatatype:floats}];
+    const attrs=[{index:0,vertexBuffer:corners,componentsPerAttribute:4,componentDatatype:floats}];
     let offset=0;
     for(const size of [3,2,3,3]){
       attrs.push({index:attrs.length,vertexBuffer,componentsPerAttribute:size,componentDatatype:floats,
@@ -132,8 +142,8 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
       offset+=4*size;
     }
     const vertexArray=new C.VertexArray({context,attributes:attrs});
-    return new C.DrawCommand({vertexArray,instanceCount:count,count:4,
-      modelMatrix:frame,primitiveType:C.PrimitiveType.TRIANGLE_STRIP,
+    return new C.DrawCommand({vertexArray,instanceCount:count,count:vertexCount,
+      modelMatrix:frame,primitiveType:C.PrimitiveType.TRIANGLES,
       shaderProgram:shader,uniformMap:{...uniformMap,growth:()=>smooth(seconds-born,0,.38)},
       renderState,pass:C.Pass.OPAQUE,boundingVolume:c.bounds});
   }
@@ -180,6 +190,12 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   function install(c,values){
     const old=chunks.get(c.key);
     if(old?.draw)info.instances-=old.roots.length/11;
+    // The sampler uses a smooth 1 m stencil to reject steep slopes.
+    // Put nearby roots on their actual tread after that calculation.
+    if(values&&c.tier===2)for(let i=0;i<values.length;i+=11){
+      const h=ground(values[i],values[i+1]);
+      if(Number.isFinite(h))values[i+2]=h-.032;
+    }
     c.draw=values?command(c,values,old):null;
     if(old?.draw&&old.draw!==c.draw)old.draw.vertexArray.destroy();
     delete c.patch;
@@ -205,7 +221,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
       const old=chunks.get(c.key);
       const tier=c.d<84+(old?.tier===2?6:0)?2:c.d<156+(old?.tier>=1?8:0)?1:0;
       // Distant grass uses fewer clusters from the same fixed world lattice.
-      const sparse=c.d>(old?.sparse===4?175:195)?4:c.d>(old?.sparse?44:52)?2:1;
+      const sparse=c.d>(old?.sparse===4?60:72)?4:c.d>(old?.sparse===2?19:25)?2:1;
       const pending=waiting.get(c.key);
       if(pending&&pending.epoch===epoch&&pending.tier===tier&&pending.sparse===sparse)continue;
       if(pending)waiting.delete(c.key);

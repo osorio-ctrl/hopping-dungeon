@@ -1,5 +1,4 @@
 import {biomes} from './catalog.js';
-import {models} from './habitat.js';
 import {specimen} from './preview.js';
 import {clamp} from '../world.js';
 
@@ -70,14 +69,14 @@ export function inspector(host,close,start=1){
   const canvas=root.querySelector('canvas'),zone=el('zone'),species=el('species');
   const notice=el('notice'),query=new URLSearchParams(location.search);
   const pose={speed:6,light:320*Math.PI/180};
-  let renderer,generation=0,spin=false,reduced=false,playing=false;
+  let renderer,spin=false,reduced=false,playing=false;
   function message(text){notice.textContent=text;notice.hidden=!text;}
   function reset(){
     Object.assign(pose,{yaw:.35,pitch:.13,center:.5,zoom:1});
     el('zoom').value=1;el('center').value=.5;
   }
-  async function load(){
-    const id=+zone.value,i=+species.value,spec=biomes[id].species[i],ticket=++generation;
+  function load(){
+    const id=+zone.value,i=+species.value,spec=biomes[id].species[i];
     el('kind').textContent=i<5?'ÁRBOL':'SOTOBOSQUE Y PLANTAS';
     root.querySelector('h1').textContent=spec.name;
     el('latin').textContent=spec.latin;
@@ -86,11 +85,9 @@ export function inspector(host,close,start=1){
     message('Cargando…');
     try{
       renderer??=specimen(canvas);
-      const meshes=await models(id);
-      if(ticket!==generation)return;
-      renderer.load(meshes[i+(reduced?10:0)],spec,id*10+i,reduced);
+      renderer.load(null,spec,id*10+i,reduced);
       message('');
-    }catch(e){if(ticket===generation)message(e.message);}
+    }catch(e){message(e.message);}
   }
   function choose(id,index=0){
     zone.value=id;species.replaceChildren();

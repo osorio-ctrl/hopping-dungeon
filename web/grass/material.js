@@ -7,7 +7,7 @@ import {groundSource,coverSource} from './ground.js';
 export const vertexShaderSource=`
 ${shadeHeader}
 ${shadeSource}
-in vec2 corner;
+in vec4 corner;
 in vec3 grassRoot;
 in vec2 grassSize;
 in vec3 groundNormal;
@@ -37,7 +37,7 @@ vec2 brushing(vec3 root,vec4 track){
 uniform vec3 viewPos;
 uniform float seconds;
 uniform float visibility;
-out vec2 atlasUV;
+
 out vec3 bladeColor;
 
 void main(){
@@ -47,12 +47,11 @@ void main(){
   float distanceXZ=length(offset);
   float fade=tier>1.5?1.-smoothstep(42.,72.,distanceXZ):
     tier>.5?1.-smoothstep(96.,144.,distanceXZ):1.-smoothstep(.62*reach,reach,distanceXZ);
-  // The original zero-area quad has no fragments. Skip wind, terrain
-  // shading and all texture reads for these fully faded instances.
+  // Skip wind and terrain shading for fully faded instances.
   vec4 traceGround=traceSpell(grassRoot.xy-player.xy);
   if(fade<=0.||traceGround.y>.26||traceGround.x<-.09||traceGround.x>.55){
     gl_Position=vec4(2.,2.,2.,1.);
-    atlasUV=vec2(0.);
+
     bladeColor=vec3(0.);
     return;
   }
@@ -94,37 +93,44 @@ void main(){
     }
   }
   float compression=clamp(length(bend)*.65+soaked*.52,0.,.91);
-  float farScale=smoothstep(24.,reach*.32,distanceXZ);
+  float farScale=smoothstep(13.,72.,distanceXZ);
   float r=fract(seed*17.371);
   float variant=grassInfo.y>.5?2.:step(.25,r)+step(.75,r);
-  float y=corner.y, flex=pow(y,1.4);
+  float y=corner.z, flex=pow(y,1.4);
   vec2 size=grassSize*vec2(1.+1.5*farScale,1.+.24*farScale)*fade*visibility*growth;
+  // Leave clearings between groups of shoots and vary their height
+  // independently of the wind, which still bends the complete block.
+  float heightPatch=textureLod(grassNoise,root*.19,0.).r;
+  size.y*=grassInfo.y>.5?1.:mix(.49,1.03,smoothstep(.2,.76,heightPatch+.28*(r-.5)));
   size.x*=(1.-y*(abs(wind)*.18+push*.22))*(variant==1.?.85:1.);
-  vec2 dir=viewPos.xy-grassRoot.xy;
-  vec2 right=vec2(-dir.y,dir.x)/max(length(dir),.001);
-  vec2 lateral=right*(corner.x*size.x+sway*size.y*flex);
+  float ang=floor(seed*4.)*.392699;
+  mat2 turn=mat2(cos(ang),sin(ang),-sin(ang),cos(ang));
+  vec2 lateral=turn*(corner.xy*size.x*mix(1.,1.56,farScale)+vec2(sway*size.y*flex,0.));
   vec2 xy=grassRoot.xy+lateral+bend*vec2(1.,-1.)*size.y*flex;
   float z=grassRoot.z+traceGround.x+y*size.y*(1.-compression*flex);
   gl_Position=czm_modelViewProjection*vec4(xy,z,1.);
-  atlasUV=((corner+vec2(.5,0.))*239.+8.5+vec2(variant*256.,0.))/vec2(1024.,256.);
   vec3 tint=hdGround(world,up,normal,surface.rgb,h,dist,localPoint,footprint);
   tint*=mix(1.,hdCover(localPoint,up,normal,h,dist,seconds,grassAtlas,footprint),surface.a);
   float brush=textureLod(grassNoise,root*.038,0.).r;
   float meadow=smoothstep(.015,.15,tint.g-tint.r)*smoothstep(.014,.11,tint.g-tint.b);
   float patchLight=smoothstep(.29,.63,brush+.12*(seed-.5));
   vec3 tips=mix(vec3(.93,1.12,.83),vec3(1.73,1.44,.78),patchLight);
+  float living=surface.a*(1.-smoothstep(.70,.87,abs(up.z)));
+  tint=mix(tint,tint.g*mix(vec3(.54,1.14,.52),vec3(.98,1.39,.46),patchLight),.62*living);
   bladeColor=tint*mix(.83,1.28+.12*seed,y);
   bladeColor*=mix(vec3(1.),tips,meadow*(.34+.66*y));
   bladeColor*=mix(vec3(1.),vec3(.49,.71,.81),traceGround.z);
   if(spellFocus.z>.5)bladeColor+=fireLight(grassRoot.xy-player.xy+spellFocus.xy)*(.15+.33*y);
   bladeColor+=vec3(.105,.057,.003)*meadow*patchLight*y;
+  if(grassInfo.y>.5&&y>.4)bladeColor=mix(bladeColor,mix(vec3(1.,.85,.28),vec3(.84,.56,.98),step(.5,seed)),.89);
+  vec2 axis=corner.w==2.?vec2(0.,-1.):corner.w==3.?vec2(1.,0.):corner.w==4.?vec2(0.,1.):vec2(-1.,0.);
+  vec3 N=corner.w==1.?vec3(0.,0.,1.):vec3(turn*axis,0.);
+  bladeColor*=.71+.39*max(0.,dot(mat3(czm_model)*N,sunWorld))+.18*N.z;
   bladeColor*=groundShadow(mat3(czm_model)*(vec3(xy,z)-viewPos));
 }`;
 export const fragmentShaderSource=`
-in vec2 atlasUV;
+
 in vec3 bladeColor;
-uniform sampler2D grassAtlas;
 void main(){
-  if(texture(grassAtlas,atlasUV).a<.40)discard;
   out_FragColor=vec4(bladeColor,1.);
 }`;

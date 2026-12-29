@@ -1,3 +1,4 @@
+import {corners,faces,quad} from '../blocks.js';
 import {harvestLog,splinters} from '../combat/harvest.js';
 import {stoneBody,moveStone,rockFloor,shove} from './dynamics.js';
 import {offset} from '../magic/coordinates.js';
@@ -48,8 +49,6 @@ void main(){
   if(betweenMageAndEye(czm_viewRotation*rock,mageWindow))discard;
   vec3 up=czm_model[2].xyz;
   vec3 n=normalize(cross(dFdx(rock),dFdy(rock)));
-  vec3 dome=normalize(mat3(czm_model)*local);
-  n=normalize(mix(n,dome,.20));
   float px=max(length(dFdx(rock)),length(dFdy(rock)));
   vec3 c=hdStone(detailPhase+rock,n,up,traits.x,px,normalize(-rock),traits.y,0.);
   c*=.58+.42*smoothstep(-.27,.46,local.z);
@@ -64,6 +63,37 @@ void main(){
   }
   out_FragColor=vec4(c*groundShadow(rock),1.);
 }`;
+
+// Sample both sides of the original stone and keep only exposed faces.
+export function voxelStone(mesh){
+  const step=.21,out=[],inverse=mesh.slice();
+  let reach=0;
+  for(let i=0;i<mesh.length;i+=9){
+    for(let j=0;j<9;j+=3){
+      reach=Math.max(reach,Math.abs(mesh[i+j]),Math.abs(mesh[i+j+1]));
+      inverse[i+j]=mesh[i+6-j];inverse[i+j+1]=mesh[i+7-j];inverse[i+j+2]=-mesh[i+8-j];
+    }
+  }
+  const n=Math.ceil(reach/step),columns=new Map(),key=(x,y)=>x+y*1024;
+  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){
+    const hi=stoneTop(mesh,i*step,j*step),lo=-stoneTop(inverse,i*step,j*step);
+    if(!Number.isFinite(hi-lo))continue;
+    columns.set(key(i,j),[i,j,Math.floor(lo/step)*step,Math.ceil(hi/step)*step]);
+  }
+  for(const [i,j,low,high] of columns.values()){
+    const x=i*step,y=j*step;
+    const v=corners(x,y,(low+high)/2,step,step,high-low);
+    quad(out,v,faces[0]);quad(out,v,faces[1]);
+    for(const [di,dj,f] of [[0,-1,2],[1,0,3],[0,1,4],[-1,0,5]]){
+      const near=columns.get(key(i+di,j+dj));
+      if(!near){quad(out,v,faces[f]);continue;}
+      const side=(a,b)=>{if(b>a)quad(out,corners(x,y,(a+b)/2,step,step,b-a),faces[f]);};
+      side(low,Math.min(high,near[2]));
+      side(Math.max(low,near[3]),high);
+    }
+  }
+  return out.length?new Float32Array(out):mesh;
+}
 
 export function decodeScree(buffer){
   const view=new DataView(buffer),meshes=[];
@@ -186,7 +216,7 @@ export function rubble(C,scene,inLake,field,ground){
   const off=globe.tileLoadProgressEvent.addEventListener(()=>changed=true);
   const ready=bytes('rocks/scree.bin').then(buffer=>{
     if(destroyed)return;
-    groups=decodeScree(buffer).map(mesh=>{
+    groups=decodeScree(buffer).map(voxelStone).map(mesh=>{
       const {vertex:shape,indexBuffer}=meshBuffers(C,context,mesh,3);
       const instances=C.Buffer.createVertexBuffer({context,sizeInBytes:32*1296,usage:C.BufferUsage.DYNAMIC_DRAW});
       const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[

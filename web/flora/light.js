@@ -1,4 +1,4 @@
-import {leafAtlas} from './leaves.js';
+import {transmission} from './particles.js';
 import {biomes} from './catalog.js';
 import {clamp} from '../world.js';
 
@@ -26,50 +26,61 @@ export function forestLight(C,context,woods,mobile){
   const uniforms={woodMap:woods.texture,woodWindow:woods.window,canopyShadow:shadow,
     canopyEye:new C.Cartesian3(),forestBasis:new C.Matrix3(),forestLight:new C.Cartesian4()};
   const light=uniforms.forestLight;
-  let previous,lastX,lastY;
-  function project(plan,sun,batches){
+  let previous,lastX,lastY,lastTime=-Infinity;
+  function project(plan,sun,batches,seconds,windAt,focus){
     C.Matrix4.getMatrix3(plan.inverse,uniforms.forestBasis);
     const s=C.Matrix3.multiplyByVector(uniforms.forestBasis,sun,new C.Cartesian3());
     const x=s.x/Math.max(.32,s.z),y=s.y/Math.max(.32,s.z);
-    if(previous===plan&&Math.hypot(x-lastX,y-lastY)<.018)return;
-    previous=plan;lastX=x;lastY=y;
+    if(previous===plan&&seconds-lastTime<(mobile?.19:.12)&&Math.hypot(x-lastX,y-lastY)<.018)return;
+    previous=plan;lastX=x;lastY=y;lastTime=seconds;
     const scale=n/112;
     ctx.setTransform(scale,0,0,scale,n/2,n/2);
     ctx.clearRect(-56,-56,112,112);
-    const atlas=leafAtlas();
     let cover=0;
-    function stamp(u,v,r,tile,opacity){
-      if(Math.abs(u)>56+r||Math.abs(v)>56+r)return;
-      ctx.globalAlpha=opacity;
-      ctx.drawImage(atlas,tile%4*256,Math.floor(tile/4)*256,256,256,u-r,v-r,2*r,2*r);
-    }
     for(const [key,b] of batches){
       if(key<0)continue;
       const species=biomes[Math.floor(key/20)].species[key%10];
       const tree=key%10<5,roots=b.roots;
       for(let i=0;i<roots.length;i+=8){
         if(b.gone?.has(i))continue;
-        const [u,v,z,h,a,,dry]=roots.subarray(i,i+7);
-        const r=h*species.width*.5;
-        const px=u-z*x,py=v-z*y;
-        if(tree&&Math.hypot(u,v)<30&&dry===0)cover+=r*r;
-        if(tree){
-          if(Math.abs(px)>60+h*3||Math.abs(py)>60+h*3)continue;
-          ctx.globalAlpha=.75;ctx.lineWidth=h*.041;ctx.lineCap='round';
-          ctx.beginPath();ctx.moveTo(px,py);
-          ctx.lineTo(px+h*(dry===2?Math.cos(a):-x*.67),py+h*(dry===2?Math.sin(a):-y*.67));ctx.stroke();
-          stamp(u,v,h*.086,1,.89);
-          if(dry)continue;
-          const ca=Math.cos(a),sa=Math.sin(a);
-          const stride=Math.max(1,Math.ceil(b.cards.length/32));
-          for(let j=0;j<b.cards.length;j+=stride){
-            const [dx,dy,dz,size,tile]=b.cards[j];
-            stamp(px+h*(ca*dx-sa*dy-x*dz),py+h*(sa*dx+ca*dy-y*dz),
-              size*h*Math.sqrt(stride),tile,.77);
+        const u=roots[i],v=roots[i+1],z=roots[i+2],h=roots[i+3],a=roots[i+4],dry=roots[i+6];
+        const px=u-z*x,py=v-z*y,r=h*species.width*.5;
+        const reach=dry===2?h*1.4:r+h*.23;
+        if(Math.abs(px-.5*h*x)>57+reach+.66*h*Math.abs(x)||
+           Math.abs(py-.5*h*y)>57+reach+.66*h*Math.abs(y))continue;
+        if(tree&&!dry&&u*u+v*v<900)cover+=r*r;
+        const c=Math.cos(a),s=Math.sin(a);
+        const wind=windAt?.(u-focus.x,v-focus.y);
+        const speed=Math.hypot(wind?.u||0,wind?.v||0);
+        const amp=Math.min(1,speed*.095)/Math.max(1,speed);
+        const t=clamp((h-1)*.25,0,1),flex=.18-.14*t*t*(3-2*t);
+        const driftX=(wind?.u||0)*amp*flex,driftY=(wind?.v||0)*amp*flex;
+        // Draw in the tree's own horizontal basis. Each projected box adds
+        // extinction to the same alpha channel, so overlapping crowns darken.
+        ctx.setTransform(scale*h*c,scale*h*s,-scale*h*s,scale*h*c,n/2+px*scale,n/2+py*scale);
+        const sx=x*c+y*s,sy=y*c-x*s;
+        for(const [bx,by,bz,width,depth,height,part,rho] of b.blocks){
+          if(dry&&part||part===2&&roots[i+5]<.902)continue;
+          const fallen=dry>1;
+          const dz=fallen?-bx+.05+bz*roots[i+7]:bz;
+          const bend=fallen?0:(.72+.28*Math.sin(a*2+seconds*1.83+3*bz))*bz*bz;
+          const dx=(fallen?bz:bx)-sx*dz+(driftX*c+driftY*s)*bend;
+          const dy=by-sy*dz+(driftY*c-driftX*s)*bend;
+          const w=fallen?height:width,d=depth,l=fallen?width:height;
+          const ox=Math.abs(sx)*l,oy=Math.abs(sy)*l;
+          if((w+ox)*scale*h<.38&&(d+oy)*scale*h<.38)continue;
+          ctx.globalAlpha=part===0?.96:1-transmission(rho,Math.min(1.8,.5+l*5));
+          // Extrude the footprint along the projected vertical edge.
+          const left=dx-(w+ox)*.5,bottom=dy-(d+oy)*.5;
+          if((ox+oy)*scale*h<1){
+            ctx.fillRect(left,bottom,w+ox,d+oy);
+          }else{
+            const low=sx*sy>=0?bottom:bottom+d+oy,sign=sx*sy>=0?1:-1;
+            ctx.beginPath();ctx.moveTo(left,low);ctx.lineTo(left+w,low);
+            ctx.lineTo(left+w+ox,low+sign*oy);ctx.lineTo(left+w+ox,low+sign*(d+oy));
+            ctx.lineTo(left+ox,low+sign*(d+oy));ctx.lineTo(left,low+sign*d);
+            ctx.closePath();ctx.fill();
           }
-        }else{
-          stamp(px-x*h*.48,py-y*h*.48,Math.max(.25,r*1.2),3,.89);
-          stamp(u,v,r*.66,0,.67);
         }
       }
     }
