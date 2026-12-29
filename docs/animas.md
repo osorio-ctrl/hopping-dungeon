@@ -4,7 +4,7 @@ En el [bestiario](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt
 
 En el [visor de Leviatham](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/leviatham?view=-11), elige una criatura en **Escolta fantasmal** y pulsa **Disipar** para probar el ciclo de agua. En el mapa, **Interceptar a la escolta** lleva a la maga a la ruta real de la ballena. Si está en órbita, el encuentro puede tardar hasta su descenso. La estela luminosa permite distinguir a las ánimas a kilómetros de distancia.
 
-Hasta seis ánimas salen de la formación y dos pueden perseguir simultáneamente a la maga. Los impactos quitan 2 de 100 puntos de vida a la maga y un 2,6 % de la vida inicial a un animal. La maga recupera vida tras ocho segundos sin recibir daño. Al agotarse su vida tiene cuatro segundos de recuperación. Las bolas de fuego y las rocas disipan un ánima en dos impactos, los demás proyectiles en tres. La simulación de gotas usa fuerzas de presión, viscosidad y gravedad en un volumen local. Tras dispersarse, cada ánima se recompone junto a la ballena.
+Hasta seis ánimas salen de la formación y dos pueden perseguir simultáneamente a la maga. Las mordidas tienen poca potencia, pero las heridas se acumulan si se repiten en el mismo lugar. El daño es localizado y las extremidades heridas afectan al movimiento. Para disipar un ánima con hechizos, abre una brecha y alcanza el núcleo vital. El número de impactos depende de dónde acierten. El núcleo es una regla de combate, incluso en especies sin corazón anatómico. La simulación de gotas usa fuerzas de presión, viscosidad y gravedad en un volumen local. Tras dispersarse, cada ánima se recompone junto a la ballena.
 
 ## Anatomía comparada
 

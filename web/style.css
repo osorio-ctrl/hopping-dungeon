@@ -355,8 +355,9 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 #diveGauge{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:none;color:#cef7ff;background:#07192c88;font:600 13px monospace;border-radius:12px;padding:4px 12px;letter-spacing:.04em}
 .clean #diveGauge,.in-menu #diveGauge{display:none}
 
-#guardLife{position:fixed;top:12%;left:50%;transform:translateX(-50%);background:#04182cde;color:#adfff4;padding:8px 14px;border:1px solid #57cece80;border-radius:9px;pointer-events:none;font:bold 13px monospace;white-space:pre}
-#guardLife.struck{color:#ffc2ba;border-color:#ff857b}
+#guardLife{position:fixed;top:calc(43px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#04182cde;color:#adfff4;padding:8px 14px;border:1px solid #57cece80;border-radius:9px;pointer-events:none;font:bold 13px monospace;white-space:pre}
+body:has(#guardLife:not([hidden])) #injuries{top:calc(85px + env(safe-area-inset-top))}
+.in-menu #guardLife,.clean #guardLife{display:none}
 #visitEscort{margin-top:6px;width:100%}
 
 #injuries{position:fixed;top:max(68px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:8;max-width:84vw;width:max-content;padding:8px 14px;border:1px solid #ef907d88;border-radius:10px;background:#190f22e6;color:#ffe5d4;font:600 13px/1.45 system-ui;text-align:center;pointer-events:none}
