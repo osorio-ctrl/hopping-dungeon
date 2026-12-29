@@ -135,7 +135,7 @@ export function advanceCell(c,utc){
       const mass=a.mass;
       a.mass*=Math.exp(-days*(s.water?.24:.14));
       c.fertility=Math.min(1,c.fertility+(mass-a.mass)*.08);
-    }else if(a.due&&utc>=a.due&&c.animals.length<145){
+    }else if(a.due&&utc>=a.due&&c.animals.length<145&&(s.body!=='penguin'||a.alt===0)){
       const id=c.key+'#'+c.serial++,r=seed(c.serial,a.born/day|0,74);
       const baby=animal(s.id==='emperor'?species['emperor-chick']:s,id,{lon:a.lon,lat:a.lat},utc,r,r>.5?1:0,true);
       baby.alt=a.alt;baby.depthReady=true;baby.entry=a.entry;
@@ -238,7 +238,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         }
         if(b.ragdoll)continue;
         if(t===s){
-          if(l<mateD&&a.sex!==b.sex&&!s.chick&&(s.body!=='penguin'||!shore?.water)&&rut&&!juvenile&&maturity(b,utc)>=1&&!a.due&&!b.due&&
+          if(l<mateD&&a.sex!==b.sex&&!s.chick&&(s.body!=='penguin'||!shore?.water&&b.alt===0)&&rut&&!juvenile&&maturity(b,utc)>=1&&!a.due&&!b.due&&
              a.cooldown<utc&&b.cooldown<utc&&a.energy>.48&&b.energy>.48&&a.mother!==b.id&&b.mother!==a.id&&
              (!a.mother||a.mother!==b.mother)){mate=b;mateD=l;}
           if(l<buddy&&b.herd===a.herd&&s.id!=='great-white-shark'&&!a.nightHunt){friend=b;buddy=l;}
@@ -446,7 +446,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
           if(s.body==='snake'&&wave<.24&&action==='respirar'){
             heading=Math.atan2(a.flowX,a.flowY);v=pace*.28;
           }
-          if(s.body==='penguin'&&a.entry&&a.energy>.84&&distance(a,a.home)>12&&action==='explorar'){
+          if(s.body==='penguin'&&a.entry&&(a.due&&utc>=a.due||a.energy>.84&&distance(a,a.home)>12)&&action==='explorar'){
             heading=toward(a,a.home);action='volver a la colonia';
           }
         }
@@ -470,7 +470,6 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     const rate=clamp(s.size*1.5,1,7);
     const dz=clamp(alt-a.alt,-dt*rate,dt*rate);
     a.alt+=dz;
-    if(s.bottom&&a.action==='huida'&&s.id==='dancer'&&action!=='huida')a.alt=alt;
     if(s.water)a.pitch=dry||s.bottom||passive||s.id==='seahorse'||s.id==='leafy-seadragon'?0:clamp(dz/Math.max(.01,dt*(a.speed+.8)),-.48,.48);
     if(v>0&&arrival===Infinity&&action!=='volver al agua')heading=Math.atan2(Math.sin(heading)+avoidX,Math.cos(heading)+avoidY);
     if(a.block>0&&!passive&&v>0){heading=a.detour;a.block-=dt;v=pace*.48;}

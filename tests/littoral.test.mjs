@@ -117,3 +117,13 @@ test('bottom walker, surface drifter, flying bird and deep angler remain separat
    if(id==='fanfin')assert(-a.alt>=waterBand(s,g)[0]);
  }
 });
+
+test('emperor hatching waits for a return to shore',()=>{
+ const p=cellAt(25,-70),c=seedCell(p,lookup(),0,60,false,utc);
+ const a=animal(species.emperor,'parent',p,utc,.52,0);
+ a.alt=-12;a.due=utc+day;c.animals=[a];
+ advanceCell(c,utc+day);assert.equal(c.animals.length,1);
+ a.alt=0;advanceCell(c,utc+day+100);
+ assert.equal(c.animals[1].kind,'emperor-chick');
+ assert.equal(c.animals[1].alt,0);
+});

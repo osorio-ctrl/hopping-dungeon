@@ -8,11 +8,11 @@ El hábitat, la región, la época y el grupo influyen en la presencia y el comp
 
 ## Catálogo de animales
 
-El mundo y el [bestiario marino](fauna-marina.md) comparten las 20 especies de cubos de `web/fauna/species.js`. Para inspeccionarlas abre **Bucear → Bestiario → Fauna marina → Catálogo**. Las miniaturas se dibujan a partir de las mismas mallas articuladas del mapa. Cada animal tiene dos niveles de detalle.
+El mundo y el [bestiario marino](fauna-marina.md) comparten las 49 fichas de `web/fauna/species.js`. Para inspeccionarlas abre **Bucear → Bestiario → Fauna marina → Catálogo**. Las miniaturas se dibujan a partir de las mismas mallas articuladas del mapa. Cada animal tiene dos niveles de detalle.
 
-Al cargar una celda se retiran los animales antiguos y sus objetivos de caza obsoletos. Los individuos conservados mantienen su identidad. Los lagos y el interior terrestre quedan sin animales hasta disponer de modelos propios. Las morsas pueden salir a la costa ártica. Leviatham se mantiene como jefe con su propio visor.
+Al cargar una celda se retiran los animales antiguos y sus objetivos de caza obsoletos. Los individuos conservados mantienen su identidad. Los lagos y el interior terrestre quedan sin animales hasta disponer de modelos propios. Las morsas pueden salir a la costa ártica. Los pingüinos adultos alternan tierra y agua, los polluelos permanecen en la colonia y el cocotero adulto vive en tierra. La tabla del bestiario distingue las profundidades de fondo y de nado, y señala los modelos con varias paletas. Leviatham se mantiene como jefe con su propio visor.
 
-Al incorporar otra especie, añade su geometría al generador de cubos, registra su hábitat y conducta y comprueba los dos niveles de detalle en el mapa y en el visor. Ejecuta `node --test tests/fauna.test.mjs tests/population.test.mjs tests/marine*.test.mjs` para verificar la correspondencia del catálogo con los archivos.
+Al incorporar otra especie, añade su geometría al generador de cubos, registra su hábitat y conducta y comprueba los dos niveles de detalle en el mapa y en el visor. Ejecuta `node --test tests/fauna.test.mjs tests/population.test.mjs tests/marine*.test.mjs tests/littoral.test.mjs` para verificar la correspondencia del catálogo con los archivos.
 
 ## Vegetación y hongos
 
