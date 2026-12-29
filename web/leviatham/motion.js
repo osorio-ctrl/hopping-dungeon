@@ -6,11 +6,11 @@ export const length=14400,spacing=200,count=length/spacing+1;
 const {cos,sin,abs,atan2,exp,PI}=Math;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const lag=(d,k)=>1-exp(-d*k);
-function frame(dir,roll){
- const side=unit(cross(dir,[0,1,0])),up=cross(side,dir);
+function frame(dir,roll,reference=[0,1,0]){
+ const side=unit(cross(dir,reference)),up=cross(side,dir);
  return [dir,add(mul(up,cos(roll)),side,sin(roll)),add(mul(side,cos(roll)),up,-sin(roll))];
 }
-function solveSpine(path,rolls,steer,incline,beat,spine){
+function solveSpine(path,rolls,steer,incline,beat,spine,guide=false){
   const positions=[path[0]];
   for(let i=1;i<count;i++){
     const t=i/(count-1),d=unit(sub(path[i],path[i-1])),[,up,side]=frame(d,rolls[i]);
@@ -21,7 +21,11 @@ function solveSpine(path,rolls,steer,incline,beat,spine){
   }
   for(let i=0;i<count;i++){
     const d=unit(sub(positions[Math.min(i+1,count-1)],positions[Math.max(i-1,0)]));
-    const [x,y,z]=frame(d,rolls[i]);
+    // Use the travelling path as the reference for the fin wave. A
+    // near-vertical fluke must not reverse the side axis at the pole.
+    const axis=guide?unit(sub(path[Math.min(i+1,count-1)],path[Math.max(i-1,0)])):null;
+    const up=guide?cross(cross(axis,[0,1,0]),axis):undefined;
+    const [x,y,z]=frame(d,rolls[i],up);
     spine.set([...x,0,...y,0,...z,0,...positions[i],1],i*16);
   }
 }
@@ -51,7 +55,7 @@ export function migratingSpine(){
      p[1]=prev[1]+spacing*(along*sin(h)+vertical*cos(h));
      p[2]=prev[2]+spacing*cos(b)*sin(yaw);
    }
-   solveSpine(path,rolls,steer,incline,beat,spine);
+   solveSpine(path,rolls,steer,incline,beat,spine,moving);
    if(moving){
      // Keep the followed point in the middle of the animal. A turn
      // bends the body around it instead of swinging the city off screen.
