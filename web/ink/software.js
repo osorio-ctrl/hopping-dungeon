@@ -108,11 +108,43 @@ export function software(canvas,model,blocks){
    }
    for(let i=0;i<count;i++){
      const j=touched[i],d=density[j];if(d<.025)continue;
-     const f=min(1,foam[j]/d),t=min(1,d*.85);
-     const dx=density[j+1]-density[j-1],dy=density[j+w]-density[j-w];
-     const l=(dx*.49+dy*.66+.068)/sqrt(.013+dx*dx+dy*dy);
-     const light=cam.grains?max(0,f)*135:145*f*f+max(0,l)**18*123+max(0,l)*25;
-     out[j]=rgb(3+light,(cam.grains?126:215-133*t)+light,238-37*t+light);
+     const f=min(1,foam[j]/d);
+     if(cam.grains){
+       const light=max(0,f)*135;
+       out[j]=rgb(3+light,126+light,238-37*min(1,d*.85)+light);
+       continue;
+     }
+     // Break up the specular grid on the lake, retaining individual drops.
+     const px=j%w,py=h-1-floor(j/w),time=sim.time;
+     const u=sin(px*.066+py*.14+time*1.42);
+     const v=sin(px*.041-py*.27+time*1.1+u*1.5);
+     const crest=sin(py*.56+px*.13-time*2.1+v*1.6);
+     const calm=min(1,max(0,(d-.21)/.34)),weight=.82-.66*calm;
+     const dx=((density[j+1]||0)-(density[j-1]||0))*weight+calm*(.023*u+.014*v);
+     const dy=((density[j+w]||0)-(density[j-w]||0))*weight+calm*(.042*v+.028*crest+.024*u);
+     const invNorm=1/sqrt(.013+dx*dx+dy*dy);
+     const l=max(0,(dx*.49+dy*.66+.068)*invNorm);
+     const bend=min(6,max(1,m*15))*invNorm;
+     const offset=j-Math.round(dx*bend)-w*Math.round(dy*bend);
+     const bed=density[offset]>.015 && depth[offset]>-1e9 && depth[j]>-1e9 ? base[offset]:base[j];
+     const thick=min(1.55,d*1.25);
+     const transmission=max(.0001,cam.clarity)**(.28+1.32*thick);
+     const t=min(1,thick*.88);
+     const reflection=.08+.32*(1-.114*invNorm)**2;
+     const spray=.83*max(0,(f-.36)/.64);
+     const shine=135*l**24;
+     const edge=min(1,(d-.006)/.104);
+     const k=edge*edge*(3-2*edge);
+     const through=k*(1-spray)*(1-reflection)*transmission;
+     const tint=k*(1-spray)*(1-reflection)*(1-transmission);
+     const skyWeight=k*(1-spray)*reflection;
+     const high=k*((1-spray)*shine+240*spray);
+     const here=base[j],a=1-k+.38*through,b=.62*through;
+     out[j]=rgb(
+       (here&255)*a+(bed&255)*b+(12-11*t)*tint+138*skyWeight+high+k*8*l,
+       ((here>>8)&255)*a+((bed>>8)&255)*b+(219-120*t)*tint+232*skyWeight+high+k*25*l,
+       ((here>>16)&255)*a+((bed>>16)&255)*b+(232-56*t)*tint+255*skyWeight+high+k*31*l
+     );
    }
    for(let i=0;i<count;i++)density[touched[i]]=foam[touched[i]]=0;
    ctx.putImageData(img,0,0);

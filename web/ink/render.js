@@ -114,7 +114,7 @@ const finalFS=`#version 300 es
 precision highp float;
 uniform sampler2D land,water;
 uniform vec2 viewport;
-uniform float ppm,clock;
+uniform float ppm,clock,clarity;
 uniform bool grains;
 in vec2 uv;
 out vec4 outColor;
@@ -147,16 +147,38 @@ void main(){
  if(d>.002){
    vec2 du=vec2(1.,0.)*clamp(ppm*8.,1.,4.)/viewport,dv=vec2(0.,du.x*viewport.x/viewport.y);
    vec2 slope=vec2(texture(water,uv-du).r-texture(water,uv+du).r,texture(water,uv-dv).r-texture(water,uv+dv).r);
-   float ripple=sin(uv.x*50.+uv.y*110.+clock*2.)*.035;
-   vec3 normal=normalize(vec3(slope.x,slope.y+ripple,.22));
+   // Suppress the regular highlights from packed particles, keeping thin
+   // droplets glossy. Two crossing ripples disturb the reflection.
+   vec2 pixel=gl_FragCoord.xy;
+   float u=sin(pixel.x*.066+pixel.y*.14+clock*1.42);
+   float v=sin(pixel.x*.041-pixel.y*.27+clock*1.1+u*1.5);
+   float crest=sin(pixel.y*.56+pixel.x*.13-clock*2.1+v*1.6);
+   float calm=smoothstep(.21,.55,d);
+   slope*=mix(.82,.16,calm);
+   slope+=calm*vec2(.044*u+.028*v,.081*v+.054*crest+.046*u);
+   vec3 normal=normalize(vec3(slope,.22));
    float light=dot(normal,normalize(vec3(.42,.64,.68)));
    float foam=clamp(waterData.g/d,0.,1.);
-   vec3 color=mix(vec3(.055,.86,.92),vec3(.0,.32,.67),smoothstep(.08,.88,d));
-   color+=vec3(.04,.16,.19)*light+.68*pow(max(light,0.),16.);
-   color=mix(color,vec3(.85,1.,1.),smoothstep(.32,1.,foam)*.88);
-   if(grains)color=mix(vec3(.05,.51,.87),vec3(.72,1.,1.),waterData.b/d);
-   float alpha=grains?smoothstep(.015,.1,d):smoothstep(.007,.082,d);
-   base=mix(base,color,.95*alpha);
+   if(grains){
+     vec3 color=mix(vec3(.05,.51,.87),vec3(.72,1.,1.),waterData.b/d);
+     base=mix(base,color,.95*smoothstep(.015,.1,d));
+   }else{
+     // Absorption increases with accumulated particle thickness.
+     float depth=clamp(.6*d+1.55*waterData.a,0.,1.55);
+     float passThrough=pow(max(.0001,clarity),.28+1.32*depth);
+     vec2 bent=uv+normal.xy*clamp(ppm*15.,1.,6.)/viewport;
+     vec4 bed=texture(land,bent);
+     vec3 behind=base;
+     if(bed.a>.5 && scene.a>.5 && texture(water,bent).r>.015)
+        behind=mix(base,bed.rgb,.62);
+     float fresnel=pow(1.-normal.z,2.);
+     vec3 tint=mix(vec3(.045,.86,.91),vec3(.005,.39,.69),smoothstep(.05,1.15,depth));
+     vec3 liquid=mix(tint,behind,passThrough);
+     liquid=mix(liquid,vec3(.54,.91,1.),.08+.32*fresnel);
+     liquid+=vec3(.03,.10,.12)*max(light,0.)+.53*pow(max(light,0.),24.);
+     liquid=mix(liquid,vec3(.83,.99,1.),smoothstep(.36,1.,foam)*.83);
+     base=mix(base,liquid,smoothstep(.006,.11,d));
+   }
  }
  outColor=vec4(base,1.);
 }`;
@@ -248,6 +270,7 @@ export function makeRenderer(canvas,model){
    gl.disable(gl.BLEND);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);
    gl.useProgram(final);gl.uniform1i(loc(final,'land'),0);gl.uniform1i(loc(final,'water'),2);
    gl.uniform1f(loc(final,'ppm'),ppm);gl.uniform1f(loc(final,'clock'),sim.time);
+   gl.uniform1f(loc(final,'clarity'),cam.clarity);
    gl.uniform1i(loc(final,'grains'),cam.grains);gl.uniform2f(loc(final,'viewport'),W,H);
    gl.drawArrays(gl.TRIANGLES,0,3);
  };

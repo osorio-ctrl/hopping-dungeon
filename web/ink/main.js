@@ -52,9 +52,11 @@ async function run(){
  function panel(open){settings.hidden=!open;$('config').setAttribute('aria-expanded',open)}
  $('config').onclick=()=>panel(settings.hidden);
  $('hide').onclick=()=>{panel(false);document.body.classList.toggle('clean')};
- for(const [k,id] of [['cohesion','cv'],['energy','tv'],['speed','sv']]){
+ for(const [k,id] of [['clarity','av'],['cohesion','cv'],['energy','tv'],['speed','sv']]){
    $(k).oninput=()=>{const v=+$(k).value;
-     if(k==='speed')speed=v/100;else sim[k]=v/100;
+     if(k==='clarity'){cam.clarity=v/100;dirty=true}
+     else if(k==='speed')speed=v/100;
+     else sim[k]=v/100;
      $(id).textContent=k==='speed'?speed.toLocaleString('es')+'×':v+' %';
    };$(k).oninput();
  }
