@@ -2,7 +2,8 @@ import {attitude} from './migration.js';
 import {speeds,beatRate,tiltFor,turnRate,bankGain,propagation,breach} from './flight.js';
 import {add,sub,mul,cross,unit} from './geometry.js';
 
-export const length=14400,spacing=200,count=length/spacing+1;
+import {whaleLength} from './scale.js';
+export const length=whaleLength,spacing=200,count=length/spacing+1;
 const {cos,sin,abs,atan2,exp,PI}=Math;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const lag=(d,k)=>1-exp(-d*k);

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100e21">
+<title>Polilla gigante · Hopping Dungeon</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffda96;--pale:#fff3d8;--dim:#cfc4e4;--edge:#e2cbff33}
+body{margin:0;height:100dvh;background:radial-gradient(ellipse at 50% 47%,#392d56 0%,#201b39 38%,#100e21 72%,#090915);font:14px system-ui;color:var(--pale);overflow:hidden;user-select:none}
+#sky,canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#sky{overflow:hidden}#sky i{position:absolute;width:2px;height:2px;background:#ffeccc;box-shadow:0 0 6px #e7cbff}
+canvas{cursor:grab;outline-offset:-4px}canvas:active{cursor:grabbing}
+header,footer{position:absolute;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+header{top:0;padding:clamp(18px,3vw,46px);background:linear-gradient(#08081ad9,transparent)}
+small{display:flex;gap:9px;align-items:center;color:var(--gold);text-transform:uppercase;font:600 11px monospace;letter-spacing:.19em}
+small:before{content:'';width:7px;height:7px;background:currentColor;transform:rotate(45deg);border:2px solid #21192f;outline:1px solid}
+h1{font:normal clamp(32px,3.65vw,65px)/1.04 Georgia,serif;margin:12px 0 7px}
+.sub{color:var(--dim);font:italic 17px Georgia,serif}.sub b{font:14px system-ui;color:var(--gold);margin:0 5px}
+nav,.row,.tools{display:flex;gap:6px;align-items:center;pointer-events:auto}
+button,a,select{font:600 13px system-ui;cursor:pointer;color:inherit;text-decoration:none;background:#17152ae0;border:1px solid var(--edge);border-radius:8px;min-height:39px;padding:0 14px;display:inline-grid;place-items:center;outline-color:var(--gold)}
+button:hover,a:hover,select:hover{background:#332744;border-color:#f5d998aa}
+button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#24152b}
+svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+footer{bottom:0;align-items:flex-end;padding:30px clamp(18px,3vw,46px);background:linear-gradient(transparent,#090818ee)}
+#variant{font:normal 26px Georgia,serif;margin-bottom:11px}#pattern{font:italic 15px Georgia;color:var(--dim);margin-left:9px}
+#swatches{gap:10px;padding:4px}
+#swatches button{min-height:0;width:31px;height:31px;border-radius:50%;padding:0;border:2px solid #171426;box-shadow:0 0 0 1px #ffffff44}
+#swatches button[aria-pressed=true]{outline:2px solid var(--gold);outline-offset:2px}
+#actions{position:absolute;left:50%;transform:translateX(-50%);flex-direction:column;gap:13px}
+#detail{color:var(--dim);font-size:12px;letter-spacing:.035em;text-shadow:0 2px 3px #0d0b1d}
+.tools button,header button{width:39px;padding:0;font-size:20px}
+.tools select{padding:0 6px}
+#err{position:absolute;inset:45% 8% auto;text-align:center;color:#ffe1af}
+[hidden]{display:none!important}
+@media(max-width:1060px){
+ footer{padding:18px 22px 77px;align-items:flex-end}#actions{width:100%;bottom:15px;gap:6px}
+ #variant{font-size:22px;margin-bottom:6px}#detail{display:none}
+}
+@media(max-width:680px){
+ header{padding:18px;display:block}small{font-size:9px;letter-spacing:.12em}
+ h1{margin:10px 0 5px}.sub{font-size:14px}
+ header nav{margin-top:12px}header a{font-size:12px;min-height:32px}
+ #face{position:absolute;right:15px;top:16px}
+ footer{padding:12px 13px 68px}#pattern{display:block;font-size:13px;margin:3px 0 0}
+ .tools{width:89px;flex-wrap:wrap;justify-content:end;gap:4px}
+ .tools select{width:82px;min-height:32px}
+ #actions .row{width:100%;padding:0 10px;justify-content:center;gap:4px}
+ #actions button{padding:0 2.2vw;font-size:12px}
+ #swatches{gap:6px}#swatches button{width:clamp(21px,6.8vw,29px);height:clamp(21px,6.8vw,29px)}
+}
+@media(max-height:510px){
+ header{padding:10px 16px;display:flex}h1{font-size:22px;margin:6px 0}.sub,#pattern,#detail{display:none}
+ footer{padding:10px 16px;flex-direction:row}#variant{font-size:16px;margin:0 0 3px}
+ #swatches{gap:6px}#swatches button{width:19px;height:19px}
+ #actions{bottom:8px;width:auto}button,a,select{font-size:11px;min-height:32px;padding:0 7px}
+ .tools{width:auto}.tools button,header button{width:32px}#face{position:static}
+}
+</style></head>
+<body>
+<div id="sky" aria-hidden="true"></div>
+<canvas tabindex="0" aria-label="Modelo 3D de la polilla. Arrastra para girar y usa la rueda o dos dedos para acercar."></canvas>
+<header>
+<div><small>Bestiario de jefes &nbsp; / &nbsp; Presa 01</small>
+<h1>Polilla gigante</h1>
+<div class="sub">Leviatham lechuza <b>✦</b> <span id="span"></span> de envergadura</div></div>
+<nav aria-label="Navegación">
+<a href="./leviatham.html">‹ &nbsp; Ballena</a>
+<a href="./index.html">Volver al mapa</a>
+<button id="face" aria-label="Ver rostro" title="Ver rostro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg></button>
+</nav></header>
+<footer>
+<div><div id="variant" aria-live="polite"><span id="name"></span><span id="pattern"></span></div><div id="swatches" class="row" role="group" aria-label="Color y patrón"></div></div>
+<nav id="actions" aria-label="Movimiento"><div id="detail">Arrastra para girar · Rueda para acercar</div>
+<div class="row"><button data-mode="0">Extender</button><button data-mode="1">Volar</button><button data-mode="2">Caminar</button><button data-mode="3">Trepar</button><button data-mode="4">Posarse</button></div>
+</nav>
+<div class="tools">
+<select id="rate" aria-label="Velocidad"><option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+<button id="pause" title="Pausar" aria-label="Pausar">Ⅱ</button>
+<button id="reset" title="Centrar" aria-label="Centrar">⟲</button>
+<button id="out" title="Alejar" aria-label="Alejar">−</button>
+<button id="in" title="Acercar" aria-label="Acercar">+</button>
+</div></footer>
+<div id="err" role="alert" hidden></div>
+<script type="module" src="./moth/viewer.js"></script>
+</body></html>

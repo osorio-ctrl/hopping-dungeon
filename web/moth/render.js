@@ -1,0 +1,157 @@
+// One instanced box stream for the coat and wings, one for legs and terrain.
+const vertex=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 corner;
+layout(location=1) in vec3 face;
+layout(location=2) in vec3 origin;
+layout(location=3) in vec3 a;
+layout(location=4) in vec3 b;
+layout(location=5) in vec3 c;
+layout(location=6) in vec4 pigment;
+uniform vec3 right,up,eye,focus;
+uniform float floorY,wallZ;
+uniform float radius,aspect,clock,flight,fold,pitch,breath,openPose;
+out vec3 color;
+out vec3 pos;
+flat out float terrain;
+mat2 rot(float t){float x=cos(t),y=sin(t);return mat2(x,y,-y,x);}
+void main(){
+ int id=int(pigment.w+.5);
+ vec3 p=origin+mat3(a,b,c)*corner;
+ vec3 n=normalize(mat3(normalize(a),normalize(b),normalize(c))*face);
+ float ao=1.,t=clock,s=sign(origin.x);
+ terrain=float(max(0,id-8));
+ if(id==1||id==2){
+   float rear=id==2?1.:0., x=abs(p.x)-4.;
+   float beat=sin(t*4.4-.46*rear-x*.012);
+   float phase=(.11+.055*sin(t*1.8+rear))*(1.-openPose)+flight*(.59*beat+.19);
+   float angle=phase*(1.-fold);
+   vec2 q=rot(angle)*vec2(x,p.y);
+   float span=max(0.,.34*x+.34*(p.z-5.)+rear*2.);
+   vec3 folded=vec3(s*(3.+span),8.+p.y-.47*span-.041*x,6.-.81*x+.58*(p.z-5.));
+   p=mix(vec3(s*(4.+q.x),q.y,p.z),folded,fold);
+   n.xy=rot(s*mix(angle,-.44,fold))*n.xy;
+   ao=(.77+.23*smoothstep(3.,18.,x))*(1.-.13*rear);
+   if(id==2)ao*=.82+.18*smoothstep(6.,16.,-p.z);
+ }else if(id==3||id==7){
+   float k=corner.x+.5;
+   p.z+=k*(.37*sin(t*3.+p.x*.31+p.z*.26)-flight*.65);
+   p.y+=k*(.28*cos(t*2.+origin.z)+flight*.64*sin(t*4.4+p.x*.14));
+   ao=.78+.22*k;
+ }
+ if(id==4||id==7||id==5){
+   if(id==5){
+     p.xy=rot(s*(.075*sin(t*2.1+s*.5)+flight*.06*sin(4.4*t)))*(p.xy-vec2(0,6))+vec2(0,6);
+     ao=.93;
+   }
+   p.yz=rot(.046*sin(1.75*t)-.07)*(p.yz-vec2(2,7))+vec2(2,7);
+ }
+ if(id<8){
+   p.y+=breath;
+   // Folded tips lag the thorax until they clear the floor. Rotate the
+   // entire sheet at its hinge so its rows stay joined through the turn.
+   float tilt=pitch;
+   if(id==1||id==2){
+     float gain=clamp((-floorY-9.)/60.,0.,1.);
+     tilt=min(pitch,1.570796*gain);
+   }else if((id==0||id==3)&&p.z<0.){
+     float gain=clamp((-floorY-8.)/32.,0.,1.);
+     tilt=mix(pitch,min(pitch,1.570796*gain),smoothstep(0.,18.,-p.z));
+   }
+   p.yz=rot(-tilt)*p.yz;
+   n.yz=rot(-tilt)*n.yz;
+   if(id==5)p.z=min(p.z,wallZ);
+ }
+ vec3 v=p-focus;
+ float d=dot(v,eye);
+ float w=1.-d/(radius*3.);
+ gl_Position=vec4(dot(v,right)/(radius*aspect),dot(v,up)/radius,-d/(radius*3.),w);
+ vec3 key=normalize(vec3(-.48,.88,.52));
+ vec3 light=vec3(.64,.63,.73)+vec3(.424,.39,.31)*max(0.,dot(n,key));
+ light+=vec3(.19,.17,.26)*max(0.,dot(n,normalize(vec3(.55,.3,-.75))));
+ float rim=pow(1.-abs(dot(n,eye)),4.);
+ color=pigment.rgb*light*ao+vec3(.075,.063,.1)*rim;
+ pos=p;
+}`;
+const fragment=`#version 300 es
+precision highp float;
+in vec3 color;
+in vec3 pos;
+flat in float terrain;
+uniform vec3 toes[6];
+uniform float pitch;
+uniform vec3 eye;
+out vec4 outColor;
+void main(){
+ vec3 rgb=color;
+ if(terrain>.5){
+   if(terrain>1.5?eye.z>.0:eye.y<.0)discard;
+   vec2 q=vec2(pos.x,pos.z*cos(pitch)+pos.y*sin(pitch));
+   float occlusion=.53*exp(-dot(q/vec2(16.,29.),q/vec2(16.,29.)));
+   for(int j=0;j<6;j++){
+     vec3 d=pos-toes[j];occlusion+=.56*exp(-dot(d,d)*.18);
+   }
+   rgb*=max(.18,1.-occlusion);
+   rgb=mix(rgb,vec3(.06,.053,.13),smoothstep(38.,114.,length(pos)));
+ }
+ outColor=vec4(rgb,1.);
+}`;
+
+export function renderer(canvas){
+ const gl=canvas.getContext('webgl2',{alpha:true,antialias:true});
+ if(!gl)throw Error('Activa WebGL 2 para ver la polilla.');
+ const program=gl.createProgram();
+ for(const [type,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+   const shader=gl.createShader(type);
+   gl.shaderSource(shader,src);gl.compileShader(shader);
+   if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+   gl.attachShader(program,shader);
+ }
+ gl.linkProgram(program);
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+ const cube=[];
+ for(let i=0;i<3;i++)for(const s of [-1,1])for(const k of [0,1,2,2,1,3]){
+   const v=[0,0,0],n=[0,0,0];n[i]=s;v[i]=s*.5;
+   v[(i+1)%3]=s*((k&1)-.5);v[(i+2)%3]=(k>>1)-.5;
+   cube.push(...v,...n);
+ }
+ const base=gl.createBuffer();
+ gl.bindBuffer(gl.ARRAY_BUFFER,base);
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(cube),gl.STATIC_DRAW);
+ function attrib(i,count,stride,offset,divisor){
+   gl.enableVertexAttribArray(i);
+   gl.vertexAttribPointer(i,count,gl.FLOAT,false,stride*4,offset*4);
+   gl.vertexAttribDivisor(i,divisor);
+ }
+ function stream(dynamic){
+   const vao=gl.createVertexArray(),buf=gl.createBuffer();
+   gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,base);
+   attrib(0,3,6,0,0);attrib(1,3,6,3,0);
+   gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+   for(let i=0;i<5;i++)attrib(i+2,i===4?4:3,16,i*3,1);
+   let count=0;
+   return data=>{
+     gl.bindVertexArray(vao);
+     if(data){
+       gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+       gl.bufferData(gl.ARRAY_BUFFER,data,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);count=data.length/16;
+     }
+     gl.drawArraysInstanced(gl.TRIANGLES,0,36,count);
+   };
+ }
+ const still=stream(false),motion=stream(true);
+ const locations=new Map();
+ return (model,extra,uniforms)=>{
+   const scale=Math.min(2,devicePixelRatio,2100/canvas.clientWidth);
+   const w=Math.round(canvas.clientWidth*scale),h=Math.round(canvas.clientHeight*scale);
+   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+   gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   for(const [name,value] of Object.entries({...uniforms,aspect:w/h})){
+     if(!locations.has(name))locations.set(name,gl.getUniformLocation(program,name));
+     const u=locations.get(name);
+     if(typeof value==='number')gl.uniform1f(u,value);else gl.uniform3fv(u,value);
+   }
+   still(model);motion(new Float32Array(extra));
+ };
+}

@@ -25,6 +25,8 @@ export function gameMenu(pause){
   toggle.onclick=()=>show(panel.hidden);
   $('resume').onclick=()=>show(false);
   panel.onclick=e=>{if(e.target===panel)show(false)};
+  $('whaleEntry').onclick=()=>location.assign('./leviatham.html');
+  $('mothEntry').onclick=()=>location.assign('./polilla.html');
   $('openMagic').onclick=()=>$('grimoire').click();
   $('writeMode').onclick=()=>$('aim').click();
   $('closeClimate').onclick=()=>$('weather').click();
