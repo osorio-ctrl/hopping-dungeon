@@ -1,3 +1,5 @@
+import {streetGlass} from './streets.js';
+import {glazing,surfaceLight} from './glazing.js';
 import {streetView,streetBlocks} from './streetView.js';
 import {streetMap,streetFrame} from './footing.js';
 import {leviathamGrid} from '../combat/volume.js';
@@ -33,16 +35,23 @@ ${cutGLSL}
 uniform vec3 centres[${count}];
 uniform vec3 tangents[${count}],dorsals[${count}];
 uniform float beat,clock;
+uniform vec3 visitor;
+${glazing}
 out vec4 paint;
 out vec3 edges;
 void main(){
  int layer=int(joint.z);
  vec2 attach=joint.xy;
  vec3 center=centre;
- if(wounded>.5&&layer!=6&&abs(attach.y)<=1.5&&missingBlock(whaleCuts,(centre.xzy+vec3(0.,5760.,1920.))/120.,0,ivec2(128,96))){
+ if(wounded>.5&&layer<14&&layer!=6&&abs(attach.y)<=1.5&&missingBlock(whaleCuts,(centre.xzy+vec3(0.,5760.,1920.))/120.,0,ivec2(128,96))){
    gl_Position=vec4(2.,2.,2.,1.);return;
  }
  mat3 basis=mat3(axisX,axisY,axisZ);
+ if(layer==19||layer==20){
+   vec3 slide=normalize(axisX)*sign(pigment.a);
+   vec3 door=center-slide*abs(pigment.a);
+   center+=slide*1.77*(1.-smoothstep(4.,7.,distance(door,visitor)));
+ }
  vec3 p=center+.5*basis*corner;
  ${moveIris}
  ${organs}
@@ -69,7 +78,9 @@ void main(){
  if(layer==4)light*=1.+contraction*.39;
  if(layer==1)light+=vec3(.015,.136,.159)*fres;
  edges=corner*(1.-abs(faceNormal));
- paint=vec4(light,layer==1?.46:1.);
+ float alpha=layer==1?.46:1.;
+ ${surfaceLight}
+ paint=vec4(light,alpha);
  gl_Position=czm_modelViewProjection*vec4(offset,1.);
  #endif
 }`;
@@ -82,7 +93,9 @@ void main(){
  out_FragColor=vec4(paint.rgb*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
 }`;
 function buffers(C,scene,model,uniformMap){
- const cube=[],inside=[],skin=[],street=[],trim=[];
+ const cube=[],inside=[],skin=[],street=[],trim=[],panes=[];
+ const visitor=new C.Cartesian3(-20000,0,0);
+ uniformMap.visitor=()=>visitor;
  for(let n=0;n<3;n++)for(const s of [-1,1]){
    for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
      const p=[0,0,0],normal=[0,0,0];
@@ -97,6 +110,10 @@ function buffers(C,scene,model,uniformMap){
    const data=layer===1?skin:lod===1?street:lod===2?trim:inside;
    for(let i=0;i<v.length;i+=18){
      if(layer===0&&Math.max(Math.abs(v[i+3]),Math.abs(v[i+7]),Math.abs(v[i+11]))<13)continue;
+     if(layer===6&&((Math.round(v[i+12]*255)<<16)|(Math.round(v[i+13]*255)<<8)|Math.round(v[i+14]*255))===streetGlass){
+       for(let k=0;k<18;k++)panes.push(v[i+k]);
+       panes.push(18);continue;
+     }
      for(let k=0;k<18;k++)data.push(v[i+k]);
      data.push(layer);
    }
@@ -122,6 +139,7 @@ function buffers(C,scene,model,uniformMap){
  // Keep these commands together so overlapping voxels never stack opacity.
  const solid=mesh(inside),shell=mesh(skin);
  const props=[street,trim].map(data=>pass(mesh(data),data.length/19));
+ if(panes.length)props.push(pass(mesh(panes),panes.length/19,{depthMask:false,blending:C.BlendingState.ALPHA_BLEND}));
  // Keep the exterior buffers intact for free flight. Only refresh nearby
  // street furniture after the player crosses a neighbourhood boundary.
  const nearby=[street,trim].map((data,i)=>{
@@ -142,9 +160,44 @@ function buffers(C,scene,model,uniformMap){
    pass(shell,skin.length/19,{depthTest:{enabled:true,func:C.DepthFunction.EQUAL},
      depthMask:false,blending:C.BlendingState.ALPHA_BLEND})
  ];
+ // Two instance batches for opaque furnishings and the translucent panes.
+ const rooms=[0,1].map(i=>({data:new Float32Array(19*1024),size:0,capacity:0}));
+ let last=[Infinity,Infinity,Infinity];
+ function drawRooms(q,homes,list){
+   if(!homes)return;
+   C.Cartesian3.fromElements(q.x,q.y,q.z,visitor);
+   if(Math.hypot(q.x-last[0],q.z-last[2])>3.8||Math.abs(q.y-last[1])>1.35){
+     last=[q.x,q.y,q.z];
+     for(const room of rooms)room.size=0;
+     homes.stream(q,(x,y,z,w,h,d,rgb,m=0,angle=0)=>{
+       const target=rooms[m===4||m===6?1:0],k=target.size;
+       if(k+19>target.data.length){
+         const larger=new Float32Array(target.data.length*2);
+         larger.set(target.data);target.data=larger;
+       }
+       const u=Math.cos(angle),v=Math.sin(angle),t=target.data;
+       t[k]=x;t[k+1]=y;t[k+2]=z;t[k+3]=w*u;t[k+5]=-w*v;t[k+7]=h;t[k+9]=d*v;t[k+11]=d*u;
+       t[k+12]=(rgb>>16)/255;t[k+13]=(rgb>>8&255)/255;t[k+14]=(rgb&255)/255;
+       t[k+15]=m>=5?((x*u-z*v)%5+5)%5-2.5:0;
+       t[k+16]=-1;t[k+18]=14+m;target.size+=19;
+     });
+     for(const room of rooms){
+       if(!room.size)continue;
+       if(room.capacity<room.size){
+         room.cmd?.vertexArray.destroy();
+         room.capacity=room.data.length;
+         room.gpu=C.Buffer.createVertexBuffer({context,sizeInBytes:4*room.capacity,usage:C.BufferUsage.DYNAMIC_DRAW});
+         room.cmd=pass(mesh(null,room.gpu),1,room===rooms[1]?{depthMask:false,blending:C.BlendingState.ALPHA_BLEND}:{});
+       }
+       room.gpu.copyFromArrayView(room.data.subarray(0,room.size));
+       room.cmd.instanceCount=room.size/19;
+     }
+   }
+   for(const room of rooms)if(room.size)list.push(room.cmd);
+ }
  const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume);
  const shadow=shadowPass(C,context,{source:vertex,attributes,draws:commands.slice(0,2)},gardens.island);
- return {commands,props,nearby,gardens,shadow,boundingVolume,modelMatrix,destroy(){shadow.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
+ return {commands,props,nearby,drawRooms,gardens,shadow,boundingVolume,modelMatrix,destroy(){shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
  const heading=p.heading-(p.yaw||0)*.72+2.13;
@@ -277,6 +330,8 @@ export function worldBoss(C,scene,water){
        list.push(inside);
        cmd.gardens.draw(list,station,distance,rider,streetView(C,boss,frame));
        list.push(depth,skin);
+       if(cmd.props[2])list.push(cmd.props[2]);
+       cmd.drawRooms(rider,boss.streets.homes,list);
        return;
      }
      frame.commandList.push(inside);
@@ -285,6 +340,7 @@ export function worldBoss(C,scene,water){
      if(cityRange<2100)frame.commandList.push(cmd.props[1]);
      cmd.gardens.draw(frame.commandList,station,distance);
      frame.commandList.push(depth,skin);
+     if(cityRange<2100&&cmd.props[2])frame.commandList.push(cmd.props[2]);
    }},
    isDestroyed:()=>disposed,destroy(){disposed=true;ink.destroy();sheet.destroy();cmd?.destroy();}});
  return boss;

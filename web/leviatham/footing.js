@@ -1,4 +1,6 @@
 import {add,mul,cross,unit} from './geometry.js';
+import {interiors} from './interiors.js';
+import {front} from './homes.js';
 import {advance} from '../mage/motion.js';
 
 const {sin,cos,min,max,abs,hypot,floor}=Math;
@@ -22,6 +24,7 @@ export function courseVector(p,[x,y,z]){
 // Keep overhead spans separate so the player can pass through an arch.
 export function streetMap(model){
  const cells=new Map(),{city}=model;
+ const homes=city.blocks&&interiors(city.blocks);
  for(const {layer,values:v} of model.batches){
    if(layer!==6)continue;
    for(let i=0;i<v.length;i+=18){
@@ -40,6 +43,8 @@ export function streetMap(model){
  }
  function sample(x,z,feet=1150,radius=.43){
    if(x<3001||x>5599||abs(z)>1299)return {height:Infinity};
+   const room=homes?.sample(x,z,feet,radius);
+   if(room)return room;
    let height=city.pavement(x,z),ceiling=Infinity;
    for(const b of cells.get(key(x,z))||[]){
      const dx=x-b.x,dz=z-b.z;
@@ -50,7 +55,14 @@ export function streetMap(model){
    if(!Number.isFinite(height)||height<1110)return {height:Infinity};
    return {height,ceiling};
  }
- return {sample,lanes:city.lanes};
+ // Measure the finished pavement, including raised kerbs and boardwalks.
+ if(homes)for(const p of homes.plots.slice(1)){
+   if(!homes.doors[p.entry])continue;
+   const q=front(p,2.64),rise=sample(q.x,q.z,p.base).height-p.base;
+   if(rise>.28&&rise<1.75)p.sill=rise;
+   if(rise<-.24&&rise>-2.45)homes.addPorch(p,-rise);
+ }
+ return {sample,homes,lanes:city.lanes};
 }
 
 export function passenger(offset=0){
@@ -97,7 +109,11 @@ export function deckCamera(C,camera,boss,state,pitch){
    const hit=boss.streets.sample(x,z,y,.2);
    if(hit.height+.24>y||hit.ceiling-.24<y){arm=max(.4,d-.35);break}
  }
- const focus=M.multiplyByTranslation(world,new V(0,0,pivot),new M());
+ // Keep the view clear when the follow camera meets a door or a low ceiling.
+ const indoor=boss.streets.homes?.room(q.x,q.z,q.y);
+ q.firstPerson=!!indoor&&(range<=7.5||arm<4.7);
+ if(q.firstPerson)arm=.08;
+ const focus=M.multiplyByTranslation(world,new V(0,0,q.firstPerson?3.13+state.body.lift:pivot),new M());
  camera.lookAtTransform(focus,new C.HeadingPitchRange(h,-pitch,arm));
  state.aimView={heading:h,pitch};
 }

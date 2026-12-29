@@ -1,3 +1,4 @@
+import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
 import {mobility,canCast} from './combat/injury.js';
@@ -284,7 +285,7 @@ async function boot(){
   }
   function unboard(){
     if(!state.deck)return;
-    const old=state.deck.home;
+    const old=state.deck.home;$('addresses').hidden=true;
     delete state.deck;Object.assign(state,old);
     state.body=locomotion();rig={};walking=null;goal=Math.log(state.range);
     $('boardCity').textContent='Caminar por Londres';
@@ -327,6 +328,54 @@ async function boot(){
     if(menu.open)menu.toggle();
   }
   $('boardCity').onclick=()=>boardCity();
+  const panel=$('addresses'),address=$('addressId'),category=$('addressType');
+  function visit(id=7,level=0){
+    if(!state.deck)boardCity();
+    if(!state.deck)return;
+    if(menu.open)menu.toggle();
+    state.deck.visit={id,level};
+  }
+  $('visitHomes').onclick=()=>visit();
+  $('hideAddresses').onclick=()=>{panel.hidden=true};
+  $('addressJump').onsubmit=e=>{e.preventDefault();address.blur();visit(+address.value)};
+  category.onchange=()=>{category.blur();visit(+category.value)};
+  function directory(){
+    const q=state.deck,homes=boss.streets.homes;
+    if(!homes||!q.visit&&panel.hidden)return;
+    if(!category.options.length){
+      address.max=homes.plots.length-1;
+      const seen=new Set();
+      for(const p of homes.plots.slice(1)){
+        if(seen.has(p.name)||p.cells.length<35||!p.stair)continue;
+        category.add(new Option(p.name,p.id));seen.add(p.name);
+      }
+    }
+    if(q.visit){
+      const p=homes.plots[q.visit.id]||homes.plots[3332]||homes.plots[1];
+      const level=clamp(q.visit.level,0,floorCount(p)-1);
+      Object.assign(q,front(p));
+      if(level){
+        const k=p.cells.find(i=>homes.room(X(i),Z(i),p.base+level*H)?.j===level);
+        if(k!=null){q.x=X(k);q.z=Z(k);q.y=p.base+level*H}
+      }
+      state.body=locomotion();state.travel=state.heading=q.travel;
+      state.range=6.8;zoom(Math.log(state.range));state.tilt=6;walking=null;
+      delete q.visit;panel.hidden=false;panel.dataset.current='';
+    }
+    const room=homes.room(q.x,q.z,q.y);
+    const number=room?.j??0,building=room?.p;
+    if(document.activeElement!==address&&building&&panel.dataset.current!==String(building.id)){
+      panel.dataset.current=address.value=building.id;
+      category.selectedIndex=Array.from(category.options).findIndex(o=>o.text===building.name);
+    }
+    const name=building?'P'+(number+1):'Calle';
+    if($('floorNo').textContent!==name)$('floorNo').textContent=name;
+    $('lowerFloor').disabled=!number;
+    $('higherFloor').disabled=!building||number+1>=floorCount(building);
+  }
+  for(const [button,d] of [['lowerFloor',-1],['higherFloor',1]])$(button).onclick=()=>{
+    const q=state.deck,r=boss.streets.homes.room(q.x,q.z,q.y);if(r)visit(r.p.id,r.j+d);
+  };
   function trackBoss(action){
     unboard();
     flight.toggle(true);
@@ -603,6 +652,7 @@ async function boot(){
         camera.lookAt(C.Cartesian3.fromDegrees(p.lon,p.lat,p.z),new C.HeadingPitchRange(p.heading,-.45,15000));
         return;
       }
+      directory();
       deckCamera(C,camera,boss,state,state.tilt*rad);
     }
     observe();
@@ -752,7 +802,10 @@ async function boot(){
         if(query.get('magia')==='1'&&!query.has('free')&&!spells.ui.aim&&!spells.ui.open){
           $('aim').click();$('spellnote').hidden=true;
         }
-        if(query.get('leviatham')==='ciudad')requestAnimationFrame(()=>boardCity(query.get('maniobra')));
+        if(query.get('leviatham')==='ciudad')requestAnimationFrame(()=>{
+          boardCity(query.get('maniobra'));
+          if(query.has('edificio'))visit(Number(query.get('edificio')));
+        });
         else if(query.get('leviatham')==='1')requestAnimationFrame(()=>trackBoss(query.get('maniobra')));
         else if(query.has('free'))requestAnimationFrame(()=>{
           if(state.free)return;

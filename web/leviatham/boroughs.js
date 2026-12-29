@@ -1,3 +1,4 @@
+import {planHomes} from './homes.js';
 import {lanes} from './lanes.js';
 // AccuCities TQ3280, CC BY-SA 4.0, see CREDITS.md. Sample the source
 // triangles in the whale's rest frame. Empty courtyards stay empty.
@@ -29,7 +30,7 @@ function project({points:p,indices:t},out){
 
 // Emit just the exposed faces. Adjacent, coplanar roof voxels form runs.
 // The fragment shader restores the individual brick edges and window bays.
-function masonry(g,heights,owner,plots){
+function masonry(g,heights,owner,plots,doors){
  // Count visible faces before allocating, avoiding a multi-million-value
  // JavaScript array and a second full copy on mobile.
  let count=0;
@@ -41,12 +42,12 @@ function masonry(g,heights,owner,plots){
  }
  const points=new Float32Array(count*44),indices=new Uint32Array(count*6);
  let cursor=0;
- function quad(x,z,w,d,low,high,col,kind,style,top){
+ function quad(x,z,w,d,low,high,col,kind,style,top,level=0,door=0){
    const start=cursor*4;
    for(let j=0;j<4;j++){
      const a=j===1||j===2,b=j>=2;
      points.set([x+(a?w:0),b?high:low,z+((high===low?b:a)?d:0),
-       (col>>16)/255,(col>>8&255)/255,(col&255)/255,kind,style,top,0,0],start*11+j*11);
+       (col>>16)/255,(col>>8&255)/255,(col&255)/255,kind,style,top,level,door],start*11+j*11);
    }
    indices.set([start,start+1,start+2,start,start+2,start+3],cursor++*6);
  }
@@ -63,7 +64,7 @@ function masonry(g,heights,owner,plots){
      const base=boundary?0:heights[i+dir]||0;
      if(base>=h)continue;
      quad(x+(dir===1?step:0),z+(dir===n?step:0),abs(dir)===n?step:0,abs(dir)===1?step:0,
-       base||1094,h,wall,10,style,h);
+       base||1094,h,wall,10,style,h,plots[owner[i]].base,doors[i]===dir?1:0);
    }
  }
  g.land.surface('Barrios · TQ3280',4300,-1,{points,indices},1300);
@@ -110,7 +111,7 @@ export function boroughs(g,parts){
    const style=floor(rand()*6),glass=peak>1250&&style%2===0;
    const plot={wall:glass?pick([0x80bcd2,0x7aa6d1,0x56bdb9]):pick(brick),
      roof:glass?0x385a83:pick(tiles),style:glass?6:style};
-   plots.push(plot);
+   plot.cells=cells;plots.push(plot);
    const base=round((sum/cells.length-1110)*(1.06+rand()*.36)/step)*step+1110;
    const axis=rand()<.5?1:n,mode=floor(rand()*5);
    let centre=start,depth=0;
@@ -152,7 +153,9 @@ export function boroughs(g,parts){
      }
    }
  }
- const faces=masonry(g,heights,owner,plots);
+ const blocks={plots,heights,owner,ground,green,road};
+ Object.assign(blocks,planHomes(blocks));
+ const faces=masonry(g,heights,owner,plots,blocks.doors);
  const stats=skyline(g,towers);
  let trees=0;
  // Replace the FBX crowns with the very same temperate species as on Earth.
@@ -196,5 +199,5 @@ export function boroughs(g,parts){
    const a=k+Math.sign(u),b=k+n*Math.sign(v);
    return (1-abs(v))*(y+abs(u)*(adjacent(a)-y))+abs(v)*(adjacent(b)+abs(u)*(adjacent(b+a-k)-adjacent(b)));
  }
- return {pavement,obstacle,lanes:paths,plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
+ return {blocks,pavement,obstacle,lanes:paths,plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
 }

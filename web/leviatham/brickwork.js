@@ -6,7 +6,7 @@ float brickNoise(vec2 p){
  q+=dot(q,q.yzx+33.33);
  return fract((q.x+q.y)*q.z);
 }
-vec3 londonBlocks(vec3 p,vec3 N,vec3 tint,int matKind,vec2 spec,vec3 sun){
+vec3 londonBlocks(vec3 p,vec3 N,vec3 tint,int matKind,vec4 spec,vec3 sun,vec3 V){
  vec2 plane=abs(N.y)>.6?p.xz:vec2(abs(N.x)>.6?p.z:p.x,p.y);
  vec3 col=tint;
  float scale=max(length(dFdx(plane)),length(dFdy(plane)));
@@ -15,20 +15,22 @@ vec3 londonBlocks(vec3 p,vec3 N,vec3 tint,int matKind,vec2 spec,vec3 sun){
  float lamp=0.;
  if(matKind==10){
    float bay=plane.x/5.;
-   float story=(p.y-1110.)/10.;
+   float story=(p.y-spec.z)/8.;
    vec2 uv=fract(vec2(bay,story));
    vec2 id=floor(vec2(bay,story));
    float rnd=brickNoise(id+floor(p.xz*.2+.01));
    vec2 frame=abs(uv-.5);
    bool glass=spec.x>5.5;
    float top=spec.y-p.y;
-   float edge=glass?.436:(spec.x<2.?.30:.354);
-   float height=glass?.4:(spec.x<3.?.275:.344);
+   float edge=glass?.463:.366;
+   float height=glass?.423:.30;
    float grout=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
    col*=.89+.16*brickNoise(id)+.09*step(.5,uv.y);
    if(grout<.038)col*=.72;
    if(uv.y>.90)col=mix(col,vec3(1.,.79,.61),.32);
-   if(top<3.2){
+   if(spec.w>.5&&story>=0.&&story<.63&&frame.x<.34){
+     col=vec3(.47,.245,.15);
+   }else if(top<.64){
      col=top<1.6?vec3(.27,.24,.37):vec3(.99,.79,.58);
    }else if(frame.x<edge&&frame.y<height){
      col=vec3(.14,.135,.235);
@@ -36,6 +38,8 @@ vec3 londonBlocks(vec3 p,vec3 N,vec3 tint,int matKind,vec2 spec,vec3 sun){
        bool warm=rnd>.674;
        col=warm?mix(vec3(1.,.56,.245),vec3(1.,.88,.49),step(.51,uv.y)):
          mix(vec3(.135,.226,.366),vec3(.35,.67,.76),.23+.69*uv.y);
+       vec4 pane=londonGlass(col,dot(N,V),reflect(-V,N).y,plane.x*.09+p.y*.063);
+       col=mix(col,pane.rgb,pane.a);
        if(!glass&&(frame.x<.032||abs(uv.y-.61)<.023))col*=.47;
        else if(warm)lamp=1.;
      }

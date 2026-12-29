@@ -1,4 +1,5 @@
 import {foamVolume} from '../water/aeration.js';
+import {openings,glazing} from './glazing.js';
 import {brickwork} from './brickwork.js';
 import {waterLighting} from '../anywater/lighting.js';
 // Same surface and botanical materials in WebGL and Cesium. Only the
@@ -108,6 +109,8 @@ export function landFragment(globe){
  flat in int kind;
  ${waterLighting}
  ${foamVolume}
+ ${glazing}
+ ${globe?'uniform vec3 roomEye;':''}
  ${brickwork}
  void main(){
    vec3 col=tint;
@@ -133,9 +136,10 @@ export function landFragment(globe){
      col*=light*(.68+.47*grain);
      col+=vec3(.04,.065,.091)*(1.-N.y);
      }else{
-       if(kind>=10)col=londonBlocks(chart,N,col,kind,detail.xy,sun);
+       if(kind>=10)col=londonBlocks(chart,N,col,kind,detail,sun,V);
        else col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
      }
+     ${globe?openings:''}
    }else if(kind==4){
      if(detail.z<.02)discard;
      vec2 waterPos=chart.xz*.09;

@@ -95,7 +95,8 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    sampler:new C.Sampler({wrapS:C.TextureWrap.REPEAT,wrapT:C.TextureWrap.REPEAT,
      minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
  tile.generateMipmap();
- const uniformMap={...uniforms,leafSheet:()=>sheet,waterTile:()=>tile};
+ const roomEye=new C.Cartesian3(-20000,0,0);
+ const uniformMap={...uniforms,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:false,
    blending:C.BlendingState.ALPHA_BLEND,cull:{enabled:false}});
@@ -125,6 +126,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>castsIsland(p)).map(b=>b.cmd)},
    flow,cars,
    draw(list,station,distance,q,visible){
+     C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
      if(distance>52000)return;
      for(const batch of batches){
        const {p,cmd,plants,tiles,runs}=batch;

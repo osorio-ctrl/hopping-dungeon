@@ -3,6 +3,8 @@ import {random} from './body.js';
 const {cos,sin,PI,abs,min,max,round,floor}=Math;
 const iron=0x273049,slate=0x414668,stone=0xe9c89d,ivory=0xffe7bd,brass=0xf3a840,
  copper=0x27757a,blue=0x285093,red=0xd42d43,pane=0x254669,glow=0xffcf68,wood=0xa3523d;
+// Reuse the same pane swatch for the kiosks and historic tower trim.
+export const streetGlass=pane;
 const sides=[-1,1];
 function local(g,x,y,z,a=0){
  const c=cos(a),s=sin(a);
@@ -202,19 +204,14 @@ export function skyline(g,candidates){
  bridge(g);
  g.group('The Shard · agujas de cristal');
  const b=local(g,5350,1124,983);
- // Split glass blades, with different inclinations and broken tips.
+ // Split glass crown above the stepped office floors.
  for(let j=0;j<4;j++){
-   const a=j*PI/2+.3;
-   for(let k=0;k<68-j*5;k++){
-     const t=k/68,r=55*(1-t)+9,w=134*(1-t)+11,y=k*12;
-     const x=cos(a)*r+15*t,z=sin(a)*r-14*t;
-     b(x,y+6,z,27,12.3,w,[0x4f94b6,0x75ccd3,0x48759f,0x92d1de][j],0,-a);
-     b(x,y+11,z,28,1.8,w+2,k%6===0?ivory:0x30557f,0,-a);
-     for(const side of sides)b(x+side*sin(a)*w/2,y+6,z-side*cos(a)*w/2,29,13,4,ivory,.35,-a);
-     for(let p=-3;p<=3;p++)if((p+3*k+j)%5===0)b(x+14*cos(a)-p*sin(a)*w/8,y+6,z+14*sin(a)+p*cos(a)*w/8,2,5,w/9,glow,1,-a);
+   const a=.3+j*PI/2;
+   for(let k=0;k<26-j*3;k++){
+     const r=7-k*.24;
+     b(12*cos(a),778+2*k,12*sin(a),r,2.15,r*1.5,k%4?0x84d4e5:ivory,.3,-a);
    }
  }
- b(0,17,0,172,59,180,0x38607a);
  const chosen=[];
  for(const t of candidates.sort((a,b)=>b.r-a.r)){
    const {x,y,z,r}=t;
@@ -261,7 +258,7 @@ function lettering(b,word,x,y,z){
 }
 export function embankment(g){
  g.group('Paseo · London Bridge');g.layer=6;g.detail=0;
- const b=local(g,5308,1127,-278,-.15);
+ const b=local(g,5308,1127,-278,0);
  b(0,-13,0,186,25,87,0x735166);b(0,-2,0,188,3,89,stone);
  for(let i=-9;i<=9;i++){
    b(i*10,-10,43,3.5,21,4,slate);
@@ -279,52 +276,15 @@ export function embankment(g){
  }
  for(let i=-14;i<=14;i++)b(i*6,.13,17,3.1,.3,.57,ivory);
  for(let j=0;j<4;j++){
-   const x=j*43-65,w=39,h=[52,72,58,44][j],paint=[copper,0xa43349,blue,0x794967][j],roof=[slate,copper,0x87394d,0x545985][j];
+   const x=j*45-75.5,w=35,h=[52,72,58,44][j],paint=[copper,0xa43349,blue,0x794967][j],roof=[slate,copper,0x87394d,0x545985][j];
    const label=['TEA','PUB','INK','BOOKS'][j];
    g.detail=0;
-   b(x,h/2,-27,w,h,32,[0xffd4a8,0xd67b59,0xf4af79,0xe5a28b][j]);
-   for(let k=0;k<10;k++)b(x,h+1+k*2,-27,w+4-4*k,2.1,35,k%3===0?paint:roof);
+   for(let k=0;k<10;k++)b(x,h+1+k*2,-27,w+4-3.6*k,2.1,35,k%3===0?paint:roof);
    b(x+12,h+10,-30,5,24,6,wood);b(x+12,h+22,-30,6,2,7,stone);
-   b(x,8.5,-10,w+1,17,3,paint);
-   b(x,15,-7.9,w,6,1.4,iron);lettering(b,label,x,15,-6.98);
-   b(x,5.1,-8,6.5,10,1.5,wood);b(x,6.8,-7.17,4,5,.38,pane);b(x+2,4,-7,.75,.74,.68,brass);
-   g.detail=1;
-   b(x,1.72,-7.11,4.6,2.2,.35,0x7b3941);b(x,3,-7,2,.32,.48,brass);
-   b(x,7,-6.9,.32,4.5,.47,iron);b(x,6.7,-6.9,4.25,.31,.47,iron);
-   for(const s of sides){
-     b(x+s*11.7,5.5,-8,12,7.5,1,glow,.99);
-     for(let k=-2;k<=2;k++)b(x+s*11.7+k*2.53,5.5,-7.3,.46,8,.72,iron);
-     b(x+s*11.7,6.73,-7.19,12,.58,.56,iron);
-     b(x+s*18.4,9,-8,1.64,18,2,brass);
-     b(x+s*11.7,2.28,-6.79,12,.6,2.4,wood);
-     for(let q=-2;q<=2;q++){
-       const u=x+s*11.7+2*q,ht=1.45+rand()*1.24;
-       if(j===1){
-         const col=rand()<.5?0x5b392e:0x155248;
-         b(u,3.55,-6.78,1.37,2,1,col);b(u,4.85,-6.78,.61,.89,.6,col);
-         b(u,5.32,-6.78,.75,.28,.74,brass);b(u,3.4,-6.18,1.06,.81,.22,ivory);
-       }else if(j===0){
-         b(u,3.31,-6.78,1.47,1.47,1.38,q%2?ivory:paint);b(u,4.07,-6.78,1.69,.23,1.58,brass);
-       }else{
-         b(u,2.54+ht/2,-6.77,1.5,ht,1.45,[wood,red,blue,copper,slate][q+2]);b(u,3.19,-6,.96,.3,.16,brass);
-       }
-     }
-   }
-   for(let k=-8;k<=8;k++)for(let t=0;t<4;t++)b(x+k*2.31,11.85-t*.84,-7+t*1.21,2.33,1,1.42,k%2?ivory:paint);
-   for(let k=0;k<floor((h-18)/11);k++){
-     const u=24+k*11;
-     b(x,u-5,-10.86,40,1.5,2.3,stone);
-     for(let q=-1;q<=1;q++){
-       const l=x+q*12;
-       b(l,u,-10.8,8.3,9.3,1,ivory);b(l,u,-10,6.6,7.6,1,iron);
-       for(const s of sides)for(const v of sides)b(l+s*1.6,u+v*1.84,-9.32,2.54,3,.4,rand()<.48?glow:pane,.75);
-       b(l,u-4.15,-9,9,1.26,3,paint);
-       if((q+j+k)%3===0){
-         b(l,u-3.32,-8.5,7,1.5,2,wood);
-         for(let m=-2;m<=2;m++)g.land.plant(45+(m+2)%4,5308+cos(.15)*(l+m)-sin(.15)*(-8.5),1127+u-2.8,-278+sin(.15)*(l+m)-cos(.15)*8.5,2.5,rand()*PI,-1);
-       }
-     }
-   }
+   b(x,7,-11.4,w,1.8,1.4,paint);
+   b(x,10,-11.4,w,5,1.4,iron);lettering(b,label,x,10,-10.5);
+   for(const sign of sides)b(x+sign*17,6,-11.5,.68,12,.8,paint);
+   for(let k=-8;k<=8;k++)for(let t=0;t<4;t++)b(x+k*2.04,7.65-t*.37,-11+t*1.21,2.06,.56,1.42,k%2?ivory:paint);
  }
  for(let i=-3;i<=3;i++){
    lamp(b,i*26,35);lamp(b,i*26,1);

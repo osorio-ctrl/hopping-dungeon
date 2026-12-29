@@ -359,7 +359,17 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 body:has(#guardLife:not([hidden])) #injuries{top:calc(85px + env(safe-area-inset-top))}
 .in-menu #guardLife,.clean #guardLife{display:none}
 #boardCity{color:#abfff2;border-color:#79d8d399}
-#boardCity,#visitEscort{margin-top:6px;width:100%}
+#addresses:not([hidden]){position:fixed;display:flex;gap:4px;align-items:center;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);padding:5px;background:#081929ed;border:1px solid #93dfda66;box-shadow:0 4px 16px #07152055;border-radius:11px;z-index:4;color:#fff4d4;font:bold 12px system-ui;max-width:94vw}
+#addresses :is(input,button,select){color:#a7f8eb;background:#132f41;font:600 13px system-ui;height:34px;border-radius:6px;border:1px solid #477087;padding:0 8px;cursor:pointer}
+#addresses form{display:flex;gap:2px}#addresses input{width:58px;padding:0 4px;box-sizing:border-box;appearance:textfield}
+#addresses select{max-width:135px;min-width:0}
+#addresses output{min-width:27px;text-align:center}
+#addresses button:disabled{opacity:.38}
+#addresses input::-webkit-inner-spin-button{display:none}
+.in-menu #addresses:not([hidden]),.clean #addresses:not([hidden]){display:none}
+#visitHomes{color:#ffe0a7}
+@media(max-width:640px){#addresses:not([hidden]){top:calc(64px + env(safe-area-inset-top));width:max-content}#addresses select{max-width:27vw}#addresses :is(button,select){padding:0 5px}}
+#boardCity,#visitHomes,#visitEscort{margin-top:6px;width:100%}
 
 #injuries{position:fixed;top:max(68px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:8;max-width:84vw;width:max-content;padding:8px 14px;border:1px solid #ef907d88;border-radius:10px;background:#190f22e6;color:#ffe5d4;font:600 13px/1.45 system-ui;text-align:center;pointer-events:none}
 #injuries button{pointer-events:auto;margin-left:12px;color:#fff;background:#842943;border:1px solid #fd929d;border-radius:6px;padding:6px 12px;cursor:pointer}
