@@ -1,3 +1,4 @@
+import {hydraulics} from './hydraulics.js';
 import {leafPixels} from '../flora/leaves.js';
 import {waves} from './waves.js';
 import {attributes,landVertex,landFragment} from './landMaterial.js';
@@ -7,6 +8,8 @@ import {withinPatch} from './landscape.js';
 const layout=[[3,0],[4,3],[4,7],[4,0],[2,4]];
 
 export function gardenViewer(gl,model,program,camera,bones){
+ const flow=hydraulics(model);
+ let last=0;
  const header='#version 300 es\n'+camera;
  const shader=program(gl,header+landVertex(false),header+landFragment(false));
  gl.uniformBlockBinding(shader,gl.getUniformBlockIndex(shader,'Spine'),0);
@@ -23,15 +26,15 @@ export function gardenViewer(gl,model,program,camera,bones){
  gl.uniform1i(gl.getUniformLocation(shader,'riverSlopes'),3);
  gl.uniform1f(gl.getUniformLocation(shader,'rippleStrength'),.94);
  const slots=Object.keys(attributes).map(key=>gl.getAttribLocation(shader,key));
- function buffer(data,type=gl.ARRAY_BUFFER){
+ function buffer(data,type=gl.ARRAY_BUFFER,dynamic=false){
    const buf=gl.createBuffer();gl.bindBuffer(type,buf);
-   gl.bufferData(type,data,gl.STATIC_DRAW);return buf;
+   gl.bufferData(type,data,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return buf;
  }
  const meshes=new Map(),instances=new Map();
  const batches=model.landscape.map(p=>{
    const {mesh,roots}=p;
    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-   if(!meshes.has(mesh))meshes.set(mesh,buffer(mesh.points));
+   if(!meshes.has(mesh))meshes.set(mesh,buffer(mesh.points,gl.ARRAY_BUFFER,p.dynamic));
    if(!instances.has(roots))instances.set(roots,buffer(roots));
    layout.forEach(([n,offset],i)=>{
      const instanced=i>2,slot=slots[i];
@@ -44,19 +47,27 @@ export function gardenViewer(gl,model,program,camera,bones){
    gl.bindVertexArray(null);
    return {p,vao};
  });
- return (use,station,range)=>{
+ return (use,station,range,actor,cut)=>{
+   flow.update(actor.time-last,actor.spine);last=actor.time;
+   if(cut)return;
    use(shader);gl.disable(gl.CULL_FACE);
    for(const {p,vao} of batches){
-     if(!withinPatch(p,station,range))continue;
+     if(!withinPatch(p,station,range)||p.count===0)continue;
+     if(p.dynamic&&p.uploaded!==flow.version){
+       gl.bindBuffer(gl.ARRAY_BUFFER,meshes.get(p.mesh));
+       gl.bufferSubData(gl.ARRAY_BUFFER,0,p.mesh.points,0,p.mesh.indices?p.mesh.points.length:p.count*11);
+       p.uploaded=flow.version;
+     }
      gl.bindVertexArray(vao);
      if(p.mesh.indices)gl.drawElementsInstanced(gl.TRIANGLES,p.mesh.indices.length,gl.UNSIGNED_INT,0,p.roots.length/6);
-     else gl.drawArraysInstanced(gl.TRIANGLES,0,p.mesh.points.length/11,p.roots.length/6);
+     else gl.drawArraysInstanced(gl.TRIANGLES,0,p.count??p.mesh.points.length/11,p.roots.length/6);
    }
    gl.enable(gl.CULL_FACE);
  };
 }
 
 export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume){
+ const flow=hydraulics(model);
  const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:landVertex(true),
    fragmentShaderSource:landFragment(true),attributeLocations:attributes});
  const sheet=new C.Texture({context,source:{arrayBufferView:leafPixels(),width:1024,height:1024},
@@ -74,9 +85,9 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
  const uniformMap={...uniforms,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const buffers=new Map();
- function buffer(data){
+ function buffer(data,dynamic=false){
    if(!buffers.has(data))buffers.set(data,C.Buffer.createVertexBuffer({context,
-      usage:C.BufferUsage.STATIC_DRAW,typedArray:data}));
+      usage:dynamic?C.BufferUsage.DYNAMIC_DRAW:C.BufferUsage.STATIC_DRAW,typedArray:data}));
    return buffers.get(data);
  }
  const batches=model.landscape.map(p=>{
@@ -84,16 +95,25 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    const indexBuffer=mesh.indices?C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
      typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;
    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout.map(([n,offset],index)=>({
-     index,vertexBuffer:buffer(index>2?roots:mesh.points),componentDatatype:C.ComponentDatatype.FLOAT,
+     index,vertexBuffer:buffer(index>2?roots:mesh.points,p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?24:44,instanceDivisor:index>2?1:0}))});
    const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:roots.length/6});
    return {p,cmd};
  });
  return {
+   flow,
    draw(list,station,distance){
      if(distance>52000)return;
-     for(const {p,cmd} of batches)if(withinPatch(p,station,distance))list.push(cmd);
+     for(const {p,cmd} of batches)if(withinPatch(p,station,distance)&&p.count!==0){
+       if(p.dynamic&&p.uploaded!==flow.version){
+         const data=p.mesh.points;
+         cmd.count=p.count;
+         buffers.get(data).copyFromArrayView(p.mesh.indices?data:data.subarray(0,p.count*11));
+         p.uploaded=flow.version;
+       }
+       list.push(cmd);
+     }
    },
    destroy(){
      for(const {cmd} of batches)cmd.vertexArray.destroy();

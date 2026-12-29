@@ -133,6 +133,18 @@ export function surf(heights,distances,n,dx,start=0){
       wet[i]=Math.max(wet[i]*.992,Math.min(1,depth[i]*12));
     }
   }
+  function inject(packets){
+    if(!packets)return;
+    for(const [i,m3,u,v] of packets){
+      if(i<0||i>=count||!Number.isFinite(m3+u+v))continue;
+      const dh=Math.max(-depth[i],m3/(dx*dx));
+      depth[i]+=dh;
+      if(dh<=0)continue;
+      const f=dh/depth[i];
+      east[i]+=f*(clamp(u,-6,6)-east[i]);north[i]+=f*(clamp(v,-6,6)-north[i]);
+      foam[i]=Math.min(1,foam[i]+f*Math.hypot(u,v)*.1);
+    }
+  }
   function encode(){
     for(let i=0;i<count;i++){
       pixels[4*i]=depth[i]*128;
@@ -142,5 +154,5 @@ export function surf(heights,distances,n,dx,start=0){
     }
     return new Uint8Array(pixels.buffer);
   }
-  return {step,dt,encode,setWind,setSamples,restore,depth,foam,bed,wet,east,north,get time(){return time;}};
+  return {inject,step,dt,encode,setWind,setSamples,restore,depth,foam,bed,wet,east,north,get time(){return time;}};
 }

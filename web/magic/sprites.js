@@ -1,3 +1,4 @@
+import {waterScreen} from '../water/screen.js';
 import {lightUniforms,fireSource} from './surface.js';
 import {offset,point} from './field.js';
 import {flameAlpha} from './combustion.js';
@@ -87,6 +88,7 @@ void main(){
 }`;
 
 export function sprites(C,scene,simulation){
+  const renderLiquid=waterScreen(C,scene,simulation);
   const cap=6400,data=new Float32Array(cap*8),context=scene.context;
   const buffer=C.Buffer.createVertexBuffer({context,sizeInBytes:data.byteLength,usage:C.BufferUsage.STREAM_DRAW});
   const va=new C.VertexArray({context,attributes:[0,1].map(index=>({index,vertexBuffer:buffer,
@@ -122,6 +124,7 @@ export function sprites(C,scene,simulation){
   },destroy(){va.destroy();program.destroy()}});
   return function render(focus,h,casts,glow){
     count=0;
+    const smooth=renderLiquid(focus);
     const anchor=simulation.anchor;
     if(!anchor||focus.range>500||!Number.isFinite(h))return;
     const [ox,oy]=offset(focus,anchor);
@@ -130,6 +133,16 @@ export function sprites(C,scene,simulation){
     function add(x,y,z,r,k,t,a,f){
       if(a<.002||r<=0||count>=cap||!Number.isFinite(x+y+z+r))return;
       data.set([x+ox,y+oy,z-h,r,k,t,a,f],8*count++);
+    }
+    // Devices without float attachments still see the stored liquid.
+    if(!smooth&&simulation.water.active){
+      const w=simulation.water,{nx,bed,h:depth,ice}=w.grid;
+      const [dx,dy]=offset(anchor,w.anchor);
+      for(let i=0;i<depth.length&&count<3200;i++){
+        if(depth[i]+ice[i]<.004)continue;
+        add(dx+i%nx-(nx>>1),dy+Math.floor(i/nx)-(nx>>1),
+            bed[i]+depth[i]+ice[i]+.04,.71,1,0,.68,i*.17);
+      }
     }
     let lamp;
     for(const {x,y,z,n,value} of simulation.wizard.visible){
@@ -144,6 +157,7 @@ export function sprites(C,scene,simulation){
       else if(kind==='spark')glow(x+ox,y+oy,z-h,r*3,[1,.21+.45*m,.025],1.8*m);
       else if(kind==='chip')add(x,y,z,r,3,f,m,phase);
       else if(kind==='drop'){
+        if(smooth&&p.m3)continue;
         const stream=p.jet&&!p.bounces;
         add(x,y,z,r,1,f,stream?.87:p.owner?.74:m,phase+f*6);
         if(stream)for(let j=1;j<=2;j++){
@@ -173,7 +187,7 @@ export function sprites(C,scene,simulation){
         }
       }
       if(e.struck)continue;
-      if(op==='water'){
+      if(op==='water'&&!smooth){
         // Fit the specular surface to the confined particles. When the
         // constraint breaks, only free droplets continue rendering.
         let cx=0,cy=0,cz=0,spread=0;

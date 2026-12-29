@@ -48,6 +48,7 @@ export function leviatham(){
    case 'Left':case 'Right':turn=value==='Left'?-1:1;altitude=path[0][1];break;
    case 'Side':tilt=PI/2;altitude=path[0][1];break;
    case 'Back':tilt=PI;altitude=path[0][1];break;
+   case 'Dive':stage='submerge';altitude=-3300;break;
    case 'Breach':stage='dive';altitude=3050;break;
    case 'Space':altitude=83500;break;
    case 'Peaks':altitude=3600;break;
@@ -66,8 +67,10 @@ export function leviatham(){
      bank-=2*PI;command('Drift');
    }
    const height=altitude+(roam?1700*sin(time*.23):0);
+   if(stage==='submerge'&&h< -2750&&path[count-1][1]< -1650){stage='surface';altitude=4800}
+   if(stage==='surface'&&h>3800)command('Drift');
    const cruising=mode==='Space'||h>21000;
-   const target=cruising?4200:stage?2470:1160;
+   const target=mode==='Dive'?660:cruising?4200:stage?2470:1160;
    speed+=(target-speed)*lag(dt,.88);
    const steering=turn*.18+(roam?.09*sin(time*.27):0);
    angular+=(steering-angular)*lag(dt,1.4);

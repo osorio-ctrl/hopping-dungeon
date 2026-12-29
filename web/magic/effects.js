@@ -85,10 +85,6 @@ export function effects(C,scene,field,height,simulation){
      if(e.trail)continue;
      const [x,y,z]=xyz(e),t=e.age,k=1-t/e.duration;
      if(Math.hypot(x,y)>100)continue;
-     if(e.rain)for(let i=0;i<185;i++){
-       const v=(hash(i)+time*1.55)%1;
-       dot(x+(hash(i+521)*25-12)*e.area+v*flow.u*.25,y+(hash(i+992)*25-12)*e.area+v*flow.v*.25,z+v*11,.16,blue,k);
-     }
      if(t<4&&(e.steam||['fog','steam','boil','geyser','spring'].includes(e.op)))for(let i=0;i<105;i++){
        const p=(hash(i)+time*.51)%1;
        dot(x+sin(i*92)*(p*2+1),y+cos(i*92)*(p*2+1),z+p*(e.op==='geyser'?9:4),p*2+.4,blue,(1-p)*.42);

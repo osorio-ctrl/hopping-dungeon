@@ -14,8 +14,10 @@ import {clamp} from '../world.js';
 // Stay between the mage and the target even at minimum range.
 const launchRadius=distance=>Math.min(1.25,distance*.4);
 
-export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,support=height,solid=fastHeight){
- const simulation=elements(field,support,fastHeight,inLake,Math.random,solid);
+export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,support=height,solid=fastHeight,storage){
+ const simulation=elements(field,support,fastHeight,inLake,Math.random,solid,storage);
+ const {water}=simulation;
+ window.addEventListener('pagehide',water.save);
  const sync=terrainEffects(C,scene,mat,field,fastHeight),draw=effects(C,scene,field,fastHeight,simulation);
  let time=0,cast,shield,shock=0,casts=[],slip=1;
  let orbit,charge=0,socket;
@@ -71,7 +73,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
  }
 
  function reset(){
-   if(field.edits.length&&!confirm('¿Restaurar todo el terreno modificado por tus hechizos en este dispositivo?'))return false;
+   if((field.edits.length||water.volume())&&!confirm('¿Restaurar el terreno y eliminar el agua acumulada por tus hechizos en este dispositivo?'))return false;
    cancel();field.clear();simulation.clear();casts=[];cast=shield=null;shock=0;return true;
  }
  function plan(dir,held,distance,area){
@@ -137,7 +139,13 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    }
    const hit=(q,p,l)=>{
      const h=height(q.lon,q.lat);
-     field.impact(q,p,l,dir,inLake(q.lon,q.lat)||h<.2,e.jet,e.area);
+     const volume=e.jet||e.ball||['geyser','waterspout','rain','storm','cyclone','snow','boil'].includes(p.op)?0:
+       (p.op==='tide'||p.op==='moat'||p.op==='well'?19:3.5)*l*(e.area??1)**2;
+     // Sample before the spell adds its own water. Mud and moat must
+     // still excavate the ground underneath the resulting pool.
+     const submerged=water.at(q)?.depth>.015;
+     field.impact(q,p,l,dir,inLake(q.lon,q.lat)||h<.2||submerged&&!traits(p).earth,e.jet,e.area);
+     water.interact(q,p,l,dir,e.area,volume);
    };
    const shots=q.wall||e.jet?[{q,spell:p,level:l}]:e.ball?(e.ball.rock?[]:[{q,spell:p,level:l}]):formation(p,l,dir,q,e.area);
    if(!e.ball&&traits(p).wind)
@@ -189,6 +197,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
        e.held+=dt;
        if(e.held>=1+(e.pulses||0)){
          e.pulses=(e.pulses||0)+1;
+         water.interact(e.target,e.spell,1,e.dir,e.area,0);
          field.impact(e.target,e.spell,1,e.dir,inLake(e.target.lon,e.target.lat)||height(e.target.lon,e.target.lat)<.2,false,e.area);
        }
      }else e.age+=dt;
@@ -197,7 +206,10 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    }
    if(shield){
      const m=traits(shield.spell);
-     if(m.water)field.soak(state,2.3*shield.area,.76);
+     if(m.water){
+       field.soak(state,2.3*shield.area,.76);
+       water.interact(state,shield.spell,shield.level,face(),shield.area,dt*.32*shield.level);
+     }
      if(m.wind){
        shield.wake=field.wake(state,state,shield.spell,face(),shield.level,shield.wake,shield.area);
        Object.assign(shield.wake,{lon:state.lon,lat:state.lat,dir:face()});

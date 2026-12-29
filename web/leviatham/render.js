@@ -268,7 +268,7 @@ export function renderer(canvas,model){
    }
    }
    pass(0);
-   if(!cut){gardens(use,station,range);gl.useProgram(voxel)}
+   gardens(use,station,range,actor,cut);gl.useProgram(voxel);
    // Resolve the nearest shell fragment first. No accumulation across
    // overlapping courses, internal faces or the far side of the whale.
    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);

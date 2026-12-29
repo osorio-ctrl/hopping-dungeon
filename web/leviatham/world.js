@@ -128,6 +128,13 @@ export function worldBoss(C,scene,water){
  const centres=vectors(),tangents=vectors();
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
+   receive(q,m,u,v){
+     if(!visible||!cmd||!boss.pose||!m)return false;
+     C.Cartesian3.fromDegrees(q.lon,q.lat,0,C.Ellipsoid.WGS84,target);
+     C.Matrix4.multiplyByPoint(inverse,target,target);
+     const [x,,z]=toWhaleFrame(target,course);
+     return cmd.gardens.flow.receive(x,z,m,-u*course.x-v*course.y,v*course.x-u*course.y);
+   },
    locate(ms){utc=ms;boss.pose=migration(ms);},
    draw(player,dt){
      const p=boss.pose;
@@ -149,6 +156,10 @@ export function worldBoss(C,scene,water){
      beat=(utc%1000000)*Math.PI/5000;
      clock=(utc%86400000)*.001;
      const spine=solve(beat,p.pitch);
+     if(range<56000){
+       cmd.gardens.flow.update(dt,spine,p);
+       boss.hydraulics=cmd.gardens.flow.stats;
+     }
      for(let i=0;i<count;i++){
        C.Cartesian3.fromArray(spine,i*16,tangents[i]);
        C.Cartesian3.fromArray(spine,i*16+12,centres[i]);
@@ -166,7 +177,7 @@ export function worldBoss(C,scene,water){
      C.Matrix4.multiplyByPoint(inverse,target,target);
      gazeAt(spine,toWhaleFrame(target,course),offsets,wasVisible?dt:Infinity);
      C.Cartesian4.fromArray(offsets,0,gaze);
-     C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=9400;
+     C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};
  scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render){
      const [inside,depth,skin]=cmd.commands;

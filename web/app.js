@@ -197,6 +197,10 @@ async function boot(){
     $('spin').title=on?'Detener el giro':'Girar la cámara';
   }
   const boss=scene.boss=worldBoss(C,scene,water);
+  // A volume transfer belongs to a single local sea solver.
+  field.toShore=(q,m,u=0,v=0)=>{
+    if(!boss.receive(q,m,u,v))shore.receive(q,m,u,v);
+  };
   const dome=await installSky(C,scene,mat,state,climate,query,mobile,setSpin,flora.lighting);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   let tap=null;
@@ -224,6 +228,8 @@ async function boot(){
     return cut?.height??scree?.top(x,y,z)??z;
   }
   function support(lon,lat){
+    const pond=spells.simulation.water.at({lon,lat});
+    if(pond&&(pond.depth>.75||pond.ice>.04))return {height:pond.level,water:pond.ice<.04};
     const height=stepHeight(lon,lat);
     const water=(height<.2||lakes.contains(lon,lat))&&!(field.cell({lon,lat}).heat<-.1);
     const cut=field.cuts.length?passage(field.cuts,{lon,lat},ground(lon,lat),state.walkZ,.3):null;
@@ -244,7 +250,7 @@ async function boot(){
     work.longitude=lon*rad;work.latitude=lat*rad;
     const z=surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
     return scree?.top(lon,lat,z)??z;
-  });
+  },storage);
   const flight=freeCamera(C,camera,state,axis,()=>{
     stopControls();if(!state.body.swimming)state.body=locomotion();
   },dome.ui);
@@ -487,12 +493,14 @@ async function boot(){
         direction=Math.atan2(east,north);strength=1;
       }
       if(strength||input.jump||input.dodge)$('action').value='';
+      const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
       const moved=advance(state.body,state,{...input,jump:input.jump&&(!state.body.swimming||strength>0),direction,strength,remaining,
         run:input.run||keys.has('shift'),factor:spells.speed},dt,support);
       const body=state.body;
       const dive=Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' '));
       if(dive||moved)body.holdDepth=false;
-      buoyancy(body,dive,body.swimming?scene.waterDepth(state,lakes.contains(state.lon,state.lat)):0,dt,input.run||keys.has('shift'));
+      if(entering&&body.swimming&&down>.1)spells.simulation.displace(state,.075,down);
+      buoyancy(body,dive,body.swimming?(spells.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0,dt,input.run||keys.has('shift'));
       if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
       if(moved)left=Math.sin(direction-state.heading)<0;
       return moved;
@@ -563,7 +571,8 @@ async function boot(){
     if(state.free||rig.map!==state.map||range>3000||first)rig={map:state.map};
     camera.frustum.near=range<3000?.10:1;
     if(!state.free){
-      const supportHeight=state.map?floor:passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
+      const pond=spells.simulation.water.at(state);
+      const supportHeight=state.map?floor:pond&&(pond.depth>.75||pond.ice>.04)?pond.level:passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
       if(!state.map){
         if(diveStart&&state.body.swimming&&readyAt(lon,lat,range,t)){
           state.body.depth=Math.max(0,scene.waterDepth(state,lakes.contains(lon,lat))-6);
@@ -593,7 +602,7 @@ async function boot(){
         camera.lookUp((viewPitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
     const eyeDepth=state.free?state.free.immersion:
-      playing&&state.body.swimming?Math.max(0,surface-camera.positionCartographic.height):0;
+      playing&&state.body.swimming?Math.max(0,(spells.simulation.water.at(state)?.level??surface)-camera.positionCartographic.height):0;
     boss.draw(playing?state:null,dt);
     scene.diveDepth=eyeDepth;
     mat.uniforms.submerged=eyeDepth;

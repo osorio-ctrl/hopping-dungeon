@@ -61,7 +61,11 @@ export function landVertex(globe){
    vec3 dir=normalize(bone[0].xyz),lateral=normalize(cross(dir,bone[1].xyz));
    mat3 frame=mat3(dir,cross(lateral,dir),lateral);
    vec3 origin=bone[3].xyz,cam=eye;`}
-   vec3 world=origin+frame*vec3(p.x-x,p.yz);
+   vec3 world=kind>=30?p:origin+frame*vec3(p.x-x,p.yz);
+   if(kind==31){
+     offset=spray.yz;
+     detail.yz=sign(offset);
+   }
    surfaceView=transpose(frame)*(cam-world);
    tint=color;
    ${globe?`
@@ -93,7 +97,7 @@ export function landFragment(globe){
      if(leaf.a<.36)discard;
      col*=leaf.rgb*(kind==2?1.32:.87);
      col+=vec3(.52,.31,.04)*max(0.,leaf.r-leaf.b);
-   }else if(kind==3||kind>=8){
+   }else if(kind==3||(kind>=8&&kind<30)){
      vec3 face=cross(dFdx(chart),dFdy(chart));
      vec3 N=face*inversesqrt(max(dot(face,face),1e-18));
      if(dot(V,N)<0.)N=-N;
@@ -111,21 +115,44 @@ export function landFragment(globe){
        else col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
      }
    }else if(kind==4){
+     if(detail.z<.02)discard;
      vec2 waterPos=chart.xz*.09;
      float fade=1.-smoothstep(.3,2.,length(fwidth(waterPos)));
      vec2 slope=texture(riverSlopes,chart.xz/86.).xy*rippleStrength;
-     slope+=windRipples(waterPos,vec2(6.,2.),clock)*fade*.52;
+     slope+=windRipples(waterPos,vec2(6.,2.)+clamp(detail.xy,vec2(-4.),vec2(4.)),clock)*fade*.52;
      vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
      vec3 ambient,beam;
      float nl;
      vec3 light=waterRadiance(V,N,sun,vec3(0.),.014,ambient,beam,nl);
-     light+=uFoamTint*(1.-smoothstep(.01,.17,detail.w))*.27;
+     light+=uFoamTint*(1.-smoothstep(.02,.65,detail.w))*.31;
      col=pow(light/(light+.63),vec3(.54));
    }else if(kind==5){
      vec2 uv=vec2(detail.x*1.3,detail.y*1.5-clock*.64);
      float flow=texture(waterTile,uv).r+.34*texture(waterTile,uv*2.8).r;
-     if(detail.y>.55&&flow<(detail.y-.55)*2.66)discard;
+     if(detail.y>.8&&flow<(detail.y-.8)*1.4)discard;
      col*=.69+.76*flow;
+   }else if(kind==30){
+     float slope=length(vec2(dFdx(detail.y),dFdy(detail.y)));
+     float bubbles=texture(waterTile,chart.xz/403.+clock*.025).r;
+     float cap=smoothstep(.18,1.27,detail.x+.004*slope+.41*bubbles);
+     vec3 normal=normalize(cross(dFdx(chart),dFdy(chart)));
+     float lighting=.5+.5*dot(normal*sign(normal.y),sun);
+     float breakup=texture(waterTile,chart.xz/162.+detail.y*.002-clock*.071).r;
+     ${globe?'if(detail.w<.12||abs(detail.y)<1.4&&cap<.08)discard;':''}
+     col=mix(vec3(.018,.11,.21)+vec3(.025,.095,.12)*bubbles,vec3(.70,.94,1.)*(.48+.49*lighting+.19*breakup),cap);
+   }else if(kind==32){
+     vec2 uv=vec2(chart.x*.006,detail.y*.00092+clock*.23);
+     float flow=texture(waterTile,uv).r+.38*texture(waterTile,uv*2.6).r;
+     float edge=abs(detail.x);
+     if(flow<.18+.52*edge*edge)discard;
+     col=mix(vec3(.10,.47,.63),vec3(.89,.99,1.),smoothstep(.3,1.15,flow));
+   }else if(kind==31){
+     vec2 uv=detail.yz*vec2(.92,1.81)+chart.xz*.007;
+     float f=texture(waterTile,uv).r*.68+texture(waterTile,uv*3.17).r*.32;
+     float d=dot(detail.yz,detail.yz);
+     float mist=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
+     if(mist>smoothstep(.07,.84,1.4*f-.79*d))discard;
+     col=mix(vec3(.22,.63,.81),vec3(.97,1.,1.),smoothstep(.29,.78,f));
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    ${globe?'out_FragColor=vec4(col,1.);':`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);

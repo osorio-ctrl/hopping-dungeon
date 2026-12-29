@@ -26,6 +26,7 @@ self.onmessage=({data:m})=>{
     water=next;
   }
   if(m.wind)water.setSamples(m.wind);
+  water.inject(m.packets);
   for(let i=0;i<m.steps;i++)water.step();
   const pixels=water.encode().slice();
   const debug=m.debug?{foam:water.foam,bed:water.bed,depth:water.depth,wet:water.wet}:undefined;

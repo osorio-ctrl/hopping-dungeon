@@ -32,7 +32,7 @@ if(parent!==window)$('live').onclick=e=>{e.preventDefault();parent.postMessage({
 else if(location.protocol==='file:')$('live').hidden=true;
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let lift, tissueY=95,playing=true,yaw=-.56,elev=.47,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;
-const names={Drift:'Vuelo libre',Left:'Viraje a la izquierda',Right:'Viraje a la derecha',Side:'De lado',Back:'Boca arriba',Space:'Ascenso orbital',Peaks:'Entre cumbres',dive:'Inmersión',rise:'Salto entre nubes',invert:'Giro dorsal',plunge:'Descenso invertido',right:'Recuperación'};
+const names={submerge:'Inmersión',surface:'Emergiendo',Dive:'Océano',Drift:'Vuelo libre',Left:'Viraje a la izquierda',Right:'Viraje a la derecha',Side:'De lado',Back:'Boca arriba',Space:'Ascenso orbital',Peaks:'Entre cumbres',dive:'Inmersión',rise:'Salto entre nubes',invert:'Giro dorsal',plunge:'Descenso invertido',right:'Recuperación'};
 function camera(){
  const aspect=canvas.width/canvas.height,zoom=.39;
  const {X,Y,Z,p}=sim.at(station);
@@ -87,7 +87,13 @@ $('play').onclick=()=>play(!playing);
 function hide(on){document.querySelector('header').hidden=document.querySelector('footer').hidden=on;$('restore').hidden=!on;dirty=true}
 $('hide').onclick=()=>hide(true);$('restore').onclick=()=>hide(false);
 const buttons=[...document.querySelectorAll('nav button')];
-for(const b of buttons)b.onclick=()=>{sim.command(b.dataset.mode);play(true)};
+function maneuver(mode){
+ if(mode==='Dive'&&!city){
+   focus(-1);yaw=-.19;elev=.32;
+ }
+ sim.command(mode);play(true);
+}
+for(const b of buttons)b.onclick=()=>maneuver(b.dataset.mode);
 const points=new Map();
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,e)};
 canvas.onlostpointercapture=e=>points.delete(e.pointerId);
@@ -141,6 +147,7 @@ async function start(){
  }
  const view=new URLSearchParams(location.search).get('view');
  if(view&&[...$('place').options].some(o=>o.value===view)&&view!=='-3')focus(Number(view));
+ if(new URLSearchParams(location.search).has('dive'))maneuver('Dive');
  frame(0);$('error').hidden=true;
 }catch(e){$('error').textContent=e.message;console.error(e)}
 }

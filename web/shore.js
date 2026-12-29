@@ -36,6 +36,22 @@ export function coastDistances(heights,n){
 export function shoreline(C,scene,material){
   const globe=scene.globe,u=material.uniforms,point=new C.Cartesian3(),p=new C.Cartographic();
   const info={pending:false,active:false};
+  const transfers=[];
+  function receive(q,m3,u=0,v=0){
+    if(!frame||!m3)return;
+    transfers.push([q.lon,q.lat,m3,u,v]);
+  }
+  function collect(){
+    if(!transfers.length)return;
+    const packets=[];
+    for(const [lon,lat,m3,u,v] of transfers){
+      shoreDistance({lon,lat});
+      const x=half+Math.round(((lon-lon0+540)%360-180)*scale),y=half+Math.round((lat-lat0)*111195/step);
+      if(x>=0&&x<side&&y>=0&&y<side)packets.push([x+side*y,m3,u,v]);
+    }
+    transfers.length=0;
+    return packets;
+  }
   let fluid,texture,previous=0,stress=0,distances,setup,busy=false,epoch=0,sent=0;
   const debug=new URLSearchParams(location.search).has('debug');
   function upload(pixels){
@@ -143,10 +159,11 @@ export function shoreline(C,scene,material){
       if(wind)stress=t+360;
       if(worker){
         busy=true;sent=epoch;
-        worker.postMessage({...setup,wind,steps,debug});
+        worker.postMessage({...setup,wind,steps,debug,packets:collect()});
         setup=null;
       }else{
         if(wind)fluid.setSamples(wind);
+        fluid.inject(collect());
         for(let i=0;i<steps;i++)fluid.step();
         upload(fluid.encode());
       }
@@ -176,7 +193,7 @@ export function shoreline(C,scene,material){
     const t=(1-b)*((1-a)*distances[k]+a*distances[k+4])+b*((1-a)*distances[k+side*4]+a*distances[k+side*4+4]);
     return t>=254?Infinity:t*step*.1;
   }
-  return {tick,info,shoreDistance,get coastFrame(){return frame},get fluid(){return fluid;}};
+  return {tick,info,shoreDistance,receive,get coastFrame(){return frame},get fluid(){return fluid;}};
 }
 
 export const shoreSource=`
