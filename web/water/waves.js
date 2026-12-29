@@ -158,6 +158,13 @@ export function waveField(){
     return pixels;
   }
   return {particles,sea,reset,center,step,impulse,encode,index,h,v,foam,wet,
-    height(q){const i=index(q);return i<0?0:h[i]*edge[i]*clamp((wet[i]-.55)*2.22,0,1)},
+    height(q){
+      if(!anchor)return 0;
+      const i=index(q),[x,y]=offset(anchor,q);
+      if(i<0)return sea.sample(x,y);
+      if(wet[i]<.5)return 0;
+      const w=edge[i]*clamp((wet[i]-.55)*2.22,0,1);
+      return h[i]*w+sea.sample(x,y)*(1-w);
+    },
     get anchor(){return anchor},get time(){return time}};
 }

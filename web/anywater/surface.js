@@ -1,4 +1,4 @@
-import {liquidLight} from '../water/live.js';
+import {rayWater} from '../water/ray.js';
 import {waterLighting} from './lighting.js';
 import {side,spacing} from '../weather/air.js';
 // AnyWater web/vendor/sea.js fragment shader adapted to Cesium's material inputs.
@@ -7,7 +7,7 @@ import {side,spacing} from '../weather/air.js';
 export const waterSource=`
 const vec4 uLength=vec4(600.,85.,12.,2.1);
 ${waterLighting}
-${liquidLight}
+${rayWater}
 const vec3 uFog=vec3(.0015,.6,1./9000.);
 float hash12( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
 float vnoise( vec2 p ) {
@@ -53,19 +53,8 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
       vec2 gust=(textureLod(localMap,.5+airPos/${(side*spacing).toFixed(1)},0.).rg*255.-128.)/3.;
       wind=mix(wind,gust,1.-smoothstep(85.,117.,length(airPos)));
     }
-    vec2 grad=breaker.xy*vec2(1.,-1.);
-    float local=breaker.z,z=0.,froth=0.;
-    // The overlapping globe and moving geometry use the same height,
-    // gradient, foam and analytically continued ocean in the transition.
-    if(awLive==2.&&dot(p,p)<225.){
-      vec2 uv=.5+p/32.25;
-      vec4 data=textureLod(uDisp0,uv,0.);
-      float w=smoothstep(.0,.32,data.a);
-      grad=mix(grad,localGradient(uDisp0,uv)*data.a,w);
-      z=columnZ(data)*data.a;froth=data.b;
-      local=mix(local,data.a,w);
-    }
-    vec3 rgb=waveColor(V,uSunDir,p,liveOrigin,liveSwell,wind,uTime,lake,grad,z,froth,local,dist);
+    vec2 ray=vec2(dot(eye,awEast),-dot(eye,awSouth))/max(.001,dist);
+    vec3 rgb=waveColor(V,uSunDir,p,ray,wind,lake,breaker,dist);
     if(spellEye.z>.5&&dist<550.){
       vec2 sp=spellEye.xy-vec2(dot(eye,spellEast),dot(eye,spellNorth));
       rgb+=vec3(1.,.31,.053)*(reflectedFire(fireOne,sp,V,Nrm)+reflectedFire(fireTwo,sp,V,Nrm)+

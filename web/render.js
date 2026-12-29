@@ -84,12 +84,6 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   float strip=guard*(1.-smoothstep(13.,26.,bank.r+bank.g));
   float original=h<.2?1.:lake;
   if(submerged>.001&&original>.5)discard;
-  if(awLive==2.&&original>.5){
-    vec2 nearXY=awCamera-vec2(dot(eyeWorld,awEast),dot(eyeWorld,awSouth));
-    // Only open the globe for troughs inside the fully wet core. Outside
-    // it, keep the continuous globe under the fading displaced surface.
-    if(dot(nearXY,nearXY)<81.&&textureLod(uDisp0,.5+nearXY*vec2(1.,-1.)/32.25,0.).a>.98)discard;
-  }
   vec4 fluid=vec4(0.);
   float cover=original;
   if(strip>0.){
@@ -140,6 +134,14 @@ czm_material czm_getMaterial(czm_materialInput inputData){
       sprayCover=clamp(power*(.52+.42*cos(front*6.)),0.,.85);
     }
     vec3 sea=anyWater(eyeWorld,up,east,north,lake,breaker);
+    // Transmitted sand in the shallows follows the shore, independent of
+    // the simulation window. Absorb it with path length at grazing angles.
+    if(awLive>1.5&&guard>0.&&bank.r<55.){
+      float mu=clamp(dot(eyeWorld,up)/max(.01,dist),.01,1.);
+      float passThrough=.17*mu*exp(-(.18+.39*bank.r)*.19/mu)*guard*(1.-smoothstep(36.,55.,bank.r));
+      vec3 bottom=vec3(.49,.52,.37)*(.8+.32*hdNoise(pos*1.3));
+      sea=mix(sea,bottom,passThrough);
+    }
     sea=mix(sea,vec3(.67,.94,.99),sprayCover);
     color=mix(color,sea,cover);
   }

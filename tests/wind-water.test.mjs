@@ -47,3 +47,27 @@ test('SPH transports wave crests downwind on both axes',()=>{
     assert.ok(Math.abs(x*v-y*u)<.5*(x*u+y*v));
   }
 });
+test('the physical grid boundary continues the same water level, even kilometres away',()=>{
+  const f=waveField();
+  f.center(origin,0,()=>true);
+  f.step(.08,origin,()=>({u:8,v:-3}),false);
+  for(const x of [15,15.5,16,17,600,5800,-7900]){
+    const height=f.height(point(origin,x,0));
+    assert.ok(Math.abs(height-f.sea.sample(x,0))<1e-6);
+  }
+  const before=f.height(point(origin,4000,200));
+  const next=point(origin,4,0);
+  f.center(next,0,()=>true);
+  f.step(0,next,()=>({u:8,v:-3}),false);
+  assert.ok(Math.abs(before-f.height(point(origin,4000,200)))<1e-6);
+});
+test('the globe owns water coverage and traces the camera ray without cutting a disc',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const {waterSource}=await import('../web/anywater/surface.js');
+  const globe=await readFile(new URL('../web/render.js',import.meta.url),'utf8');
+  const live=await readFile(new URL('../web/water/live.js',import.meta.url),'utf8');
+  assert.doesNotMatch(globe,/nearXY|if\(awLive==2\.&&original/);
+  assert.doesNotMatch(live,/new C\.DrawCommand/);
+  assert.match(waterSource,/hit=marchWater\(base,ray/);
+  assert.match(waterSource,/p=base\+ray\*hit/);
+});

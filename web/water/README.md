@@ -8,6 +8,12 @@ El juego usa la misma familia de núcleos de la prueba de Leviatham. La adaptaci
 - **Mar y lagos cercanos.** Una capa de 65 × 65 partículas a 40 Hz se desplaza por ventanas de 32 m. La presión del agua inferior se aproxima mediante una fuerza restauradora. Se reconstruyen 129 × 129 muestras para el material. El viento y la costa aportan energía. El océano lejano conserva el oleaje analítico para que el coste no crezca con el horizonte.
 - **Costa, charcas, ríos, estanques y estela de Leviatham.** Híbrido de columnas de agua y transporte conservativo. Se predicen los centros de las columnas según su velocidad, se estima la presión hidrostática con los núcleos SPH y se amortiguan diferencias de velocidad. Se redistribuye el volumen sobre la malla original respetando el lecho, las presas y el hielo. No hay partículas 3D a todas las profundidades.
 
+## Superficie visible
+
+El mar y los lagos se dibujan en el material del globo. Cada píxel visible de agua aporta el punto de partida del rayo. El shader busca el primer cruce entre cresta y valle con hasta diez pasos y dos refinamientos. La rejilla SPH aporta altura y espuma sin recortar el globo. El oleaje de 5,6, 12 y 84 metros de longitud de onda continúa fuera de la rejilla y se filtra según el tamaño de cada píxel.
+
+El desplazamiento visual por ray marching se atenúa entre 5,2 y 8 km. La iluminación de las olas llega hasta 10 km. El búfer de profundidad conserva la geometría del globo. La transmisión en aguas someras se aproxima con el color del fondo, la distancia a la costa y el ángulo de visión.
+
 ## Inmersión
 
 La altura del ojo se contrasta con la superficie local. Una banda de 4 cm estabiliza la transición. Al sumergirse, el pase de iluminación calcula la ventana de Snell y la absorción según la distancia. Se retira la cara superior del agua. La capa de ondas se suspende a partir de 48 m de profundidad y se reinicia al volver. Las burbujas y las corrientes locales siguen activas. Un impulso a 8 m o más deja de agitar la superficie.
