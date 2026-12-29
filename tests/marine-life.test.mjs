@@ -153,3 +153,58 @@ test('feeding tentacles extend and retract without breaking their hinges',()=>{
    assert(lengths[49]>lengths[40]*2&&lengths[124]<lengths[49]*.6);
  }
 });
+
+// The grid is packed by material and joint. Check the actual deployed
+// stream, including the lower detail geometry used in the world.
+test('reef rigs have one connected rest mesh per LOD and stay within the block budget',()=>{
+ for(const id in reefNames){
+   const bytes=gunzipSync(readFileSync('web/fauna/models/'+id+'.bin'));
+   const data=JSON.parse(bytes.subarray(8,8+bytes.readUInt32LE(4)));
+   for(const boxes of data.boxes){
+     assert(boxes.length<=500,id);
+     const connected=new Set([boxes[0]]);
+     // Allow for rounding the two half-extents to 1/10000 of the length.
+     for(const a of connected)for(const b of boxes){
+       if(connected.has(b))continue;
+       if([0,1,2].every(k=>Math.abs(a[k]-b[k])<=(a[k+3]+b[k+3])/2+2))connected.add(b);
+     }
+     assert.equal(connected.size,boxes.length,id);
+   }
+ }
+});
+test('reef poses respond to motion, preserve inertia and freeze on pause without an animation clip',()=>{
+ for(const id in reefNames){
+   const {rig}=model(id),s=species[id];
+   const sample=(speed,turn,flowX,hz,phase)=>{
+     const a={...make(id,0),speed,turn,flowX,phase};
+     const m=new Float32Array(bones*12);
+     for(let i=0;i<hz;i++)pose(s,rig,a,0,m,0,1/hz);
+     assert(m.every(Number.isFinite));
+     const prev=m.slice(),t=a.soft.time;
+     pose(s,rig,a,1000,m,0,0);
+     assert.equal(a.soft.time,t);
+     for(let i=0;i<m.length;i++)assert(Math.abs(m[i]-prev[i])<1e-5,id+' pause');
+     a.speed=0;pose(s,rig,a,1000,m,0,1/120);
+     if(speed>0)assert(a.soft.thrust>0,id);
+     return {prev,angles:a.soft.angle};
+   };
+   const run=sample(s.size,.45,.4,60,1.5);
+   const slow=sample(0,0,0,60,1.5);
+   assert.notDeepEqual(run.prev,slow.prev,id);
+   const other=sample(s.size,.45,.4,30,1.5);
+   for(let i=0;i<run.angles.length;i++)
+     assert(Math.abs(other.angles[i]-run.angles[i])<1e-6,id+' cadence');
+ }
+});
+test('a change of current moves loose strands and leafy appendages without swimming',()=>{
+ for(const id of ['sea-nettle','leafy-seadragon']){
+   const {rig}=model(id);
+   const run=flowX=>{
+     const a={...make(id,0),speed:0,flowX,flowY:0};
+     const m=new Float32Array(bones*12);
+     for(let i=0;i<60;i++)pose(species[id],rig,a,0,m,0,1/60);
+     return m;
+   };
+   assert.notDeepEqual(run(1),run(-1));
+ }
+});

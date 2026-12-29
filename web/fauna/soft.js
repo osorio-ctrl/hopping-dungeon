@@ -34,72 +34,99 @@ export function unpackReef(bytes){
  });
  return {levels,rig:{joints,soft:true},height:top-bottom,texture:new Uint8Array(bytes,8+n)};
 }
+// Each actor owns its phase, muscle response, bending rates and strand state.
+// No keyframes or shared clock. Integrate propulsion at the same maximum
+// step as driveMarine so a change of render cadence does not reset a stroke.
 export function softPose(s,rig,a,dt){
- const state=a.soft??={time:2*(a.variation||0),angle:new Float64Array(rig.joints.length),
-   rate:new Float64Array(rig.joints.length),yaw:new Float64Array(rig.joints.length),strands:[]};
- const v=min(1,(a.speed||0)/max(.03,s.size)),turn=a.turn||0;
+ const state=a.soft??={time:2*(a.variation||0),beat:a.phase||0,flutter:a.phase||0,thrust:0,
+   side:0,stream:0,stroke:0,pulse:0,gape:0,reach:0,strike:1,
+   angle:new Float64Array(rig.joints.length),rate:new Float64Array(rig.joints.length),
+   yaw:new Float64Array(rig.joints.length),strands:[]};
+ if(dt<=0)return state;
+ const n=Math.ceil(min(.25,dt)*120),h=min(.25,dt)/n;
+ const forward=cos(a.heading||0),right=sin(a.heading||0);
+ const cross=(a.flowX||0)*forward-(a.flowY||0)*right;
+ const along=(a.flowX||0)*right+(a.flowY||0)*forward;
+ const effort=min(1.25,max(0,a.speed||0)/max(.03,min(4,s.size*1.26)));
+ for(let step=0;step<n;step++){
+   state.side+=(cross-state.side)*(1-exp(-h*4));
+   state.stream+=(along-state.stream)*(1-exp(-h*4));
+   state.thrust+=(effort-state.thrust)*(1-exp(-h*5));
+   drive(s,rig,a,state,h);
+ }
+ return state;
+}
+function drive(s,rig,a,state,h){
+ const v=state.thrust,turn=a.turn||0,pitch=a.pitch||0;
  const horse=s.id==='seahorse',dragon=s.id==='leafy-seadragon',jelly=s.id==='sea-nettle';
  const meal=a.action==='alimentación'||!!a.biting;
- const t=state.time+=dt;
- const p=state.beat=(state.beat??0)+dt*(s.id==='clownfish'?8+7*v:2+4*v);
- const flutter=state.flutter=(state.flutter??0)+dt*2*PI*(horse?32+4*v:13+4*v);
- const pulse=.5-.5*cos(t*4.1);
+ const t=state.time+=h;
+ const load=min(1,v+.21*Math.abs(turn)+.18*Math.abs(pitch)+.12*Math.abs(state.side));
+ const p=state.beat+=h*(s.id==='clownfish'?4+11*load:s.body==='fin'?1.45+2.3*load:1.8+4.45*load);
+ const flutter=state.flutter+=h*2*PI*(horse?28+8*load:10+7*load);
+ state.stroke+=h*(jelly?3.1+load*1.7:1.2+load*3.2);
+ state.pulse=.5-.5*cos(state.stroke);
  const snap=max(0,sin(5.8*t))**10;
  const gape=a.openMouth?1:meal?(horse||dragon?snap:.65+.35*sin(t*5)):s.body==='fish'?.11+.09*sin(4*t):0;
- state.gape=gape;state.pulse=pulse;
+ state.gape=gape;
  // One rapid projection followed by a slower retraction on prey contact.
  if(meal&&!state.feeding)state.strike=0;
  state.feeding=!!meal;
- state.strike=(state.strike??1)+dt;
+ state.strike+=h;
  const u=state.strike;
  state.reach=a.openMouth?1:u<.08?sin(u*PI/.16):exp(-8*(u-.08));
- const steps=max(1,Math.ceil(dt*100)),h=min(.2,dt)/steps;
- for(const [i,j] of rig.joints.entries()){
-   const {name,slot:q,index:k}=j;
+ for(let i=0;i<rig.joints.length;i++){
+   const {name,slot:q,index:k}=rig.joints[i];
    let target=0,yaw=0;
    switch(name){
-     case 'body':target=horse?.034*sin(t):dragon?.09*sin(t*1.36)+.045*(a.flowX||0):jelly?0:.023*sin(t*2);break;
+     case 'body':target=horse?.034*sin(t):dragon?.045*sin(t*1.36)+.09*state.stream:jelly?0:.023*sin(t*2);break;
      case 'jaw':target=-gape*(s.body==='fin'?.63:.44);break;
      case 'beak':target=gape*(s.id==='common-octopus'?-1.08:-.81);break;
      case 'tube':target=-gape*.48;break;
      case 'snout':target=.04*sin(t*1.3)+.26*gape;break;
      case 'stomach':case 'oral':target=0;break;
-     case 'tail':case 'fan':target=(name==='tail'?.16:.32)*sin(p-(name==='tail'?0:.86))*(.38+v)+turn*.31;break;
-     case 'wing':target=-q*(.16+.088*v)*sin(p*.66-k*.53)+turn*.08;break;
-     case 'lobe':target=q*(.46-.71*gape);break;
-     case 'pectoral':target=q*.27*sin(p+.24*q);break;
-     case 'steer':target=q*.34*sin(t*52)+turn*.4;break;
-     case 'flutter':target=.64*sin(flutter-k*.98);break;
+     case 'tail':case 'fan':
+       if(s.body==='fin'){target=.12*state.side+.18*turn+.04*sin(p-.9);break;}
+       target=(name==='tail'?.16:.32)*sin(p-(name==='tail'?0:.86))*(.38+v)+turn*.31;break;
+     case 'wing':{
+       const lift=(.055+.17*load)*sin(p-.49*k);
+       const bank=turn*(.13-.018*k)+.035*state.side;
+       target=-q*(lift-.065*pitch)+bank;
+       break;
+     }
+     case 'lobe':target=q*(.31-.55*gape);break;
+     case 'pectoral':target=q*((.08+.19*load)*sin(p+.24*q)-.17*pitch)+.22*turn;break;
+     case 'steer':target=q*(.12+.22*load)*sin(flutter*.52)+turn*.4;break;
+     case 'flutter':target=(.17+.47*load)*sin(flutter-k*.98);break;
      case 'coil':target=horse?(a.action==='sujeción'?.046:-.025*v)+.01*sin(t-k*.5):.034*sin(t*1.42-k*.36);break;
-     case 'leaf':target=.18*sin(t*1.45+q*.86)-turn*.14+.12*(a.flowY||0);break;
-     case 'ray':target=.033*sin(t+q);break;
-     case 'feet':target=.06*sin(t*5+q*2.5);break;
-     case 'skirt':target=q*(.32+.23*v)*sin(t*10-k*1.29);break;
+     case 'leaf':target=.12*sin(t*1.45+q*.86)-turn*.14+.24*state.stream+.085*state.side;break;
+     case 'ray':target=.033*sin(state.stroke+q)+.02*turn*cos(q*2*PI/5);break;
+     case 'feet':target=.07*sin(state.stroke*2+q*2.5);break;
+     case 'skirt':target=q*(.21+.34*load)*sin(2.1*p-k*1.29)+.13*turn;break;
      case 'crawl':{
-       const wave=t*(2.4+2*v)+q*2.4-k*.97;
-       yaw=.16*sin(wave)+.16*sin(q*2.7)+.08*turn+(k>2?.29*sin(q*4+t*.64):0);
+       const wave=state.stroke+q*2.4-k*.97;
+       yaw=(.04+.09*load)*sin(wave)+.035*sin(q*2.7)+.065*turn+.038*state.side+(k>2?.19*sin(q*4+t*.64):0);
        target=cos(q*PI/4)*(.12*max(0,sin(wave))+.29*(k/5)**3-.045*gape);
        break;
      }
      case 'arm':case 'club':{
-       const club=name==='club',wave=t*4+q*.84-k*.67;
+       const club=name==='club',wave=p+q*.84-k*.67;
        target=(club?.045:.095)*sin(wave)+(club?0:cos(q*PI/4)*gape*(k===0?.36:.04));
        yaw=(club?(q===8?1:-1)*((1-state.reach)*(k<3?.22:-.22)+(k===0?.17*gape:0)):
-         .075*sin(wave+.6)-sin(q*PI/4)*gape*(k===0?.36:.04))+.065*turn;
+         .075*sin(wave+.6)-sin(q*PI/4)*gape*(k===0?.36:.04))+.065*turn+.035*state.side;
        break;
      }
    }
    // A travelling bend with damped feedback. Each child inherits the
    // displaced hinge, so bending cannot pull the segments apart.
    if(name==='flutter'||name==='steer')state.angle[i]=target;
-   else for(let n=0;n<steps;n++){
+   else{
      const w=name==='snout'||name==='tube'?46:name==='leaf'?6:19;
      state.rate[i]+=h*(w*w*(target-state.angle[i])-1.68*w*state.rate[i]);
      state.angle[i]+=h*state.rate[i];
    }
-   state.yaw[i]+=(yaw-state.yaw[i])*(1-exp(-dt*13));
+   state.yaw[i]+=(yaw-state.yaw[i])*(1-exp(-h*13));
  }
- return state;
 }
 // Damped Verlet with a root pinned to the contracting bell. Project each
 // link to its rest length after integration. Three threads share a guide.

@@ -13,7 +13,7 @@ identity[0]=identity[5]=identity[10]=1;
 let gpu,model,actor,s,body,human,loading=false,request=0;
 let focus=null,previous=null,yaw,pitch,k,mode='swim',playing=true,showBones=false,compare=false,land=0,time=0,dirty=true;
 function error(e){$('notice').hidden=false;$('notice').textContent=e.message;console.error(e)}
-function reset(){focus=previous=null;yaw=s?.id==='hammerhead-shark'?.56:s?.id==='walrus'?.46:s?.id==='giant-manta-ray'?1.12:s?.id==='common-octopus'?-1:.28;pitch=({'hammerhead-shark':.59,'sea-star':1.14,'common-octopus':.84,'giant-manta-ray':.76})[s.id]??.155;k=1;dirty=true}
+function reset(){focus=previous=null;yaw=s?.id==='hammerhead-shark'?.56:s?.id==='walrus'?.46:s?.id==='giant-manta-ray'?-1.15:s?.id==='common-octopus'?-.75:.28;pitch=({'hammerhead-shark':.59,'sea-star':1.14,'common-octopus':1.03,'giant-manta-ray':.61})[s.id]??.155;k=s.id==='giant-manta-ray'?1.22:1;dirty=true}
 function resize(){
  const d=Math.min(Math.max(devicePixelRatio,1.5),1.95,1550/Math.max(canvas.clientWidth,canvas.clientHeight));
  canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);dirty=true;
@@ -87,7 +87,7 @@ const oralViews={
  narwhal:[-.67,-.35,3.2],walrus:[-1.14,-.41,2.4],manatee:[-.98,-.32,2.7],
  'whale-shark':[-1.18,-.17,2.55],'great-white-shark':[-.9,-.44,3.1],
  'hammerhead-shark':[-.9,-.82,3.25],'giant-manta-ray':[-1.31,-.29,2.55],
- 'sea-star':[0,-1.47,1.65],'common-octopus':[-.5,-1.49,1.85],
+ 'sea-star':[0,-1.47,1.65],'common-octopus':[-.5,-1.38,3.35],
  'sea-nettle':[0,-.85,1.65],cuttlefish:[-1.56,-.04,2.45],
  'longfin-squid':[-1.56,-.03,2.45],seahorse:[-.61,-.06,2.7],
  'leafy-seadragon':[-.55,-.19,2.85],clownfish:[-.78,-.15,1.9],
@@ -115,8 +115,8 @@ async function drawCards(){
          pose(species[id],m.rig,{phase:0,variation:.3,turn:0,speed:0},0,out,0,.016);
          const pitch=({'sea-star':1.4,'giant-manta-ray':1.15,'common-octopus':1.06,'hammerhead-shark':.59})[id]??.15;
          const extra=id==='narwhal'?tusk/species[id].size:0;
-         const zoom=id==='giant-manta-ray'?2.65:Math.min(3.03/(1+extra),1.53/Math.max(.44,m.height,pitch>.85?1:0));
-         const paint=previewGPU.draw({time:1,yaw:.24,pitch,zoom,aspect:16/9,ground:0,land:0});
+         const zoom=id==='giant-manta-ray'?2.28:Math.min(3.03/(1+extra),1.53/Math.max(.44,m.height,pitch>.85?1:0));
+         const paint=previewGPU.draw({time:1,yaw:id==='giant-manta-ray'?-1.14:.24,pitch,zoom,aspect:16/9,ground:0,land:0});
          paint(mesh,out,1,[0,-extra/2,-m.height*.5]);
          const card=document.createElement('canvas');card.width=320;card.height=180;
          card.getContext('2d').drawImage(previews,0,0);
@@ -142,6 +142,8 @@ function tick(now){
    actor.speed=v*speed;actor.action=actor.openMouth?'alimentación':'explorar';
    actor.turn=mode==='turn'?.98*sin(time*1.55):.074*sin(.74*time);
    actor.pitch=mode==='dive'?-.55*cos(time*1.35):0;
+   // Supply local current to the same procedural solver as the open sea.
+   actor.flowX=.38*sin(.73*time+.4);actor.flowY=.26*cos(.51*time);
    land+=(Number(actor.dry)-land)*(1-Math.exp(-dt*6));
    pose(s,model.rig,actor,time,matrices,0,dt);
    const aspect=canvas.width/canvas.height,L=s.size,extra=s.id==='narwhal'?tusk:0;
