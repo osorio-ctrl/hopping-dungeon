@@ -1,3 +1,4 @@
+import {canFloat,gait} from './birds.js';
 import {anatomy,ghostSize} from './anatomy.js';
 import {atlas,coatCount} from './coats.js';
 import {rangeLabel} from './ranges.js';
@@ -30,7 +31,7 @@ function framing(s){
    case 'crab':return [-1.21,.54,1.07];
    case 'siphon':return [-.16,.39,1.23];
    case 'vampire':return [-.84,.24,1];
-   case 'bird':return [-1.22,.32,1.22];
+   case 'bird':return s.grounded?[-.34,.14,1.36]:[-1.09,.32,1.12];
    case 'penguin':return [-.58,.12,1];
    case 'turtle':return [-.79,.86,1.06];
    case 'slug':return [-.5,.91,1.03];
@@ -47,6 +48,11 @@ new ResizeObserver(resize).observe(canvas);
 function motion(value){
  mode=value;
  for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.mode));
+ actor.afloat=mode==='afloat';
+ $('afloat').setAttribute('aria-pressed',String(actor.afloat));
+ if(s.body==='bird'&&!focus){
+   [yaw,pitch,k]=mode==='land'||actor.afloat?[-.32,.13,s.id==='forktail'?1.06:s.habit?1.3:1.77]:framing(s);
+ }
  actor.dry=mode==='land'||s.landOnly;
  if(s.body==='penguin'&&!s.chick)$('land').textContent=actor.dry?'Al agua':'Tierra';
  if(!playing)$('play').click();
@@ -82,12 +88,14 @@ async function select(id){
    $('land').textContent='Tierra';
    const walking=s.body==='penguin'||s.landOnly,air=s.body==='bird',crawl=s.bottom;
    variant=0;$('coat').hidden=coatCount(id)===1;$('coat').textContent='Color 1';
-   $('land').hidden=id!=='walrus'&&!(s.body==='penguin'&&!s.chick);
+   $('afloat').hidden=!canFloat(s);
+   $('land').hidden=!air&&id!=='walrus'&&!(s.body==='penguin'&&!s.chick);
    const modes=document.querySelectorAll('[data-mode]');
    modes[0].textContent=s.body==='siphon'?'Deriva':air?'Aleteo':s.landOnly?'Marcha':crawl?'Avance':id==='fanfin'?'Acecho':id==='blue-dragon'?'Deriva':'Nado';
    modes[2].textContent=s.body==='vampire'?'Defensa':s.body==='siphon'?'Captura':air?'Planeo':'Inmersión';
-   modes[2].hidden=s.landOnly||crawl||id==='blue-dragon';
-   land=+(walking||air);reset();motion(walking&&!s.landOnly?'land':'swim');$('notice').hidden=true;
+   for(const b of modes)b.hidden=!!s.grounded;
+   modes[2].hidden=s.grounded||s.landOnly||crawl||id==='blue-dragon';
+   land=+(walking||air);reset();motion(s.grounded||walking&&!s.landOnly?'land':'swim');$('notice').hidden=true;
    ghostLabel();
  }catch(e){if(ticket===request)error(e)}
 }
@@ -152,7 +160,7 @@ async function drawCards(){
        const mesh=previewGPU.mesh(m.levels[0],img);img.close();
        try{
          const out=new Float32Array(bones*12);
-         pose(species[id],m.rig,{dry:species[id].body==='penguin'||species[id].landOnly,phase:0,variation:.3,turn:0,speed:0},0,out,0,.016);
+         pose(species[id],m.rig,{dry:species[id].grounded||species[id].body==='penguin'||species[id].landOnly,phase:0,variation:.3,turn:0,speed:0},0,out,0,.016);
          const pitch=({'sea-star':1.4,'giant-manta-ray':1.15,'common-octopus':1.06,'hammerhead-shark':.59})[id]??.15;
          const extra=id==='narwhal'?tusk/species[id].size:0;
          const zoom=id==='giant-manta-ray'?2.28:Math.min(3.03/(1+extra),1.53/Math.max(.44,m.height,pitch>.85?1:0));
@@ -179,16 +187,19 @@ function tick(now){
  if(model&&!dialog.open&&(dirty||playing)){
    dirty=false;time+=dt;
    const {sin,cos,min,max}=Math,v=Number($('pace').value)/100;
-   const speed=actor.dry&&s.body==='penguin'&&!s.chick?.42:s.pace??(actor.dry?1.2:min(4,s.size*1.26));
-   actor.speed=v*speed;actor.action=actor.openMouth?'alimentación':'explorar';
+   const resting=s.body==='bird'&&(actor.dry||actor.afloat);
+   const speed=resting?gait(s):actor.dry&&s.body==='penguin'&&!s.chick?.42:s.pace??(actor.dry?1.2:min(4,s.size*1.26));
+   actor.speed=v*speed;
+   if(resting)actor.speed*=max(0,min(1,.7+1.5*sin(time*1.15)));
+   actor.action=actor.openMouth||resting&&v>0&&sin(time*1.15)<-.84?'alimentación':'explorar';
    actor.turn=mode==='turn'?.98*sin(time*1.55):.074*sin(.74*time);
    actor.defend=s.body==='vampire'&&mode==='dive';
    if(s.body==='siphon'&&mode==='dive')actor.action='alimentación';
-   if(s.body==='bird')actor.flight=mode==='dive'?'glide':'flap';
+   if(s.body==='bird')actor.flight=resting?'folded':mode==='dive'?'glide':'flap';
    actor.pitch=mode==='dive'&&!['bird','siphon','vampire'].includes(s.body)&&!compare?-.55*cos(time*1.35):0;
    // Supply local current to the same procedural solver as the open sea.
    actor.flowX=.38*sin(.73*time+.4);actor.flowY=.26*cos(.51*time);
-   if(s.body==='bird'){
+   if(s.body==='bird'&&!resting){
      // Inspection camera tracks the bird, with the horizon moving past it.
      actor.turn+=.12*actor.flowX;
      actor.pitch=.061*sin(time*.92)+.042*actor.flowY;
@@ -200,8 +211,9 @@ function tick(now){
    const spread=s.body==='vampire'?max(0,actor.coast?.defence||0):0;
    const zoom=(compare?1:k)*min(1.68*aspect/width,1.06/max(h,spread*L*1.11));
    const center=compare&&actor.dry?max(mageHeight,model.height*L)*.5:model.height*L*.5;
-   const habitat=spectral?3:s.body==='bird'?2:['siphon','vampire','angler'].includes(s.body)?3:['humboldt','rockhopper','coconut-crab'].includes(s.id)?1:0;
-   const paint=gpu.draw({time,habitat,yaw:compare?0:yaw+actor.turn*.84,land,pitch:compare?0:pitch,zoom,aspect,ground:.522-center*zoom*.5});
+   const surface=actor.afloat&&!compare&&!focus&&!spectral?(model.rig.joints[0].z-.027)*L-center:null;
+   const habitat=spectral?3:resting&&actor.dry?4:s.body==='bird'?2:['siphon','vampire','angler'].includes(s.body)?3:['humboldt','rockhopper','coconut-crab'].includes(s.id)?1:0;
+   const paint=gpu.draw({time,habitat,yaw:compare?0:yaw+actor.turn*.84,land,pitch:compare?0:pitch,zoom,aspect,surface,ground:.522+(surface??-center)*zoom*.5});
    if(compare&&human)paint(human,identity,1,[0,width*.5-.83,-mageHeight*.5*(1-land)-center*land]);
    let offset=[0,-(extra+(compare?1.87:0))*.5,-center];
    if(focus&&!compare){
@@ -247,7 +259,8 @@ $('play').onclick=()=>{
  $('play').querySelector('path').setAttribute('d',playing?'M9 5v14m6-14v14':'M7 5l11 7-11 7Z');
 };
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{if(actor)motion(b.dataset.mode)};
-$('land').onclick=()=>motion(mode==='land'?'swim':'land');
+$('land').onclick=()=>motion(mode==='land'&&!s.grounded?'swim':'land');
+$('afloat').onclick=()=>motion(mode==='afloat'?s.grounded?'land':'swim':'afloat');
 if(parent!==window)$('exit').onclick=e=>{e.preventDefault();parent.postMessage({closeMage:true},'*')};
 else if(location.protocol==='file:')$('exit').hidden=true;
 function zoom(f){k=Math.max(.33,Math.min(7,k*f));dirty=true}
@@ -271,7 +284,7 @@ window.onkeydown=e=>{
 };
 try{
  gpu=aquarium(canvas);resize();
- $('collection').textContent='Fauna marina · '+ids.length;
+ $('collection').textContent='Fauna marina y aves · '+ids.length;
  ids.forEach((id,i)=>{
    const name=species[id].name,b=document.createElement('button');
    $('animal').add(new Option(name,id));

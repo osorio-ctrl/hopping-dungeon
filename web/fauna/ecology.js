@@ -1,5 +1,5 @@
 import {damage,contact,mend,mobility} from '../combat/injury.js';
-import {sail} from './flight.js';
+import {moveBird} from './landing.js';
 import {inRange,canSpawn,spawnHeight,waterBand} from './ranges.js';
 import {social,groupSize,baseSpeed,colonyFood,dietMatch,podPlans,drift} from './behaviour.js';
 import {swimTarget} from '../anywater/depth.js';
@@ -53,6 +53,7 @@ export function habitat(env,h,p,lake=false,depth=0){
 const aquatic=new Set(['lake','polar','coast','ocean','reef']);
 export function suitable(s,zone,realm,p){
   if(!s.realm.includes('*')&&!s.realm.includes(realm))return false;
+  if(s.habit)return s.habit!=='duck'&&s.habitats.includes(zone)&&inRange(s,p);
   if(s.water)return aquatic.has(zone)&&zone!=='lake'&&!s.landOnly&&inRange(s,p);
   return s.habitats.includes(zone)||s.habitats.includes('land')&&!aquatic.has(zone)&&!['ice','tundra'].includes(zone);
 }
@@ -73,7 +74,7 @@ export function maturity(a,utc){
 export function animal(s,id,pos,utc,r,sex,child=false){
   const born=child?utc:utc-day*ageDays(s)*(1+r*2.8);
   return {...pos,id,kind:s.id,sex,born,home:{...pos},heading:tau*r,phase:r*6.28,energy:child?.82:.51+.45*r,
-    hp:1,action:'reposo',speed:0,alt:s.water?-.25-r*1.4:0,
+    hp:1,action:'reposo',speed:0,alt:s.body==='bird'?0:s.water?-.25-r*1.4:0,
     turn:0,choice:0,cooldown:0,target:null,variation:r};
 }
 export function seedCell(cell,env,h,depth,lake,utc){
@@ -180,7 +181,7 @@ function feed(a,c,target,dt){
 
 // Neighbourhoods are spatially indexed. An animal can cross a cell boundary
 // without changing identity, losing its partner, or teleporting back home.
-export function simulate(records,observer,utc,step,ground,player=observer,batch=null,windAt=observer.windAt){
+export function simulate(records,observer,utc,step,ground,player=observer,batch=null,windAt=observer.windAt,trunks=[]){
   const active=[],bins=new Map(),cells=new Map(),byId=new Map();
   for(const c of records){
     cells.set(c.key,c);advanceCell(c,utc);
@@ -377,7 +378,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       // A cell's food reserve also represents small unmodelled prey.
       action='alimentación';
       v=s.id==='blue-whale'?pace*1.18:pace*.42;
-      if(!walrus&&s.id!=='manatee'&&s.body!=='turtle'&&(s.body!=='bird'||a.alt<.23)){
+      if(!walrus&&s.id!=='manatee'&&s.body!=='turtle'&&(s.body!=='bird'||a.alt<.23&&(a.afloat||a.dry&&s.habit!=='scoop'||a.recover>0||s.id==='wilson'))){
         a.energy=Math.min(1,a.energy+.033*dt);
         c.food=Math.max(0,c.food-.0034*dt);
       }
@@ -424,11 +425,35 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     }
     if(s.body==='bird'){
       const air=windAt?.(x,y)??observer.air;
-      const goal=Math.atan2(Math.sin(heading)+avoidX,Math.cos(heading)+avoidY);
+      let goal=Math.atan2(Math.sin(heading)+avoidX,Math.cos(heading)+avoidY);
+      a.atBark=false;
+      if(s.habit==='tap'&&row.d<76&&action!=='huida'&&!shore?.water){
+        let bark,range=15;
+        for(const tree of trunks){
+          const gap=distance(a,tree)-tree.radius;
+          if(gap<range&&tree.height>.8){bark=tree;range=gap;}
+        }
+        if(bark){
+          goal=toward(a,bark);
+          if(range<.66&&a.alt<.23){
+            a.atBark=true;a.heading=goal;
+          }else if(range<3&&a.alt>0)a.airTime=28;
+        }
+      }
       const home=row.d>250?Math.atan2(-x,-y):null;
-      const [east,north]=sail(a,s,dt,air,goal,action,shore?.water&&!shore.lake,home);
+      const [east,north]=moveBird(a,s,dt,air,goal,action,shore,home);
       const next=shift(a,east*mobility(a),north*mobility(a)),dest=cells.get(cellAt(next.lon,next.lat).key);
       const groundNext=ground(next);
+      if(a.dry||a.afloat){
+        const crosses=groundNext&&groundNext.water!==shore.water;
+        if(!groundNext||crosses&&(!s.surface||!canSpawn(s,next,groundNext))||
+           !groundNext.water&&Math.abs(groundNext.h-shore.h)>.36){
+          a.heading+=Math.PI*.66;a.speed=0;a.wait=0;
+          if(!s.grounded)a.restTime=0;
+          continue;
+        }
+        a.dry=!groundNext.water;a.afloat=!a.dry;
+      }
       if(groundNext)a.z=groundNext.h;
       Object.assign(a,next);
       // Stay with the last loaded cell until a neighbour becomes available.

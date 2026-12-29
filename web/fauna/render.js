@@ -175,11 +175,11 @@ export function renderer(C,scene,mobile,info){
       if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&!s.shore&&s.id!=='walrus')continue;
       const size=a.fixed?s.size*(.63+.91*a.variation):displaySize(s,model.height)*(.92+.16*a.variation)*(s.chick?1:.37+.63*Math.sqrt(maturity(a,utc)))*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
-      a.dry=!!(s.id==='walrus'||s.shore&&s.body!=='bird')&&!g.water&&!a.ragdoll;
+      a.dry=!!(s.body==='bird'?a.dry:s.id==='walrus'||s.shore)&&!g.water&&!a.ragdoll;
       const alt=a.alt;
       const rooted=!a.ragdoll&&(s.bottom&&!(s.id==='dancer'&&a.action==='huida')||s.body==='star'||s.id==='common-octopus'&&a.action!=='huida'&&a.alt< -g.depth+.5);
       const burrow=a.action==='enterrado en el barro'?model.height*size*.44:0;
-      const height=g.h-burrow+(s.body==='bird'&&!a.ragdoll?alt+(g.water?(a.afloat?-.045*size:0):0):a.dry?0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
+      const height=g.h-burrow+(s.body==='bird'&&!a.ragdoll?a.dry?0:a.afloat&&g.water?-size*(model.rig.joints[0].z-.027):alt:a.dry?0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
         Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);

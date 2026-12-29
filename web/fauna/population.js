@@ -131,7 +131,7 @@ export function populate(c,cell,lookup,ground,depth,utc){
         if(!g||g.lake)continue;
         if(g.water){
           if(!c.residents||c.animals.length!==beforeReef)continue;
-          const opts=catalog.filter(s=>s.procedural&&canSpawn(s,p,g));
+          const opts=catalog.filter(s=>s.procedural&&!s.habit&&canSpawn(s,p,g));
           if(opts.length){
             const s=opts[Math.floor(r()*opts.length)];
             place(c,s,p,utc,r,6.28*r(),g).herd=c.key+':survey';
@@ -167,11 +167,45 @@ export function populate(c,cell,lookup,ground,depth,utc){
     if(c.residents&&c.animals.length&&seed(cell.i,cell.j,95070)<.43){
       const g=ground(cell);
       const pool=['giant-siphonophore','vampire-squid','black-browed','giant-petrel','fulmar','wilson']
-        .map(id=>species[id]).filter(s=>canSpawn(s,cell,g)&&!c.animals.some(a=>a.kind===s.id));
+        .map(id=>species[id]).filter(s=>g?.water&&canSpawn(s,cell,g)&&!c.animals.some(a=>a.kind===s.id));
       let n=0;
       const r=()=>seed(cell.i,cell.j,95071+n++);
       if(pool.length)place(c,pool[Math.floor(r()*pool.length)],shift(cell,0,0),utc,r,6.28*r(),g);
     }
+  }
+  if(!c.birdSurvey){
+    let n=0;
+    const r=()=>seed(cell.i,cell.j,61562+n++);
+    if(!c.residents||c.animals.length){
+      // One small flock per patch at most. Sample both banks before
+      // falling back to dry land. Farms never seed the open ocean.
+      const sites=[];
+      for(let k=0;k<6;k++){
+        const p=shift(cell,(r()-.5)*132,(r()-.5)*132),g=ground(p);
+        if(g)sites.push({p,g});
+      }
+      const bank=sites.some(x=>x.g.water);
+      for(const {p,g} of sites.sort((a,b)=>Number(b.g.lake)-Number(a.g.lake))){
+        if(g.water&&!g.lake)continue;
+        const env=lookup(p.lon,p.lat),zone=habitat(env,g.h,p,g.lake,g.depth);
+        const pool=catalog.filter(s=>s.habit&&canSpawn(s,p,g)&&(g.lake||
+          (s.habit==='duck'?bank:s.habitats.includes(zone))));
+        if(!pool.length)continue;
+        if(!bank&&r()>.48)break;
+        const s=pool[Math.floor(r()*pool.length)],bearing=r()*6.28;
+        for(let k=0;k<s.group&&c.animals.length<145;k++){
+          const pos=shift(p,(r()-.5)*6,(r()-.5)*6),floor=ground(pos);
+          if(!canSpawn(s,pos,floor))continue;
+          const a=place(c,s,pos,utc,r,bearing,floor);
+          const settled=s.grounded||a.variation<.62;
+          a.herd=c.key+':birds';a.alt=settled?0:1.8+a.variation*3;
+          a.dry=settled&&!floor.water;a.afloat=settled&&floor.water;
+          a.restTime=settled?4+r()*10:0;
+        }
+        break;
+      }
+    }
+    c.birdSurvey=1;
   }
   if(c.residents)return;
   c.residents=1;

@@ -56,6 +56,29 @@ function looseAngle(j,i,a,theta,buf,base,dt){
   return theta+(state.angle-theta)*b.blend;
 }
 
+// Gather the four overlapping feather sections onto the flank. Apply after
+// forward kinematics so that wrist transforms never accumulate the tuck.
+// The shoulder stays fixed while projected span shortens and chord turns up.
+function tuck(rig,q,buf,base){
+  for(let i=1;i<rig.joints.length;i++){
+    const j=rig.joints[i];
+    if(j.name!=='wing')continue;
+    const d=j.side,f=q.fold;
+    const length=Math.min(.81,Math.abs(j.x)*5.8);
+    for(let row=0;row<3;row++){
+      const b=base+4*row,x=buf[b],y=buf[b+1],z=buf[b+2];
+      const longWing=Math.abs(j.x)<.06;
+      const u=-d*y*length+(longWing?.084*d*z:0),v=z*(longWing?.51:.63),w=-d*x;
+      const origin=buf[b+3]+(x-u)*j.x+(y-v)*j.y+(z-w)*j.z+f*(d*x*.016-z*.017);
+      for(let k=i;k<i+4;k++){
+        const p=b+k*12;
+        buf[p]+=(u-buf[p])*f;buf[p+1]+=(v-buf[p+1])*f;
+        buf[p+2]+=(w-buf[p+2])*f;buf[p+3]+=(origin-buf[p+3])*f;
+      }
+    }
+  }
+}
+
 export function pose(s,rig,a,t,buf,base,dt=1/60){
   const body=a.ragdoll;
   const soft=rig.soft&&!a.dead?softPose(s,rig,a,dt):null;
@@ -99,11 +122,12 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
       }
     }
     if(soft&&!body)softTransform(s,rig,a,soft,j,i,buf,base,dt);
-    if((body||swim&&a.dry)&&j.ends){
+    if((body||swim&&a.dry&&(s.body!=='bird'||j.name==='toes'))&&j.ends){
       const k=base+i*12+8;
       for(const p of j.ends)bottom=Math.min(bottom,buf[k]*p.x+buf[k+1]*p.y+buf[k+2]*p.z+buf[k+3]);
     }
   }
+  if(!body&&swim?.fold)tuck(rig,swim,buf,base);
   if(swim&&a.dry&&Number.isFinite(bottom)){
     for(let i=0;i<rig.joints.length;i++)buf[base+i*12+11]+=swim.lift/s.size-bottom;
   }

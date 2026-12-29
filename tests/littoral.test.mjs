@@ -16,6 +16,12 @@ test('each aquatic profile has actual sites on the terrain chart and stays insid
  for(const s of catalog){
    const range=profile(s);
    assert.ok(range,s.id);
+   if(s.habit){
+     const [w,e,b,t]=s.box,p={lon:(w+e)/2,lat:(b+t)/2};
+     assert.ok(canSpawn(s,p,{water:false,h:1}),s.id);
+     assert.equal(canSpawn(s,p,{water:true,lake:true,depth:4}),s.habit==='duck'||s.habit==='scoop',s.id);
+     continue;
+   }
    assert.ok(!canSpawn(s,{lon:0,lat:0},{lake:true,water:true,depth:10}));
    if(s.landOnly)continue;
    let found=false;
@@ -205,7 +211,7 @@ test('the snake skin has identical influences at shared positions, near and far'
 
 test('air velocity and weather advection remain separate at waypoints and unloaded edges',()=>{
  const p=cellAt(50,-49),g={water:true,h:0,depth:140,metres:3000};
- for(const s of catalog.filter(x=>x.body==='bird')){
+ for(const s of catalog.filter(x=>x.body==='bird'&&!x.grounded)){
    const run=u=>{
      const c=seedCell(p,lookup(),0,g.metres,false,utc),a=animal(s,s.id,p,utc,.45,0);
      c.animals=[a];Object.assign(a,{alt:4,heading:0,energy:.95,target:{...p}});

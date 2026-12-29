@@ -57,13 +57,13 @@ function flexibleSkin(s,joints,center,extent){
  if(s.body==='bird'){
    const shoulders=signs.map(side=>joints.findIndex(j=>j.name==='wing'&&j.side===side));
    return (bone,x)=>{
-     if(bone!==0&&(!joints[bone].side||joints[bone].name==='webfoot'))return [bone,bone,0];
+     if(!['wing','elbow','wrist','primaries'].includes(joints[bone].name))return [bone,bone,0];
      const r=Math.abs(x),start=shoulders[+(x>0)];
      for(let i=0;i<4;i++){
-       const b=start+i,pivot=Math.abs(joints[b].x*extent+center[0]),radius=i===0?2:4;
+       const b=start+i,pivot=Math.abs(joints[b].x*extent+center[0]),radius=s.habit?(i===0?.9:1.6):i===0?2:4;
        if(r<=pivot+radius){
          const t=Math.max(0,(r-pivot+radius)/(radius*2));
-         return [i===0?0:b-1,b,t*t*(3-2*t)];
+         return i===0?[b,b,0]:[b-1,b,t*t*(3-2*t)];
        }
      }
      return [start+3,start+3,0];
@@ -122,7 +122,7 @@ export function coastModel(s){
  // Remove internal faces inside a continuous skin, keeping jaw seams.
  if(skin)for(const cell of cells.values()){
    const j=joints[cell.bone];
-   if(j.name==='spine'||s.body==='bird'&&j.side&&j.name!=='webfoot')cell.bone=0;
+   if(j.name==='spine')cell.bone=0;
  }
  const levels=[1,2].map(step=>surface(cells,center,extent,step,skin));
  // Negative atlas V marks the luminous tips; keep regular UVs for all other species.

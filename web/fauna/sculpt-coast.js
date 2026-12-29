@@ -1,3 +1,4 @@
+import {sculptBird,feet} from './plumage.js';
 import {siphon,vampire,seabird} from './pelagic.js';
 // 0..3 shell / plumage ramp, 4 belly, 5..6 markings. The last
 // five slots are shared mouth, eye, white, soft tissue and horn.
@@ -43,7 +44,9 @@ const sides=[-1,1];
 const speck=(x,y,z)=>(abs(x)*17+y*13+z*7+777)%23;
 export function sculptCoast(s,g){
  g.joint('root',-1,0,s.body==='snake'?37.5:s.body==='siphon'?86:0,s.body==='penguin'?24:0,s.body==='penguin'?0:1);
+ if(s.habit)return sculptBird(s,g);
  ({crab,slug,penguin,bird:s.id==='albatross'?bird:seabird,turtle,snake,angler,siphon,vampire})[s.body](s.id,g);
+ if(s.body==='bird')feet(g,s.id==='fulmar'?7:s.id==='giant-petrel'?6:5,true,s.id==='wilson'?0:5);
  return (swatches[s.id]+' 55192b 070c18 fffaf0 ef9491 857970').split(' ').map(c=>parseInt(c,16));
 }
 function crab(id,{joint,oval,line,dot}){
@@ -198,7 +201,6 @@ function bird(id,{joint,oval,line,dot}){
      const w=i<28?6-i*.04:5-(i-28)*.143;
      oval(s*i,y,z,.95,max(w,1),1.5,(x,j,k)=>i>46||k>z||abs(j-y)>w-1?0:4,i<17?b:i<30?elbow:i<44?wrist:primaries);
    }
-   line([s*2,-6,-2],[s*2,-14,-3],1,10);
  }
 }
 function angler(id,{joint,oval,line,dot}){

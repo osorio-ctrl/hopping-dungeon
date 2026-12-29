@@ -4,6 +4,7 @@ import {bones} from './rig.js';
 // palette as the globe. The camera orbits the swimmer, not the surface.
 const water=`#version 300 es
 precision highp float;
+uniform float surfaceView;
 out vec4 frag;
 uniform vec2 size;
 uniform float time,yaw,land,ground,habitat;
@@ -58,8 +59,15 @@ void main(){
      ice*=1.-.43*exp(-dot(p*vec2(3.6,27.)+vec2(0.,(.5-ground)*27.),p*vec2(3.6,27.)+vec2(0.,(.5-ground)*27.)));
    }
    if(habitat==1.)ice=uv.y<ground+.076?ice*vec3(1.18,.81,.49):mix(ice,vec3(.21,.57,.69),.42);
+   if(habitat==4.){
+     vec2 soilTile=floor(vec2(uv.x+yaw*.1,uv.y)*vec2(120.,144.));
+     vec3 soil=mix(vec3(.14,.24,.19),vec3(.48,.51,.26),noise(soilTile*.11)+.08*hash(soilTile));
+     ice=uv.y<ground+.09?soil:mix(vec3(.55,.76,.78),vec3(.11,.29,.46),uv.y);
+     vec2 foot=vec2(p.x*4.,(uv.y-ground)*39.);
+     ice*=1.-.42*exp(-dot(foot,foot));
+   }
    if(habitat==2.){
-     float h=.32+.07*sin(yaw*.73);
+     float h=surfaceView>.5?ground+.105:.32+.07*sin(yaw*.73);
      float roll=noise(vec2(p.x*11.+t*1.7,2.*t));
      ice=mix(vec3(.77,.87,.91),vec3(.18,.49,.72),smoothstep(h,1.1,uv.y));
      vec2 sky=vec2(p.x+yaw*.36+t*.22,uv.y)*vec2(4.,10.);
@@ -114,6 +122,7 @@ uniform sampler2D coat;
 uniform float time,opacity,scale;
 ${ghostLight}
 uniform vec2 page;
+uniform float waterline;
 in vec2 tex;
 in vec3 light,world;
 out vec4 color;
@@ -139,6 +148,7 @@ void main(){
  rgb*=vec3(.43,.54,.67)+vec3(.73,.71,.65)*key;
  rgb+=vec3(.04,.17,.21)*rim+vec3(.14,.25,.245)*smoothstep(1.4,2.,c)*max(0.,n.z)*step(1.1,scale);
  if(tex.y<0.)rgb+=vec3(.32,.48,.53)*(.73+.27*sin(time*3.+world.y*1.7));
+ if(world.z<waterline+.003*sin(12.*world.y+time*2.))rgb=mix(rgb,vec3(.08,.29,.37),.8);
  color=vec4(rgb,opacity);
 }`;
 export function aquarium(canvas){
@@ -157,7 +167,7 @@ export function aquarium(canvas){
  const bg=program(screen,water),body=program(vert,frag);
  const attr=(i,n,o)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,44,o*4)};
  const locate=(p,keys)=>Object.fromEntries(keys.split(' ').map(k=>[k,gl.getUniformLocation(p,k)]));
- const b=locate(bg,'time yaw size land ground habitat'),u=locate(body,'time scale shift zoom aspect bones yaw pitch opacity bank page localYaw');
+ const b=locate(bg,'time yaw size land ground habitat surfaceView'),u=locate(body,'time scale shift zoom aspect bones yaw pitch opacity bank page localYaw waterline');
  function mesh({vertices,indices},image){
    const vao=gl.createVertexArray(),v=gl.createBuffer(),e=gl.createBuffer(),texture=gl.createTexture();
    gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,v);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
@@ -178,9 +188,10 @@ export function aquarium(canvas){
    gl.viewport(0,0,canvas.width,canvas.height);
    gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
    gl.useProgram(bg);gl.uniform2f(b.size,canvas.width,canvas.height);
+   gl.uniform1f(b.surfaceView,Number(o.surface!=null));
    gl.uniform1f(b.habitat,o.habitat||0);gl.uniform1f(b.time,time);gl.uniform1f(b.yaw,yaw);gl.uniform1f(b.land,land);gl.uniform1f(b.ground,ground);
    gl.drawArrays(gl.TRIANGLES,0,3);
-   gl.useProgram(body);gl.enable(gl.DEPTH_TEST);
+   gl.useProgram(body);gl.uniform1f(u.waterline,o.surface??-1e6);gl.enable(gl.DEPTH_TEST);
    for(const [k,v] of Object.entries({time,yaw,pitch,zoom,aspect}))gl.uniform1f(u[k],v);
    function paint(m,pose,scale,shift,bank=0,rig=null,variant=0,count=1,localYaw=0,spectral=false){
      gl.uniform1f(u.localYaw,localYaw);

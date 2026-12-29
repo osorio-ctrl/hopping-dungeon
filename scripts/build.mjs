@@ -22,5 +22,12 @@ if(!html.includes(entry))throw Error('Missing game entry point');
 await writeFile(site+'/index.html',html.replace(entry,
   '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
   '<script type="module" src="'+imports['./app.js']+'"></script>'));
+// The bestiary is a separate document and cannot inherit the globe's import map.
+const gallery=await readFile(site+'/mar.html','utf8');
+const viewer='<script type="module" src="./fauna/gallery.js"></script>';
+if(!gallery.includes(viewer))throw Error('Missing bestiary entry point');
+await writeFile(site+'/mar.html',gallery.replace(viewer,
+  '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
+  '<script type="module" src="'+imports['./fauna/gallery.js']+'"></script>'));
 await cp('node_modules/cesium/Build/Cesium',site+'/cesium',{recursive:true});
 await cp('node_modules/cesium/LICENSE.md',site+'/cesium/LICENSE.md');

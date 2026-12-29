@@ -1,6 +1,6 @@
 # Fauna marina · Anatomía y comportamiento
 
-En **Bucear → Bestiario → Fauna marina**, abre **Catálogo** y elige una de las 55 miniaturas. Pausa el movimiento para avanzar fotograma a fotograma. El botón **Boca** mantiene la apertura para inspeccionarla y acerca la cámara si la comparación con la maga está desactivada. Otra pulsación restaura la vista. Gira el modelo para ver la superficie ventral. En el mapa, el hambre, la disponibilidad de alimento, la profundidad y el alcance de la presa determinan el gesto.
+En **Bucear → Bestiario → Fauna marina**, abre **Catálogo** y elige una de las 79 miniaturas. Pausa el movimiento para avanzar fotograma a fotograma. El botón **Boca** mantiene la apertura para inspeccionarla y acerca la cámara si la comparación con la maga está desactivada. Otra pulsación restaura la vista. Gira el modelo para ver la superficie ventral. En el mapa, el hambre, la disponibilidad de alimento, la profundidad y el alcance de la presa determinan el gesto.
 
 Las fotos se interpretan como referencias de forma y color. La especie representativa de cada modelo figura en el visor. La identificación exacta de un ejemplar a partir de la foto no está garantizada.
 
@@ -29,7 +29,7 @@ Las fotos se interpretan como referencias de forma y color. La especie represent
 
 ## Distribución y tamaños del catálogo
 
-Los 55 modelos representan 54 especies y dos etapas del pingüino emperador. Las seis últimas fichas se suman a las 49 anteriores. La lámina ajusta cada encuadre para mostrar los detalles. El botón **Maga** del visor compara los modelos a la misma escala con la malla humana de 1,697 m.
+El catálogo contiene 79 modelos, incluidas variedades domésticas y dos etapas del pingüino emperador. La tabla y la lámina originales cubren las primeras 55 fichas. La lámina ajusta cada encuadre para mostrar los detalles. El botón **Maga** del visor compara los modelos a la misma escala con la malla humana de 1,697 m.
 
 ![Veintinueve modelos nuevos y la maga, renderizados a partir de las mallas del juego](media/litoral.png)
 
@@ -102,6 +102,22 @@ La medida corresponde al largo total, salvo en cangrejos (extensión lateral de 
 La vista previa muestra las mallas del juego con encuadres independientes. El movimiento se calcula en tiempo real.
 
 **Color**. Pulsa **Color** en las fichas con tres paletas. En el mapa la variante se asigna a cada individuo de forma estable, incluida la variante oscura del pez payaso en torno a Darwin. Las paletas son interpretaciones artísticas y no estimaciones de frecuencia genética. Las especies del collage de babosas son representativas, en especial las que solo se ven parcialmente. La babosa lechuga es un sacogloso.
+
+### Aves en el mapa y el visor
+
+Las fichas 56 a 79 usan los perfiles de `web/fauna/birds.js`. Cada envergadura es una referencia de juego. Las áreas son aproximadas y algunas identificaciones fotográficas son representativas. Las razas domésticas se agrupan en orillas y lagos. Las aves terrestres solo se posan en suelo seco.
+
+| Fichas | Rasgos que puedes observar |
+|---|---|
+| 56–57 · Pelícano australiano y charrán ártico | Pesca con la bolsa del pico o descenso en picado |
+| 58–66 · Nueve patos | Remo, marcha erguida del corredor indio y búsqueda de alimento en superficie |
+| 67–70 · Gorrión, tijereta, benteveo y cardenal | Saltos, picoteo y vuelos cortos de captura |
+| 71–77 · Siete guacamayos | Parejas, golpes de ala y manipulación de comida con el pico curvo |
+| 78–79 · Cacatúa y carpintero | Cresta móvil y golpeteo junto a troncos cercanos |
+
+Elige **Tierra** o **Flotar** para observar el repliegue de hombros, codos y muñecas. **Aleteo** devuelve el ave al vuelo cuando puede volar. En el mapa se evalúan la superficie, el viento, el hambre y la cercanía de amenazas. La reserva de la celda representa semillas, fruta e insectos pequeños. La flotación usa el nivel local del agua con balanceo procedural. Los pingüinos mantienen sus controles de marcha y nado.
+
+Referencias de comportamiento para el [charrán](https://www.allaboutbirds.org/guide/Arctic_Tern/lifehistory), el [pato criollo](https://www.allaboutbirds.org/guide/Muscovy_Duck/lifehistory), el [benteveo](https://www.allaboutbirds.org/guide/Great_Kiskadee/lifehistory) y el [guacamayo jacinto](https://parrots.org/encyclopedia/hyacinth-macaws/).
 
 ### Mar abierto y vuelo
 

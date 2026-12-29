@@ -167,7 +167,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       last=t;
       // Detached cameras do not scare animals. Keep a local spatial index
       // around the observer but only flee from the physical player.
-      if(!first&&elapsed>0)simulate(cells,observer,utc,elapsed,ground,player,batch++);
+      if(!first&&elapsed>0)simulate(cells,observer,utc,elapsed,ground,player,batch++,observer.windAt,flora.trunks);
       actors=cells.flatMap(c=>c.animals);
       info.cells=cells.length;info.population=actors.length;
       if(t-lastSaved>12000){save();lastSaved=t;}
@@ -190,7 +190,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       v.heading+=Math.atan2(Math.sin(a.heading-v.heading),Math.cos(a.heading-v.heading))*blend;
       v.alt+=(a.alt-v.alt)*blend;
       v.pitch=(v.pitch||0)+((a.pitch||0)-(v.pitch||0))*blend;v.ragdoll=a.ragdoll;v.fade=opacity(a);v.burning=a.burning||0;
-      v.airspeed=a.airspeed;v.flight=a.flight;v.afloat=a.afloat;
+      v.dry=a.dry;v.airspeed=a.airspeed;v.flight=a.flight;v.afloat=a.afloat;
       v.drift=a.drift;v.action=a.action;v.biting=a.biting;v.flowX=a.flowX;v.flowY=a.flowY;v.turn=a.turn;v.speed=a.speed;v.dead=a.dead;v.mass=a.mass;
       if(t>v.next||step.d>(d<50?.12:2.5)){
         v.next=t+(d<36?90:365)+a.variation*50;

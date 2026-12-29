@@ -1,3 +1,4 @@
+import {birds} from './birds.js';
 import {profile} from './ranges.js';
 import {littoral} from './littoral.js';
 // Size in metres along the longest axis. Months are local northern seasons.
@@ -31,7 +32,7 @@ const entries=table.trim().split('\n').map(line=>{
   return {id,name,body,diet,size:+size,realm,habitats:habitats.split(' '),group:+group,rut:+rut,gestation:+gestation,migration,
     water:body!=='fungus',small:body==='fungus'};
 });
-entries.push(...littoral);
+entries.push(...littoral,...birds);
 for(const s of entries)if(s.water)s.bottom=profile(s).mode==='bed'&&['crab','star','slug'].includes(s.body);
 export const species=Object.fromEntries(entries.map(s=>[s.id,s]));
 

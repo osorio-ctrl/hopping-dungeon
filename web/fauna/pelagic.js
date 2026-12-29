@@ -100,8 +100,5 @@ export function seabird(id,{joint,oval,line,dot}){
        return k<z?4:brow?0:2;
      },i<17?b:i<30?elbow:i<44?wrist:tips);
    }
-   const foot=joint('webfoot',0,d*2,-l+5,-2,0,d);
-   line([d*2,-l+5,-2],[d*3,-l-(small?13:5),-4],1,small?0:5,foot);
-   if(small)dot(d*3,-l-14,-4,6,foot);
  }
 }

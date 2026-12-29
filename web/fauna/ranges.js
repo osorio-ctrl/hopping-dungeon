@@ -5,7 +5,9 @@ const all=[[-180,180,-78,82]],warm=[[-180,180,-34,34]];
 const australia=[[112,154,-45,-31]],indo=[[33,180,-30,28],[-180,-145,-26,20]];
 const coral=[[92,169,-28,28]],med=[[-5.7,36,30,45.9]],antarctic=[[-180,180,-78,-61]];
 const northPacific=[[139,-158,51,66]],caribbean=[[-98,-60,8,29]];
+import {birds} from './birds.js';
 const profiles={};
+for(const s of birds)set(s.id,s.area,[s.box],0,0,'air',0);
 function set(ids,area,boxes,min,max,mode='swim',floorMin=.5,floorMax=Infinity){
  for(const id of ids.split(' '))profiles[id]={area,boxes,min,max,mode,
    floorMin:mode==='bed'?min:floorMin,floorMax:mode==='bed'?max:floorMax};
@@ -73,12 +75,21 @@ export function inRange(s,p){
 }
 export function rangeLabel(s){
  const {area,min,max,mode}=profile(s);
+ if(s.body==='bird')return area+' · '+(s.surface===false?'tierra y vuelo':s.grounded?'tierra y agua':'tierra, agua y vuelo');
  const depth=mode==='land'?'tierra firme':mode==='air'?'vuelo rasante':mode==='surface'?'superficie':
    (mode==='bed'?'fondo · ':'')+min.toLocaleString('es')+'–'+max.toLocaleString('es')+' m';
  return area+' · '+depth;
 }
 export function canSpawn(s,p,g){
- if(!g||g.lake||!inRange(s,p))return false;
+ if(!g||!inRange(s,p))return false;
+ if(s.body==='bird'){
+   if(!g.water)return g.h>=0&&g.h<(s.surface===false?3200:s.habit==='duck'?1600:22);
+   if(s.habit==='duck')return !!g.lake||(!s.grounded&&s.id!=='mandarin'&&(g.metres??g.depth)<8);
+   if(s.habit==='scoop')return g.lake||(g.metres??g.depth)<45;
+   if(s.habit==='plunge')return !g.lake;
+   if(s.habit)return false;
+ }
+ if(g.lake)return false;
  if(!g.water)return (s.shore||s.id==='walrus')&&g.h>=0&&g.h<(s.id==='coconut-crab'?45:14)&&s.body!=='bird';
  const {mode,floorMin,floorMax}=profile(s);
  const d=g.metres??g.depth;
@@ -96,7 +107,7 @@ export function waterBand(s,g){
  return [map(min),map(max)];
 }
 export function spawnHeight(s,g,r,requested){
- if(!g.water)return 0;
+ if(!g.water||s.grounded||s.habit==='duck'&&r<.72)return 0;
  const {mode}=profile(s);
  if(mode==='air')return s.id==='wilson'?.4+1.6*r:3+8*r;
  if(mode==='bed')return -g.depth;
