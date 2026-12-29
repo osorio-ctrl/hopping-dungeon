@@ -85,8 +85,9 @@ export function characterShadow(C,scene,u,forest){
       }
       limb(1,3,.32);disk(...pt(4),.49);
       for(const k of [7,19]){
-        limb(k,k+1,.145);limb(k+1,k+2,.118);
-        limb(k+4,k+5,.12);limb(k+5,k+6,.113);limb(k+6,k+7,.096);
+        const side=k===7?'R':'L',lost=state.wound?.lost;
+        if(!lost?.['leg'+side]){limb(k,k+1,.145);limb(k+1,k+2,.118)}
+        if(!lost?.['arm'+side]){limb(k+4,k+5,.12);limb(k+5,k+6,.113);limb(k+6,k+7,.096)}
       }
       if(pose.staff)limb(14,32,.06);
       g.globalAlpha=opacity;g.fill();

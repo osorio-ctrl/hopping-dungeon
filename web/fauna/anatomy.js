@@ -5,7 +5,8 @@ export const ghostSize=s=>s.size<2?3.2:s.size;
 const bone=0xfff2c2,cart=0x84fff2,lung=0xe999ca,air=0x9ad7ff,heart=0xff435d,
  liver=0xb75b88,gut=0xffbc73,gill=0xf57ba0,brain=0xcda3ff,ink=0x332653;
 const signs=[-1,1],{cos,sin,PI,hypot,abs,max,min}=Math;
-export function anatomy(s,m){
+export function anatomy(s,m,coreOnly=false){
+ let core;
  const v=[],ix=[],j=m.rig.joints,id=s.id,b=s.body;
  const at=i=>[j[i].x*100,j[i].y*100,j[i].z*100];
  const key=n=>j.map((a,i)=>a.name===n?i:-1).filter(i=>i>=0);
@@ -19,6 +20,7 @@ export function anatomy(s,m){
    return [i,k,d/(d+e||1)];
  }
  function box(c,x,y,z,w,l,h,pin){
+   if(coreOnly)return;
    const weights=pin==null?bind(x,y,z):[pin,pin,0];
    for(let n=0;n<3;n++)for(const side of signs){
      const first=v.length/11;
@@ -31,6 +33,7 @@ export function anatomy(s,m){
    }
  }
  function oval(c,x,y,z,w,l,h,pin){
+   if(c===heart)core=[x*.01,y*.01,z*.01];
    box(c,x,y,z,w*.7,l,h*.72,pin);box(c,x,y,z,w,l*.7,h*.72,pin);box(c,x,y,z,w*.7,l*.7,h,pin);
  }
  function line(c,a,d,r,pin){
@@ -245,6 +248,7 @@ export function anatomy(s,m){
    }
    label='Corazón · estómago · '+(leaf?'ramas en parapodios':cerata?'divertículos en ceratas':'glándula digestiva');
  }else throw Error('Falta anatomía de '+id);
+ if(coreOnly)return core;
  if(v.length/11>=65536)throw Error('Anatomía demasiado grande '+id);
  return {vertices:Float32Array.from(v),indices:Uint16Array.from(ix),label};
 }

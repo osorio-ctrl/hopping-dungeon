@@ -1,3 +1,5 @@
+import {contact} from '../combat/injury.js';
+import {strike} from './physics.js';
 import {chartDepth} from '../anywater/depth.js';
 import {canSpawn,spawnHeight} from './ranges.js';
 import {contacts,hitAnimal,opacity} from './physics.js';
@@ -17,7 +19,18 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
   const active=new Map(),point=new C.Cartographic(),visual=new Map();
   const journal=document.getElementById('wildlife'),log=document.getElementById('wildlifeLog');
   let anchor,waiting,sequence=0,loadTime=0,last=0,lastSaved=0,nextList=0,actors=[],cells=[],utc;
-  field.hitAnimal=(q,b,dt)=>field.hitSpirit?.(q,b,dt)||hitAnimal(actors,q,b,dt,utc,ground);
+  field.hitAnimal=(q,b,dt)=>field.hitSpirit?.(q,b,dt)||hitAnimal(actors,q,b,dt,utc,ground)||!!scene.boss?.hit?.({...q,z:b.z},b.radius,b.rock?.9:.45,[b.u*dt,b.v*dt,b.w*dt]);
+  field.blast=(q,r,power,dir)=>{
+    if(!Number.isFinite(q.z))return;
+    field.blastSpirit?.(q,r,power);
+    scene.boss?.hit?.(q,r,power);
+    for(const a of actors){
+      const s=species[a.kind];
+      if(a.dead||s.body==='fungus'||distance(q,a)>r+s.size*2.6)continue;
+      const hit=contact(a,q,r);
+      if(hit)strike(a,Math.sin(dir)*6,Math.cos(dir)*6,2,power,utc,hit);
+    }
+  };
   field.hitStones=(q,b)=>scree.hit(q,b.z,b.radius,b.u,b.v,b.w);
   const save=()=>ledger.save(cells);
   window.addEventListener('pagehide',save);
@@ -170,7 +183,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         visual.set(a.id,v);
       }
       const dt=Math.min(.25,(t-v.stamp)*.001),blend=1-Math.exp(-dt*13);
-      v.stamp=t;
+      v.actor=a;v.stamp=t;
       const step=delta(v,a);
       if(step.d>13){v.lon=a.lon;v.lat=a.lat;}
       else Object.assign(v,shift(v,step.dx*blend,step.dy*blend));

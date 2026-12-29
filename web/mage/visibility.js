@@ -43,7 +43,7 @@ export function foliageStencil(C){
 
 // Replay the model's actual skinned vertices in muted ochre only behind leaves.
 // The regular opaque draw follows, so every exposed part retains its shading.
-export function silhouette(C,scene,actor){
+export function silhouette(C,scene,actor,cutaway){
   const shaders=new Map(),copies=new WeakMap();
   const state=C.RenderState.fromCache({depthTest:{enabled:true,func:C.DepthFunction.GREATER},depthMask:false,
     stencilMask:0,stencilTest:{enabled:true,reference:foliageBit,mask:foliageBit,
@@ -61,7 +61,7 @@ export function silhouette(C,scene,actor){
         if(!shader){
           shader=C.ShaderProgram.fromCache({context:scene.context,vertexShaderSource:program.vertexShaderSource,
             attributeLocations:program._attributeLocations,
-            fragmentShaderSource:'void main(){out_FragColor=vec4(.56,.43,.28,1.);}'});
+            fragmentShaderSource:cutaway||'void main(){out_FragColor=vec4(.56,.43,.28,1.);}'});
           shaders.set(program,shader);
         }
         let copy=copies.get(cmd);

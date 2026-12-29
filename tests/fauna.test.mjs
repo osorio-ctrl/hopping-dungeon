@@ -79,6 +79,12 @@ test('predation, scavenging and nutrient recycling use the same remains',()=>{
   const c=build(),hunter=make('orca',0),prey=make('yellowfin-tuna',1,.22);
   hunter.energy=.2;prey.hp=.08;c.animals=[hunter,prey];
   simulate([c],far,utc,.125,wet);
+  assert.ok(!prey.dead&&prey.wound.heart);
+  for(let n=0;n<80&&!prey.dead;n++){
+    Object.assign(prey,shift(hunter,.22,0),{alt:hunter.alt});
+    simulate([c],far,utc,.125,wet);
+  }
+  assert.equal(prey.wound.heart,false);
   assert.ok(prey.dead);assert.ok(hunter.energy>.2);
   const shark=make('great-white-shark',2);shark.energy=.38;
   const food=prey.mass;c.animals=[prey,shark];

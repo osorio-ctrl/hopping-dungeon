@@ -1,3 +1,4 @@
+import {damage,contact,mend,mobility} from '../combat/injury.js';
 import {sail} from './flight.js';
 import {inRange,canSpawn,spawnHeight,waterBand} from './ranges.js';
 import {social,groupSize,baseSpeed,colonyFood,dietMatch,podPlans,drift} from './behaviour.js';
@@ -131,7 +132,6 @@ export function advanceCell(c,utc){
   for(const a of c.animals){
     if(a.kind==='emperor-chick'&&!a.dead&&utc-a.born>150*day)a.kind='emperor';
     const s=species[a.kind];
-    if(!a.dead&&s.body!=='fungus'&&utc-a.born>day*ageDays(s)*(6+13*a.variation))die(a,utc);
     if(a.dead){
       const mass=a.mass;
       a.mass*=Math.exp(-days*(s.water?.24:.14));
@@ -196,6 +196,8 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
   const transfers=[];
   for(const row of active){
     const {a,c,k,x,y}=row,s=species[a.kind];
+    if(a.wound)mend(a,step);
+    a.huntPlayer=false;
     if(a.dead||a.ragdoll){
       const dest=cells.get(cellAt(a.lon,a.lat).key);
       if(dest&&dest!==c)transfers.push([c,dest,a]);
@@ -219,8 +221,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     const night=((utc/3600000+a.lon/15)%24+24)%24;
     a.nightHunt=s.id==='hammerhead-shark'&&(night<6||night>18);
     a.energy-=dt*(.00095+.00042*(s.body==='bird'?(a.airspeed||0)/s.pace:a.speed/Math.max(.1,s.size)));
-    if(a.energy<=0)a.hp-=dt*.014;
-    if(a.hp<=0){die(a,utc);continue;}
+    a.energy=Math.max(0,a.energy);
     let prey,mate,danger,food,friend,nearest=42,mateD=39,threat=32,meal=47,buddy=26;
     let avoidX=0,avoidY=0;
     for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
@@ -273,6 +274,9 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     const fear=4;
     let arrival=Infinity,action='explorar',heading=a.heading,v=pace,alt=0;
     const mother=juvenile&&byId.get(a.mother);
+    const hunting=!juvenile&&!player.dead&&player.body?.swimming&&!player.free&&!player.map&&
+      ['orca','great-white-shark','hammerhead-shark'].includes(s.id)&&distance(a,player)<16&&
+      (a.energy<.57||a.panic>0||distance(a,player)<s.size*1.25);
     const flee=distance(a,player)<fear&&Math.abs((a.alt||0)+(player.body?.depth||0))<8;
     const reach=b=>Math.max(radius*1.15,(s.size+(species[b.kind]?.size??0))*.52+.095);
     const approach=(b,l,stop,fast=1)=>{
@@ -312,6 +316,12 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         if(flee||a.panic>0||danger){action='defensa';v=pace*1.9;a.panic=Math.max(0,(a.panic||0)-dt);}
         else if(action==='deriva')action='nieve marina';
       }
+    }else if(hunting){
+      action='caza';a.huntPlayer=true;
+      const d=distance(a,player);
+      approach(player,d,s.size*.94,1.5);
+      heading=toward(a,player);
+      a.biting=d<s.size*1.25;
     }else if(a.panic>0){
       a.panic-=dt;action='huida';heading=a.escape;v=pace*2.8;
     }else if(flee||danger){
@@ -342,8 +352,15 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       const withinDepth=Math.abs(a.alt-prey.alt)<(s.water?reach(prey):1.5+radius);
       a.biting=nearest<reach(prey)*1.36&&withinDepth;
       if(!flank&&!v&&withinDepth){
-        prey.hp-=dt*.9;
-        if(prey.hp<=0){die(prey,utc);feed(a,c,prey,dt);a.biting=true;}
+        a.chew=Math.max(0,(a.chew||0)-dt);
+        if(!a.chew){
+          const mouth={lon:a.lon,lat:a.lat,z:(a.z||0)+a.alt};
+          const power=clamp(.32+.13*s.size/species[prey.kind].size,.38,1.15);
+          if(damage(prey,contact(prey,mouth),power,[Math.sin(heading)*3,Math.cos(heading)*3,1])){
+            die(prey,utc);feed(a,c,prey,dt);
+          }
+          a.chew=.53;
+        }
       }
     }else if(s.body==='penguin'&&shore&&!shore.water&&a.entry&&a.energy<.6){
       action='volver al agua';heading=toward(a,a.entry);v=.55;
@@ -410,7 +427,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       const goal=Math.atan2(Math.sin(heading)+avoidX,Math.cos(heading)+avoidY);
       const home=row.d>250?Math.atan2(-x,-y):null;
       const [east,north]=sail(a,s,dt,air,goal,action,shore?.water&&!shore.lake,home);
-      const next=shift(a,east,north),dest=cells.get(cellAt(next.lon,next.lat).key);
+      const next=shift(a,east*mobility(a),north*mobility(a)),dest=cells.get(cellAt(next.lon,next.lat).key);
       const groundNext=ground(next);
       if(groundNext)a.z=groundNext.h;
       Object.assign(a,next);
@@ -425,6 +442,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       if(action==='carroñeo'&&Number.isFinite(food?.alt))alt=clamp(food.alt,-depth+.05,-.05);
       if(prey&&action==='caza')alt=clamp(prey.alt,-depth+.25,-.15);
       if(s.id==='great-white-shark'&&action==='caza'&&nearest>8)alt=Math.max(-depth+.25,prey.alt-4);
+      if(a.huntPlayer)alt=clamp(1.15-(player.body.depth||0),-depth+.25,-.15);
       if(s.id==='hammerhead-shark'&&a.nightHunt&&action==='explorar')v*=1.24;
       if(action==='alimentación'&&(walrus||s.id==='manatee')){
         alt=-Math.max(.15,depth-s.size*.2);
@@ -491,7 +509,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       }
       if(!dry&&!s.bottom)a.alt=Math.max(a.alt,-depth+.02);
     }
-    const rate=clamp(s.size*1.5,1,7);
+    const rate=clamp(s.size*1.5,1,7)*mobility(a);
     const dz=clamp(alt-a.alt,-dt*rate,dt*rate);
     a.alt+=dz;
     if(s.water)a.pitch=dry||s.bottom||passive||s.id==='seahorse'||s.id==='leafy-seadragon'?0:clamp(dz/Math.max(.01,dt*(a.speed+.8)),-.48,.48);
@@ -499,6 +517,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     if(a.block>0&&!passive&&v>0){heading=a.detour;a.block-=dt;v=pace*.48;}
     a.turn=clamp(angleDiff(heading-a.heading),-1,1);
     a.heading+=clamp(angleDiff(heading-a.heading),-dt*2.6,dt*2.6);
+    v*=mobility(a);
     a.speed+=clamp(v-a.speed,-dt*pace*4,dt*pace*3);
     a.speed=Math.min(a.speed,arrival);
     a.action=action;

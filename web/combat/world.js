@@ -1,0 +1,109 @@
+import {wound} from '../leviatham/escort.js';
+import {contact,damage,mend,canCast,mobility,bodyFrame} from './injury.js';
+import {fragments} from './fragments.js';
+import {offset} from '../magic/coordinates.js';
+import {strike} from '../fauna/physics.js';
+import {species} from '../fauna/species.js';
+
+export function combat(C,scene,mobile,state,field,spells,fauna,boss,scree,lakes,height,respawn){
+  const cache=new Map();
+  const debris=fragments(C,scene,mobile,q=>{
+    const key=Math.round(q.lon*220000)+','+Math.round(q.lat*220000);
+    let g=cache.get(key);
+    if(g)return g;
+    const h=height(q.lon,q.lat),lake=lakes.contains(q.lon,q.lat),sea=lake||h<.2;
+    const runoff=spells.simulation.water.at(q);
+    g={floor:sea?h-(scene.waterDepth(q,lake)||0):h,water:sea?h:runoff?.level??-Infinity};
+    cache.set(key,g);return g;
+  });
+  const label=document.createElement('div'),notice=document.createElement('span'),button=document.createElement('button');
+  label.id='injuries';label.hidden=true;label.append(notice,button);document.body.append(label);
+  button.textContent='Reaparecer';
+  let safe=0,burn=0,shot=0;
+  button.onclick=()=>{
+    if(!state.dead)return;
+    delete state.dead;delete state.wound;state.hp=1;safe=4;burn=0;
+    respawn();label.hidden=true;
+  };
+  field.hurtPlayer=(hit,power,push)=>{
+    if(!hit||state.dead||safe>0||spells.shield||state.map||state.free)return;
+    safe=.32;
+    if(damage(state,hit,power,push)){
+      state.dead=true;
+      state.body.speed=state.body.roll=state.body.stroke=0;
+      spells.cancelLaunch();
+    }
+  };
+  function land(speed){
+    if(speed>12&&!state.body.swimming)field.hurtPlayer(contact(state,{...state,z:state.walkZ-.3}),Math.min(.95,(speed-10)*.058),[0,0,4]);
+  }
+  // Precise, short-range strike. Pick the first occupied cell, never the
+  // centre of the animal or a distant body behind a solid surface.
+  function aim(x,y){
+    if(!canCast(state)||shot>0||spells.cast)return;
+    const ray=scene.camera.getPickRay(new C.Cartesian2(x,y));
+    if(!ray)return;
+    const V=C.Cartesian3,origin=ray.origin;
+    const terrain=scene.globe.pick(ray,scene);
+    const range=Math.min(state.range+55,terrain?V.distance(origin,terrain):Infinity);
+    const coord=t=>{
+      const g=C.Cartographic.fromCartesian(C.Ray.getPoint(ray,t,new V()));
+      return {lon:g.longitude*180/Math.PI,lat:g.latitude*180/Math.PI,z:g.height};
+    };
+    const start=coord(0),end=coord(range),path=[...offset(start,end),end.z-start.z];
+    let first,hit;
+    for(const a of fauna.actors){
+      if(a.dead||species[a.kind].body==='fungus'||Math.hypot(...offset(start,a))>range+species[a.kind].size*2.5)continue;
+      const h=contact(a,end,.035,path);
+      if(h&&(!hit||h.time<hit.time)){first=a;hit=h}
+    }
+    for(const a of boss.dead?[]:field.spirits||[]){
+      if(!a.hp||!Number.isFinite(a.lon)||Math.hypot(...offset(start,a))>range+a.size*1.5)continue;
+      const h=contact(a,end,.035,path);
+      if(h&&(!hit||h.time<hit.time)){first=a;hit=h}
+    }
+    const spot=coord(range*(hit?.time??1));
+    if(boss.hit(spot,.035,.54,path.map(v=>v*(hit?.time??1))))shot=.27;
+    else if(hit){
+      if(first.mode)wound(first,.56,hit);
+      else strike(first,...path.map(v=>v*3/Math.max(1,range)),.56,Date.now(),hit);
+      shot=.27;
+    }
+    return shot>0;
+  }
+  function tick(dt,eye,playing){
+    shot=Math.max(0,shot-dt);safe=Math.max(0,safe-dt);
+    mend(state,dt);
+    if(playing&&!state.dead&&bodyFrame(state)){
+      const hot=field.cell(state).heat;
+      burn=hot>.18&&!state.body.swimming&&!state.body.lift?burn+dt:0;
+      if(burn>.61){
+        burn=0;field.hurtPlayer(contact(state,{...state,z:state.walkZ}),.41,[0,0,2]);
+      }
+      if(!safe)for(const o of scree.bodies){
+        const speed=Math.hypot(o.u,o.v,o.w);
+        if(speed<2.5||Math.hypot(...offset(state,o))>2+o.r)continue;
+        const hit=contact(state,o,o.r);
+        if(hit){field.hurtPlayer(hit,Math.min(1.1,speed*o.r*.086),[o.u,o.v,o.w]);break}
+      }
+    }
+    label.hidden=!playing||!state.wound;
+    if(!label.hidden){
+      button.hidden=!state.dead;
+      const parts=[];
+      if(state.dead)parts.push('Perdiste el corazón');
+      else{
+        if(state.wound.exposed)parts.push('Corazón expuesto');
+        if(!canCast(state))parts.push('Sin brazos · magia bloqueada');
+        else if(state.wound.lost.armL||state.wound.lost.armR)parts.push('Un brazo');
+        if(mobility(state)<.92)parts.push('Movilidad '+Math.round(100*mobility(state))+' %');
+        parts.push(state.wound.delay>0?'Regeneración en '+Math.ceil(state.wound.delay)+' s':'Regenerando');
+      }
+      const msg=parts.join('  ·  ');
+      if(notice.textContent!==msg)notice.textContent=msg;
+    }
+    cache.clear();
+    debris.tick(dt,eye,[state,boss,...fauna.actors,...(boss.dead?[]:field.spirits||[])]);
+  }
+  return {tick,land,aim,debris};
+}

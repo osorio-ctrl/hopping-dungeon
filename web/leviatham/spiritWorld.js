@@ -1,9 +1,18 @@
-import {guard,hitEscort} from './escort.js';
+import {contact} from '../combat/injury.js';
+import {delta} from '../fauna/ecology.js';
+import {guard,hitEscort,wound} from './escort.js';
 import {spectral,spectralIn,spectralOut} from './spectral.js';
 
 export function spiritWorld(C,scene,field){
- const {context}=scene,V=C.Cartesian3,M=C.Matrix4,realm=guard(),batch=spectral();
- const {group,mage}=realm;
+ const {context}=scene,V=C.Cartesian3,M=C.Matrix4,realm=guard((...args)=>field.hurtPlayer?.(...args)),batch=spectral((...args)=>scene.fragment?.(...args));
+ const {group}=realm;
+ field.spirits=group;
+ field.blastSpirit=(q,r,power)=>{
+   if(active)for(const a of group)if(a.hp&&delta(a,q).d<r+1.5*a.size){
+     const hit=contact(a,q,r);
+     if(hit)wound(a,power,hit);
+   }
+ };
  const hud=document.getElementById('guardLife');
  const place=new V(),local=new V(),frame=new M(),inverse=new M();
  const sphere=new C.BoundingSphere(new V(),1);
@@ -51,16 +60,13 @@ export function spiritWorld(C,scene,field){
  return function tick(boss,animals,player,ground,dt,utc){
    const eye=scene.camera.positionWC,p=boss.pose;
    const spine=boss.visible?boss.spine:null;
-   if(!spine&&!active&&mage.hp===100)return;
+   if(boss.dead){active=false;hud.hidden=true;return}
+   if(!spine&&!active){hud.hidden=true;return}
    realm.update(p,spine,animals,player,ground,dt,utc);
    active=!!spine||group.some(a=>a.mode==='chase'||a.mode==='burst');
-   const locked=group.filter(a=>a.mode==='chase'&&a.target===mage);
-   hud.hidden=!player||(!locked.length&&mage.hp===100);
-   if(!hud.hidden){
-     const text=mage.downed?'Recuperando fuerzas…':'♥ '+Math.ceil(mage.hp)+' / 100'+(locked.length?'   ·   Ánimas × '+locked.length:'');
-     if(hud.textContent!==text)hud.textContent=text;
-     hud.classList.toggle('struck',mage.ward>.5);
-   }
+   const locked=group.filter(a=>a.mode==='chase'&&a.target===player);
+   hud.hidden=!player||!locked.length||!!player.dead;
+   if(!hud.hidden)hud.textContent='Ánimas × '+locked.length;
    if(!active)return;
    batch.clear(realm.clock);
    C.Transforms.eastNorthUpToFixedFrame(eye,C.Ellipsoid.WGS84,frame);M.inverseTransformation(frame,inverse);

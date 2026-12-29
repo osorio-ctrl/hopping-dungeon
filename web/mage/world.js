@@ -1,3 +1,6 @@
+import {mageGrid} from '../combat/volume.js';
+import {bindAttribute,mageCuts,bindMage} from '../combat/skin.js';
+import {hasArm} from '../combat/injury.js';
 import {magePartVisible} from './clips.js';
 import {silhouette} from './visibility.js';
 import {decode} from './skin.js';
@@ -18,7 +21,8 @@ export function mage(C,scene,query,widget,inLake){
   for(const [clip,name] of Object.entries(labels))menu.add(new Option(name,clip));
   if(Object.hasOwn(labels,query.get('action')))menu.value=query.get('action');
   document.getElementById('mageTools').hidden=false;
-  let equipment,actor,active,failed=false,rig,step,debug,clock=0,orientation,recovery=0;
+  const cuts=mageCuts(C,scene);
+  let grid,equipment,actor,active,failed=false,rig,step,debug,clock=0,orientation,recovery=0;
   const frame=new C.Matrix4(),turn=new C.Matrix3(),origin=new C.Cartesian3();
   const flyout=document.getElementById('mageView'),child=flyout.querySelector('iframe');
   const boss=document.getElementById('bossView'),close=document.getElementById('closeMage');
@@ -80,14 +84,14 @@ export function mage(C,scene,query,widget,inLake){
     console.error('Maga 3D',e);
   }
   const ready=bytes('mage/maga.glb')
-    .then(buffer=>{rig=decode(new Uint8Array(buffer));return C.Model.fromGltfAsync({
-      gltf:new Uint8Array(buffer),allowPicking:false,scale:2.15,minimumPixelSize:22,maximumScale:36,
+    .then(buffer=>{const bytes=new Uint8Array(buffer);rig=decode(bytes);grid=mageGrid(rig,bytes);return C.Model.fromGltfAsync({
+      gltf:bindAttribute(bytes),customShader:cuts.shader,allowPicking:false,scale:2.15,minimumPixelSize:22,maximumScale:36,
       lightColor:new C.Cartesian3(2.25,2.15,2.35),
       imageBasedLighting:new C.ImageBasedLighting({imageBasedLightingFactor:new C.Cartesian2(1,1)})
     })})
     .then(model=>{
       actor=scene.primitives.add(model);
-      silhouette(C,scene,actor);
+      silhouette(C,scene,actor,cuts.silhouette);
       actor.errorEvent.addEventListener(unavailable);
     }).catch(unavailable);
   function tick(state,surface,moving,dt,sample,air,cast,frozen){
@@ -103,7 +107,8 @@ export function mage(C,scene,query,widget,inLake){
     const base=surface+(body?.lift??0);
     const height=base+(water&&(action==='Swim'||cast||charging)?-.78:.025);
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
-    actor.show=(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
+    cuts.sync(state.wound);
+    actor.show=!state.dead&&(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
     if(!actor.show)return false;
     C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
@@ -126,9 +131,15 @@ export function mage(C,scene,query,widget,inLake){
     const duration=actionDuration(rig,action);
     clock=charging?Math.min(duration-.56,clock+dt*1.8):(clock+dt*(body?.rate??1))%duration;
     debug=step(action,charging?clock/duration:cast?.progress??body?.phase??clock/duration,dt,state,facing,base,sample,air,cast,body);
+    bindMage(state,grid,height,facing,rig.palette(),scene.fragment);
+    if(!hasArm(state,'R')||!hasArm(state,'L')){
+      const [x,y,z]=debug.joints[hasArm(state,'R')?14:26];
+      debug.origin={lon:lon+x/(111195*Math.cos(lat*Math.PI/180)),lat:lat+y/111195,h:height+z};
+      debug.staff=false;
+    }
     debug.swimming=action==='Swim'||!!state.body.swimming;
     for(const [name,mesh] of equipment){
-      if(mesh)mesh.show=magePartVisible(name,action,debug.staff,!!cast);
+      if(mesh)mesh.show=(!(name==='Vara'||name==='Gema')||hasArm(state,'R')&&hasArm(state,'L'))&&magePartVisible(name,action,debug.staff,!!cast);
     }
     return true;
   }

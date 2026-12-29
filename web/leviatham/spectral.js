@@ -1,3 +1,5 @@
+import {bindBody} from '../combat/injury.js';
+import {wildlifeGrid} from '../combat/volume.js';
 import {bytes} from '../assets.js';
 import {decode,pose,bones} from '../fauna/rig.js';
 import {species} from '../fauna/species.js';
@@ -12,7 +14,7 @@ export async function spiritModel(id){
      data=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  }
  const m=decode(data,s);
- return {skin:m.levels[1],rig:m.rig,inside:anatomy(s,m),height:m.height};
+ return {grid:wildlifeGrid(s,m),skin:m.levels[1],rig:m.rig,inside:anatomy(s,m),height:m.height};
 }
 // The two renderers stream only resolved silhouettes. At map scale a much
 // smaller bioluminescent wake remains visible instead of enlarging the animal.
@@ -24,7 +26,7 @@ function stream(){
      data[n++]=x;data[n++]=y;data[n++]=z;data[n++]=r;data[n++]=g;data[n++]=b;data[n++]=a;data[n++]=size;
    }};
 }
-export function spectral(){
+export function spectral(emit){
  const cache=new Map(),layers=[stream(),stream(),stream()],mat=new Float32Array(12*bones);
  let temp=new Float32Array(0),pending=0;
  function load(id,t){
@@ -64,6 +66,14 @@ export function spectral(){
    a.openMouth=a.biting||danger&&a.cool<.25;a.speed=s.pace??min(4,s.size*1.26);
    a.drift=t;a.afloat=false;
    pose(s,m.rig,a,t,mat,0,dt);
+   if(emit){
+     const palette=mat.slice(0,m.rig.joints.length*12);
+     bindBody(a,m.grid,{lon:a.lon,lat:a.lat,z:a.z},L,c=>{
+       const row=i=>palette[i]*c.x+palette[i+1]*c.y+palette[i+2]*c.z+palette[i+3];
+       const b=c.joint*12,r=row(b),f=row(b+4),u=row(b+8)-m.height*.5;
+       return [0,1,2].map(i=>L*(R[i]*r+F[i]*f+U[i]*u));
+     },emit);
+   }
    for(const [layer,mesh] of [[0,m.inside],[1,m.skin]]){
      const {vertices:v,indices}=mesh,needed=v.length/11*7;
      if(temp.length<needed)temp=new Float32Array(needed);
@@ -82,8 +92,14 @@ export function spectral(){
        temp[k+5]=hit?1:layer?1:(c&255)*light/255;
        temp[k+6]=layer?.33:.99;
      }
-     for(const index of indices){
-       const k=index*7;layers[layer].add(temp[k],temp[k+1],temp[k+2],temp[k+3],temp[k+4],temp[k+5],temp[k+6]*fade);
+     for(let i=0;i<indices.length;i+=3){
+       if(a.wound){
+         const center=n=>(v[indices[i]*11+n]+v[indices[i+1]*11+n]+v[indices[i+2]*11+n])/3;
+         if(a.wound.holes.has(m.grid.key(center(0),center(1),center(2))))continue;
+       }
+       for(let j=i;j<i+3;j++){
+         const k=indices[j]*7;layers[layer].add(temp[k],temp[k+1],temp[k+2],temp[k+3],temp[k+4],temp[k+5],temp[k+6]*fade);
+       }
      }
    }
  }

@@ -16,6 +16,8 @@ export function advance(body,place,input,dt,sample){
   if(!Number.isFinite(start.height))return false;
   let floor=start,travelled=0;
   const water=start.water&&body.lift===0;
+  const factor=input.mobility??1;
+  if(factor<.46){body.roll=body.stroke=body.buffer=0;input={...input,jump:false,dodge:false}}
   const strength=clamp(input.strength,0,1);
   let direction=input.direction;
   body.cooldown=Math.max(0,body.cooldown-dt);
@@ -31,7 +33,7 @@ export function advance(body,place,input,dt,sample){
     body.stroke=0;
     if(!body.lift&&!body.roll)body.grace=.1;
     if(body.buffer&&body.grace){
-      body.vy=launch;
+      body.vy=launch*Math.sqrt(factor);
       body.grace=body.buffer=0;
     }else if(input.dodge&&!body.cooldown&&!body.lift&&!body.vy){
       body.roll=rollTime;body.cooldown=.86;body.grace=0;
@@ -47,6 +49,7 @@ export function advance(body,place,input,dt,sample){
     speed=body.speed*Math.exp(-dt*2.3);
     direction=body.direction;
   }
+  if(burst||!body.lift||strength)speed*=factor;
   body.direction=direction;
   const length=Math.min(speed*dt,input.remaining??Infinity);
   // Bound the distance between collision probes even on a slow frame.

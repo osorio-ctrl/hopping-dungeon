@@ -1,3 +1,4 @@
+import {damage,contact,bodyFrame,worldCell} from '../combat/injury.js';
 import {delta,shift,die} from './ecology.js';
 import {species,worldScale} from './species.js';
 import {clamp} from '../world.js';
@@ -10,13 +11,17 @@ const airAt=(field,a)=>field.affect({u:0,v:0,w:0,temp:15,rh:60,pressure:1000,clo
 
 // Linear impulse in local east/north/up, plus angular momentum transferred
 // to the articulated skeleton. Repeated gusts cannot reset the recovery clock.
-export function strike(a,u,v,w,damage,utc){
+export function strike(a,u,v,w,power,utc,hit){
   const s=species[a.kind];
   if(s.body==='fungus'||a.dead&&opacity(a)===0)return false;
   if(!a.dead){
-    a.hp=Math.max(0,a.hp-damage);
-    if(!a.hp)die(a,utc);
-    else if(!a.ragdoll&&Math.hypot(u,v,w)<resistance(s)){
+    if(power>0){
+      const f=bodyFrame(a),q=worldCell(f,f.grid.heart);
+      const k=s.size/Math.max(.001,Math.hypot(u,v,w));
+      const source={...shift(q,-k*u,-k*v),z:q.z-k*w};
+      if(damage(a,hit||contact(a,source),power,[u,v,w]))die(a,utc);
+    }
+    if(power<1&&!a.dead&&!a.ragdoll&&Math.hypot(u,v,w)<resistance(s)){
       a.panic=1.8;a.escape=Math.atan2(u,v);return false;
     }
   }
@@ -36,21 +41,16 @@ export function strike(a,u,v,w,damage,utc){
 // Called during projectile substeps, before checking terrain. Projection
 // onto the swept segment prevents fast stones from skipping a small target.
 export function hitAnimal(actors,q,b,dt,utc,ground){
-  let first,earliest=2;
-  const u=b.u*dt,v=b.v*dt,w=b.w*dt;
+  let first,hit,earliest=2;
+  const path=[b.u*dt,b.v*dt,b.w*dt];
   for(const a of actors){
-    if(a.dead)continue;
     const s=species[a.kind];
-    if(s.small)continue;
-    const {dx,dy,d}=delta(q,a),r=radius(s)+b.radius;
-    if(d>r+Math.hypot(u,v))continue;
-    const z=ground(a)?.h;
-    if(!Number.isFinite(z))continue;
-    const dz=z+a.alt+(s.water?0:radius(s))-b.z;
-    const t=clamp(1+(dx*u+dy*v+dz*w)/Math.max(.0001,u*u+v*v+w*w),0,1);
-    if(t<earliest&&Math.hypot(dx+(1-t)*u,dy+(1-t)*v,dz+(1-t)*w)<r){
-      earliest=t;first=a;
-    }
+    if(a.dead||s.body==='fungus'||delta(q,a).d>s.size*worldScale*1.3+b.radius+Math.hypot(...path))continue;
+    const g=ground(a);
+    if(!Number.isFinite(g?.h))continue;
+    a.z=g.h;
+    const h=contact(a,{...q,z:b.z},b.radius,path);
+    if(h&&h.time<earliest){earliest=h.time;first=a;hit=h}
   }
   if(!first)return false;
   const rock=!!b.rock,fire=b.op==='fire',wind=b.op==='wind';
@@ -58,11 +58,11 @@ export function hitAnimal(actors,q,b,dt,utc,ground){
   if(b.op==='water')first.burning=0;
   const force=rock?1.5:wind?1.42:fire?.42:.72;
   strike(first,b.u*force,b.v*force,Math.max(2,Math.abs(b.w)*.34)+(rock||wind?7:0),
-    fire?.56:rock?clamp(Math.hypot(b.u,b.v,b.w)*.036,.24,1):.06,utc);
+    fire?.56:rock?clamp(Math.hypot(b.u,b.v,b.w)*.036,.24,1):.12,utc,hit);
   return true;
 }
 
-function tumble(a,s,dt,ground,wind){
+function tumble(a,s,dt,ground,wind,utc){
   const b=a.ragdoll;
   const bed=g=>s.water&&g.water?g.h-(g.depth||0):g.h;
   const count=Math.ceil(dt*90);
@@ -86,7 +86,7 @@ function tumble(a,s,dt,ground,wind){
     if(s.water&&next.water&&b.height>next.depth){b.height=next.depth;b.w=Math.min(0,b.w);}
     if(b.height<=0){
       b.height=0;
-      if(b.w< -10&&!a.dead)a.hp=Math.max(0,a.hp-(-b.w-10)*.024);
+      if(b.w< -10&&!a.dead&&damage(a,contact(a,{...a,z:bed(next)-.3}),(-b.w-10)*.04,[0,0,3]))die(a,utc);
       b.w=b.w< -2?-b.w*.21:0;
       const damping=Math.exp(-t*(next.water?6.8:4.4));
       b.u*=damping;b.v*=damping;
@@ -164,9 +164,13 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       }
       if(a.burning>0){
         a.burning=cell.wet>.32||g.water?0:Math.max(0,a.burning-dt);
-        a.hp=Math.max(0,a.hp-dt*Math.min(.41,a.burning*.24));
+        a.scorch=(a.scorch||0)+dt*a.burning;
+        if(a.scorch>=.48){
+          a.scorch=0;
+          const f=bodyFrame(a),q=worldCell(f,f.grid.heart);
+          if(damage(a,contact(a,{...q,z:g.h-.2}),.48,[0,0,2]))die(a,utc);
+        }
       }
-      if(!a.hp)die(a,utc);
     }
     if(a.dead&&!a.ragdoll)strike(a,0,0,0,0,utc);
     if(!a.ragdoll&&!a.steady&&!g.water&&force>resistance(s)){
@@ -181,8 +185,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       if(a.dead&&a.z>g.h+.09){
         a.ragdoll.height+=a.z-g.h;a.ragdoll.rest=0;a.z=g.h;
       }
-      if(a.ragdoll.rest<2.2||!a.dead)tumble(a,s,dt,ground,wind);
-      if(!a.hp&&!a.dead)die(a,utc);
+      if(a.ragdoll.rest<2.2||!a.dead)tumble(a,s,dt,ground,wind,utc);
     }else if(!g.water&&force>5){
       const drift=.065;
       const p=shift(a,wind.u*dt*drift,wind.v*dt*drift);
@@ -191,6 +194,16 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
     }
     if(s.small||a.dead&&a.ragdoll?.rest>2.2)continue;
     const z=g.h+a.alt+(s.water?0:r);
+    a.jawTimer=Math.max(0,(a.jawTimer||0)-dt);
+    if(a.huntPlayer&&a.biting&&!a.jawTimer&&!a.dead&&!a.ragdoll&&!player.dead&&player.body?.swimming){
+      const sn=Math.sin(a.heading),cs=Math.cos(a.heading);
+      const jaw={...shift(a,sn*s.size*.94,cs*s.size*.94),z:g.h+a.alt};
+      const bite=contact(player,jaw,.33+s.size*.12);
+      if(bite){
+        field.hurtPlayer?.(bite,.59,[sn*4,cs*4,1.4]);
+        a.jawTimer=1.05;
+      }
+    }
     if(Math.abs(z-(player.walkZ+(player.body?.lift||0)+1.25))<1.27+r)
       separate(a,player,r+.48,1);
     const bucket=key(dx,dy);
@@ -203,7 +216,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
         const n=separate(a,o,r+size,1);
         if(!n||!rock)continue;
         const speed=Math.hypot(o.u,o.v,o.w);
-        if(speed>2&&!a.ragdoll)strike(a,o.u*2,o.v*2,speed*.8,speed*o.r*.09,utc);
+        if(speed>2&&!a.ragdoll)strike(a,o.u*2,o.v*2,speed*.8,speed*o.r*.09,utc,contact(a,o));
         if(o.r<.59&&a.speed>.1)shove(o,-n.nx*a.speed,-n.ny*a.speed,.4);
       }
     }

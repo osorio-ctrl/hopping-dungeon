@@ -42,11 +42,12 @@ test('every animal, never scenery, with valid anatomy bindings in both poses',()
  }
 });
 test('one pass attacks animals and the physical player with low, bounded damage',()=>{
- const r=guard(),player={lon:0,lat:0,walkZ:0};
+ let bites=0;
+ const r=guard((hit,power)=>{assert.ok(power<=.15);bites++}),player={lon:0,lat:0,walkZ:0};
  const animal={kind:'clownfish',lon:0,lat:.00015,alt:-2,z:0,hp:1};
  const fungus={...animal,kind:'brown-mushroom'};
  for(let i=0;i<600;i++)r.update(p,chain,[animal,fungus],player,null,1/60,1);
- assert.ok(r.mage.hp>=74&&r.mage.hp<100);assert.ok(animal.hp>.7&&animal.hp<1);assert.equal(fungus.hp,1);
+ assert.ok(bites>0&&bites<=15);assert.ok(animal.hp>.7&&animal.hp<1);assert.equal(fungus.hp,1);
  assert.ok(animal.panic>0);
  for(let i=0;i<30;i++)r.update(p,chain,[],null,null,.05,1);
  assert.ok(!r.group.some(a=>a.mode==='chase'));
@@ -56,7 +57,10 @@ test('a swept spell kills once, water disperses and reassembles at the moving wh
  const ball={radius:.05,u:100,v:0,w:0,z:5,op:'fire'};
  const q={lon:.00005,lat:0};
  assert.ok(hitEscort([a],q,ball,.1));assert.ok(a.hp>0);
- assert.ok(hitEscort([a],q,ball,.1));assert.equal(a.mode,'burst');
+ assert.ok(hitEscort([a],q,ball,.1));assert.ok(a.wound.heart);
+ // The original ray crossed the flank. Target the heart through the opening.
+ for(let i=0;i<3&&a.hp;i++)wound(a,.75);
+ assert.equal(a.wound.heart,false);assert.equal(a.mode,'burst');
  assert.ok(!wound(a,1));const first=a.drops[0].z;
  lifeCycle(a,.1,p);assert.notEqual(first,a.drops[0].z);
  const modes=new Set();
@@ -72,4 +76,11 @@ test('no friendly fire or aggro on camera, no pursuit started from outer space',
  assert.ok(r.group.every(a=>a.mode==='orbit'&&a.hp===1));
  r.update({...p,z:82000},chain,[],{lon:0,lat:0,walkZ:0},null,.05,1);
  assert.ok(r.group.every(a=>a.mode==='orbit'));
+});
+
+test('bestiary Disipar still previews the full burst without a globe position',()=>{
+ const a=escort()[0];
+ assert.ok(wound(a,1));
+ assert.equal(a.mode,'burst');
+ assert.equal(a.wound.heart,false);
 });

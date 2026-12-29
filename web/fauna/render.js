@@ -1,3 +1,4 @@
+import {cutGLSL,cutSheet,bindWildlife} from '../combat/skin.js';
 import {atlas,coatIndex,coatCount} from './coats.js';
 import {visibleGroups,wildlifeLimit,colonyLimit} from '../anywater/depth.js';
 import {reefModels} from '../anywater/bed.js';
@@ -20,6 +21,8 @@ in vec2 coatPage;
 uniform sampler2D palette;
 uniform vec3 cameraLocal;
 out vec2 st;
+out vec3 restCell;
+flat out int woundRow;
 out vec3 normal;
 out vec4 tone;
 out vec3 eyeSpace;
@@ -28,6 +31,8 @@ mat3x4 skin(int b){
   return mat3x4(texelFetch(palette,p,0),texelFetch(palette,p+ivec2(1,0),0),texelFetch(palette,p+ivec2(2,0),0));
 }
 void main(){
+  restCell=animalVertex*28.+vec3(16.,16.,1.);
+  woundRow=coatPage.y<0.?int(rotation.w):-1;
   mat3x4 joints=skin(int(weights.x));
   if(weights.z>0.)joints=joints*(1.-weights.z)+skin(int(weights.y))*weights.z;
   vec3 p=vec4(animalVertex,1.)*joints;
@@ -52,7 +57,7 @@ void main(){
   }
   tone=vec4(life.x*clarity,life.y,depth,life.w);
   normal=mat3(czm_model)*frame*n;
-  st=vec2(animalUV.x,sign(animalUV.y)*(abs(animalUV.y)+coatPage.x)/coatPage.y);
+  st=vec2(animalUV.x,sign(animalUV.y)*(abs(animalUV.y)+coatPage.x)/abs(coatPage.y));
   eyeSpace=(czm_modelView*vec4(v,1.)).xyz;
   gl_Position=czm_projection*vec4(eyeSpace,1.);
 }`;
@@ -60,12 +65,17 @@ const fs=`
 uniform sampler2D coat;
 uniform vec4 lightDir;
 in vec2 st;
+in vec3 restCell;
+flat in int woundRow;
+uniform sampler2D cuts;
+${cutGLSL}
 in vec3 normal;
 in vec4 tone;
 in vec3 eyeSpace;
 uniform vec4 mageWindow;
 ${aperture}
 void main(){
+  if(woundRow>=0&&missingBlock(cuts,restCell,woundRow,ivec2(32)))discard;
   if(betweenMageAndEye(eyeSpace,mageWindow))discard;
   float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
   if(mask>tone.x)discard;
@@ -86,6 +96,7 @@ const stride=14,states=11;
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 export function renderer(C,scene,mobile,info){
   const {context}=scene,V=C.Cartesian3,M=C.Matrix4,limit=wildlifeLimit(mobile)+colonyLimit(mobile)+(mobile?62:115);
+  const cuts=cutSheet(C,context,limit);
   const data=new Float32Array(limit*bones*12);
   const palette=new C.Texture({context,width:bones*3,height:limit,flipY:false,
     pixelFormat:C.PixelFormat.RGBA,pixelDatatype:C.PixelDatatype.FLOAT,
@@ -110,7 +121,7 @@ export function renderer(C,scene,mobile,info){
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,pass:C.Pass.OPAQUE,renderState:state,
       boundingVolume:new C.BoundingSphere(),cull:false,
       count:level.indices.length,primitiveType:C.PrimitiveType.TRIANGLES,
-      uniformMap:{mageWindow:()=>scene.globe.material.uniforms.mageWindow,coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
+      uniformMap:{cuts:()=>cuts.texture,mageWindow:()=>scene.globe.material.uniforms.mageWindow,coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
     return {packed,instances,draw,count:0};
   }
   function dispose(b){for(const l of b.levels)l.draw.vertexArray.destroy();b.coat.destroy();}
@@ -134,7 +145,7 @@ export function renderer(C,scene,mobile,info){
     const coat=new C.Texture({context,source:image,flipY:false,
       sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.NEAREST,magnificationFilter:C.TextureMagnificationFilter.NEAREST})});
     image.close();
-    cache.set(id,{levels:model.levels.map(level=>batch(level,coat)),rig:model.rig,height:model.height,coat,used:now});
+    cache.set(id,{source:model,levels:model.levels.map(level=>batch(level,coat)),rig:model.rig,height:model.height,coat,used:now});
     loads.delete(id);
   }
   function tick(observer,floor,actors,t,utc,beam,ground){
@@ -182,7 +193,7 @@ export function renderer(C,scene,mobile,info){
       const fade=smooth((max-d)/(max*.23))*(a.fade??1);
       if(fade<=0)continue;
       M.multiplyByPoint(inverse,pos,pos);
-      (a.fixed?garden:list).push({a,s,model,x:pos.x,y:pos.y,z:pos.z,depth:g.h-height,length,fade,size,priority:length/(Math.min(size,4)+.75)});
+      (a.fixed?garden:list).push({a,s,model,x:pos.x,y:pos.y,z:pos.z,height,depth:g.h-height,length,fade,size,priority:length/(Math.min(size,4)+.75)});
     }
     const work=[...queue].sort((a,b)=>a[1]-b[1]);
     for(const [id] of work){
@@ -223,6 +234,10 @@ export function renderer(C,scene,mobile,info){
       p[l]=x;p[l+1]=y;p[l+2]=z;p[l+3]=size;p[l+4]=h;
       p[l+5]=tilt;p[l+6]=s.water&&!a.dry?(a.pitch||0):pitch;p[l+7]=i;
       p[l+12]=coatIndex(s.id,a);p[l+13]=coatCount(s.id);
+      if(a.actor&&s.body!=='fungus'){
+        if(a.actor.wound){cuts.sync(a.actor.wound,i);p[l+13]*=-1}
+        bindWildlife(a,model,s,chosen[i].height,size,h,tilt,p[l+6],data.subarray(i*bones*12),scene.fragment);
+      }
       p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;p[l+11]=a.dead?1:-Math.min(1,a.burning||0);
     }
     info.submitted=wildlife;info.reef=count-wildlife;info.models=cache.size;
@@ -245,7 +260,7 @@ export function renderer(C,scene,mobile,info){
       destroyed=true;
       for(const b of cache.values())dispose(b);
       for(const b of prepared)b.image.close();
-      palette.destroy();shader.destroy();
+      cuts.destroy();palette.destroy();shader.destroy();
     }
   });
   return {tick,hide(){live.clear();info.submitted=0;}};

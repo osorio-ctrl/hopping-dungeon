@@ -1,3 +1,4 @@
+import {damage,contact,mend,mobility,bodyFrame} from '../combat/injury.js';
 import {catalog,worldScale,species} from '../fauna/species.js';
 import {delta,shift,die} from '../fauna/ecology.js';
 import {ghostSize} from '../fauna/anatomy.js';
@@ -65,28 +66,37 @@ function transition(a,mode){
  a.mode=mode;a.age=0;a.biting=false;
  if(mode==='burst'||mode==='forming')water(a,mode==='forming');
  else a.drops=null;
- if(mode==='orbit'){a.hp=1;a.target=null;a.action='explorar'}
+ if(mode==='orbit'){
+   if(a.hp===0){delete a.wound;a.hp=1}
+   a.target=null;a.action='explorar';
+ }
 }
-export function wound(a,damage){
+export function wound(a,power,hit){
  if(!['orbit','chase','return'].includes(a.mode))return false;
- a.hp=max(0,a.hp-damage);a.flash=.18;
- if(!a.hp){transition(a,'burst');a.target=null}
+ const f=bodyFrame(a);
+ // The bestiary's Disipar button previews extraction without a world ray.
+ if(!hit){
+   hit={cell:f.grid.heart,frame:f};
+   if(!Number.isFinite(a.lon))damage(a,hit,power);
+ }
+ a.flash=.18;
+ if(damage(a,hit,power)){
+   transition(a,'burst');a.target=null;
+ }
  return true;
 }
 export function hitEscort(group,q,b,dt){
- const u=b.u*dt,v=b.v*dt,w=b.w*dt;
- let best=2,hit;
+ let best=2,hit,target;
+ const path=[b.u*dt,b.v*dt,b.w*dt];
  for(const a of group){
-   if(!a.hp||!Number.isFinite(a.lon))continue;
-   const {dx,dy}=delta(q,a),dz=a.z-b.z;
-   const t=clamp(1+(dx*u+dy*v+dz*w)/max(.0001,u*u+v*v+w*w),0,1);
-   if(t<best&&hypot(dx+u*(1-t),dy+v*(1-t),dz+w*(1-t))<b.radius+clamp(a.size*.21,.65,4)){
-     best=t;hit=a;
-   }
+   if(!a.hp||!Number.isFinite(a.lon)||delta(q,a).d>b.radius+1.5*a.size+hypot(...path))continue;
+   const h=contact(a,{...q,z:b.z},b.radius,path);
+   if(h&&h.time<best){best=h.time;hit=h;target=a}
  }
- return !!hit&&wound(hit,b.rock?.72:b.op==='fire'?.58:.36);
+ return !!hit&&wound(target,b.rock?.72:b.op==='fire'?.58:.36,hit);
 }
 export function lifeCycle(a,dt,anchor){
+ mend(a,dt);
  a.age+=dt;a.cool=max(0,a.cool-dt);a.flash=max(0,(a.flash||0)-dt);
  if(a.mode==='burst'){
    liquidStep(a,dt,false);
@@ -103,7 +113,7 @@ export function hunt(a,target,dt,utc){
  a.biting=false;
  const {dx,dy}=delta(a,target),dz=target.z-a.z,d=hypot(dx,dy,dz);
  const reach=clamp(a.size*.2,.86,3.6)+target.radius;
- const move=min(d,dt*min(4500,11+max(0,d-11)*2.7));
+ const move=min(d,dt*mobility(a)*min(4500,11+max(0,d-11)*2.7));
  const dodge=a.cool>.79?-min(dt*6,1):move;
  const k=dodge/max(.001,d);
  const side=sin(a.age*4+a.phase)*min(3,d*.16)*dt;
@@ -112,31 +122,24 @@ export function hunt(a,target,dt,utc){
  a.action='caza';
  if(d<=reach&&!a.cool){
    a.cool=1.42;a.biting=true;
+   const hit=contact(victim,a);
    if(target.player){
-     if(!victim.ward){
-       victim.hp=max(0,victim.hp-2);victim.ward=.78;victim.recover=8;
-       if(!victim.hp){victim.ward=7;victim.downed=4}
-     }
+     target.hurt?.(hit,.14,[sin(a.heading)*2,cos(a.heading)*2,1]);
    }else if(!victim.dead){
-     victim.hp=max(0,victim.hp-.026);victim.escape=a.heading;victim.panic=1.35;
-     if(!victim.hp)die(victim,utc);
+     victim.escape=a.heading;victim.panic=1.35;
+     if(damage(victim,hit,.09))die(victim,utc);
    }
  }
 }
-export function guard(){
- const group=escort(),mage={hp:100,ward:0,recover:0,downed:0};
+export function guard(hurt){
+ const group=escort();
  let clock=0,next=0;
  function update(p,spine,animals,player,ground,dt,utc){
    clock+=dt;
-   mage.ward=max(0,mage.ward-dt);mage.recover=max(0,mage.recover-dt);
-   if(mage.downed){
-     mage.downed=max(0,mage.downed-dt);
-     if(!mage.downed)mage.hp=100;
-   }else if(!mage.recover)mage.hp=min(100,mage.hp+dt*2);
    const near=p&&spine&&abs(p.z)<15500;
    const playing=player&&Number.isFinite(player.walkZ);
    const targets=[];
-   if(playing&&!mage.downed)targets.push({...player,z:player.walkZ+(player.body?.lift||0)+.94,actor:mage,player:true,radius:.5});
+   if(playing&&!player.dead)targets.push({lon:player.lon,lat:player.lat,z:player.walkZ+(player.body?.lift||0)+1.41,actor:player,player:true,radius:.5,hurt});
    if(near||group.some(a=>a.mode==='chase'))for(const a of animals){
      const s=species[a.kind];
      if(a.dead||!s?.water||!Number.isFinite(a.alt))continue;
@@ -185,5 +188,5 @@ export function guard(){
    }
    return count;
  }
- return {group,mage,update,get clock(){return clock}};
+ return {group,update,get clock(){return clock}};
 }

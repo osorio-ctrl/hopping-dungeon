@@ -1,3 +1,4 @@
+import {canCast} from '../combat/injury.js';
 import {traceWall,wallMark,passage} from './walls.js';
 import {playRange} from '../mage/motion.js';
 import {writing} from './writing.js';
@@ -24,7 +25,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
  const face=()=>state.travel??0;
  const ui=menu(start,reset,activate,prepare,cancel,n=>ink.adjustArea(n),cancelLaunch);
  const ink=writing({
-   ready:()=>!!orbit&&!cast,face,view:()=>state.aimView,notify:ui.notify,
+   ready:()=>canCast(state)&&!!orbit&&!cast,face,view:()=>state.aimView,notify:ui.notify,
    hand:()=>socket||[innerWidth*.5,innerHeight*.46],
    create(id){
      const first=orbit?.rune;
@@ -35,6 +36,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    launch:start
  });
  function prepare(spell,level,rune){
+   if(!canCast(state))return;
    orbit={spell,level,rune,age:0,angle:face()+1.2};
    charge=1.12;
  }
@@ -106,6 +108,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    return {target,spell,level,self,distance,radius,area,stream};
  }
  function start(dir=face(),held=false,distance,area=1){
+   if(!canCast(state)){ui.notify(state.dead?'Sin corazón':'Espera a que se regenere un brazo');return}
    if(cast||state.free||state.map||state.body?.lift||state.body?.roll)return;
    if(state.range>playRange){activate();ui.notify('Acercando la cámara. Vuelve a lanzar.');return}
    const planAtRelease=plan(dir,held,distance,area);
@@ -133,6 +136,11 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    cast.drawn=ui.consume();cancel();ui.measure(null);
    casts.push(cast);
  }
+ function blast(e,q,p,l){
+   if(e.ball||p.family==='ward'||p.family==='life'||['renew','rebirth','sanctuary','life','healray','spring'].includes(p.op))return;
+   const z=e.submerged?state.walkZ+1:q.h??height(q.lon,q.lat);
+   field.blast?.({...q,z},impactRadius(p,l,!!e.jet,e.area??1),(.28+l*.16)*(e.jet?.54:1),e.dir);
+ }
  function impact(e){
    const {target:q,spell:p,level:l,dir}=e;
    if(p.family==='ward'){
@@ -140,6 +148,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    }
    const hit=(q,p,l)=>{
      const h=height(q.lon,q.lat);
+     blast(e,q,p,l);
      const volume=e.submerged||e.jet||e.ball||['geyser','waterspout','rain','storm','cyclone','snow','boil'].includes(p.op)?0:
        (p.op==='tide'||p.op==='moat'||p.op==='well'?19:3.5)*l*(e.area??1)**2;
      // Sample before the spell adds its own water. Mud and moat must
@@ -159,6 +168,12 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
  }
  function step(dt,observer){
    time+=dt;
+   if(!canCast(state)){
+     if(cast?.channel){cast.channel=false;cast.held=4}
+     if(cast)cancelLaunch();
+     if(orbit||ink.active)cancel();
+     if(state.dead)shield=null;
+   }
    if(state.free||state.map||state.range>playRange||ui.open)ink.cancel();
    ink.tick(dt);charge=Math.max(0,charge-dt);
 
@@ -198,6 +213,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
        e.held+=dt;
        if(e.held>=1+(e.pulses||0)){
          e.pulses=(e.pulses||0)+1;
+         blast(e,e.target,e.spell,1);
          water.interact(e.target,e.spell,1,e.dir,e.area,0);
          field.impact(e.target,e.spell,1,e.dir,inLake(e.target.lon,e.target.lat)||height(e.target.lon,e.target.lat)<.2,false,e.area);
        }
@@ -270,7 +286,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    camera.lookUp(Math.cos(time*73)*.025*shock);
  }
  return {ink,get orbit(){return orbit},
-  get pose(){return cast||(!(state.free||state.map)&&!state.body.lift&&!state.body.roll&&
+  get pose(){return !canCast(state)?null:cast||(!(state.free||state.map)&&!state.body.lift&&!state.body.roll&&
     (ink.drawing||charge>0||ink.direction!=null)?{action:'Charge',dir:ink.direction}:null)},
   get cast(){return cast},get speed(){return slip},get shield(){return shield},get casts(){return casts},
   start,cancelLaunch,step,render,shake,ui,field,simulation};

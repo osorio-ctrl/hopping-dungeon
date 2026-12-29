@@ -1,3 +1,7 @@
+import {leviathamGrid} from '../combat/volume.js';
+import {cutSheet,cutGLSL} from '../combat/skin.js';
+import {bindBody,contact,damage,mend,mobility} from '../combat/injury.js';
+import {offset} from '../magic/coordinates.js';
 import {inkSurface} from './inkSurface.js';
 import {gardenGlobe} from './landRenderer.js';
 import {gazeAt,moveIris,toWhaleFrame} from './gaze.js';
@@ -20,6 +24,9 @@ in vec3 axisZ;
 in vec4 pigment;
 in vec3 joint;
 uniform vec4 course,gaze;
+uniform sampler2D whaleCuts;
+uniform float wounded;
+${cutGLSL}
 uniform vec3 centres[${count}];
 uniform vec3 tangents[${count}],dorsals[${count}];
 uniform float beat,clock;
@@ -29,6 +36,9 @@ void main(){
  int layer=int(joint.z);
  vec2 attach=joint.xy;
  vec3 center=centre;
+ if(wounded>.5&&layer!=6&&abs(attach.y)<=1.5&&missingBlock(whaleCuts,(centre.xzy+vec3(0.,5760.,1920.))/120.,0,ivec2(128,96))){
+   gl_Position=vec4(2.,2.,2.,1.);return;
+ }
  mat3 basis=mat3(axisX,axisY,axisZ);
  vec3 p=center+.5*basis*corner;
  ${moveIris}
@@ -128,8 +138,27 @@ export function worldBoss(C,scene,water){
  const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
  const centres=vectors(),tangents=vectors(),dorsals=vectors();
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
- const ink=inkSurface(C,scene);
+ const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
+ let grid,lastMs,lag=0;
+ function attach(spine,p){
+   bindBody(boss,grid,p,1,cell=>{
+     const index=Math.max(0,Math.min(72,Math.round(cell.x/200))),i=index*16;
+     const column=k=>spine[i+12+k]+spine[i+k]*(cell.x-index*200)+spine[i+4+k]*cell.z+spine[i+8+k]*cell.y;
+     const x=column(0),y=column(1),z=column(2),back=x*course.w+y*course.z;
+     return [-course.x*back-course.y*z,-course.y*back+course.x*z,-course.z*x+course.w*y];
+   },scene.fragment);
+ }
+
  const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
+   hit(q,r,power,path){
+     if(!visible||!grid||boss.dead||Math.abs(q.z-boss.pose.z)>16500||Math.hypot(...offset(boss.pose,q))>16500)return false;
+     const h=contact(boss,q,r,path);
+     if(!h)return false;
+     if(damage(boss,h,power,[0,0,24])){
+       boss.dead=true;boss.pose.stage='Corazón arrancado';visible=false;ink.hide();boss.crest=0;
+     }
+     return true;
+   },
    receive(q,m,u,v){
      if(!visible||!cmd||!boss.pose||!m)return false;
      C.Cartesian3.fromDegrees(q.lon,q.lat,0,C.Ellipsoid.WGS84,target);
@@ -137,10 +166,17 @@ export function worldBoss(C,scene,water){
      const [x,,z]=toWhaleFrame(target,course);
      return cmd.gardens.flow.receive(x,z,m,-u*course.x-v*course.y,v*course.x-u*course.y);
    },
-   locate(ms){utc=ms;boss.pose=migration(ms);},
+   locate(ms){
+     if(boss.dead)return;
+     const elapsed=ms-lastMs;
+     if(elapsed>0&&elapsed<2000)lag+=elapsed*(1-mobility(boss));
+     lastMs=ms;utc=ms-lag;boss.pose=migration(utc);
+   },
    draw(player,dt){
      ink.hide();boss.spine=null;
      boss.crest=0;
+     if(boss.dead)return;
+     mend(boss,dt);
      const p=boss.pose;
      C.Cartesian3.fromDegrees(p.lon,p.lat,p.z,C.Ellipsoid.WGS84,centre);
      const range=C.Cartesian3.distance(scene.camera.positionWC,centre);
@@ -154,11 +190,17 @@ export function worldBoss(C,scene,water){
        });
        return;
      }
-     if(!cmd)cmd=buffers(C,scene,build(populate),{riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
+     if(!cmd){
+       const model=build(populate);
+       grid=leviathamGrid(model);
+       cmd=buffers(C,scene,model,{whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
+     }
+     if(boss.wound)sheet.sync(boss.wound);
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      beat=p.beat;
      clock=(utc%86400000)*.001;
      const spine=boss.spine=solve(beat,p.pitch,p);
+     attach(spine,p);
      if(range<56000){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
@@ -202,6 +244,6 @@ export function worldBoss(C,scene,water){
      cmd.gardens.draw(frame.commandList,station,distance);
      frame.commandList.push(depth,skin);
    }},
-   isDestroyed:()=>disposed,destroy(){disposed=true;ink.destroy();cmd?.destroy();}});
+   isDestroyed:()=>disposed,destroy(){disposed=true;ink.destroy();sheet.destroy();cmd?.destroy();}});
  return boss;
 }

@@ -1,3 +1,5 @@
+import {combat} from './combat/world.js';
+import {mobility,canCast} from './combat/injury.js';
 import {spiritWorld} from './leviatham/spiritWorld.js';
 import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
@@ -301,6 +303,7 @@ async function boot(){
     }
     menu.toggle();
   },ground);
+  const wounds=combat(C,scene,mobile,state,field,spells,fauna,boss,scree,lakes,stepHeight,()=>go(state.lon,state.lat));
   function trackBoss(action){
     flight.toggle(true);
     if(!state.free)return;
@@ -401,10 +404,11 @@ async function boot(){
     if(e.button===2&&inGame()){tap=null;spells.cancelLaunch()}
   };
   canvas.onpointerdown=e=>{
+    if(inGame()&&e.button===0&&e.altKey){wounds.aim(e.clientX,e.clientY);e.preventDefault();return}
     canvas.setPointerCapture(e.pointerId);
     if(pointers.size)spells.ink.cancel();
     else if(inGame()&&e.button===0&&(e.pointerType==='mouse'||spells.ui.aim)){
-      spells.ink.down(e);
+      if(canCast(state))spells.ink.down(e);
     }
     tap=!spells.ink.active&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -438,6 +442,7 @@ async function boot(){
   };
   canvas.onpointerup=e=>{
     spells.ink.up(e);
+    if(tap&&inGame()&&e.pointerType==='touch'&&!spells.ui.aim&&wounds.aim(e.clientX,e.clientY))tap=null;
     if(tap&&!state.free){
       const ray=camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY));
       let point=ray&&globe.pick(ray,scene);
@@ -508,6 +513,7 @@ async function boot(){
     rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowup','arrowdown')*dt*140);
     const input=pad.read(),x=axis('d','a')+input.x,y=axis('w','s')+input.y;
     if(!state.map&&state.range<=playRange){
+      if(state.dead)return false;
       let strength=Math.hypot(x,y),direction=state.heading+Math.atan2(x,y),remaining;
       if(strength)walking=null;
       if(walking){
@@ -518,9 +524,10 @@ async function boot(){
       if(strength||input.jump||input.dodge)$('action').value='';
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
       const moved=advance(state.body,state,{...input,jump:input.jump&&(!state.body.swimming||strength>0),direction,strength,remaining,
-        run:input.run||keys.has('shift'),factor:spells.speed},dt,support);
+        run:input.run||keys.has('shift'),mobility:mobility(state),factor:spells.speed},dt,support);
       const body=state.body;
-      const dive=Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' '));
+      if(!body.lift)wounds.land(down);
+      const dive=(Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' ')))*mobility(state);
       if(dive||moved)body.holdDepth=false;
       if(entering&&body.swimming&&down>.1)spells.simulation.displace(state,.075,down);
       buoyancy(body,dive,body.swimming?(spells.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0,dt,input.run||keys.has('shift'));
@@ -672,11 +679,12 @@ async function boot(){
     // A detached view can evict the player's terrain tile. Retain her floor.
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,dt,stepHeight,state.air,spells.pose,field.cell(state).heat<-.1);
+    wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel);
     // No terrain cutaway or duplicate foliage-silhouette draw while swimming.
     placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
     spells.render(observer,floor,character.debug?.origin,hasModel?character.debug.emitters:[]);
-    const count=cast.tick(observer,floor,t,moving,left,hasModel,observer!==state||!playing,state.body.lift);
+    const count=cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
     if(frames++%3===0){
       $('gems').value=String(count);
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
@@ -706,7 +714,7 @@ async function boot(){
   }
   scene.preUpdate.addEventListener(()=>update(performance.now()));
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={boss,bed,fauna,spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={wounds,boss,bed,fauna,spells,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);
