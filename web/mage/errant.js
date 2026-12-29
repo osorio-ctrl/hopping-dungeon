@@ -1,3 +1,4 @@
+import {locks} from './attention.js';
 import {W,H,plane,expression,paint} from './face.js';
 // One design grid unit = 1/40 model unit. The animation library supplies
 // the skeleton, equipment and takes only. No old character surface is kept.
@@ -105,23 +106,36 @@ function head(mesh){
    q(s*7.6,46.9,4,1.13,1.48,1,3,'leather',4);
    q(s*7.6,46.4,4.2,1.24,.37,1,3,'light',4);
  }
- // Layered hair cap, staggered fringe, winged locks and a short nape.
- q(0,52,-1,8.8,7.55,8.15,2.85,(x,y,z)=>z>2&&y<50.7&&abs(x)<6.5?null:y<47?'shade':y<50?'flax':y>56?'snow':'ivory',4);
+ // Seventeen independent overlapping locks. Each root shares Head
+ // weights, each end has a different damped joint.
+ const strand=(id,t)=>()=>{
+   const w=.95*limit(t)**1.35;
+   return [[4,1-w],[locks[id],w]];
+ };
+ for(let j=0;j<17;j++){
+   const angle=j<5?(j-2)*.386:j<11?(j<8?-1:1)*(PI-.18-(j-5)%3*.33):(j<14?-1:1)*(1.12+(j-11)%3*.32);
+   for(let k=0;k<=12;k++){
+     const t=k/12,a=t*(j<5?1.12:j<11?1.92:1.58);
+     const x=8.05*sin(angle)*sin(a)+.55*cos(a),z=7.85*cos(angle)*sin(a)-.8;
+     q(x,51.5+6.5*cos(a),z,1.9+.36*t,1.67,1.94,2.6,
+       t<.55?(j%3?'snow':'ivory'):j%2?'ivory':'flax',strand(j,t*.43));
+   }
+ }
  for(const s of [-1,1]){
    for(let j=0;j<3;j++)for(let k=0;k<8;k++){
      const t=k/7;
      q(s*(1+2.25*j+1.8*t),53.2-8*t+.4*j,-7.4+.23*j*j-1.85*t,
-       2.9-2.45*t,2.5-2*t,1.84-t,3,t>.86?'flax':j===1?'snow':'ivory',4);
+       2.9-2.45*t,2.5-2*t,1.84-t,3,t>.86?'flax':j===1?'snow':'ivory',strand((s<0?5:8)+j,.36+.64*t));
    }
    for(let j=0;j<3;j++)for(let h=0;h<8;h++)
      q(s*(6.3+.72*h),53-2.7*j-.42*h+.07*max(0,h-4)**2,-1.8-j*.65,
-       2.1-h*.17,3-h*.35,4.1-h*.47,2.5,h>5?'flax':j===0?'snow':'ivory',4);
-   for(let h=0;h<9;h++)q(s*(6.5+.18*h),54-h*.98,4.2,2.2-h*.18,2.6-h*.23,2.45-h*.16,3,h>6?'flax':'ivory',4);
+       2.1-h*.17,3-h*.35,4.1-h*.47,2.5,h>5?'flax':j===0?'snow':'ivory',strand((s<0?11:14)+j,.32+.68*h/7));
+   for(let h=0;h<9;h++)q(s*(6.5+.18*h),54-h*.98,4.2,2.2-h*.18,2.6-h*.23,2.45-h*.16,3,h>6?'flax':'ivory',strand(s<0?11:14,.28+.72*h/8));
  }
  for(let j=-2;j<=2;j++)for(let k=0;k<=10;k++){
    const t=k/10;
    q(3.2*j+1-2.3*t,55.4-(j===0?7.7:j===1?4.25:3.9)*t,6.25+2.15*t-.38*abs(j),
-     2.8-2.38*t,2.6-2.15*t,1.53-.82*t,3,k===10?'flax':j%2?'ivory':'snow',4);
+     2.8-2.38*t,2.6-2.15*t,1.53-.82*t,3,k===10?'flax':j%2?'ivory':'snow',strand(j+2,.34+.66*t));
  }
  for(const s of [-1,1])for(let i=0;i<=16;i++){
    const t=i/16,r=2.2-1.83*t,band=i<3||i===8||i===9;
@@ -133,7 +147,8 @@ function head(mesh){
 function body(mesh){
  const {shape:q,finish}=sculpture(mesh,.8);
  q(0,34,0,5.5,7.8,3.9,3,'coal',3);
- q(0,41.85,0,3.8,2.22,4.43,5,(x,y)=>y>42?'gold':abs(x%1.6)<.3?'leather':'ring',3);
+ q(0,42,0,2.27,3.28,2.27,4,'face',3);
+ q(0,40.45,0,3.8,1.56,4.43,5,(x,y)=>y>41?'gold':abs(x%1.6)<.3?'leather':'ring',3);
  q(0,25.5,0,5.95,4.8,3.98,4,'coal',1);
  q(0,25,0,6.9,1.1,4.55,5,'boot',1);
  q(0,25,4.6,1.4,1.1,.6,6,'gold',1);
@@ -244,6 +259,14 @@ export function errantGlb(source,compact=false){
  const old=d.nodes.splice(base),matrices=d.accessors[skin.inverseBindMatrices];
  const view=d.bufferViews[matrices.bufferView],bind=new Float32Array(source.buffer,source.byteOffset+offset+view.byteOffset,base*16);
  const add=new Map(),newBind=[...bind];
+ for(const node of d.nodes)if(node.children){
+   node.children=node.children.filter(i=>!locks.includes(i));
+   if(!node.children.length)delete node.children;
+ }
+ for(const i of locks){
+   d.nodes[i].translation=[0,0,0];d.nodes[4].children.push(i);
+   for(let j=0;j<16;j++)newBind[16*i+j]=bind[64+j];
+ }
  for(const p of parts)for(let k=0;k<(p.count===1?5:p.count*2);k++){
    const i=d.nodes.length;
    d.nodes.push({name:p.name+'.'+k,translation:[0,0,0]});
@@ -256,6 +279,7 @@ export function errantGlb(source,compact=false){
  const core=layers(),cloth=layers();body(core);garments(cloth,parts);
  // The small animal comparison renderers accept only the original 41 joints.
  if(compact){
+   core.j=core.j.map(i=>locks.includes(i)?4:i);
    const parents=parts.flatMap(g=>Array(g.count===1?5:g.count*2).fill(g.parent));
    for(let i=0;i<cloth.j.length;i+=4){
      const id=cloth.j[i+cloth.w.slice(i,i+4).indexOf(max(...cloth.w.slice(i,i+4)))];
@@ -292,7 +316,8 @@ export function errantGlb(source,compact=false){
  const visible=d.nodes.filter(n=>keep.includes(n.mesh));
  d.nodes=d.nodes.slice(0,skin.joints.length).concat(visible);
  d.scenes[0].nodes=[0,...visible.map((n,i)=>{n.mesh=keep.indexOf(n.mesh);return i+skin.joints.length})];
- for(const i of [2,15,16,17,18,27,28,29,30,31,32,34,35,36,37,38,39,40])d.nodes[i].name='Reserved'+i;
+ d.nodes[2].name='Reserved2';
+ locks.forEach((i,n)=>d.nodes[i].name='Mechon.'+(n+1));
  d.animations=d.animations.filter(a=>Object.hasOwn(actions,a.name));
  const used=new Map();
  function use(id){if(!used.has(id))used.set(id,used.size);return used.get(id)}
@@ -303,7 +328,7 @@ export function errantGlb(source,compact=false){
  }
  for(const a of d.animations){
    const samplers=a.samplers;a.samplers=[];
-   a.channels=a.channels.filter(c=>!d.nodes[c.target.node].name.startsWith('Reserved'));
+   a.channels=a.channels.filter(c=>c.target.node!==2&&!locks.includes(c.target.node));
    for(const c of a.channels){
      const sampler=samplers[c.sampler];
      c.sampler=a.samplers.push({...sampler,input:use(sampler.input),output:use(sampler.output)})-1;

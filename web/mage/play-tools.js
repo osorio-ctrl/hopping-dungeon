@@ -1,3 +1,4 @@
+import {giyerno} from './giyerno.js';
 import {toolbelt} from './toolbelt.js';
 import {add,forward,swordGrip,bowLine,sweep,shot,fly,weaponRenderer} from './weapons.js';
 import {offset,point} from '../magic/coordinates.js';
@@ -7,6 +8,8 @@ import {hasArm} from '../combat/injury.js';
 const {min,max,hypot,atan2}=Math;
 export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field){
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
+ const pet=giyerno(C,scene,state,tool,ground);
+ let hitBox;
  const {mesh,setFrame}=weaponRenderer(C,scene),M=C.Matrix4,V=C.Cartesian3,camera=scene.camera;
  const sight=document.createElement('div');
  sight.className='hd-sight';sight.hidden=true;document.body.append(sight);
@@ -34,6 +37,12 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  belt.bar.hidden=true;
  const allowed=()=>tool.id!=='none'&&active;
  function down(e){
+   if(pet.clicked(e))return true;
+   if(state.scout)return false;
+   if(e.button===0&&active&&!tool.first&&hitBox&&Math.abs(e.clientX-hitBox.x)<hitBox.r&&e.clientY>hitBox.top&&e.clientY<hitBox.bottom){
+     belt.reveal();return true;
+   }
+   if(active&&tool.id==='flute'&&e.button===0&&!tool.block){pet.call();return true}
    if(active&&belt.guard(e)){canvas.setPointerCapture(e.pointerId);e.preventDefault();return true}
    if(tool.block)return true;
    if(!allowed()||e.button!==0)return false;
@@ -42,7 +51,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    belt.point(e,canvas.getBoundingClientRect());e.preventDefault();return true;
  }
  function move(e){
-   if(!allowed()||e.buttons&2||tool.down&&e.pointerId!==tool.pointer)return false;
+   if(!allowed()||state.scout||tool.id==='flute'||e.buttons&2||tool.down&&e.pointerId!==tool.pointer)return false;
    if(e.pointerType==='mouse'||tool.down)belt.point(e,canvas.getBoundingClientRect());
    return true;
  }
@@ -79,7 +88,14 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function geographic(p){
    return {...point(origin,p[0],p[1]),z:origin.z+p[2]};
  }
- function contact(p,r,sword,velocity){
+ // Body transforms remain constant from pose evaluation to the end of this frame.
+ const posed=new Map();
+ function volume(p,r){
+   if(state.deck)return;
+   const q=geographic(p);
+   return {plants:flora.candidates(q,r),rocks:scree?.candidates(q,r),actors:wounds.candidates(q,r,posed)};
+ }
+ function contact(p,r,sword,velocity,near){
    const [x,y,z]=p;
    const deck=state.deck;
    if(deck){
@@ -92,7 +108,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      return true;
    }
    const q=geographic(p);
-   if(flora.strike(q,r,sword)||scree.strike(q,r,sword))return true;
+   if(flora.strike(q,r,sword,near?.plants)||scree?.strike(q,r,sword,near?.rocks))return true;
    const floor=ground(q.lon,q.lat);
    if(Number.isFinite(floor)&&q.z<=floor+r){
      if(sword&&hypot(x,y)>.76&&floor>.2){
@@ -101,7 +117,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      }
      return true;
    }
-   return wounds.weaponHit(q,r,velocity,sword);
+   return wounds.weaponHit(q,r,velocity,sword,near?.actors);
  }
  function aim(){
    const box=canvas.getBoundingClientRect();
@@ -113,8 +129,25 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(!ray)return;
    const inv=M.inverseTransformation(frame,new M()),dir=M.multiplyByPointAsVector(inv,ray.direction,new V());
    const start=M.multiplyByPoint(inv,ray.origin,new V());
-   const worldHit=!state.deck&&scene.globe.pick(ray,scene);
-   let d=worldHit?V.distance(ray.origin,worldHit):60;
+   // Intersect the local ground height field. No synchronous full-globe
+   // triangle pick on every mouse move. Projectiles still hit real geometry.
+   let d=60;
+   if(!state.deck){
+     const h=state.walkZ+state.body.lift;
+     const above=t=>{
+       const q=point(state,start.x+dir.x*t,start.y+dir.y*t);
+       return h+start.z+dir.z*t-ground(q.lon,q.lat);
+     };
+     let lo=state.range+.8;
+     for(let t=lo+1.5;t<122;t=t*1.25+2){
+       if(above(t)<=0){
+         let hi=t;
+         for(let i=0;i<6;i++){const mid=(lo+hi)*.5;if(above(mid)>0)lo=mid;else hi=mid}
+         d=hi;break;
+       }
+       lo=t;
+     }
+   }
    if(d<state.range+.8)d=state.range+6;
    const target=[start.x+dir.x*d,start.y+dir.y*d,start.z+dir.z*d-2.28];
    tool.yaw=atan2(target[0],target[1]);
@@ -127,7 +160,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    aim();
  }
  function finish(dt,visible){
-   mesh.clear();sight.hidden=flash.hidden=true;
+   posed.clear();mesh.clear();hitBox=null;sight.hidden=flash.hidden=true;
+   if(state.scout||pet.phase==='released'||(!active&&pet.phase!=='away'&&(state.free||state.dead)))pet.draw(dt);
    if(!active||!visible||!character.debug?.joints){belt.show(false);blade=prior=null;return}
    const {deck,body}=state;
    const z=deck?deck.y+body.lift+.025:character.debug.height;
@@ -137,9 +171,13 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    const head=M.multiplyByPoint(frame,new V(0,0,3.62),new V());
    const pt=C.SceneTransforms.worldToWindowCoordinates(scene,head);
    belt.show(!tool.first,pt?.x,pt?pt.y-40:58);
+   const feet=C.SceneTransforms.worldToWindowCoordinates(scene,M.multiplyByPoint(frame,new V(0,0,0),new V()));
+   if(pt&&feet)hitBox={x:(pt.x+feet.x)*.5,r:max(19,Math.abs(feet.y-pt.y)*.225),top:min(pt.y,feet.y),bottom:max(pt.y,feet.y)};
    const hands=character.debug.joints;
+   if(pet.phase!=='released')pet.draw(dt,frame,hands);
    const heading=state.follow?.heading??state.heading;
-   if(tool.shield&&hasArm(state,'L')&&!tool.first)mesh.shield(hands[26],heading,tool.block);
+   if(tool.shield&&hasArm(state,'L')&&!tool.first)mesh.shield(hands,state.bearing??heading,tool.block,tool.guardAngle);
+   if(tool.id==='flute')mesh.flute(hands,tool.perch||tool.block);
    if(tool.block){
      blade=prior=null;
      if(tool.id==='sword')mesh.sword({hand:hands[14],axis:forward(heading-1.2,.55)});
@@ -152,7 +190,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      const speed=prior?hypot(tool.x-prior.x,tool.y-prior.y)/max(.001,dt):0;
      if(blade&&speed>.87&&!delay){
        const impulse=add(next.tip,blade.tip,-1).map(x=>x/max(.03,dt));
-       if(sweep(blade,next,(p,r)=>contact(p,r,true,impulse)))delay=.19;
+       const near=volume([0,0,0],.26+max(...[blade,next].flatMap(g=>[g.hand,g.tip]).map(p=>hypot(p[0],p[1]))));
+       if(sweep(blade,next,(p,r)=>contact(p,r,true,impulse,near)))delay=.19;
      }
      blade=next;prior={x:tool.x,y:tool.y};mesh.sword(next);
    }else if(tool.id==='bow'){
@@ -180,9 +219,12 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      const delta=deck?[base.x-origin.x,base.y-origin.y]:offset(origin,base);
      a.p=add(a.p,[...delta,base.z-origin.z]);a.origin=origin;
      if(a.age>(a.stuck?3.2:8)||hypot(...a.p)>370){arrows.splice(i,1);continue}
-     fly(a,dt,wind,(p,last,v)=>contact(p,.057,false,v));
+     if(!a.stuck){
+       const near=volume(a.p,.22+dt*(hypot(...a.v)+hypot(...wind)+2));
+       fly(a,dt,wind,(p,last,v)=>contact(p,.057,false,v,near));
+     }else a.age+=dt;
      mesh.arrow(a.p,a.axis);
    }
  }
- return {begin,beforePose,finish,firstPerson,belt,down,move,release,cancel,arrows};
+ return {pet,begin,beforePose,finish,firstPerson,belt,down,move,release,cancel,arrows};
 }

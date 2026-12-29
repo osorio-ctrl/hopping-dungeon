@@ -105,23 +105,31 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
     debris.tick(dt,eye,[state,boss,...fauna.actors,...(boss.dead?[]:field.spirits||[])]);
   }
   // Narrow phase uses the same per-voxel contacts as the injury system.
-  function weaponHit(q,r,v,sword){
-    const reach=sword?.62:.48,len=Math.hypot(...v)||1;
-    const impulse=v.map(t=>t*(sword?4:6)/len);
-    for(const a of fauna.actors){
+  // One conservative broad phase per blade sweep or arrow subtrajectory.
+  function candidates(q,r,index=new Map()){
+    const near=(a,limit)=>Math.abs(a.lat-q.lat)*111195<=limit+r&&Math.hypot(...offset(q,a))<=limit+r;
+    return {animals:fauna.actors.filter(a=>!a.dead&&species[a.kind]&&near(a,species[a.kind].size*2.5+1)),
+      spirits:(field.spirits||[]).filter(a=>a.hp&&near(a,a.size*1.5+1)),index};
+  }
+  function weaponHit(q,r,v,sword,near){
+    const reach=sword?.62:.48;
+    for(const a of near?.animals??fauna.actors){
       if(a.dead||species[a.kind].body==='fungus')continue;
       const limit=species[a.kind].size*2.5+1;
       if(Math.abs(a.lat-q.lat)*111195>limit||Math.hypot(...offset(q,a))>limit)continue;
       const frame=bodyFrame(a);
       if(!frame||Math.abs(frame.anchor.z-q.z)>limit)continue;
-      const hit=contact(a,q,r);
-      if(hit){strike(a,...impulse,reach,Date.now(),hit);return true}
+      const hit=contact(a,q,r,undefined,near?.index);
+      if(hit){
+        const force=(sword?4:6)/(Math.hypot(...v)||1);
+        strike(a,v[0]*force,v[1]*force,v[2]*force,reach,Date.now(),hit);return true;
+      }
     }
-    for(const a of field.spirits||[]){
+    for(const a of near?.spirits??field.spirits??[]){
       if(!a.hp||Math.hypot(...offset(q,a))>a.size*1.5+1)continue;
-      const hit=contact(a,q,r);if(hit){wound(a,reach,hit);return true}
+      const hit=contact(a,q,r,undefined,near?.index);if(hit){wound(a,reach,hit);return true}
     }
     return false;
   }
-  return {tick,land,aim,debris,weaponHit};
+  return {tick,land,aim,debris,weaponHit,candidates};
 }

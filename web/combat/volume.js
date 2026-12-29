@@ -55,7 +55,7 @@ export function mageGrid(rig,bytes){
   }
   const p=view('POSITION',Float32Array),j=view('JOINTS_0',Uint8Array),w=view('WEIGHTS_0',Uint8Array),rgb=view('COLOR_0',Uint16Array);
   for(let k=0,i=0;k<p.length;k+=3,i+=4){
-    const bone=j[i+(w[i+1]>w[i]?1:0)];
+    const id=j[i+(w[i+1]>w[i]?1:0)],bone=id>=27||id>=15&&id<=18?4:id;
     const part=bone>=7&&bone<=10?'legR':bone>=19&&bone<=22?'legL':
       bone>=11&&bone<=14?'armR':bone>=23&&bone<=26?'armL':bone===3||bone===1?'chest':'body';
     const color=(rgb[i]>>8)*65536+(rgb[i+1]>>8)*256+(rgb[i+2]>>8);

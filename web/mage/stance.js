@@ -40,24 +40,26 @@ export function stance(m,tool,action,twist){
  if(!tool||(!tool.block&&tool.id==='none'))return;
  const x=tool.x||0,y=tool.y||0,force=tool.force||0;
  const bow=tool.id==='bow'&&!tool.block,block=tool.block;
- const yaw=bow?-.99-.24*(tool.pull||0)+(tool.preview?x*.65:0):block?-.32:x*.78+(tool.vx||0)*.12;
+ const guard=tool.guardAngle||0;
+ const yaw=bow?-.99-.24*(tool.pull||0)+(tool.preview?x*.65:0):block?-.5+guard*.62:tool.id==='flute'?-.14:x*.78+(tool.vx||0)*.12;
  const hip=bow?-.46:yaw*.43;
+ if(tool.launch)twist(m[3],0,-.22*sin(tool.launch*Math.PI));
  if(action==='Idle'){
    m[1][13]-=bow?.019:block?.069:.035+.046*force+.026*max(0,-y);
-   m[1][12]+=(bow?.02:x*.054);
+   m[1][12]+=block?.041:bow?.02:x*.054;
    twist(m[1],1,hip);
    for(const i of [7,19]){
      const sign=i===7?-1:1;
      twist(m[i],1,-hip*.72);
      twist(m[i],2,sign*(bow?.23:.19));
      twist(m[i],0,-.31-sign*(bow?.07:.22)-force*.15);
-     twist(m[i+1],0,.49+force*.36);
+     twist(m[i+1],0,.49+force*.36+(block?.21:0));
    }
  }
- const lean=block?.21:bow?.04:.12+.2*force-.18*y;
+ const lean=block?.18-(tool.impact||0)*.45:bow?.04:.12+.2*force-.18*y;
  twist(m[3],1,yaw-(action==='Idle'?hip:0));
  twist(m[3],0,lean);
- const cant=bow?(tool.pitch||0)*.78:-.12*x;
+ const cant=bow?(tool.pitch||0)*.78:block?.066-.11*guard:-.12*x;
  twist(m[3],2,cant);
  twist(m[4],2,-cant*.74);
  twist(m[4],0,-lean*.73-(bow?(tool.pitch||0)*.55:.13*y));
@@ -69,7 +71,7 @@ export function hold(m,world,tool){
  const x=tool.x||0,y=tool.y||0,force=tool.force||0;
  const shield=tool.block;
  if(tool.id==='bow'&&!shield){
-   const pull=tool.pull||0,yaw=tool.preview?x*.65:0;
+   const pull=tool.pull||0,yaw=tool.preview?x*.65:tool.aimOffset||0;
    const axis=direction(yaw,tool.pitch||0),side=direction(yaw+Math.PI/2,0);
    // The bow shoulder, arrow rest and string share one shooting plane.
    const rise=unit(cross(axis,side));
@@ -80,8 +82,19 @@ export function hold(m,world,tool){
    return;
  }
  if(shield){
-   limb(m,world,23,add(center,[.032,-.083,.289]),[1,-.74,0],up);
-   limb(m,world,11,add(center,[-.305,-.19,.187]),[-1,-.72,0],up);
+   const a=tool.guardAngle||0,shock=tool.impact||0;
+   limb(m,world,23,add(center,[-.075+.19*a,.029+shock*.08,.286-.29*shock]),[.95,-.84,.64],up);
+   limb(m,world,11,add(center,[-.305,-.19,.137]),[-1,-.72,0],up);
+   return;
+ }
+ if(tool.id==='flute'){
+   if(tool.perch){
+     limb(m,world,23,add(L,[.11,-.059+.23*(tool.launch||0),.333]),[1,-1,.08],up);
+     limb(m,world,11,add(R,[-.11,-.284,.096]),[-1,-.6,0],up);
+   }else{
+     limb(m,world,23,add(center,[.053,.15,.235]),[1,-.64,0],up);
+     limb(m,world,11,add(center,[-.34,.114,.226]),[-1,-.62,0],up);
+   }
    return;
  }
  const pitch=.39+y*1.25+(tool.vy||0)*.12;

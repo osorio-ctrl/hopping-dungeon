@@ -219,13 +219,12 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 #moves button{position:absolute;pointer-events:auto;touch-action:none;background:#0b1932d9;border-radius:50%;color:#f0f9ff;border-color:#b2dbeca6;box-shadow:0 2px 6px #0713246b;align-content:center;font-size:10px;gap:3px;padding:0}
 #moves svg{width:22px;height:22px;stroke-linejoin:round;stroke-linecap:round}
 #moves #jump{bottom:0;right:0;width:70px;height:70px;color:#ffdf94;border:2px solid #ffdc92;font-size:12px}
-#moves #sprint{right:67px;bottom:69px;width:50px;height:50px}
-#moves #dodge{right:80px;bottom:3px;width:58px;height:58px}
+#moves #sink{right:80px;bottom:3px;width:58px;height:58px}
 #moves button:disabled{opacity:.48}
 #moves button[aria-pressed=true],#moves button:active{background:#104047e8;color:#99fff2;border-color:#99fff2}
 .swimming #moves #jump{color:var(--cyan);border-color:var(--cyan)}
-.swimming #dodge svg{transform:rotate(-90deg)}
-.swimming #dodge{color:var(--cyan);border-color:var(--cyan)}
+.swimming #sink svg{transform:rotate(-90deg)}
+.swimming #sink{color:var(--cyan);border-color:var(--cyan)}
 .clean #movement,.flying #movement,.weather-open #movement,body:has(:is(#codex,#skyPanel,#mageView):not([hidden])) #movement{display:none}
 .playing .zoom{bottom:calc(147px + var(--pad));right:calc(var(--pad) + 4px)}
 .playing #stats{bottom:22px}
@@ -380,3 +379,14 @@ body:has(#guardLife:not([hidden])) #injuries{top:calc(85px + env(safe-area-inset
 #roomMap[hidden]{display:none}
 #roomMap{position:absolute;top:calc(100% + 7px);right:calc(50% - 50vw + 12px);width:min(224px,42vw,48vh);height:auto;image-rendering:auto;background:#081929f5;border:1px solid #93dfda66;border-radius:10px;pointer-events:none}
 @media(max-width:540px){#addresses #floorNo{width:41px;flex:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#addresses select{max-width:20vw}}
+
+#mageStick.guarding{border-color:#9ffbe6;box-shadow:0 0 18px #5be8d8ac,inset 0 0 15px #5be8d880}
+#mageStick.fast i{background:#ffda83}
+#moves #sink[hidden]{display:none}
+#movement.soaring #sink{color:#b0edff}
+.giyerno-bar{z-index:20;position:fixed;display:flex;gap:18px;transform:translate(-50%,-100%);filter:drop-shadow(1px 3px 3px #101b33)}
+.giyerno-bar[hidden]{display:none}
+.giyerno-bar button{border:0;background:none;padding:4px;color:#fff;touch-action:manipulation}
+.giyerno-bar svg{height:38px;width:38px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.giyerno-bar button:first-child{color:#ffde91}
+.giyerno-bar button:hover{color:#8ffff5}

@@ -1,74 +1,70 @@
-// Independent pointer capture lets two thumbs steer and jump while the
-// canvas handles the camera. Latch taps even between slow render frames.
-export function controls(begin){
-  const el=id=>document.getElementById(id);
-  const stick=el('mageStick'),knob=stick.firstElementChild,run=el('sprint');
-  const jump=el('jump'),dodge=el('dodge'),panel=el('movement');
-  let dive=false,rise=false;
-  let id,x=0,y=0,fast=false,leap=false,roll=false;
-  function release(){
-    id=undefined;x=y=0;knob.style.transform='';
-  }
-  function steer(e){
-    if(e.pointerId!==id)return;
-    const box=stick.getBoundingClientRect(),r=box.width*.335;
-    const dx=e.clientX-box.left-box.width/2,dy=e.clientY-box.top-box.height/2;
-    const length=Math.hypot(dx,dy),k=Math.min(1,r/(length||1));
-    const f=Math.max(0,(Math.min(1,length/r)-.12)/.88)/(length||1);
-    x=dx*f;y=-dy*f;
-    knob.style.transform='translate('+dx*k+'px,'+dy*k+'px)';
-  }
-  stick.onpointerdown=e=>{
-    if(id!==undefined||e.button!==0)return;
-    e.preventDefault();begin();id=e.pointerId;stick.setPointerCapture(id);steer(e);
-  };
-  stick.onpointermove=steer;
-  stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
-    if(e.pointerId===id)release();
-  };
-  function request(key){
-    begin();
-    if(key==='jump')leap=true;else roll=true;
-  }
-  for(const button of [jump,dodge]){
-    button.onpointerdown=e=>{
-      if(e.button)return;
-      e.preventDefault();button.setPointerCapture(e.pointerId);
-      if(button===dodge)dive=true;else rise=true;
-      request(button.id);
-    };
-    button.onpointerup=button.onpointercancel=button.onlostpointercapture=()=>{
-      if(button===dodge)dive=false;else rise=false;
-    };
-    button.onclick=e=>{if(!e.detail)request(button.id)};
-  }
-  run.onclick=()=>{fast=!fast;run.setAttribute('aria-pressed',fast);run.blur()};
-  function reset(){
-    release();dive=rise=leap=roll=fast=false;run.setAttribute('aria-pressed','false');
-  }
-  function display(on,body){
-    if(on===panel.hidden){
-      panel.hidden=!on;
-      document.body.classList.toggle('playing',on);
-      if(!on)reset();
-    }
-    if(!on)return;
-    const water=body.swimming;
-    if(water!==panel.classList.contains("swimming")){
-      dodge.lastElementChild.textContent=water?'Bajar':'Esquivar';
-      dodge.title=water?'Mantén para sumergirte (C)':'Esquivar hacia atrás (C)';
-      jump.title=water?'Mantén para subir (Espacio)':'Saltar (Espacio)';
-      jump.lastElementChild.textContent=water?'Subir':'Saltar';
-      run.lastElementChild.textContent=water?'Rápido':'Correr';
-      panel.classList.toggle('swimming',water);
-    }
-    jump.disabled=!water&&body.roll>0;
-    dodge.disabled=!water&&(body.cooldown>0||body.lift>0);
-  }
-  function read(){
-    const result={x,y,dive,rise,jump:leap,dodge:roll,run:fast};
-    leap=roll=false;
-    return result;
-  }
-  return {read,request,display,reset};
+// Stick velocity is measured in radii per second, independent of screen DPI.
+export function steering(dx,dy,r,elapsed,wasFast){
+ const length=Math.hypot(dx,dy),reach=Math.min(1,length/r);
+ const run=reach>=.86||reach>.32&&(wasFast||elapsed>0&&elapsed<115&&reach/elapsed>.005);
+ const k=Math.max(0,(reach-.08)/.92)/(length||1);
+ return {x:dx*k,y:-dy*k,run};
+}
+export function controls(begin,doubleTap,urgent){
+ const el=id=>document.getElementById(id);
+ const stick=el('mageStick'),knob=stick.firstElementChild;
+ const jump=el('jump'),sink=el('sink'),panel=el('movement');
+ let id,start,previous=-Infinity,fast=false,leap=false,roll=false,x=0,y=0,dive=false,rise=false;
+ function release(){
+   id=undefined;x=y=0;fast=false;knob.style.transform='';stick.classList.remove('fast');
+ }
+ function steer(e){
+   if(e.pointerId!==id)return;
+   const box=stick.getBoundingClientRect(),r=box.width*.335;
+   const dx=e.clientX-box.left-box.width/2,dy=e.clientY-box.top-box.height/2;
+   const a=steering(dx,dy,r,e.timeStamp-start,fast);
+   x=a.x;y=a.y;fast=a.run;stick.classList.toggle('fast',fast);
+   const k=Math.min(1,r/(Math.hypot(dx,dy)||1));
+   knob.style.transform='translate('+dx*k+'px,'+dy*k+'px)';
+ }
+ stick.onpointerdown=e=>{
+   if(id!==undefined||e.button!==0)return;
+   e.preventDefault();begin();id=e.pointerId;start=e.timeStamp;
+   if(start-previous<315){doubleTap();previous=-Infinity}else previous=start;
+   stick.setPointerCapture(id);steer(e);
+ };
+ stick.onpointermove=steer;
+ stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===id)release()};
+ function request(key){
+   begin();
+   if(urgent())roll=true;
+   else if(key==='jump')leap=true;
+ }
+ for(const b of [jump,sink]){
+   b.onpointerdown=e=>{
+     if(e.button)return;
+     e.preventDefault();b.setPointerCapture(e.pointerId);
+     if(b===sink)dive=true;
+     else{rise=true;request('jump')}
+   };
+   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(b===sink)dive=false;else rise=false};
+   if(b===jump)b.onclick=e=>{if(!e.detail)request('jump')};
+ }
+ function reset(){
+   release();dive=rise=leap=roll=false;previous=-Infinity;
+ }
+ function display(on,body,flying=false,guard=false){
+   if(on===panel.hidden){
+     panel.hidden=!on;document.body.classList.toggle('playing',on);
+     if(!on)reset();
+   }
+   if(!on)return;
+   const water=body.swimming&&!flying;
+   panel.classList.toggle('swimming',!!water);panel.classList.toggle('soaring',flying);
+   stick.classList.toggle('guarding',guard);sink.hidden=!water&&!flying;
+   const label=urgent()?'Esquivar':water||flying?'Subir':'Saltar';
+   if(jump.lastElementChild.textContent!==label){jump.title=label;jump.lastElementChild.textContent=label}
+   jump.disabled=!water&&!flying&&body.roll>0;
+ }
+ function read(){
+   const result={x,y,dive,rise,jump:leap,dodge:roll,run:fast};
+   leap=roll=false;
+   return result;
+ }
+ return {read,request,display,reset};
 }

@@ -3,7 +3,8 @@ const items=[
  ['none','Manos libres','<circle r="11" cx="16" cy="16"/><path d="M8 8l16 16"/>'],
  ['sword','Espada','<path d="M11 18L24 5l4-1-1 5-13 13M7 15l10 10M11 21l-6 6M4 25l3 3"/>'],
  ['bow','Arco','<path d="M5 5q21 0 22 22L7 25zM4 28L26 6m-7 0h7v7"/>'],
- ['shield','Escudo · equipar o quitar','<path d="M16 3L27 7v8q0 9-11 14Q5 24 5 15V7zM16 4v23M6 12h20"/>']
+ ['shield','Escudo · equipar o quitar','<path d="M16 3L27 7v8q0 9-11 14Q5 24 5 15V7zM16 4v23M6 12h20"/>'],
+ ['flute','Flauta transversal · llamar al Giyerno','<path d="M4 25 24 5l3 3L7 28zM6 23l3 3m11-17 3 3m2-8 3 3M11 21l-3-3m7-1-3-3m7-1-3-3"/>']
 ];
 export function toolbelt(host=document.body){
  const bar=document.createElement('div'),rail=document.createElement('div');
@@ -15,6 +16,7 @@ export function toolbelt(host=document.body){
  mask-image:linear-gradient(90deg,transparent,#000 24%,#000 76%,transparent)}
  body>.hd-belt{position:fixed}
  .hd-belt[hidden]{display:none!important}
+ .hd-belt:not(.show):not(:focus-within){pointer-events:none}
  .hd-belt.show,.hd-belt:focus-within{opacity:1;transition:opacity .13s}
  .hd-belt>div{position:absolute;left:50%;top:0;display:flex;width:max-content;height:60px;align-items:center;
  transition:transform .23s cubic-bezier(.22,.72,.2,1)}
@@ -44,9 +46,9 @@ export function toolbelt(host=document.body){
  const reveal=()=>{bar.classList.add('show');clearTimeout(timer);
    timer=setTimeout(()=>{if(!drag)bar.classList.remove('show')},1950)};
  function cancel(){tool.block=false;tool.guardPointer=null;tool.down=tool.first=false;tool.held=tool.pull=0;tool.pointer=null;tool.fire=null}
- function slide(dx=0){rail.style.transform='translateX('+(-27-54*clamp(index,.7,2.3)+dx)+'px)'}
+ function slide(dx=0){rail.style.transform='translateX('+(-27-54*clamp(index,.7,3.3)+dx)+'px)'}
  function select(i,scroll=false){
-   const next=clamp(i,0,3);
+   const next=clamp(i,0,4);
    if(!scroll)until=0;
    if(next===3){
      if(scroll)tool.shield=true;
@@ -130,6 +132,12 @@ export function toolbelt(host=document.body){
    }
    return 1-slow*.57;
  }
+ function doubleTap(){
+   const was=tool.block;
+   if(!tool.shield)select(3);
+   cancel();tool.block=!was;
+   reveal();
+ }
  function guard(e){
    if(!tool.shield||e.button!==2||e.shiftKey)return false;
    cancel();tool.block=true;tool.guardPointer=e.pointerId;return true;
@@ -152,5 +160,5 @@ export function toolbelt(host=document.body){
    }else tool.pull*=Math.exp(-dt*15);
  }
  select(0);
- return {bar,tool,guard,unguard,focus,show,select,wheel,reveal,point,tick,cancel};
+ return {bar,tool,doubleTap,guard,unguard,focus,show,select,wheel,reveal,point,tick,cancel};
 }

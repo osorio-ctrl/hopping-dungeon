@@ -1,3 +1,4 @@
+import {rabbit} from './giyerno.js';
 import {W,H,plane,expression,paint} from './face.js';
 import {toolbelt} from './toolbelt.js';
 import {weaponMesh,swordGrip,bowLine,forward,shot,fly} from './weapons.js';
@@ -20,10 +21,10 @@ download.onclick=()=>{
  download.href=exportUrl;
 };
 const {data,offset,bones,palette}=rig;
-const belt=gl?toolbelt($('stage')):null,tools=weaponMesh();
+const belt=gl?toolbelt($('stage')):null,tools=weaponMesh(18000);
 const tool=belt?.tool;
 if(tool)tool.preview=true;
-let report,projectile;
+let report,projectile,hitWidth;
 const animate=expression(),pixels=paint(animate(0));
 let look,closed=false;
 canvas.addEventListener('pointermove',e=>{
@@ -167,7 +168,7 @@ $('crosswind').oninput=()=>{
 };
 const centers={Jump:46,Sit:28,Swim:17,Fall:36,Dodge:28};
 const radius={Jump:120,Swim:94,Fall:86,Dodge:98};
-const lines=bones.filter(b=>b.parent&&!['Hips','Eyes','Skirt','Staff'].includes(b.name)&&bones.indexOf(b)<=26&&!b.name.startsWith('Reserved')).map(b=>{
+const lines=bones.filter(b=>b.parent&&!['Hips','Eyes','Skirt','Staff'].includes(b.name)&&bones.indexOf(b)<=26&&!b.name.startsWith('Reserved')&&!b.name.startsWith('Mechon')).map(b=>{
   const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
   dot.setAttribute('fill','#fff1bb');dot.setAttribute('stroke','#422153');dot.setAttribute('r','3.6');
   const el=document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -180,11 +181,18 @@ function draw(dt=0){
  const unit=portrait?Math.min(w/40,h/35)*zoom:Math.min(w/(radius[action]||64),h/(radius[action]||88))*zoom;
  const cx=Math.cos(yaw),sx=Math.sin(yaw),cy=Math.cos(pitch),sy=Math.sin(pitch);
  const center=[0,centers[action]||36,0];
+ hitWidth=unit*9;
+ const perched=tool?.id==='flute'&&tool.perch&&!tool.block;
+ focus.lookAt=perched?{x:.78,y:-.56}:look&&{x:look.x*cx,y:look.y};
  previewAction(dt);
- paint(animate(dt||.05,{action,tool,look:look&&{x:look.x*cx,y:look.y},closed,mood:$('mood').value,strength:+$('intensity').value/100}),pixels);
+ paint(animate(dt||.05,{action,tool,companion:{perched},look:report.eyes,closed,mood:$('mood').value,strength:+$('intensity').value/100}),pixels);
  tools.clear();
  const joints=report.joints;
- if(tool?.shield)tools.shield(joints[26],Math.PI/2,tool.block);
+ if(tool?.shield)tools.shield(joints,Math.PI/2,tool.block,0);
+ if(tool?.id==='flute'){
+   tools.flute(joints,tool.block||tool.perch);
+   if(tool.perch&&!tool.block)rabbit(tools,[joints[26][0],joints[26][1],joints[26][2]+.212],Math.PI/2,performance.now()*.009,.94);
+ }
  if(tool?.id==='sword')tools.sword(tool.block?{hand:joints[14],axis:forward(.38,.55)}:swordGrip(joints));
  if(tool?.id==='bow'){
    const dir=tool.block?forward(.4,-.3):bowLine(joints[26],joints[14]);
@@ -285,7 +293,16 @@ function scale(f){zoom=lim(f*zoom,.5,3);dirty=true;}
 canvas.oncontextmenu=e=>e.preventDefault();
 const armed=()=>tool&&tool.id!=='none'&&!portrait;
 canvas.onpointerdown=e=>{
+ if(belt&&!portrait&&!e.button){
+   const r=canvas.getBoundingClientRect();
+   if(Math.abs((e.clientX-r.left)/r.width-.5)*canvas.width<hitWidth&&
+      Math.abs((e.clientY-r.top)/r.height-.5)*canvas.height<4*hitWidth){
+     belt.reveal();
+     if(armed())return;
+   }
+ }
  if(belt?.guard(e)){canvas.setPointerCapture(e.pointerId);return}
+ if(armed()&&tool.id==='flute'&&e.button===0){tool.perch=!tool.perch;dirty=true;return}
  if(armed()&&!tool.block&&e.button===0){
    canvas.setPointerCapture(e.pointerId);tool.down=true;tool.pointer=e.pointerId;
    belt.point(e,canvas.getBoundingClientRect());return;
@@ -316,7 +333,7 @@ window.onblur=()=>belt?.cancel();
 window.onkeydown=e=>{
  if(e.key==='Escape'&&window.parent!==window)window.parent.postMessage({closeMage:true},'*');
  if(e.target.matches('select,input,button,a'))return;
- if(belt&&/^[1234]$/.test(e.key))belt.select(+e.key-1);
+ if(belt&&/^[12345]$/.test(e.key))belt.select(+e.key-1);
  if(e.key==='ArrowLeft')step(-1);
  if(e.key==='ArrowRight')step(1);
  if(e.key===' '){e.preventDefault();play(!playing);}

@@ -53,7 +53,7 @@ export function refresh(a,g){
 }
 // Sweep in east/north/up metres. Test occupied voxels in their animated pose.
 // A hole lets the next shot travel farther, including on a twisted tail.
-export function contact(a,q,radius=Infinity,travel=[0,0,0]){
+export function contact(a,q,radius=Infinity,travel=[0,0,0],cache){
   if(a.dead||!Number.isFinite(q.lon+q.lat+q.z))return;
   const frame=bodyFrame(a);
   if(!frame)return;
@@ -61,9 +61,31 @@ export function contact(a,q,radius=Infinity,travel=[0,0,0]){
   const dz=q.z-anchor.z,[u,v,w]=travel,len2=u*u+v*v+w*w;
   const reach=radius+grid.step*scale*.84;
   let best=Infinity,cell,time;
-  for(const c of grid.cells.values()){
+  let groups;
+  if(cache&&!len2&&Number.isFinite(reach)){
+    let bins=cache.get(a);
+    const h=Math.max(.4,grid.step*scale*2);
+    if(!bins){
+      bins=new Map();cache.set(a,bins);
+      for(const c of grid.cells.values()){
+        const p=transform(c);
+        const key=Math.floor(p[0]/h)+4096*Math.floor(p[1]/h);
+        if(!bins.has(key))bins.set(key,[]);
+        bins.get(key).push({c,p});
+      }
+    }
+    const local=[];
+    for(let j=Math.floor((dy-reach)/h);j<=Math.floor((dy+reach)/h);j++)
+      for(let i=Math.floor((dx-reach)/h);i<=Math.floor((dx+reach)/h);i++){
+        const bin=bins.get(i+4096*j);
+        if(bin)local.push(bin);
+      }
+    groups=local;
+  }
+  for(const cells of groups??[grid.cells.values()])for(const item of cells){
+    const c=groups?item.c:item;
     if(a.wound?.holes.has(c.id))continue;
-    const p=transform(c);
+    const p=groups?item.p:transform(c);
     const x=p[0]-dx+u,y=p[1]-dy+v,z=p[2]-dz+w;
     const dot=x*u+y*v+z*w;
     const t=len2?Math.max(0,Math.min(1,dot/len2)):0;

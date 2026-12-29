@@ -75,9 +75,28 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   }
   let current,pending,revision=0,terrainRevision=-1,dirtyRoots=false;
   const trunks=[],plants=[],cuts=harvestLog('flora');
-  function strike(q,r,damage=false){
+  // Index the same roots used for harvest and camera occlusion. A root is
+  // registered in all bins overlapped by its full collision radius.
+  const bins=new Map();
+  let binOrigin;
+  function region(a,r){
+    if(!binOrigin)return [];
+    const x=wrap(a.lon-binOrigin.lon)*Math.cos(binOrigin.lat*rad)*111195,y=(a.lat-binOrigin.lat)*111195;
+    const keys=[];
+    for(let j=Math.floor((y-r)/4);j<=Math.floor((y+r)/4);j++)
+      for(let i=Math.floor((x-r)/4);i<=Math.floor((x+r)/4);i++)keys.push(j*65536+i);
+    return keys;
+  }
+  function nearbyPlants(q,r){
+    const keys=region(q,r*1.02);
+    if(keys.length===1)return bins.get(keys[0])||[];
+    const found=new Set();
+    for(const key of keys)for(const a of bins.get(key)||[])found.add(a);
+    return found;
+  }
+  function strike(q,r,damage=false,near){
     if(!enabled||!current)return;
-    for(const a of plants){
+    for(const a of near??nearbyPlants(q,r)){
       if(Math.abs(a.lat-q.lat)*111195>a.radius+r||a.batch.gone.has(a.i)||q.z<a.z-r||q.z>a.z+a.height+r||distance(a,q)>a.radius+r)continue;
       if(damage){
         const rest=cuts.cut(a.id,a.tree?1/Math.max(1,Math.ceil(a.radius*4))+.001:1);
@@ -95,6 +114,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     current.rootsReady=true;
     terrainRevision=field.revision;
     trunks.length=plants.length=0;
+    bins.clear();binOrigin=current;
     const center={lon:current.lon,lat:current.lat};
     for(const [key,b] of batches){
       const roots=b.roots,old=b.gone,tree=key>=0&&key%10<5;
@@ -109,6 +129,10 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
             radius:tree?clamp(size*.044,.08,1.8):clamp(size*.29,.14,.65),id:b.ids[i/8],batch:b,i};
           if(tree&&roots[i+6]<1.5)trunks.push(a);
           plants.push(a);
+          for(const key of region(a,a.radius*1.02)){
+            if(!bins.has(key))bins.set(key,[]);
+            bins.get(key).push(a);
+          }
         }
       }
       if(!old||gone.size!==old.size||[...gone].some(i=>!old.has(i)))dirtyRoots=true;
@@ -296,5 +320,5 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     },
     destroy(){destroyed=true;off();light.destroy();woods.destroy();sheet.destroy();for(const key of batches.keys())release(key);shader.destroy();}
   });
-  return {ready,tick,info,trunks,strike,lighting:light.uniforms,get lookup(){return lookup;}};
+  return {ready,tick,info,trunks,strike,candidates:nearbyPlants,lighting:light.uniforms,get lookup(){return lookup;}};
 }

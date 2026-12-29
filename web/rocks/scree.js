@@ -110,9 +110,33 @@ export function* scatter(lon,lat,range,scale=1){
 
 // In the stone's unrotated local frame, intersect a vertical line with
 // upward-facing triangles. Keep the topmost intersection at shared edges.
+// Keep the triangles and the barycentric test unchanged. A query only
+// visits triangles whose XY bounds overlap its cell.
+const stoneBins=new WeakMap();
+function triangles(mesh,x,y){
+ if(mesh.length<1152)return null;
+ let bins=stoneBins.get(mesh);
+ if(!bins){
+   bins=new Map();
+   for(let i=0;i<mesh.length;i+=9){
+     const low=k=>Math.floor((Math.min(mesh[i+k],mesh[i+k+3],mesh[i+k+6])-.0001)*6);
+     const high=k=>Math.floor((Math.max(mesh[i+k],mesh[i+k+3],mesh[i+k+6])+.0001)*6);
+     const x0=low(0),x1=high(0),y1=high(1);
+     for(let v=low(1);v<=y1;v++)for(let u=x0;u<=x1;u++){
+       const key=v*2048+u;
+       if(!bins.has(key))bins.set(key,[]);
+       bins.get(key).push(i);
+     }
+   }
+   stoneBins.set(mesh,bins);
+ }
+ return bins.get(Math.floor(y*6)*2048+Math.floor(x*6))||[];
+}
 export function stoneTop(mesh,x,y){
   let z=-Infinity;
-  for(let i=0;i<mesh.length;i+=9){
+  const list=triangles(mesh,x,y);
+  for(let k=0;k<(list?list.length:mesh.length);k+=list?1:9){
+    const i=list?list[k]:k;
     const dx=x-mesh[i],dy=y-mesh[i+1];
     const ax=mesh[i+3]-mesh[i],ay=mesh[i+4]-mesh[i+1];
     const bx=mesh[i+6]-mesh[i],by=mesh[i+7]-mesh[i+1];
@@ -156,9 +180,10 @@ export function rubble(C,scene,inLake,field,ground){
   const nearby=new Map(),deposited=new Map(),motions=new Map(),bodies=[];
   let dynamic=[],changedStones=false;
   const cuts=harvestLog('stone');
-  function strike(q,r,damage=false){
+  const candidates=(q,r)=>dynamic.filter(({body:b})=>b.r&&Math.abs(b.lat-q.lat)*111195<=b.r*3.5+r&&distance(b,q)<=b.r*3.5+r);
+  function strike(q,r,damage=false,near=dynamic){
     if(!enabled||!origin)return;
-    for(const ent of dynamic){
+    for(const ent of near){
       const {body:b,group,i,id}=ent;
       if(!b.r||Math.abs(b.lat-q.lat)*111195>b.r*3.5+r||!Number.isFinite(b.z)||q.z<b.z-r||q.z>b.z+3*b.r+r||distance(b,q)>b.r*3.5+r)continue;
       const [dx,dy]=offset(b,q),c=Math.cos(b.angle),s=Math.sin(b.angle);
@@ -365,5 +390,5 @@ export function rubble(C,scene,inLake,field,ground){
       shove(b,u*.5,v*.5,Math.max(1,Math.abs(w)*.34));
     }
   }
-  return {tick,info,ready,top,bodies,hit,strike};
+  return {tick,info,ready,top,bodies,hit,strike,candidates};
 }

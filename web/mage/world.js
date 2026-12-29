@@ -1,3 +1,4 @@
+import {swivel} from './attention.js';
 import {gaze} from './face.js';
 import {mageGrid} from '../combat/volume.js';
 import {bindAttribute,mageCuts,bindMage} from '../combat/skin.js';
@@ -17,11 +18,11 @@ export function rotationForTravel(travel,heading,action){
 // Use the same glTF tracks in the globe and in the inspection camera.
 export function mage(C,scene,query,widget,inLake){
   const menu=document.getElementById('action'),inspect=document.getElementById('inspect');
-  for(const [clip,name] of Object.entries(labels))menu.add(new Option(name,clip));
-  if(Object.hasOwn(labels,query.get('action')))menu.value=query.get('action');
+  for(const [clip,name] of Object.entries(labels))if(clip!=='Dodge')menu.add(new Option(name,clip));
+  if(query.get('action')!=='Dodge'&&Object.hasOwn(labels,query.get('action')))menu.value=query.get('action');
   document.getElementById('mageTools').hidden=false;
   const cuts=mageCuts(C,scene);
-  let grid,seat,actor,active,failed=false,rig,step,debug,clock=0;
+  let bearing,grid,seat,actor,active,failed=false,rig,step,debug,clock=0;
   const frame=new C.Matrix4(),turn=new C.Matrix3(),origin=new C.Cartesian3();
   const flyout=document.getElementById('mageView'),child=flyout.querySelector('iframe');
   const close=document.getElementById('closeMage');
@@ -80,7 +81,7 @@ export function mage(C,scene,query,widget,inLake){
       close.click();document.getElementById('trackBoss').click();return;
     }
     if(e.data?.closeMage){document.getElementById('closeMage').click();return;}
-    if(!Object.hasOwn(labels,e.data?.mageClip))return;
+    if(e.data?.mageClip==='Dodge'||!Object.hasOwn(labels,e.data?.mageClip))return;
     menu.value=e.data.mageClip;
     menu.onchange();
   });
@@ -104,7 +105,7 @@ export function mage(C,scene,query,widget,inLake){
       actor.errorEvent.addEventListener(unavailable);
     }).catch(unavailable);
   function tick(state,surface,moving,dt,sample,air,frozen,animals){
-    const {lon,lat,range,heading,travel}=state,free=state.free||state.map;
+    const {lon,lat,range,heading,travel}=state,free=state.scout||state.free||state.map;
     if(!actor||failed)return false;
     const water=!state.deck&&!frozen&&(state.body.swimming||surface<.2||inLake(lon,lat));
     const body=range<=playRange&&!free&&!menu.value?state.body:null;
@@ -120,8 +121,19 @@ export function mage(C,scene,query,widget,inLake){
     else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;
-    const look=tool?.block?(state.follow?.heading??heading):tool?.id==='bow'?tool.yaw:tool?.id==='sword'?(state.follow?.heading??heading):travel;
-    const facing=rotationForTravel(look??heading,heading,action);
+    const guard=state.follow?.heading??heading,steering=state.steering;
+    const target=tool?.block?guard:tool?.id==='bow'?tool.yaw:
+      tool?.id==='sword'&&(tool.down||tool.force>.12)?guard:steering??travel;
+    bearing=swivel(bearing,Number.isFinite(target)?target:heading,dt,tool?.id==='bow'?23:11);
+    const facing=rotationForTravel(bearing,heading,action);
+    state.bearing=bearing;
+    state.lookAt=gaze(state,animals,height,bearing);
+    if(tool){
+      tool.aimOffset=Math.atan2(Math.sin(bearing-tool.yaw),Math.cos(bearing-tool.yaw))||0;
+      const incoming=state.danger?.bearing??bearing;
+      tool.guardAngle=Math.max(-.61,Math.min(.61,Math.atan2(Math.sin(bearing-incoming),Math.cos(bearing-incoming))));
+      tool.impact=state.parry||0;
+    }
     C.Matrix3.fromRotationZ(facing,turn);
     C.Matrix4.multiplyByMatrix3(frame,turn,actor.modelMatrix);
     if(!actor.ready)return false;
@@ -135,7 +147,7 @@ export function mage(C,scene,query,widget,inLake){
     clock=(clock+dt*(body?.rate??1))%duration;
     debug=step(action,body?.phase??clock/duration,dt,state,facing,base,sample,air,null,body);
     bindMage(state,grid,height,facing,rig.palette(),scene.fragment);
-    debug.face=cuts.express(dt,{action,tool,look:gaze(state,animals,height,Math.PI/2-facing),
+    debug.face=cuts.express(dt,{action,tool,look:debug.eyes,health:state.hp,companion:state.companion,
       danger:state.danger,wound:state.wound?.version,parry:state.parry});
     debug.height=height;
     debug.swimming=action==='Swim'||!!state.body.swimming;

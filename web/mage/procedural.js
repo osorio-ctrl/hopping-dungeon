@@ -1,3 +1,4 @@
+import {attention,tresses} from './attention.js';
 import {stance,hold} from './stance.js';
 import {drape} from './drape.js';
 import {hairDynamics} from './hair.js';
@@ -68,6 +69,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
  const m=rig.bones.map(b=>b.local),restHip=rig.data.nodes[rig.data.skins[0].joints[1]].translation[1];
  let time=0,sink=0;
  const world=i=>rig.bones[i].parent?mul(world(rig.bones.indexOf(rig.bones[i].parent)),m[i]):m[i];
+ const track=attention(),hairTips=tresses();
  const cloth=rig.bones.length>41?drape(rig):null;
  const gesture=cloth?null:casting(rig,world,twist);
  let stride=0,down=0,impact=0,lean=0,lastFacing,phaseOfStep=0;
@@ -227,7 +229,12 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      for(let i=33;i<=40;i++)for(let j=0;j<12;j++)m[i][j]*=.00001;
    }
    for(let i=0;i<33;i++)last[i].set(m[i]);
-   if(cloth)stance(m,focus.tool,action,twist);
+   let eyes;
+   if(cloth){
+     m[4][13]+=.046;
+     stance(m,focus.tool,action,twist);
+     eyes=track(dt,focus.lookAt,focus.tool,m,twist);
+   }
    const head=world(4),local=localVector(head,[s*u-c*v,0,c*u+s*v]);
    const kick=motion?.kick||0;
    if(!cloth)hair(m,head,dt,action,s*u-c*v+kick*3,c*u+s*v-kick*8,body,facing);
@@ -276,6 +283,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      hold(m,world,focus.tool);
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
        swimming:action==='Swim',vy:action==='Fall'?-8:0};
+     hairTips(m,head,dt,local,preview,facing);
      cloth(dt,s*u-c*v,c*u+s*v,preview,facing);
    }
    nodes?.forEach((node,i)=>{node.matrix=C.Matrix4.fromArray(m[i])});
@@ -287,7 +295,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
        joints[i]=[(s*x+c*z)*scale,(-c*x+s*z)*scale,y*scale];
      }
      const hands={left:socket(pos(world(26))),right:socket(pos(world(14)))};
-     return {contacts,hands,joints,staff:false,emitters:[],wind:[local[0],local[2]]};
+     return {contacts,hands,joints,eyes,staff:false,emitters:[],wind:[local[0],local[2]]};
    }
    const ruby=socket(pos(world(32))),left=pos(world(26)),right=pos(world(14));
    const origin=motion?.emission==='center'?socket(left.map((n,i)=>(n+right[i])*.5)):

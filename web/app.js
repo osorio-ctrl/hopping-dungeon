@@ -42,11 +42,11 @@ import {weather} from './weather/view.js';
 import {asset,bytes} from './assets.js';
 import {terrainProvider} from './terrain/provider.js';
 import {prepareLocal} from './terrain/local.js';
-import {pan,mapCenter} from './map-camera.js';
+const followLimit=20;
 import {gameMenu} from './menu.js';
 import {actors} from './field.js';
 import {appearance} from './render.js';
-import {clamp,wrap,MIN,MAX,distanceAt,zoomAt,cameraPitch} from './world.js';
+import {clamp,wrap,MIN,cameraPitch} from './world.js';
 
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
 const query=new URLSearchParams(location.search);
@@ -142,7 +142,7 @@ async function boot(){
   const scree=rubble(C,scene,lakes.contains,field,ground);
   scree?.ready.catch(failure);
   const state={travel:0,lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
-    range:number('range',11,MIN,MAX),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,-89.95,89.95)};
+    range:number('range',11,MIN,followLimit),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,-89.95,89.95)};
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
   let last=0,lastPlan=-Infinity,first=true,frames=0;
   let planKey,firstTile,relocating=false;
@@ -201,7 +201,7 @@ async function boot(){
     $('grid').textContent=block+'×';
   }
   pixelSize();
-  function zoom(log){goal=clamp(log,Math.log(MIN),Math.log(state.deck?65:MAX));}
+  function zoom(log){goal=clamp(log,Math.log(MIN),Math.log(followLimit));}
   let rotating=false;
   function setSpin(on){
     if(rotating===on)return;
@@ -221,9 +221,13 @@ async function boot(){
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   let tap=null;
   state.body=locomotion();
+  const urgent=()=>!state.scout&&state.danger?.left>0&&state.danger.left<=.245;
   const pad=controls(()=>{
     walking=null;tap=null;setSpin(false);dome.ui.reset();$('action').value='';
-  });
+  },()=>{
+    if(state.scout)state.scout.turbo=!state.scout.turbo;
+    else equipment.belt.doubleTap();
+  },urgent);
   let rig={},equipment,followRig={};
   const frame=new C.Matrix4(),eyeOffset=new C.Cartesian3(),eyeWorld=new C.Cartesian3(),eyeGeo=new C.Cartographic();
   function eyeProbe(span,z){
@@ -273,6 +277,7 @@ async function boot(){
   };
   function rotate(dx,dy){
     if(dx||dy)setSpin(false);
+    if(watching){recenter();return}
     if(state.free){
       const scale=Math.PI/clamp(Math.min(innerWidth,innerHeight)*.85,285,630);
       flight.turn(dx*scale,-dy*scale);
@@ -292,20 +297,20 @@ async function boot(){
   }
   function go(lon,lat){
     unboard();
-    flight.toggle(false);
+    endScout();watching=null;flight.toggle(false);
     dome.ui.reset();
     stopControls();diveStart=false;state.body=locomotion();state.travel=0;state.walkZ=undefined;rig={};followRig={};
     delete state.map;state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   $('plus').onclick=()=>zoom(goal-.95);
   $('minus').onclick=()=>zoom(goal+.95);
-  $('near').onclick=()=>{flight.toggle(false);delete state.map;dome.ui.reset();zoom(Math.log(11));};
+  $('near').onclick=()=>{endScout();watching=null;flight.toggle(false);delete state.map;dome.ui.reset();zoom(Math.log(11));};
   $('travelHere').onclick=()=>{if(state.map){go(state.map.lon,state.map.lat);zoom(Math.log(11))}};
   const escortTick=spiritWorld(C,scene,field);
   const menu=gameMenu(()=>{stopControls();flight.stopInput()});
   let watching;
   const fauna=wildlife(C,scene,mobile,data,flora,lakes,field,scree,a=>{
-    flight.toggle(true);
+    endScout();flight.toggle(true);
     if(state.free){
       delete state.free.initialAGL;
       watching={id:a.id,azimuth:a.heading+1.18};
@@ -317,8 +322,12 @@ async function boot(){
   equipment=playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field);
   const {belt}=equipment;
   const cameraButton=$('freeCamera');
-  cameraButton.onclick=()=>{flight.toggle(false);state.heading=state.travel??state.heading;state.tilt=15;followRig={}};
-  // Only the fauna and boss observation modes may detach from the player.
+  function endScout(){if(state.scout)equipment.pet.leave()}
+  function recenter(){endScout();watching=null;flight.toggle(false);state.heading=state.travel??state.heading;state.tilt=15;followRig={}}
+  cameraButton.onclick=()=>{
+    if(state.free)recenter();
+    else{endScout();flight.toggle(true)}
+  };
   function follow(dt){
     const q=state.deck;
     if(followRig.deck!==q)followRig={deck:q,city:!!q};
@@ -346,7 +355,7 @@ async function boot(){
     if(state.deck){unboard();if(menu.open)menu.toggle();return}
     if(boss.dead)return;
     const offset=action?nextPassage(Date.now(),action):watching?.offset||0;
-    flight.toggle(false);watching=null;stopControls();dome.ui.reset();delete state.map;
+    endScout();watching=null;flight.toggle(false);stopControls();dome.ui.reset();delete state.map;
     const {lon,lat,range,heading,tilt,walkZ,travel}=state;
     state.deck={...passenger(offset),home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
     state.travel=state.heading=.188;state.tilt=16;state.range=11;zoom(Math.log(11));
@@ -407,7 +416,7 @@ async function boot(){
   };
   function trackBoss(action){
     unboard();
-    flight.toggle(true);
+    endScout();flight.toggle(true);
     if(!state.free)return;
     delete state.free.initialAGL;
     const offset=nextPassage(Date.now(),action);
@@ -417,14 +426,13 @@ async function boot(){
   if($('inkView'))$('inkView').onclick=()=>location.assign('./leviatham-ink.html');
   $('seeBossAction').onclick=()=>{trackBoss($('bossAction').value);if(menu.open)menu.toggle()};
   $('trackBoss').onclick=()=>{trackBoss();if(menu.open)menu.toggle()};
-  // Observe a real member of the population. The first camera input releases
-  // tracking, and returning to the mage leaves her exactly where she was.
+  // Tracking is subject-bound. Manual camera input returns to the player.
   function observe(){
     if(!watching)return;
     const p=state.free;
     const last=watching.pose;
     if(!p||last&&Object.keys(last).some(k=>p[k]!==last[k])){
-      watching=null;return;
+      watching=null;flight.toggle(false);return;
     }
     if(watching.boss){
       watching.pose=followPose(boss.pose,camera.frustum.aspectRatio);
@@ -432,7 +440,7 @@ async function boot(){
       return;
     }
     const a=fauna.actors.find(v=>v.id===watching.id);
-    if(!a||a.dead){watching=null;return;}
+    if(!a||a.dead){recenter();return;}
     const s=species[a.kind],r=Math.max(s.small?.64:2.4,s.size*worldScale*(s.body==='bird'?3.4:s.body==='siphon'?.82:2.45));
     const heading=watching.azimuth;
     const offset=shift(a,-Math.sin(heading)*r,-Math.cos(heading)*r);
@@ -466,11 +474,11 @@ async function boot(){
   };
   $('visitReef').onclick=()=>diveAt(-38.6,-3.5);
   $('visitDeep').onclick=()=>diveAt(-70,16);
-  $('far').onclick=()=>{unboard();flight.toggle(false);dome.ui.reset();zoom(Math.log(MAX));};
-  $('distance').oninput=()=>zoom(Math.log(distanceAt(+$('distance').value/1000)));
+  $('far').onclick=()=>zoom(Math.log(followLimit));
+  $('distance').oninput=()=>zoom(Math.log(MIN)+Math.log(followLimit/MIN)*+$('distance').value/1000);
   $('grid').onclick=()=>{block=block%4+1;pixelSize();};
   $('tilt').onclick=()=>{dome.ui.reset();state.tilt=state.tilt<28?43:state.tilt<60?72:21;};
-  $('action').onchange=()=>{flight.toggle(false);dome.ui.reset();if($('action').value){delete state.map;zoom(Math.log(16))};$('action').blur();};
+  $('action').onchange=()=>{endScout();watching=null;flight.toggle(false);dome.ui.reset();if($('action').value){delete state.map;zoom(Math.log(16))};$('action').blur();};
   $('inspect').addEventListener('click',()=>{dome.ui.reset();stopControls();});
   $('help').onclick=()=>{stopControls();flight.stopInput();help.showModal();};
   for(const [name,lon,lat,range,heading] of places){
@@ -492,6 +500,8 @@ async function boot(){
   canvas.oncontextmenu=e=>e.preventDefault();
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
+    if(watching){recenter();return}
+    if(state.scout)return;
     if(inGame()&&!e.ctrlKey&&!e.shiftKey){belt.wheel(e);return}
     const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
     if(state.free)flight.dolly(-delta);else zoom(goal+delta);
@@ -500,11 +510,12 @@ async function boot(){
     const [a,b=a]=pointers.values();
     return [(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y)];
   };
-  const inGame=()=>!state.free&&!state.map&&state.range<=playRange;
+  const inGame=()=>!state.scout&&!state.free&&!state.map&&state.range<=playRange;
   canvas.onpointerdown=e=>{
+    if(state.scout&&equipment.pet.clicked(e)){tap=walking=null;return}
     if(inGame()&&equipment.down(e)){tap=walking=null;return}
     canvas.setPointerCapture(e.pointerId);
-    tap=!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
+    tap=!state.scout&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   };
   canvas.onpointermove=e=>{
@@ -513,6 +524,7 @@ async function boot(){
     const [x,y,d]=gesture();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const [u,v,l]=gesture(),dx=u-x,dy=v-y;
+    if(state.scout){equipment.pet.steer(dx,dy);return}
     if(tap&&Math.hypot(tap[0]-u,tap[1]-v)>5)tap=null;
     if(state.free){
       if(pointers.size===1)rotate(dx,dy);
@@ -521,10 +533,10 @@ async function boot(){
     }
     if(d>1&&l>1){zoom(goal+Math.log(d/l)*1.45);if(Math.abs(l-d)<3)rotate(dx,dy);}
     else if((e.buttons&2)||e.shiftKey||(!tap&&!state.map&&state.range<=playRange))rotate(dx,dy);
-    else if(!tap)pan(state,state.heading+Math.atan2(-dx,dy),Math.hypot(dx,dy)*state.range/Math.max(innerWidth,innerHeight)*1.15);
   };
   canvas.onpointerup=e=>{
     if(equipment.release(e))return;
+    if(state.scout)tap=null;
     if(tap&&!state.free&&state.deck){
       walking=streetTap(C,state.deck,camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY)),state.body.lift);
     }else if(tap&&!state.free){
@@ -536,8 +548,7 @@ async function boot(){
       }
       if(point){
         const p=C.Cartographic.fromCartesian(point),lon=p.longitude/rad,lat=p.latitude/rad;
-        if(state.map||state.range>playRange)Object.assign(mapCenter(state),{lon,lat});
-        else{$('action').value='';walking={lon,lat};}
+        $('action').value='';walking={lon,lat};
       }
     }
     pointers.delete(e.pointerId);tap=null;
@@ -562,7 +573,7 @@ async function boot(){
     if(menu.open)return;
     if(e.key==='Home'&&!help.open){e.preventDefault();$('near').click();return}
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
-    if(state.free&&(e.code==='Space'||e.key.toLowerCase()==='c')){
+    if((state.free||state.scout)&&(e.code==='Space'||e.key.toLowerCase()==='c')){
       e.preventDefault();keys.add(e.key.toLowerCase());return;
     }
     if(!state.free&&!state.map&&state.range<=playRange&&(e.code==='Space'||e.key.toLowerCase()==='c')){
@@ -572,8 +583,8 @@ async function boot(){
       return;
     }
     const k=e.key.toLowerCase();
-    if(!e.repeat&&k==='f'){e.preventDefault();cameraButton.click();return}
-    if(!e.repeat&&inGame()&&/^[1234]$/.test(k)){belt.select(+k-1);return}
+    if(!e.repeat&&k==='f'){e.preventDefault();recenter();return}
+    if(!e.repeat&&inGame()&&/^[12345]$/.test(k)){belt.select(+k-1);return}
     if(k==='h'&&!e.repeat){document.body.classList.toggle('clean');$('restoreSky').hidden=true;}
     if(k==='?'&&!e.repeat)$('help').click();
     if(k==='+'||k==='='||k==='-'){
@@ -581,7 +592,7 @@ async function boot(){
       if(state.free)flight.dolly(amount);else zoom(goal-amount);
     }
     if(['w','a','s','d','shift','q','e','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
-      e.preventDefault();keys.add(k);walking=null;
+      e.preventDefault();if(watching)recenter();keys.add(k);walking=null;
     }
   });
   window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
@@ -601,6 +612,7 @@ async function boot(){
         remaining=Math.hypot(east,north);
         direction=Math.atan2(east,north);strength=1;
       }
+      if(strength)state.steering=direction;
       if(strength||input.jump||input.dodge)$('action').value='';
       if(state.deck){
         if(!boss.streets)return false;
@@ -611,7 +623,7 @@ async function boot(){
         return moved;
       }
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
-      const moved=advance(state.body,state,{...input,jump:input.jump&&(!state.body.swimming||strength>0),direction,strength,remaining,
+      const moved=advance(state.body,state,{...input,jump:state.body.swimming?input.dodge:input.jump,direction,strength,remaining,
         run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48},dt,support);
       const body=state.body;
       if(!body.lift)wounds.land(down);
@@ -624,9 +636,7 @@ async function boot(){
       return moved;
     }
     if(state.body.action!=='Idle'||state.body.buffer)state.body=locomotion();
-    const speed=terrainState.speed*Math.max(5,state.range*.23)*(keys.has('shift')?3:1)*dt;
     walking=null;
-    if(x||y)pan(state,state.heading+Math.atan2(x,y),speed);
     return false;
   }
   let clockLag=0;
@@ -643,9 +653,9 @@ async function boot(){
     const step=clamp(delta*(1-Math.exp(-7*dt)),-3.7*dt,3.7*dt);
     if(state.free){
       if(axis('arrowright','arrowleft')||axis('arrowup','arrowdown'))setSpin(false);
-      flight.step(dt,keys.has('shift'));
+      if(!watching)flight.step(dt,keys.has('shift'));
     }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
-    const playing=!state.free&&!state.map&&state.range<=playRange;
+    const playing=inGame();
     if(!playing)walking=null;
     if(playing&&field.walls.length)field.alignWalls(ground,state);
     if(menu.open||help.open){
@@ -654,7 +664,18 @@ async function boot(){
     }
     state.danger=null;
     equipment.begin(dt,playing&&!first&&!menu.open&&!help.open&&$('mageView').hidden&&studio.hidden);
-    const moving=!menu.open&&!state.free&&!help.open&&move(dt);
+    state.steering=undefined;
+    if(state.scout){
+      const input=pad.read();
+      state.body.speed=0;
+      equipment.pet.step(menu.open||help.open?0:dt,{
+        x:clamp(input.x+axis('d','a')+axis('arrowright','arrowleft'),-1,1),
+        y:clamp(input.y+axis('w','s'),-1,1),
+        rise:Number(input.rise||keys.has(' ')||keys.has('arrowup')),
+        dive:Number(input.dive||keys.has('c')||keys.has('arrowdown')),boost:keys.has('shift')
+      });
+    }
+    const moving=playing&&!menu.open&&!help.open&&move(dt);
     boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0));boss.tracking=false;
     state.follow=playing&&!first?follow(dt):null;
     if(state.deck){
@@ -673,14 +694,14 @@ async function boot(){
     if((menu.open||boss.tracking)&&frames%12===0){
       status.textContent=(watching?.offset?'Vista previa · ':'')+p.stage+' · '+p.lat.toFixed(3)+'°, '+p.lon.toFixed(3)+'° · hacia '+p.next;
     }
-    const observer=state.free??state.map??state;
+    const observer=state.scout??state.free??state.map??state;
     $('travelHere').hidden=!state.map||!!state.free;
-    pad.display(playing&&!first,state.body);
-    if(rotating&&!playing&&!help.open)observer.heading+=dt*.34;
+    if(rotating&&!watching&&!state.scout&&!playing&&!help.open)observer.heading+=dt*.34;
     const view=dome.start(t);
     const {lon,lat}=observer,heading=state.follow?.heading??observer.heading;
     const h=ground(lon,lat);
-    if(state.free){
+    if(state.scout)equipment.pet.camera();
+    else if(state.free){
       const lake=lakes.contains(lon,lat);
       const pool=runoff().at(observer);
       const wet=Number.isFinite(h)&&(h<.2||lake)&&!(field.cell(observer).heat<-.1);
@@ -712,7 +733,7 @@ async function boot(){
     terrain.stream.tick();
     if(state.free||rig.map!==state.map||range>3000||first)rig={map:state.map};
     camera.frustum.near=range<3000?.10:1;
-    if(!state.free&&!state.deck){
+    if(!state.scout&&!state.free&&!state.deck){
       const pond=terrainState.simulation.water.at(state);
       const supportHeight=state.map?floor:pond&&(pond.depth>.75||pond.ice>.04)?pond.level:passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
       if(!state.map){
@@ -794,11 +815,12 @@ async function boot(){
     const animalsReady=ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],playing&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
-    // A detached view can evict the player's terrain tile. Retain her floor.
+    // Keep the player's floor if the scout or DEV camera evicts the local tile.
     const standing=state.walkZ??surface;
     equipment.beforePose();
     const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
+    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!state.tool?.first&&!character.debug?.swimming&&!eyeDepth);
@@ -809,7 +831,7 @@ async function boot(){
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
       $('elevation').textContent='COTA '+Math.round(observer!==state?floor:standing)+' m';
       $('site').textContent=lat.toFixed(4)+'°  '+lon.toFixed(4)+'°';
-      if(!$('distance').matches(':active'))$('distance').value=Math.round(1000*zoomAt(range));
+      if(!$('distance').matches(':active'))$('distance').value=Math.round(1000*Math.log(state.range/MIN)/Math.log(followLimit/MIN));
       if(first&&ready&&animalsReady){
         document.body.classList.remove('loading');
         $('message').hidden=true;canvas.dataset.ready='true';first=false;

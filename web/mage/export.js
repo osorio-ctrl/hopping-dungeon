@@ -1,3 +1,4 @@
+import {locks} from './attention.js';
 import {pose} from './procedural.js';
 import {actions as moves,duration as seconds} from './errant.js';
 import {tails,airborne} from './hair.js';
@@ -29,6 +30,7 @@ export function actionGlb(binary){
    return data.accessors.push({bufferView,componentType:5126,count,type,...bounds})-1;
  }
  const errant=bones.length>41,layout=[...data.animations[0].channels];
+ if(errant)for(const node of locks)layout.push({target:{node,path:'translation'}});
  if(errant)for(let node=41;node<bones.length;node++)layout.push({target:{node,path:"translation"}});
  data.animations=Object.keys(errant?moves:actions).map(name=>{
    const step=errant&&pose(null,null,rig);

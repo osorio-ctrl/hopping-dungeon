@@ -20,8 +20,8 @@ export function expression(){
      const goal=mood==='auto'?target:mood===key?strength:0;
      follow(key,goal,goal>s[key]?15:6);
    }
-   muscle('joy',cheer||(+!!(action==='Sit')*.32));
-   muscle('sad',hit);
+   muscle('joy',shock?0:max(cheer,input.companion?.perched?.78:action==='Sit'?.32:0));
+   muscle('sad',max(hit,clamp((.6-(input.health??1))*1.35)));
    muscle('startle',shock);
    muscle('anger',max(swing,.67*strain)*(1-shock));
    muscle('effort',strain);
@@ -92,7 +92,9 @@ export function paint(s,rgba=new Uint8Array(W*H*4)){
 export function gaze(state,actors,height,look){
  const tool=state.tool;
  if(state.danger)return {x:-sin(state.danger.bearing-look)*1.6,y:.08};
- if(tool?.id==='bow'||tool?.id==='sword')return {x:-(tool.x||0),y:tool.y||0};
+ if(state.companion?.look)return state.companion.look;
+ if(tool?.id==='bow')return {x:Number.isFinite(tool.yaw)?sin(look-tool.yaw):-(tool.x||0),y:tool.pitch??tool.y??0};
+ if(tool?.id==='sword'&&tool.force>.06)return {x:tool.x||0,y:tool.y||0};
  let best=18,result;
  for(const a of actors||[]){
    if(a.dead||a.actor?.dead)continue;

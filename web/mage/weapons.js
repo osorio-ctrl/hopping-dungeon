@@ -3,7 +3,7 @@
 const {sin,cos,hypot,min,max}=Math;
 export const add=(a,b,s=1)=>[a[0]+s*b[0],a[1]+s*b[1],a[2]+s*b[2]];
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
-export const unit=a=>a.map(v=>v/(hypot(...a)||1));
+export const unit=a=>{const d=hypot(...a)||1;return [a[0]/d,a[1]/d,a[2]/d]};
 export const forward=(yaw,pitch=0)=>[sin(yaw)*cos(pitch),cos(yaw)*cos(pitch),sin(pitch)];
 const up=[0,0,1];
 export function swordGrip(joints){
@@ -46,23 +46,39 @@ export function fly(a,dt,wind,hit){
  }
 }
 // A single stream of faceted prisms, shared by the globe and the inspector.
-export function weaponMesh(){
- const vertices=new Float32Array(9800*6);
+export function guardFrame(joints,yaw,raised,angle=0){
+ const elbow=joints[24],wrist=joints[25],axis=unit(add(wrist,elbow,-1));
+ const desired=forward(yaw-(raised?angle:1.32),raised?.1:0);
+ let side=unit(cross(desired,up));
+ const dot=axis.reduce((v,a,i)=>v+a*desired[i],0);
+ const front=unit(add(desired,axis,-.8*dot));
+ side=unit(cross(front,up));
+ const vertical=cross(side,front);
+ return {front,side,vertical,axis,hub:add(add(elbow,axis,.205),front,.146)};
+}
+export function weaponMesh(capacity=9800){
+ const vertices=new Float32Array(capacity*6);
+ // Reuse corners and topology across the bow, shield and all moving shafts.
+ const corners=new Float64Array(24);
+ const faces=[0,1,2,0,2,3,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7];
+ const light=[.7,1,.72,.88,1,.83];
  let used=0;
  function segment(a,b,w,d,color,flat=up,end=1){
+   if(used+216>vertices.length)return;
    const z=unit(add(b,a,-1)),u=cross(z,flat);
-   const x=unit(hypot(...u)<.01?cross(z,[0,1,0]):u),y=cross(x,z);
-   const p=[];
-   for(const t of [0,1])for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
-     const r=(t?end:1)*.5;
-     p.push(add(add(t?b:a,x,r*w*i),y,r*d*j));
+   const x=unit(hypot(...u)<.01?cross(z,Math.abs(z[1])>.98?[1,0,0]:[0,1,0]):u),y=cross(x,z);
+   for(let v=0;v<8;v++){
+     const t=v>=4,r=(t?end:1)*.5,p=t?b:a;
+     const dx=((v+1)&2)?w*r:-w*r,dy=(v&2)?d*r:-d*r;
+     for(let j=0;j<3;j++)corners[v*3+j]=p[j]+x[j]*dx+y[j]*dy;
    }
-   const rgb=[16,8,0].map(k=>((color>>k)&255)/255);
-   for(const [i,j,k,l,shade] of [[0,1,2,3,.7],[4,5,6,7,1],[0,1,5,4,.72],[1,2,6,5,.88],[2,3,7,6,1],[3,0,4,7,.83]]){
-     for(const a of [i,j,k,i,k,l]){
-       if(used+6>vertices.length)return;
-       vertices.set(p[a],used);used+=3;
-       for(let h=0;h<3;h++)vertices[used++]=rgb[h]*shade;
+   const red=((color>>16)&255)/255,green=((color>>8)&255)/255,blue=(color&255)/255;
+   for(let f=0;f<6;f++){
+     const r=red*light[f],g=green*light[f],b=blue*light[f];
+     for(let k=6*f;k<6*f+6;k++){
+       const i=3*faces[k];
+       vertices[used++]=corners[i];vertices[used++]=corners[i+1];vertices[used++]=corners[i+2];
+       vertices[used++]=r;vertices[used++]=g;vertices[used++]=b;
      }
    }
  }
@@ -80,17 +96,31 @@ export function weaponMesh(){
    segment(at(.28,.095),at(1.71,.095),.028,.08,0xffffff,n);
    segment(at(1.7),at(1.99),.20,.066,0xe8f6f9,n,.03);
  }
- function shield(hand,yaw,raised){
-   const front=forward(yaw+(raised?0:1.32)),side=forward(yaw+(raised?0:1.32)+Math.PI/2);
-   const hub=add(hand,front,raised?.23:.16);
+ function shield(joints,yaw,raised,angle=0){
+   const {front,side,hub,vertical,axis}=guardFrame(joints,yaw,raised,angle);
+   // Two separate enarmes run from the back of the board around the forearm.
+   for(const f of [-.12,.12]){
+     const strap=add(hub,axis,f),base=add(strap,front,-.21);
+     const across=unit(cross(front,axis));
+     segment(add(base,across,-.1),add(base,across,.1),.053,.049,0x6d4228,front);
+     for(const sign of [-1,1])segment(add(base,across,sign*.1),add(strap,across,sign*.1),.046,.046,0x976639,axis);
+   }
    for(let i=-6;i<=6;i++){
      const h=.084*i,half=.54*Math.sqrt(1-(i/6.7)**2);
-     const p=add(hub,up,h),at=d=>add(p,side,d);
-     segment(at(-half),at(half),.105,.089,Math.abs(i)===6?0xe9b85e:i%2?0x355858:0x2d4c4c,up);
-     for(const sign of [-1,1])segment(at(sign*(half-.065)),at(sign*(half+.018)),.145,.108,0xedbe72,up);
+     const p=add(hub,vertical,h),at=d=>add(p,side,d);
+     segment(at(-half),at(half),.105,.089,Math.abs(i)===6?0xe9b85e:i%2?0x355858:0x2d4c4c,vertical);
+     for(const sign of [-1,1])segment(at(sign*(half-.065)),at(sign*(half+.018)),.145,.108,0xedbe72,vertical);
    }
-   segment(add(hub,front,.04),add(hub,front,.13),.32,.32,0xd7a35b,up,.63);
+   segment(add(hub,front,.04),add(hub,front,.13),.32,.32,0xd7a35b,vertical,.63);
    segment(add(hub,front,.13),add(hub,front,.16),.16,.16,0x70dfd3);
+ }
+ function flute(joints,down){
+   const a=joints[14],b=joints[26],dir=down?unit(add(a,joints[24],-1)):unit(add(a,b,-1));
+   const at=t=>add(a,dir,t);
+   const len=down?.1:hypot(...add(a,b,-1));
+   segment(at(-len-.18),at(.34),.067,.068,0x508682);
+   for(const x of [-len-.18,-len-.10,-.11,.23,.3])segment(at(x),at(x+.042),.087,.089,0xffd384);
+   for(let i=0;i<6;i++)segment(at(-.22-i*.083),add(at(-.22-i*.083),up,.053),.04,.043,0xffefbd);
  }
  function arrow(tip,axis){
    const at=t=>add(tip,axis,t);
@@ -111,11 +141,11 @@ export function weaponMesh(){
    }
    if(loaded)arrow(add(draw,axis,1.25),axis);
  }
- return {clear(){used=0},array:()=>vertices.subarray(0,used),sword,bow,arrow,shield};
+ return {clear(){used=0},array:()=>vertices.subarray(0,used),sword,bow,arrow,shield,flute,segment};
 }
-export function weaponRenderer(C,scene){
- const mesh=weaponMesh(),context=scene.context;
- const buffer=C.Buffer.createVertexBuffer({context,sizeInBytes:9800*24,usage:C.BufferUsage.DYNAMIC_DRAW});
+export function weaponRenderer(C,scene,capacity=9800){
+ const mesh=weaponMesh(capacity),context=scene.context;
+ const buffer=C.Buffer.createVertexBuffer({context,sizeInBytes:capacity*24,usage:C.BufferUsage.DYNAMIC_DRAW});
  const vertexArray=new C.VertexArray({context,attributes:[0,1].map(index=>({index,vertexBuffer:buffer,
    componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:index*12}))});
  const shaderProgram=C.ShaderProgram.fromCache({context,attributeLocations:{position:0,tint:1},

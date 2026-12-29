@@ -34,7 +34,7 @@ export function evade(player){
 }
 export function guarded(player,bearing){
  const t=player.tool;
- return !!t?.shield&&t.block&&cos(bearing-(player.follow?.heading??player.heading))>.12;
+ return !!t?.shield&&t.block&&cos(bearing-(player.bearing??player.follow?.heading??player.heading)+(t.guardAngle||0))>.12;
 }
 // Animal prey may already be in contact on the first simulation tick.
 // In that case begin at the contact pose and play the recovery immediately.
@@ -47,7 +47,7 @@ export function preyStrike(a,s){
 // to its line during the final part of the wind-up, so sidesteps also work.
 export function threaten(a,s,player,dt,ready,d,reach,bearing,impact){
  if(!techniques(s))return;
- if(!player||player.dead||player.free||player.map||a.dead||a.ragdoll||!Number.isFinite(d)){
+ if(!player||player.dead||player.free||player.scout||player.map||a.dead||a.ragdoll||!Number.isFinite(d)){
    if(a.attack?.hostile)a.attack=null;
    return;
  }
