@@ -1,4 +1,3 @@
-import {viewerSlopes} from '../anywater/viewer.js';
 import {gardenViewer} from './landRenderer.js';
 import {gazeAt,moveIris} from './gaze.js';
 import {organs,fins,lighting} from './appearance.js';
@@ -227,7 +226,6 @@ export function renderer(canvas,model){
  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,64,64,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(atob(waves),x=>x.charCodeAt(0)));
  gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
  const gardens=gardenViewer(gl,model,program,camera,bones);
- const updateWater=viewerSlopes(gl,program,full);
  const uniforms=new Map();
  return (actor,{eye,aim,vertical,zoom,station,opacity,cut})=>{
    const look=unit(sub(aim,eye)),right=unit(cross(look,vertical)),up=unit(cross(right,look)),range=Math.hypot(...sub(aim,eye));
@@ -240,7 +238,6 @@ export function renderer(canvas,model){
      gl.uniform1f(u.zoom,zoom);gl.uniform1f(u.clock,actor.time);gl.uniform1f(u.alt,actor.height);
      gl.uniform1f(u.beat,actor.beat);gl.uniform1f(u.range,range);
    }
-   if(!cut)updateWater(actor.time);
    gl.bindBuffer(gl.UNIFORM_BUFFER,bones);gl.bufferData(gl.UNIFORM_BUFFER,actor.spine,gl.DYNAMIC_DRAW);
    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clear(gl.DEPTH_BUFFER_BIT);
    use(skybox);gl.drawArrays(gl.TRIANGLES,0,3);

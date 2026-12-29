@@ -3,8 +3,8 @@ import {section} from './body.js';
 
 const {min,max,abs,sqrt,sin,cos}=Math;
 const clamp=(t,a=0,b=1)=>min(b,max(a,t));
-const maxPackets=3200;
-const width=105,height=41,dx=180,depth=170;
+const maxPackets=4800;
+const width=209,height=81,dx=90,depth=170;
 const midX=width>>1,midZ=height>>1;
 const layouts={river:[249,5,48,24,12],lake:[27,27,12,12,9],pool:[13,9,8,9,9],sluice:[5,33,8,20,3]};
 const sample=(spine,x,k)=>{
@@ -124,12 +124,13 @@ export function hydraulics(model){
  }
  const stats={displaced:0,spray:0,returned:0,exchange:0,discharge:0,maximum:0};
  let elapsed=0,serial=0,version=0,clock=0,priorHeight,origin=0,center=0;
+ let windX=0,windZ=0,stress=0;
  let pitch=0,baseZ=0,spine,speed=0,view=false,seaActive=false,travel=0,drift=0;
  const elevation=(x,y)=>baseZ+y*cos(pitch)-x*sin(pitch);
  const seaIndex=(x,z)=>clamp(Math.round((x-origin)/dx)+midX,0,width-1)+width*clamp(Math.round((z-center)/dx)+midZ,0,height-1);
  function release(x,y,z,m3,u,v,w,kind,stream){
    if(!(m3>0))return;
-   if(parts.length>=(kind?maxPackets:1770)){
+   if(parts.length>=(kind?maxPackets:3200)){
      // Coalesce nearby droplets with the same origin, conserving momentum.
      for(let i=parts.length-1;i>=max(0,parts.length-96);i--){
        const a=parts[i];
@@ -170,7 +171,7 @@ export function hydraulics(model){
        const side=z+beam*sign,k=seaIndex(x,side);
        // Couple the changing submerged section to the mobile sea layer.
        // Spread the source over the wetted beam, including on withdrawal.
-       const span=max(5,Math.ceil(beam/dx));
+       const span=max(10,Math.ceil(beam/dx));
        for(let j=0;j<span;j++){
          const i=seaIndex(x,side-sign*j*dx);
          // Couple the top layer to a deep-water reservoir.
@@ -179,10 +180,15 @@ export function hydraulics(model){
        sea.foam[k]=min(1,sea.foam[k]+abs(change)/(dx*dx*60));
        sea.v[k]+=sign*clamp(change/(dx*dx*40),-4,4);
        if(!launch)continue;
-       const a=sin(++serial*2.39996+s.x*.0031+side*.008+clock*6);
-       const m=impact.volume*.5;stats.spray+=m;
-       release(x+72*a,max(0,sea.h[k]-depth),side,m,
-         (view?0:speed*.21)+launch*.09*a,launch*(.61+.37*a),sign*launch*(.32+.18*a),0);
+       // Distribute the ejected volume along the wetted section.
+       const n=clamp(Math.ceil(launch/60),1,3),m=impact.volume/(2*n);
+       stats.spray+=impact.volume*.5;
+       for(let j=0;j<n;j++){
+         const a=sin(++serial*2.39996+s.x*.0031+side*.008+clock*6);
+         const angle=.43+.24*a,velocity=launch*(.82-.17*a);
+         release(x+200*((j+.5)/n-.5)+18*a,max(0,sea.h[k]-depth),side,m,
+           (view?0:speed*.21)+launch*.09*a,velocity*cos(angle),sign*velocity*sin(angle),0);
+       }
      }
    }
  }
@@ -231,7 +237,7 @@ export function hydraulics(model){
      drain(bucket.pos,bucket.m,bucket.side,0,bucket.stream);bucket.m=0;
    }
    a.spills={};
-   g.step(dt);
+   g.step(dt,windX*stress,windZ*stress);
    p.count=wet;
    for(let i=0;i<g.h.length;i++)a.level[i]=g.bed[i]+g.h[i];
  }
@@ -318,8 +324,8 @@ export function hydraulics(model){
      // Quadratic air drag decreases with the volume-to-area ratio.
      // A connected sheet retains more of its launch speed than fine spray.
      const resistance=p.kind ? .011/max(1,Math.cbrt(p.m3)):.00085+.034/max(1,Math.cbrt(p.m3));
-     const drag=1/(1+dt*resistance*Math.hypot(p.u,p.v,p.w));
-     p.u*=drag;p.v*=drag;p.w*=drag;
+     const drag=1/(1+dt*resistance*Math.hypot(p.u-windX,p.v,p.w-windZ));
+     p.u=windX+(p.u-windX)*drag;p.v*=drag;p.w=windZ+(p.w-windZ)*drag;
      p.x+=dt*p.u;p.z+=dt*p.w;
      p.y+=dt*(p.v-.5*gravity*dt);p.v-=dt*gravity;
      const k=seaIndex(p.x,p.z);
@@ -329,7 +335,7 @@ export function hydraulics(model){
      }else parts[written++]=p;
    }
    parts.length=written;
-   if(seaActive)sea.step(dt);
+   if(seaActive)sea.step(dt,windX*stress,windZ*stress);
  }
  for(const a of patches)a.spills={};
  function geometry(){
@@ -341,8 +347,8 @@ export function hydraulics(model){
      for(let i=0;i<map.length;i++){
        const j=i*11,k=map[i];
        out[j+1]=src[j+1]+base[k]+g.h[k]-nodes[k].y;
-       out[j+7]=g.u[k];out[j+8]=g.v[k];
-       out[j+9]=level[k]>.01?g.h[k]:0;
+       out[j+7]=windX+clamp(g.u[k],-4,4);out[j+8]=windZ+clamp(g.v[k],-4,4);
+       out[j+9]=g.bed[k]+a.limit[k]>=0&&level[k]>.01?g.h[k]:0;
        out[j+10]=min(1,g.h[k]*.45)*(1-.85*g.foam[k]);
      }
    }
@@ -410,7 +416,9 @@ export function hydraulics(model){
  // Keep the previous solved pose, since the rig reuses its typed array.
  // Sample at each fluid tick even if a 4x playback frame spans five ticks.
  const solved=new Float32Array(73*16),intermediate=new Float32Array(73*16);
- function update(dt,bones,pose){
+ function update(dt,bones,pose,wind=[6,2]){
+   [windX,windZ]=wind;
+   stress=.00016*min(36,Math.hypot(windX,windZ));
    if(!bones)return;
    view=!pose;
    const angle=pose?.pitch||0,z=pose?.z||0;

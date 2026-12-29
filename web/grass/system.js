@@ -1,3 +1,4 @@
+import {offset} from '../magic/coordinates.js';
 import {shadeMap} from '../mage/shadows.js';
 import {foliageStencil} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
@@ -15,7 +16,7 @@ import {clamp} from '../world.js';
 const smooth=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const attributes={corner:0,grassRoot:1,grassSize:2,groundNormal:3,grassInfo:4};
 const rad=Math.PI/180;
-export function grassLayer(C,scene,mobile,shift,inLake,field){
+export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   const {context,globe}=scene;
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
@@ -27,6 +28,33 @@ export function grassLayer(C,scene,mobile,shift,inLake,field){
   const work=new C.Cartographic(),point=new C.Cartesian3();
   let corners,worker,sequence=0;
   const tasks=new Map(),waiting=new Map();
+  const pool=new C.Cartesian3();
+  let current,mapBytes,revision=-1,lastFlow,lastUpload=-Infinity;
+  function flowAtRoots(lon,lat,t){
+    const water=runoff?.();
+    pool.z=0;
+    if(!water?.active)return;
+    const {nx,dx,h,ice,u,v,low,high}=water.grid;
+    const [x,y]=offset(water.anchor,{lon,lat});
+    if(Math.max(Math.abs(x),Math.abs(y))>nx*dx)return;
+    if(revision!==water.revision&&(lastFlow!==water.anchor||t-lastUpload>50)){
+      mapBytes??=new Uint8Array(nx*nx*4);
+      mapBytes.fill(0);
+      for(let i=low;i<high;i++){
+        if(h[i]<.001||ice[i]>.02)continue;
+        const j=i*4;
+        mapBytes[j]=clamp(128+u[i]*16,0,255);
+        mapBytes[j+1]=clamp(128+v[i]*16,0,255);
+        mapBytes[j+2]=Math.min(255,255*Math.sqrt(h[i]));
+        mapBytes[j+3]=255;
+      }
+      const source={arrayBufferView:mapBytes,width:nx,height:nx};
+      if(current)current.copyFrom({source});
+      else current=new C.Texture({context,source,flipY:false});
+      revision=water.revision;lastUpload=t;lastFlow=water.anchor;
+    }
+    C.Cartesian3.fromElements(x,y,1/(nx*dx),pool);
+  }
   const ready=createGrassTextures().then(image=>{
     noise=createGrassNoise(187);
     corners=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
@@ -58,7 +86,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field){
     shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:attributes});
     uniformMap={...shadeMap(material.uniforms),...plantUniforms(material.uniforms),airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
       ...Object.fromEntries(Array.from({length:8},(_,i)=>['herd'+i,()=>scene.herdTracks[i]])),
-      grassAtlas:()=>atlas,grassNoise:()=>wind,player:()=>player,viewPos:()=>view,
+      grassAtlas:()=>atlas,grassNoise:()=>wind,pool:()=>pool,currentMap:()=>current||context.defaultTexture,player:()=>player,viewPos:()=>view,
       detailPhase:()=>material.uniforms.detailPhase,
       sunWorld:()=>material.uniforms.sunWorld,
       surfaceAtlas:()=>material._textures.atlas??context.defaultTexture,
@@ -200,6 +228,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field){
       lastScan=-Infinity;queue=[];
       return;
     }
+    flowAtRoots(lon,lat,t);
     const pos=C.Cartesian3.fromDegrees(lon,lat,height);
     if(!anchorPoint||C.Cartesian3.distance(pos,anchorPoint)>1500){
       clear();
@@ -291,7 +320,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field){
         state.commandList.push(c.draw);
       }
     },
-    destroy(){destroyed=true;clear();worker?.terminate();corners?.destroy();wind?.destroy();shader?.destroy();}
+    destroy(){destroyed=true;clear();worker?.terminate();corners?.destroy();current?.destroy();wind?.destroy();shader?.destroy();}
   });
   return {tick,info,ready};
 }

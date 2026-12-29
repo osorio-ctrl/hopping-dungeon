@@ -1,3 +1,4 @@
+import {foamVolume} from '../water/aeration.js';
 import {brickwork} from './brickwork.js';
 import {waterLighting} from '../anywater/lighting.js';
 // Same surface and botanical materials in WebGL and Cesium. Only the
@@ -95,13 +96,14 @@ export function landVertex(globe){
 
 export function landFragment(globe){
  return `
- uniform sampler2D leafSheet,waterTile,riverSlopes;
- uniform float rippleStrength;
+ uniform sampler2D leafSheet,waterTile;
+ ${globe?'uniform sampler2D riverSlopes;uniform float rippleStrength;':''}
  ${globe?'uniform float clock;':'out vec4 frag;'}
  in vec3 tint,chart,surfaceView;
  in vec4 detail;
  flat in int kind;
  ${waterLighting}
+ ${foamVolume}
  ${brickwork}
  void main(){
    vec3 col=tint;
@@ -133,8 +135,8 @@ export function landFragment(globe){
      if(detail.z<.02)discard;
      vec2 waterPos=chart.xz*.09;
      float fade=1.-smoothstep(.3,2.,length(fwidth(waterPos)));
-     vec2 slope=texture(riverSlopes,chart.xz/86.).xy*rippleStrength;
-     slope+=windRipples(waterPos,vec2(6.,2.)+clamp(detail.xy,vec2(-4.),vec2(4.)),clock)*fade*.52;
+     vec2 slope=${globe?'texture(riverSlopes,chart.xz/86.).xy*rippleStrength':'vec2(0.)'};
+     slope+=windRipples(waterPos,detail.xy*vec2(1.,-1.),clock)*fade*.52;
      vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
      vec3 ambient,beam;
      float nl;
@@ -176,12 +178,11 @@ export function landFragment(globe){
      if(flow<.18+.52*edge*edge)discard;
      col=mix(vec3(.10,.47,.63),vec3(.89,.99,1.),smoothstep(.3,1.15,flow));
    }else if(kind==31){
-     vec2 uv=detail.yz*vec2(.92,1.81)+chart.xz*.007;
-     float f=texture(waterTile,uv).r*.68+texture(waterTile,uv*3.17).r*.32;
-     float d=dot(detail.yz,detail.yz);
+     if(dot(detail.yz,detail.yz)>=1.)discard;
+     vec4 cloud=foamVolume(detail.yz,clock*.7+dot(chart.xz,vec2(.008,.039)));
      float mist=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
-     if(mist>smoothstep(.07,.84,1.4*f-.79*d))discard;
-     col=mix(vec3(.22,.63,.81),vec3(.97,1.,1.),smoothstep(.29,.78,f));
+     if(mist>cloud.a)discard;
+     col=cloud.rgb;
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    ${globe?'out_FragColor=vec4(col,1.);':`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);

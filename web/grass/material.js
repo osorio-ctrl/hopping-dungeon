@@ -14,6 +14,8 @@ in vec3 groundNormal;
 uniform sampler2D surfaceAtlas;
 uniform sampler2D grassAtlas;
 uniform vec2 airWind;
+uniform vec3 pool;
+uniform sampler2D currentMap;
 uniform vec2 airShift;
 uniform sampler2D localMap;
 ${plants}
@@ -81,7 +83,17 @@ void main(){
        +brushing(blade,herd4)+brushing(blade,herd5)+brushing(blade,herd6)+brushing(blade,herd7);
     bend+=pressure*vec2(1.,-1.)/max(1.,length(pressure));
   }
-  float compression=clamp(length(bend)*.65,0.,.65);
+  float soaked=0.;
+  if(pool.z>0.&&distanceXZ<70.){
+    vec2 local=(grassRoot.xy-player.xy+pool.xy)*pool.z;
+    if(max(abs(local.x),abs(local.y))<.5){
+      vec4 river=textureLod(currentMap,.5+local,0.);
+      vec2 current=(river.rg*255.-128.*river.a)*vec2(1.,-1.)/16.;
+      soaked=smoothstep(.025,.3,river.b);
+      bend+=soaked*current/max(2.7,length(current));
+    }
+  }
+  float compression=clamp(length(bend)*.65+soaked*.52,0.,.91);
   float farScale=smoothstep(24.,reach*.32,distanceXZ);
   float r=fract(seed*17.371);
   float variant=grassInfo.y>.5?2.:step(.25,r)+step(.75,r);

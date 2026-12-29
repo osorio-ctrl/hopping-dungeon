@@ -31,25 +31,34 @@ export class Basin {
    const fade=Math.exp(-.72*dt),decay=Math.exp(-1.04*dt);
    const face=(i,j,vel,flux,d,a)=>{
      if(!(h[i]+h[j]>1e-6)||!Number.isFinite(head[i]+head[j])){vel[i]=flux[i]=0;return}
-     const dh=head[i]-head[j];
-     const speed=(vel[i]+dt*(gravity*dh/d+a))*fade/(1+dt*(drag[i]+drag[j]));
+     const dh=head[i]-head[j]+(this.pressure?this.pressure[i]-this.pressure[j]:0);
+     let speed=(vel[i]+dt*(gravity*dh/d+a))*fade/(1+dt*(drag[i]+drag[j]));
      // Hydrostatic reconstruction at a sill. An uphill dry neighbour
      // remains dry until the free surface reaches the crest.
+     if(this.rapid&&dh*speed>0){
+       const fall=Math.sign(dh)*(bed[i]+ice[i]-bed[j]-ice[j]);
+       if(fall>.001){
+         const wet=dh>0?h[j]:h[i];
+         const accelerated=Math.sqrt(2*gravity*Math.min(Math.abs(dh),fall))*1.8;
+         speed=Math.sign(dh)*Math.max(Math.abs(speed),accelerated/(1+wet*3+drag[i]+drag[j]));
+       }
+     }
      const donor=speed>0?i:j;
      const depth=head[donor]-Math.max(bed[i]+ice[i],bed[j]+ice[j]);
      if(!(depth>0)){vel[i]=flux[i]=0;return}
-     const limit=Math.min(.45*d/dt,Math.sqrt(2*gravity*(Math.abs(dh)+depth))+.5);
+     const limit=Math.min(.45*d/dt,this.rapid?14:Math.sqrt(2*gravity*(Math.abs(dh)+depth))+.5);
      vel[i]=Math.max(-limit,Math.min(limit,speed));
      flux[i]=vel[i]*depth*dt/d;
      out[donor]+=Math.abs(flux[i]);
    };
+   const left=this.left||0,right=this.right??nx;
    out.fill(0,low,high);
-   for(let i=low;i<high;i++)head[i]=bed[i]+ice[i]+h[i];
-   for(let i=low;i<high;i++){
-     if(i%nx!==nx-1)face(i,i+1,u,qx,dx,ax);
+   for(let row=low;row<high;row+=nx)for(let i=row+left;i<row+right;i++)head[i]=bed[i]+ice[i]+h[i];
+   for(let row=low;row<high;row+=nx)for(let i=row+left;i<row+right;i++){
+     if(i<row+right-1)face(i,i+1,u,qx,dx,ax);
      if(i+nx<high)face(i,i+nx,v,qy,dy,ay);
    }
-   for(let i=low;i<high;i++)out[i]=out[i]>h[i]?h[i]/out[i]:1;
+   for(let row=low;row<high;row+=nx)for(let i=row+left;i<row+right;i++)out[i]=out[i]>h[i]?h[i]/out[i]:1;
    const transfer=(i,j,q,sx,sy)=>{
      if(!q)return;
      const from=q>0?i:j,to=q>0?j:i;
@@ -61,9 +70,9 @@ export class Basin {
      h[to]+=dh;
      foam[to]=Math.min(1,foam[to]+Math.min(1,dh/h[to])*(.09* Math.max(0,fall)+.3*foam[from]));
    };
-   for(let i=low;i<high;i++){
+   for(let row=low;row<high;row+=nx)for(let i=row+left;i<row+right;i++){
      foam[i]*=decay;
-     if(qx[i])transfer(i,i+1,qx[i],u[i],0);
+     if(i<row+right-1&&qx[i])transfer(i,i+1,qx[i],u[i],0);
      if(i+nx<high&&qy[i])transfer(i,i+nx,qy[i],0,v[i]);
    }
  }

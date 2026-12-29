@@ -27,17 +27,26 @@ export function coastVector(distances,n,x,y){
   return {east:east/length,north:north/length,distance,weight:t*t*(3-2*t)};
 }
 
-// The same travelling phase is used by the material. Positive distance is
-// offshore, so a crest advances into the beach as the clock increases.
+// Legacy phase helper for external viewers. The live solver uses depth.
 export function wavePhase(d){
   return .12*d+.08*Math.min(d,12);
+}
+// Rotate the weather velocity before magic gusts act on it.
+export function onshore(air,bank){
+  if(!bank||!bank.weight)return air;
+  const speed=Math.hypot(air.u,air.v);
+  if(!speed)return air;
+  const a=Math.atan2(air.v,air.u),delta=Math.atan2(bank.north,bank.east)-a;
+  const h=a+bank.weight*Math.atan2(Math.sin(delta),Math.cos(delta));
+  air.u=speed*Math.cos(h);air.v=speed*Math.sin(h);air.speed=speed;
+  return air;
 }
 export function surf(heights,distances,n,dx,start=0){
   const count=n*n,array=()=>new Float32Array(count);
   const bed=array(),depth=array(),east=array(),north=array(),foam=array(),wet=array();
   const volume=array(),bubbles=array(),windX=array(),windY=array();
   const pixels=new Uint8ClampedArray(4*count),nx=array(),ny=array();
-  const phaseAt=array(),drive=array(),active=[];
+  const exposure=array(),drive=array(),active=[];
   let time=start;
   for(let i=0;i<count;i++){
     // The DEM clips the sea. Taper an estimated submerged beach offshore.
@@ -48,8 +57,7 @@ export function surf(heights,distances,n,dx,start=0){
     depth[i]=Math.max(0,-bed[i]);
     const toward=coastVector(distances,n,i%n,Math.floor(i/n));
     if(toward&&toward.weight>0&&bed[i]<2){
-      nx[i]=toward.east*toward.weight;ny[i]=toward.north*toward.weight;
-      phaseAt[i]=wavePhase(Math.max(0,d));
+      exposure[i]=toward.weight;
       active.push(i);
     }
   }
@@ -67,7 +75,7 @@ export function surf(heights,distances,n,dx,start=0){
   function setWind(windAt,ox,oy){
     setSamples(windSamples(n,dx,windAt,ox,oy));
   }
-  function setSamples(samples){
+  function setSamples(samples,local=false){
     // Bilinearly distribute local wind stresses across the staggered mesh.
     const stride=8;let k=0;
     for(let y=0;y<n;y+=stride)for(let x=0;x<n;x+=stride){
@@ -80,6 +88,13 @@ export function surf(heights,distances,n,dx,start=0){
       }
       for(let i=0;i<count-n;i+=n*stride)for(let j=1;j<stride;j++)for(let x=i;x<i+n;x++)
         v[x+j*n]=v[x]+(v[x+n*stride]-v[x])*j/stride;
+    }
+    for(const i of active){
+      const a={u:windX[i],v:windY[i]};
+      if(!local)onshore(a,coastVector(distances,n,i%n,Math.floor(i/n)));
+      const k=exposure[i]/Math.max(.01,Math.hypot(a.u,a.v));
+      nx[i]=a.u*k;ny[i]=a.v*k;
+      windX[i]=a.u;windY[i]=a.v;
     }
   }
   const dt=.08;
@@ -106,13 +121,13 @@ export function surf(heights,distances,n,dx,start=0){
     if(ocean){
       for(const i of active){
         const u=windX[i],v=windY[i],speed=Math.sqrt(u*u+v*v);
-        const push=(u*nx[i]+v*ny[i])/Math.max(1,speed);
-        const phase=phaseAt[i]+time*.79;
-        const energy=(.54+Math.min(.48,speed*.043))*(1+.12*push);
+        // Shallow water dispersion, forced along the local wind.
+        const phase=time*.79+6.3*(Math.sqrt(Math.max(.16,-bed[i]))-.4);
+        const energy=Math.min(1.35,speed*.099);
         const wave=Math.sin(phase)+.17*Math.sin(2*phase-.6);
-        const incoming=3.5*wave-.85;
+        const incoming=3.62*wave-.85;
         drive[i]=energy*incoming*(incoming>0?Math.max(0,1-Math.max(0,bed[i])*1.75):1.6);
-        if(bed[i]<-1.05){
+        if(energy>0&&bed[i]<-1.05){
           // Only the offshore reservoir exchanges volume with the open sea.
           const level=energy*(wave-.34);
           depth[i]+=(Math.max(0,level-bed[i])-depth[i])*.29*Math.min(1,-bed[i]-1.05);
@@ -154,5 +169,5 @@ export function surf(heights,distances,n,dx,start=0){
     }
     return new Uint8Array(pixels.buffer);
   }
-  return {inject,step,dt,encode,setWind,setSamples,restore,depth,foam,bed,wet,east,north,get time(){return time;}};
+  return {inject,step,dt,encode,setWind,setSamples,restore,windX,windY,depth,foam,bed,wet,east,north,get time(){return time;}};
 }

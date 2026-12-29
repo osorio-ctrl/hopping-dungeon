@@ -1,9 +1,9 @@
 import {simulationThread} from './weather/thread.js';
-import {surf,windSamples} from './weather/surf.js';
+import {surf,windSamples,onshore} from './weather/surf.js';
 import {surfaceHeight} from './grass/horizon.js';
 
-// Distances in grid steps to land, water and abrupt rocky banks. Only the
-// material consumes these values. Never displace a vertex or move the player.
+// Distances in grid steps to land, water and abrupt rocky banks.
+// The wind, wet mask and shore material share the same coastal chart.
 const side=129,step=3,half=(side-1)/2;
 export function coastDistances(heights,n){
   const out=new Uint8Array(n*n*4).fill(255);
@@ -54,7 +54,9 @@ export function shoreline(C,scene,material){
   }
   let fluid,texture,previous=0,stress=0,distances,setup,busy=false,epoch=0,sent=0;
   const debug=new URLSearchParams(location.search).has('debug');
+  let latest;
   function upload(pixels){
+    latest=pixels;
     if(display!==frame){
       const source={arrayBufferView:distances,width:side,height:side};
       if(field)field.copyFrom({source});
@@ -162,7 +164,7 @@ export function shoreline(C,scene,material){
         worker.postMessage({...setup,wind,steps,debug,packets:collect()});
         setup=null;
       }else{
-        if(wind)fluid.setSamples(wind);
+        if(wind)fluid.setSamples(wind,true);
         fluid.inject(collect());
         for(let i=0;i<steps;i++)fluid.step();
         upload(fluid.encode());
@@ -193,7 +195,35 @@ export function shoreline(C,scene,material){
     const t=(1-b)*((1-a)*distances[k]+a*distances[k+4])+b*((1-a)*distances[k+side*4]+a*distances[k+side*4+4]);
     return t>=254?Infinity:t*step*.1;
   }
-  return {tick,info,shoreDistance,receive,get coastFrame(){return frame},get fluid(){return fluid;}};
+  const banks=new Map();
+  let bankEpoch;
+  function breeze(a,lon,lat){
+    const d=shoreDistance({lon,lat});
+    if(!(d>0&&d<72))return;
+    if(bankEpoch!==epoch){banks.clear();bankEpoch=epoch}
+    const x=Math.round(half+((lon-lon0+540)%360-180)*scale);
+    const y=Math.round(half+(lat-lat0)*111195/step),i=x+y*side;
+    if(!banks.has(i)){
+      const radius=Math.ceil(d/step)+2;
+      let best=Infinity,bank;
+      for(let j=Math.max(0,y-radius);j<=Math.min(side-1,y+radius);j++)
+      for(let k=Math.max(0,x-radius);k<=Math.min(side-1,x+radius);k++){
+        const r=(j-y)**2+(k-x)**2;
+        if(!r||r>=best||distances[4*(j*side+k)]!==0)continue;
+        const l=Math.sqrt(r),t=Math.min(1,Math.max(0,(72-step*l)/42));
+        best=r;bank={east:(k-x)/l,north:(j-y)/l,weight:t*t*(3-2*t)};
+      }
+      banks.set(i,bank);
+    }
+    onshore(a,banks.get(i));
+  }
+  function sampleFlow(q){
+    if(!latest||display!==frame||shoreDistance(q)>72)return;
+    const x=Math.round(half+((q.lon-lon0+540)%360-180)*scale);
+    const y=Math.round(half+(q.lat-lat0)*111195/step),i=4*(y*side+x);
+    return {level:latest[i+3]/64-1,foam:latest[i+1]/255,depth:latest[i]/128};
+  }
+  return {tick,info,shoreDistance,receive,breeze,sampleFlow,get coastFrame(){return frame},get fluid(){return fluid;}};
 }
 
 export const shoreSource=`

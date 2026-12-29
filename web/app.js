@@ -1,3 +1,4 @@
+import {liveOcean} from './water/live.js';
 import {worldBoss,followPose} from './leviatham/world.js';
 import {depthAt,buoyancy} from './anywater/depth.js';
 import {seabed} from './anywater/bed.js';
@@ -116,7 +117,6 @@ async function boot(){
   const joins=installJoins(C,scene,mat,!!rocks);
   const lakes=lakeMap(C,scene,mat,geometry);
   const shore=shoreline(C,scene,mat);
-  const water=ocean(C,scene,mat,mobile);
   const bed=seabed(C,scene,data,mobile,shore);
   scene.waterDepth=(p,lake)=>depthAt(data,p,lake,shore);
   let diveStart=query.get('buceo')==='1';
@@ -164,8 +164,12 @@ async function boot(){
   const climate=weather(C,scene,mat,data,buffers,(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
     return surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
-  },query,field.affect);
-  const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains,field);
+  },query,(air,lon,lat)=>{
+    shore.breeze(air,lon,lat);
+    field.affect(air,lon,lat);
+  });
+  const runoff=()=>spells.simulation.water;
+  const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains,field,runoff);
   grass.ready.catch(failure);
   const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains,field);
   const shadows=characterShadow(C,scene,mat.uniforms,flora.lighting);
@@ -196,6 +200,10 @@ async function boot(){
     $('spin').setAttribute('aria-pressed',String(on));
     $('spin').title=on?'Detener el giro':'Girar la cámara';
   }
+  const water=query.get('agua')==='clasica'?ocean(C,scene,mat,mobile):
+    liveOcean(C,scene,mat,ground,lakes,shore,runoff,mobile);
+  field.disturb=water.disturb;
+  field.waveHeight=water.height;
   const boss=scene.boss=worldBoss(C,scene,water);
   // A volume transfer belongs to a single local sea solver.
   field.toShore=(q,m,u=0,v=0)=>{
@@ -578,7 +586,7 @@ async function boot(){
           state.body.depth=Math.max(0,scene.waterDepth(state,lakes.contains(lon,lat))-6);
           state.body.holdDepth=true;diveStart=false;rig={};$('action').value='';
         }
-        state.walkZ=supportHeight-(state.body.depth||0)+(state.body.bob||0);
+        state.walkZ=supportHeight+(state.body.swimming&&!pond?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)-(state.body.depth||0)+(state.body.swimming&&water.height?0:state.body.bob||0);
       }
       const target=(state.map?supportHeight:state.walkZ)+clamp((32-range)/16,0,1)*(.98+.35*state.body.lift);
       // Third person orbits freely. Blend back to an above-ground view on the globe.
@@ -602,7 +610,7 @@ async function boot(){
         camera.lookUp((viewPitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
     const eyeDepth=state.free?state.free.immersion:
-      playing&&state.body.swimming?Math.max(0,(spells.simulation.water.at(state)?.level??surface)-camera.positionCartographic.height):0;
+      playing&&state.body.swimming?Math.max(0,(spells.simulation.water.at(state)?.level??surface+(water.height?.(state)||0))-camera.positionCartographic.height):0;
     boss.draw(playing?state:null,dt);
     scene.diveDepth=eyeDepth;
     mat.uniforms.submerged=eyeDepth;
@@ -617,7 +625,7 @@ async function boot(){
     climate.tick(observer,floor,t);
     dome.tick(t,view,observer);
     shore.tick(observer,h,t);
-    if(Number.isFinite(h))water.tick(observer,floor,t);
+    if(Number.isFinite(h))water.tick(observer,h,t);
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     const ready=!first||Number.isFinite(h)&&readyAt(lon,lat,range,t);

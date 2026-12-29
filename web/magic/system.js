@@ -69,6 +69,7 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    q.h=Math.min(((room||inside)?.ceiling??Infinity)-.38,
      Math.max(h+2.65+(state.body?.lift||0)+.37*Math.sin(a*2),
        Number.isFinite(surface)?(room?.height??surface)+.66:h));
+   if(state.body.swimming&&state.body.depth>1.15)q.h=state.walkZ+1;
    return q;
  }
 
@@ -139,13 +140,13 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
    }
    const hit=(q,p,l)=>{
      const h=height(q.lon,q.lat);
-     const volume=e.jet||e.ball||['geyser','waterspout','rain','storm','cyclone','snow','boil'].includes(p.op)?0:
+     const volume=e.submerged||e.jet||e.ball||['geyser','waterspout','rain','storm','cyclone','snow','boil'].includes(p.op)?0:
        (p.op==='tide'||p.op==='moat'||p.op==='well'?19:3.5)*l*(e.area??1)**2;
      // Sample before the spell adds its own water. Mud and moat must
      // still excavate the ground underneath the resulting pool.
      const submerged=water.at(q)?.depth>.015;
      field.impact(q,p,l,dir,inLake(q.lon,q.lat)||h<.2||submerged&&!traits(p).earth,e.jet,e.area);
-     water.interact(q,p,l,dir,e.area,volume);
+     if(!e.submerged)water.interact(q,p,l,dir,e.area,volume);
    };
    const shots=q.wall||e.jet?[{q,spell:p,level:l}]:e.ball?(e.ball.rock?[]:[{q,spell:p,level:l}]):formation(p,l,dir,q,e.area);
    if(!e.ball&&traits(p).wind)
@@ -208,7 +209,9 @@ export function magic(C,scene,mat,state,field,height,inLake,activate,fastHeight,
      const m=traits(shield.spell);
      if(m.water){
        field.soak(state,2.3*shield.area,.76);
-       water.interact(state,shield.spell,shield.level,face(),shield.area,dt*.32*shield.level);
+       if(state.body.swimming&&state.body.depth>1.15)
+         field.disturb?.(state,dt*.32*shield.level,Math.sin(time*3)*3,Math.cos(time*3)*3,0,state.body.depth-1);
+       else water.interact(state,shield.spell,shield.level,face(),shield.area,dt*.32*shield.level);
      }
      if(m.wind){
        shield.wake=field.wake(state,state,shield.spell,face(),shield.level,shield.wake,shield.area);

@@ -5,7 +5,7 @@ import {N,LOG_N,LENGTHS,LOOP,jonswap,INIT_FRAG,EVOLVE_FRAG,FFT_FRAG,ASSEMBLE_FRA
 const names=['uDisp0','uDisp1','uDisp2','uSlope0','uSlope1','uSlope2','uSlope3'];
 export function seaUniforms(C){
   const samplers=Object.fromEntries(names.map(k=>[k,C.Material.DefaultImageId]));
-  return {...samplers,awLive:0,uTime:0,awCamera:new C.Cartesian2(),awEast:new C.Cartesian3(),awSouth:new C.Cartesian3()};
+  return {...samplers,awLive:0,liveOrigin:new C.Cartesian2(),uTime:0,awCamera:new C.Cartesian2(),awEast:new C.Cartesian3(),awSouth:new C.Cartesian3()};
 }
 // The first three bands end at bins 42.36, 42.5 and 34.29. A 128 grid
 // retains all of them and the high-frequency band has exponential rolloff.

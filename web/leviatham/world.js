@@ -157,7 +157,9 @@ export function worldBoss(C,scene,water){
      clock=(utc%86400000)*.001;
      const spine=solve(beat,p.pitch);
      if(range<56000){
-       cmd.gardens.flow.update(dt,spine,p);
+       const air=player?.air;
+       const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
+       cmd.gardens.flow.update(dt,spine,p,[-u*course.x-v*course.y,v*course.x-u*course.y]);
        cmd.gardens.cars?.update(dt,spine,p);
        boss.traffic=cmd.gardens.cars?.stats;
        boss.hydraulics=cmd.gardens.flow.stats;

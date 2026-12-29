@@ -42,7 +42,7 @@ const compose=`
    vec3 transmitted=texture(colorTexture,warp).rgb;
    vec3 absorption=exp(-vec3(1.85,.57,.31)*thick);
    vec3 sky=mix(vec3(.055,.21,.32),vec3(.62,.88,.98),.5+.5*N.y);
-   vec3 col=mix(transmitted*absorption+vec3(.02,.37,.46)*(1.-absorption),sky,fres);
+   vec3 col=mix(transmitted*absorption+vec3(.045,.45,.55)*(1.-absorption),sky,fres);
    float glint=pow(max(0.,dot(reflect(-sun,N),vec3(0.,0.,1.))),52.);
    col+=vec3(1.,.93,.72)*glint+vec3(.7,.28,.07)*fire*(.09+fres);
    float cells=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00583))));
@@ -61,8 +61,18 @@ export function waterScreen(C,scene,simulation){
  const uniforms={localEye:()=>localEye,projection:()=>projection,pixels:()=>pixels};
  function batch(points,max){
    const data=new Float32Array(max*6);
-   const vb=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STREAM_DRAW,sizeInBytes:data.byteLength});
-   const va=new C.VertexArray({context,attributes:[4,2].map((componentsPerAttribute,index)=>({
+   const batchSize=points?max:4096*9;
+   let indexBuffer;
+   if(!points){
+     const order=new Uint16Array(4096*24);
+     for(let i=0,j=0;i<batchSize;i+=9)for(let k=0;k<8;k++){
+       order[j++]=i;order[j++]=i+1+k;order[j++]=i+1+((k+1)&7);
+     }
+     indexBuffer=C.Buffer.createIndexBuffer({context,typedArray:order,usage:C.BufferUsage.STATIC_DRAW,
+       indexDatatype:C.IndexDatatype.UNSIGNED_SHORT});
+   }
+   const vb=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STREAM_DRAW,sizeInBytes:batchSize*24});
+   const va=new C.VertexArray({context,indexBuffer,attributes:[4,2].map((componentsPerAttribute,index)=>({
      index,componentsPerAttribute,componentDatatype:C.ComponentDatatype.FLOAT,vertexBuffer:vb,strideInBytes:24,offsetInBytes:16*index}))});
    const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:vertex,
      attributeLocations:{parcel:0,detail:1},fragmentShaderSource:`
@@ -79,41 +89,51 @@ export function waterScreen(C,scene,simulation){
      primitiveType:points?C.PrimitiveType.POINTS:C.PrimitiveType.TRIANGLES});
    return {data,draw(count){
      if(!count)return;
-     vb.copyFromArrayView(data.subarray(0,count*6));
-     cmd.count=count;cmd.framebuffer=target;
+     cmd.framebuffer=target;
      cmd.renderState=C.RenderState.fromCache({viewport:new C.BoundingRectangle(0,0,width,height),
        blending:points?{...C.BlendingState.ADDITIVE_BLEND,functionSourceRgb:C.BlendFunction.ONE,functionSourceAlpha:C.BlendFunction.ONE,functionDestinationAlpha:C.BlendFunction.ONE}:{enabled:false}});
-     cmd.execute(context);
+     for(let i=0;i<count;i+=batchSize){
+       const n=Math.min(count-i,batchSize);
+       vb.copyFromArrayView(data.subarray(i*6,(i+n)*6));
+       cmd.count=points?n:n/9*24;
+       cmd.execute(context);
+     }
    },destroy(){va.destroy();shaderProgram.destroy()}};
  }
- const splats=batch(true,2300),surface=batch(false,97*97*6);
+ let splats,surface;
  let last=-1,vertices=0;
  function mesh(w){
    if(w.revision===last)return;
    last=w.revision;vertices=0;
-   const {nx,h,ice,bed,foam}=w.grid;
-   function corner(x,y){
-     let z=0,n=0;
-     for(let b=0;b<=1;b++)for(let a=0;a<=1;a++){
-       if(x+a<0||x+a>=nx)continue;
-       const j=x+a+(y-b)*nx;
-       if(h[j]+ice[j]>.001&&Number.isFinite(bed[j])){z+=bed[j]+h[j]+ice[j];n++}
-     }
-     return n?z/n:0;
-   }
+   const {nx,h,ice,bed,foam,dx,low,high}=w.grid;
    const data=surface.data;
-   for(let i=0;i<h.length;i++){
+   const ring=[-1,-1,0,-1,1,-1,1,0,1,1,0,1,-1,1,-1,0];
+   const rim=new Float32Array(8*4);
+   function write(x,y,z,a,f,k){
+     const j=vertices++*6;
+     data[j]=x;data[j+1]=y;data[j+2]=z;data[j+3]=a;data[j+4]=f;data[j+5]=k;
+   }
+   for(let i=low;i<high;i++){
      const depth=h[i]+ice[i];
-     if(depth<.002||!Number.isFinite(bed[i]))continue;
-     const x=i%nx-(nx>>1),y=Math.floor(i/nx)-(nx>>1),z=bed[i]+depth;
-     for(const k of [0,1,2,2,1,3]){
-       const a=k&1,b=k>>1;
-       const avg=corner(i%nx-1+a,Math.floor(i/nx)+b);
-       const j=vertices++*6;
-       data[j]=x+a-.5;data[j+1]=y+b-.5;
-       data[j+2]=(Math.abs(avg-z)<.65?avg:z)+.036;
-       data[j+3]=.11+Math.min(2,depth);data[j+4]=foam[i];data[j+5]=ice[i]/depth;
+     if(depth<.001||!Number.isFinite(bed[i]))continue;
+     const col=i%nx,x=(col-(nx>>1))*dx,y=(Math.floor(i/nx)-(nx>>1))*dx;
+     const z=bed[i]+depth,thick=.14+Math.min(1.6,depth*2),cold=ice[i]/depth;
+     const radius=Math.min(1,.38+Math.sqrt(depth*19));
+     for(let j=0;j<8;j++){
+       const a=ring[2*j],b=ring[2*j+1];
+       let sum=z,n=1;
+       for(let ey=0;ey<=Math.abs(b);ey++)for(let ex=0;ex<=Math.abs(a);ex++){
+         if(!(ex||ey)||col+a*ex<0||col+a*ex>=nx)continue;
+         const t=i+ex*a+ey*b*nx,near=bed[t]+h[t]+ice[t];
+         if(h[t]+ice[t]>.001&&Math.abs(near-z)<.53){sum+=near;n++}
+       }
+       const edge=n===1,scale=edge?radius*(a&&b?.726:1):1;
+       rim[j*4]=x+a*.5*dx*scale;rim[j*4+1]=y+b*.5*dx*scale;
+       rim[j*4+2]=sum/n+.035-(edge?Math.min(.052,depth*.62):0);
+       rim[j*4+3]=edge?.009:thick;
      }
+     write(x,y,z+.036,thick,foam[i],cold);
+     for(let l=0;l<32;l+=4)write(rim[l],rim[l+1],rim[l+2],rim[l+3],foam[i],cold);
    }
  }
  function locate(q){
@@ -122,21 +142,22 @@ export function waterScreen(C,scene,simulation){
  }
  scene.primitives.add({update(){},isDestroyed:()=>false,destroy(){
    if(stage&&!scene.postProcessStages.isDestroyed())scene.postProcessStages.remove(stage);
-   splats.destroy();surface.destroy();target?.destroy();
+   splats?.destroy();surface?.destroy();target?.destroy();
  }});
  return function render(focus){
    const w=simulation.water,anchor=simulation.anchor;
    if(!Number.isFinite(focus.range)){if(stage)stage.enabled=false;return false}
    let count=0;
-   if(anchor&&focus.range<350){
+   if(anchor&&focus.range<350&&!scene.diveDepth){
      for(const p of simulation.particles)if(p.m3>0&&count<2300){
+       splats??=batch(true,2300);
        const j=count++*6,a=splats.data;
        a[j]=p.x;a[j+1]=p.y;a[j+2]=p.z;
        a[j+3]=Math.max(.048,Math.cbrt(p.m3*.23873)*1.42);
-       a[j+4]=p.bounces?.67:0;a[j+5]=p.frozen?1:0;
+       a[j+4]=p.bounces?Math.min(.64,.14+Math.abs(p.w)*.064):0;a[j+5]=p.frozen?1:0;
      }
    }
-   const wet=w.active&&focus.range<350;
+   const wet=w.active&&focus.range<350&&!scene.diveDepth;
    if(!count&&!wet){if(stage)stage.enabled=false;return false}
    const scale=Math.min(.65,780/context.drawingBufferWidth);
    const x=Math.ceil(context.drawingBufferWidth*scale),y=Math.ceil(context.drawingBufferHeight*scale);
@@ -154,7 +175,7 @@ export function waterScreen(C,scene,simulation){
    fire=simulation.particles.some(p=>p.kind==='flame')?1:0;
    pixels=height*projection[5];
    new C.ClearCommand({framebuffer:target,color:C.Color.TRANSPARENT}).execute(context);
-   if(wet){locate(w.anchor);mesh(w);surface.draw(vertices)}
+   if(wet){surface??=batch(false,w.grid.h.length*9);locate(w.anchor);mesh(w);surface.draw(vertices)}
    if(count){locate(anchor);splats.draw(count)}
    return stage.ready;
  };

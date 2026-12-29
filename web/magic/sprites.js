@@ -135,13 +135,13 @@ export function sprites(C,scene,simulation){
       data.set([x+ox,y+oy,z-h,r,k,t,a,f],8*count++);
     }
     // Devices without float attachments still see the stored liquid.
-    if(!smooth&&simulation.water.active){
-      const w=simulation.water,{nx,bed,h:depth,ice}=w.grid;
+    if(!smooth&&simulation.water.active&&!scene.diveDepth){
+      const w=simulation.water,{nx,dx:cell,bed,h:depth,ice}=w.grid;
       const [dx,dy]=offset(anchor,w.anchor);
       for(let i=0;i<depth.length&&count<3200;i++){
         if(depth[i]+ice[i]<.004)continue;
-        add(dx+i%nx-(nx>>1),dy+Math.floor(i/nx)-(nx>>1),
-            bed[i]+depth[i]+ice[i]+.04,.71,1,0,.68,i*.17);
+        add(dx+(i%nx-(nx>>1))*cell,dy+(Math.floor(i/nx)-(nx>>1))*cell,
+            bed[i]+depth[i]+ice[i]+.04,.71*cell,1,0,.68,i*.17);
       }
     }
     let lamp;
@@ -157,7 +157,7 @@ export function sprites(C,scene,simulation){
       else if(kind==='spark')glow(x+ox,y+oy,z-h,r*3,[1,.21+.45*m,.025],1.8*m);
       else if(kind==='chip')add(x,y,z,r,3,f,m,phase);
       else if(kind==='drop'){
-        if(smooth&&p.m3)continue;
+        if((smooth||scene.diveDepth)&&p.m3)continue;
         const stream=p.jet&&!p.bounces;
         add(x,y,z,r,1,f,stream?.87:p.owner?.74:m,phase+f*6);
         if(stream)for(let j=1;j<=2;j++){
@@ -187,7 +187,7 @@ export function sprites(C,scene,simulation){
         }
       }
       if(e.struck)continue;
-      if(op==='water'&&!smooth){
+      if(op==='water'&&!scene.diveDepth&&!smooth&&b.liquid.length){
         // Fit the specular surface to the confined particles. When the
         // constraint breaks, only free droplets continue rendering.
         let cx=0,cy=0,cz=0,spread=0;

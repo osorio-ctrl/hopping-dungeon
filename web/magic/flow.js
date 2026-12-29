@@ -57,6 +57,7 @@ export function airVolume(){
       w*((1-v)*((1-u)*a[c]+u*a[c+1])+v*((1-u)*a[c+n]+u*a[c+n+1]));
   }
   function update(dt,center,air,sources,particles){
+    if(x0===undefined&&!sources.length&&!particles.some(p=>p.kind==='flame'))return;
     if(x0===undefined||Math.abs(center.x-x0)>8||Math.abs(center.y-y0)>8||Math.abs(center.z-z0)>6){
       x0=center.x;y0=center.y;z0=center.z;
       for(const a of flow)a.fill(0);

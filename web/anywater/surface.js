@@ -1,3 +1,4 @@
+import {liquidLight} from '../water/live.js';
 import {waterLighting} from './lighting.js';
 import {side,spacing} from '../weather/air.js';
 // AnyWater web/vendor/sea.js fragment shader adapted to Cesium's material inputs.
@@ -6,6 +7,7 @@ import {side,spacing} from '../weather/air.js';
 export const waterSource=`
 const vec4 uLength=vec4(600.,85.,12.,2.1);
 ${waterLighting}
+${liquidLight}
 const vec3 uFog=vec3(.0015,.6,1./9000.);
 float hash12( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
 float vnoise( vec2 p ) {
@@ -43,6 +45,20 @@ vec3 anyWater(vec3 eye,vec3 up,vec3 east,vec3 north,float lake,vec3 breaker){
   vec3 Nrm=vec3(0.,1.,0.);
   float alpha2=uRough*uRough+vUnresolved;
   float foam=0.;
+  if(awLive>1.5){
+    vec2 p=vXZ*vec2(1.,-1.);
+    vec2 airPos=airEye-vec2(dot(eye,east),dot(eye,north));
+    vec2 wind=airWind;
+    if(length(airPos)<117.&&microWeight>.01)
+      wind=(textureLod(localMap,.5+airPos/${(side*spacing).toFixed(1)},0.).rg*255.-128.)/3.;
+    vec3 rgb=waveColor(V,uSunDir,p+liveOrigin,wind,uTime,lake,breaker.xy*vec2(1.,-1.),0.,0.,breaker.z,dist);
+    if(spellEye.z>.5&&dist<550.){
+      vec2 sp=spellEye.xy-vec2(dot(eye,spellEast),dot(eye,spellNorth));
+      rgb+=vec3(1.,.31,.053)*(reflectedFire(fireOne,sp,V,Nrm)+reflectedFire(fireTwo,sp,V,Nrm)+
+        reflectedFire(fireThree,sp,V,Nrm));
+    }
+    return rgb;
+  }
   if(awLive>.5 && dist<6000.){
     float level=clamp(log2(dist*float(textureSize(uDisp0,0).x)/38400.),0.,8.);
     // The lake keeps only short wind ripples. The incoming breaker replaces

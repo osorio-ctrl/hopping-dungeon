@@ -84,6 +84,10 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   float strip=guard*(1.-smoothstep(13.,26.,bank.r+bank.g));
   float original=h<.2?1.:lake;
   if(submerged>.001&&original>.5)discard;
+  if(awLive==2.&&original>.5){
+    vec2 nearXY=awCamera-vec2(dot(eyeWorld,awEast),dot(eyeWorld,awSouth));
+    if(max(abs(nearXY.x),abs(nearXY.y))<16.&&textureLod(uDisp0,.5+nearXY*vec2(1.,-1.)/32.25,0.).a>.035)discard;
+  }
   vec4 fluid=vec4(0.);
   float cover=original;
   if(strip>0.){
@@ -119,29 +123,14 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   if(cover>.001){
     vec3 breaker=vec3(0.);
     if(guard>0.&&bank.r<72.){
-      // Resolve each fragment against its own bank. d increases seaward.
-      // The material and the water grid share the same moving wavefront.
-      vec2 stepUV=vec2(2./129.,0.);
-      vec2 de=textureLod(coastMap,st+stepUV,0.).rg-textureLod(coastMap,st-stepUV,0.).rg;
-      vec2 dn=textureLod(coastMap,st+stepUV.yx,0.).rg-textureLod(coastMap,st-stepUV.yx,0.).rg;
-      vec2 outward=vec2(de.x-de.y,dn.y-dn.x);
-      float d=bank.r-bank.g;
-      float weight=guard*(1.-smoothstep(30.,72.,bank.r));
-      float phase=.12*d+.08*min(d,12.)+surfTime*.79;
-      float crest=cos(phase)+.34*cos(2.*phase-.6);
-      vec2 tilt=outward/max(.04,length(outward))*(.14*crest);
-      // Inside the swash zone use the moving free surface, including
-      // returning water. Its signed gradient is in east/south coordinates.
-      if(d<12.){
-        vec2 delta=stepUV*.5;
-        vec2 level=vec2(textureLod(coastFluid,st+delta,0.).a-textureLod(coastFluid,st-delta,0.).a,
-          textureLod(coastFluid,st-delta.yx,0.).a-textureLod(coastFluid,st+delta.yx,0.).a);
-        tilt=mix(clamp(level*(4./6.),-.22,.22),tilt,smoothstep(3.,12.,d));
-      }
-      breaker=vec3(tilt*weight,weight);
+      vec2 delta=vec2(1./129.,0.);
+      vec2 level=vec2(textureLod(coastFluid,st+delta,0.).a-textureLod(coastFluid,st-delta,0.).a,
+        textureLod(coastFluid,st-delta.yx,0.).a-textureLod(coastFluid,st+delta.yx,0.).a);
+      float weight=guard*(1.-smoothstep(10.,42.,bank.r));
+      breaker=vec3(clamp(level*(4./6.),-.55,.55)*weight,weight);
     }
     float sprayCover=0.;
-    if(spellWave.w>0.&&spellEye.z>.5){
+    if(awLive<1.5&&spellWave.w>0.&&spellEye.z>.5){
       vec2 impact=spellEye.xy-vec2(dot(eyeWorld,spellEast),dot(eyeWorld,spellNorth))-spellWave.xy;
       float radius=length(impact),front=radius-4.2*spellWave.z;
       float power=spellWave.w*exp(-front*front*.6-spellWave.z*1.1)*(1.-smoothstep(1.6,2.5,spellWave.z));

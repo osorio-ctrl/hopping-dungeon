@@ -25,7 +25,7 @@ self.onmessage=({data:m})=>{
     if(m.shift&&water)next.restore(water,...m.shift);
     water=next;
   }
-  if(m.wind)water.setSamples(m.wind);
+  if(m.wind)water.setSamples(m.wind,true);
   water.inject(m.packets);
   for(let i=0;i<m.steps;i++)water.step();
   const pixels=water.encode().slice();

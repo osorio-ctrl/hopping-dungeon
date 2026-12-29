@@ -26,8 +26,6 @@ export function gardenViewer(gl,model,program,camera,bones){
  gl.useProgram(shader);
  gl.uniform1i(gl.getUniformLocation(shader,'leafSheet'),2);
  gl.uniform1i(gl.getUniformLocation(shader,'waterTile'),1);
- gl.uniform1i(gl.getUniformLocation(shader,'riverSlopes'),3);
- gl.uniform1f(gl.getUniformLocation(shader,'rippleStrength'),.94);
  const slots=Object.keys(attributes).map(key=>gl.getAttribLocation(shader,key));
  function buffer(data,type=gl.ARRAY_BUFFER,dynamic=false){
    const buf=gl.createBuffer();gl.bindBuffer(type,buf);
