@@ -47,8 +47,8 @@ export function anatomy(s,m){
    const c=shark?cart:bone,head={'blue-whale':22,'sperm-whale':18,'whale-shark':26,'walrus':31,'manatee':29,'bottlenose-dolphin':30,'hammerhead-shark':33,'clownfish':21,fanfin:11}[id]??28;
    const z=at(0)[2],r=deep?2.05:wal||man||id==='clownfish'?1.4:shark?.89:1;
    const back=y=>wal?max(5,19+min(y,0)*.39):z;
-   for(let y=-42;y<head;y+=2){
-     const h=back(y)+min(1,(y+43)/31)*4*r;
+   for(let y=shark||id==="yellowfin-tuna"?-36:-42;y<head;y+=2){
+     const h=back(y)+min(1,(y+43)/31)*4*r*(man||deep?max(0,min(1,(y+22)/16)):1);
      box(c,0,y,h,2.9,2.12,2.45);
      box(c,0,y,h+1.6,1.06,1.05,2.35);
    }
@@ -57,8 +57,8 @@ export function anatomy(s,m){
    oval(brain,0,head+4,skullZ+2*r,5*r,6,4*r);
    for(const side of signs){
      const dx=side*3*r;
-     line(c,[dx,head,skullZ],[side*1.3,46,skullZ-r*2],1.95);
-     line(c,[dx,head,skullZ-r*2],[side*1.5,45,skullZ-r*5],1.35,key('mandible')[0]??key('jaw')[0]);
+     line(c,[dx,head,skullZ],[side*1.3,deep?36:46,skullZ-r*2],1.95);
+     line(c,[dx,head,skullZ-r*2],[side*1.5,deep?36:45,skullZ-r*5],1.35,key('mandible')[0]??key('jaw')[0]);
      if(!shark){
        for(let i=0;i<(man?13:9);i++){
          const y=head-6-i*2.64,f=1-i*.045;
@@ -66,9 +66,21 @@ export function anatomy(s,m){
        }
      }
      if(mammal){
-       const k=side<0?10:12,A=at(k),B=at(k+1),end=at(k+1).map((x,i)=>x+(x-A[i])*.38);
-       line(c,A,B,1.45,k);line(c,B,end,1.1,k+1);
-       for(let n=-1;n<=1;n++)line(c,end,[end[0]+side,end[1]-4,end[2]+n*1.3-1.4],.82,k+1);
+       // The shoulder pivots sit above the visible blades. Follow the
+       // downward sweep of each flipper into the distal phalanges.
+       const k=side<0?10:12,A=at(k);
+       const [elbow,wrist,tip]=({
+         'blue-whale':[[11,16,9],[14,11,5],[18,7,1.5]],
+         'sperm-whale':[[9,12,8],[11,9,5],[13,6,1.7]],
+         'bottlenose-dolphin':[[12,17,8],[15,13,5],[19,9,1.8]],
+         narwhal:[[13,18,10],[16,15,6],[20,12,2]],
+         manatee:[[13,22,10],[15,19,5],[18,15,1.7]],
+         walrus:[[18,13,6],[21,9,4],[26,5,2]],
+         orca:[[14,19,10],[17,15,6],[20,12,2]]
+       })[id].map(([x,y,z])=>[side*x,y,z]);
+       line(c,A,elbow,1.4,k);
+       for(const n of [-1,1])line(c,elbow,[wrist[0],wrist[1]+n*.64,wrist[2]],.93,k);
+       for(let n=-1;n<=1;n++)line(c,wrist,[tip[0],tip[1]+1.55*n,tip[2]],.82,k+1);
        oval(lung,side*2.65*r,man?1:head-14,z+.8*r,3.7*r,man?39:17,4.3*r);
        if(wal)path(c,[[0,-21,12],[side*6,-25,10],[side*10,-37,6],[side*12,-43,5]],2);
        else box(c,side*2,-21,z-2,1.1,4.5,1.25);
@@ -92,15 +104,19 @@ export function anatomy(s,m){
    for(const side of signs){
      for(let i=0;i<5;i++){
        box(gill,side*6,13-i*2.6,4,7,1.3,2);
-       const p=[[side*10,12-i*4,6],...key('wing').filter(k=>j[k].x*side>0).map(k=>at(k))];
-       for(let k=1;k<p.length;k++)line(cart,[p[k-1][0],p[k-1][1]+(2-i)*(k===1?0:2),6],[p[k][0],p[k][1]+(2-i)*(k===4?.75:2),6],1.1,key('wing')[(side>0?4:0)+k-1]);
+       const fan=2-i,wing=key('wing').filter(k=>j[k].x*side>0);
+       const p=[[10,3+fan*4,6],[21,1+fan*3.5,6],[31,-2+fan*2.9,6],[40,-6+fan*1.9,7],[47,-11+fan,9]];
+       for(let k=1;k<p.length;k++){
+         const mirrored=([x,y,z])=>[side*x,y,z];
+         line(cart,mirrored(p[k-1]),mirrored(p[k]),1.1,wing[k-1]);
+       }
      }
      oval(liver,side*4,-8,5,6,13,3);
    }
    oval(heart,0,5,4,4,4,3);label='Radios cartilaginosos · branquias ventrales · hígado';
  }else if(b==='fish'){
-   const horse=id==='seahorse',z=horse?85:24,y=horse?7:25;
-   path(bone,[...key('coil').map(at).reverse(),...(horse?[[0,-10,43],[0,-8,65],[0,-4,80]]:[[0,-12,19],[0,0,18],[0,14,29]]),[0,y,z]],2.4);
+   const horse=id==='seahorse',z=horse?85:21,y=horse?7:25;
+   path(bone,[...key('coil').map(at).reverse(),...(horse?[[0,-10,43],[0,-8,65],[0,-4,80]]:[[0,-12,19],[0,0,18],[0,14,21]]),[0,y,z]],2.4);
    oval(bone,0,y,z,9,13,9,1);line(bone,[0,y,z],at(2),2,1);
    const mid=horse?54:17;
    oval(air,0,-5,mid+5,5,horse?5:13,horse?14:4,0);
@@ -125,7 +141,7 @@ export function anatomy(s,m){
      oval(lung,side*9,-7,17,13,40,6);
      for(const name of ['flipper','rudder']){
        const k=key(name).find(i=>j[i].x*side>0);line(bone,at(k),at(k+1),2.4,k);
-       line(bone,at(k+1),[side*(name==='flipper'?56:40),name==='flipper'?6:-38,9],1.7,k+1);
+       line(bone,at(k+1),[side*(name==='flipper'?54:38),name==='flipper'?9:-46,7],1.7,k+1);
      }
    }
    oval(heart,0,11,11,8,9,6);oval(liver,0,1,10,21,11,7);coils(0,-16,11,6);
@@ -220,7 +236,12 @@ export function anatomy(s,m){
    for(let i=0;i<9;i++){
      const y=20-i*6;
      box(liver,0,y,z-1,cerata?4:10,6.2,3);
-     if(leaf||cerata)for(const side of signs)line(gut,[0,y,z],[side*(flat?14:9),y-2,z+(flat?1:4)],1.65);
+     if(leaf||cerata&&!flat)for(const side of signs)line(gut,[0,y,z],[side*(flat?14:9),y-2,z+(flat?1:4)],1.65);
+   }
+   if(flat)for(const k of key('cerata')){
+     const [x,y,h]=at(k);
+     line(gut,[0,y,z],[x,y,h],1.45);
+     line(gut,[x,y,h],[x*3,y,h+1],1.35,k);
    }
    label='Corazón · estómago · '+(leaf?'ramas en parapodios':cerata?'divertículos en ceratas':'glándula digestiva');
  }else throw Error('Falta anatomía de '+id);

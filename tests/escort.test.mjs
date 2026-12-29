@@ -24,6 +24,14 @@ test('every animal, never scenery, with valid anatomy bindings in both poses',()
    for(let i=0;i<v.length;i+=11){
      assert.ok(v[i+6]<0&&m.rig.joints[v[i+8]]&&m.rig.joints[v[i+9]]&&v[i+10]>=0&&v[i+10]<=1,a.kind);
    }
+   // Keep the interior inside the body's extents, allowing half a voxel
+   // for the stepped silhouette of the flukes, jaw and outer wing tips.
+   const skin=m.levels[0].vertices;
+   for(let axis=0;axis<3;axis++){
+     let lo=Infinity,hi=-Infinity;
+     for(let n=axis;n<skin.length;n+=11){lo=Math.min(lo,skin[n]);hi=Math.max(hi,skin[n])}
+     for(let n=axis;n<v.length;n+=11)assert.ok(v[n]>=lo-.006&&v[n]<=hi+.006,a.kind+' axis '+axis);
+   }
    const palette=new Float32Array(bones*12);
    for(let i=0;i<2;i++){
      a.openMouth=!!i;pose(s,m.rig,a,i,palette,0,.016);
