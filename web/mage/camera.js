@@ -45,3 +45,42 @@ export function orbitCamera(s,dt,height,range,pitch,probe,inside=false){
   const t=clamp(up/.16,0,1);
   return {pivot,range:Math.hypot(eye-pivot,span),angle,look:t*t*(3-2*t)*Math.max(0,angle-pitch)};
 }
+
+// Compare the clearance of the boom, the head and two shoulder rays.
+// Hysteresis avoids flipping sides between two trees of similar width.
+export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false){
+ const arm=Math.min(16,distance),pitch=clamp(tilt,.085,.66);
+ rig.wait=(rig.wait||0)-dt;
+ if(rig.wait<=0||rig.aiming!==aiming){
+   rig.wait=.145;rig.aiming=aiming;
+   let best=-Infinity;
+   for(const yaw of (aiming?[0]:[0,-.42,.42,-.9,.9,-1.4,1.4])){
+     const h=heading+yaw,c=Math.cos(h),s=Math.sin(h);
+     for(const angle of (aiming?[pitch]:[pitch,.51,.78,.09])){
+       let clear=arm;
+       const count=Math.ceil(arm/(rig.city ? .65 : 1.15));
+       for(let i=1;i<=count;i++){
+         const d=arm*i/count,x=-s*d*Math.cos(angle),y=-c*d*Math.cos(angle),z=1.92+d*Math.sin(angle);
+         if(blocked(x,y,z,.35)){clear=Math.max(1.75,d-.52);break}
+       }
+       let space=0;
+       for(const sign of [-1,1]){
+         const d=clear*.66,b=sign*1.56;
+         if(!blocked(-s*d+c*b,-c*d-s*b,1.92+d*Math.sin(angle),.36))space++;
+       }
+       const score=clear/arm*7+space*.48-Math.abs(yaw)*.93-Math.abs(angle-pitch)*1.9-
+         Math.abs((rig.side||0)-yaw)*.28-Math.abs((rig.pitch??pitch)-angle)*.36;
+       if(score>best){
+         best=score;rig.sideGoal=yaw;rig.pitchGoal=angle;
+         rig.distanceGoal=clear<arm&&distance<=20?Math.max(4.35,clear):distance;
+       }
+     }
+   }
+ }
+ const approach=1-Math.exp(-dt*6);
+ rig.side=aiming?0:(rig.side||0)+(rig.sideGoal-(rig.side||0))*approach;
+ rig.pitch=(rig.pitch??pitch)+(rig.pitchGoal-(rig.pitch??pitch))*approach;
+ const target=Math.min(rig.distanceGoal,distance);
+ rig.arm=Math.min(target,(rig.arm??target)+(target-(rig.arm??target))*approach);
+ return {heading:heading+rig.side,pitch:rig.pitch,range:rig.arm};
+}

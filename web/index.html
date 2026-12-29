@@ -58,7 +58,7 @@
   <p id="bossStatus"></p>
   <details id="wildlife">
    <summary>Fauna cercana</summary>
-   <p>Elige una especie para observarla con la cámara libre. Muévela para dejar de seguirla. Vuelve con F o con el botón Errante.</p>
+   <p>Elige una especie para observarla en modo de observación. Vuelve con F o con el botón Errante.</p>
    <div id="wildlifeLog"></div>
   </details>
   <div id="credits"></div>
@@ -79,7 +79,7 @@
 </div>
 <div id="message" role="status"><span class="loader"></span>Preparando la Tierra en 3D…</div>
 <div class="zoom">
-<button id="freeCamera" type="button" title="Cámara libre (F)" aria-label="Cámara libre (F)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></svg><span>Libre</span></button>
+<button id="freeCamera" type="button" title="Centrar cámara (F)" aria-label="Centrar cámara (F)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></svg><span>Centrar</span></button>
 <button id="plus" aria-label="Acercar">+</button>
 <button id="minus" aria-label="Alejar">−</button>
 <button id="tilt" title="Inclinación" aria-label="Inclinación"><svg viewBox="0 0 24 24"><path d="M2 19 9 6l5 9 3-5 5 9Z"/></svg></button>
@@ -167,14 +167,15 @@
 <div id="places"></div>
 <p><b>Errante</b> acerca la cámara. Usa la palanca izquierda o WASD para caminar. Arrastra la vista para mirar alrededor. Toca <b>Correr</b> para alternar la carrera o mantén Mayús. Salta con <b>Espacio</b> y esquiva hacia atrás con <b>C</b>.</p>
 <p>En el mar y en los lagos el Errante nada automáticamente. Mantén <b>C</b> o <b>Bajar</b> para bucear y <b>Espacio</b> o <b>Subir</b> para ascender. Al soltar los controles vuelves a flotar. Usa Mayús para nadar más rápido. Sobre el hielo vuelve a caminar. Para lanzar un hechizo equipado mantén <b>R</b> o pulsa <b>Lanzar</b>.</p>
-<p><b>Golpe preciso</b> · Usa Alt + clic sobre una parte del cuerpo. En el celular, toca al enemigo en modo caminar. Abre una brecha y alcanza el corazón rojo antes de que se cierre.</p>
+<p><b>Golpe preciso</b>. Apunta a una parte del cuerpo con el arco o alcánzala con el filo de la espada.</p>
 <p><b>Heridas</b> · Las piernas dañadas reducen la velocidad. Tras 3 segundos sin daño, el cuerpo vuelve a formarse si conserva el corazón.</p>
-<p><b>Cámara del Errante</b>. Arrastra con dos dedos o con el botón derecho para mirar hacia arriba o hacia abajo. El terreno se abre visualmente delante del Errante. Tras la vegetación verás su silueta dorada.</p>
-<p><b>Libre</b> separa la cámara del Errante. Arrastra con un dedo o el ratón para mirar en cualquier dirección. Usa la palanca para volar, las flechas laterales para subir y bajar y el botón central para nivelar la vista. Pellizca o usa la rueda para avanzar y retroceder.</p>
-<p>En teclado, <b>F</b> cambia de cámara. Usa WASD para volar, Q/E o C/Espacio para bajar y subir incluso bajo el agua, las flechas para mirar y Mayús para acelerar. Pulsa <b>Inicio</b> o elige <b>Errante</b> en el menú para volver.</p>
+<p><b>Cámara del Errante</b>. La cámara sigue al personaje y busca espacio entre los obstáculos. Arrastra con el botón derecho para cambiar el rumbo. F vuelve a centrarla. Usa Mayús y la rueda para acercar o alejar.</p>
+<p><b>Herramientas</b>. Usa la rueda o desliza la fila de iconos sobre el personaje. 1 deja las manos libres, 2 equipa la espada y 3 el arco. La fila reaparece al mover la rueda o tocar su posición.</p>
+<p><b>Espada</b>. Haz un gesto rápido con el ratón o el dedo. La hoja corta plantas, tala árboles y extrae piedra al tocarlos. Para picar hacia abajo, termina el gesto cerca del borde inferior.</p>
+<p><b>Arco</b>. Apunta con el ratón. Haz clic izquierdo para disparar o mantenlo pulsado para apuntar en primera persona. Suelta para disparar. En la pantalla táctil mantén el dedo y arrastra.</p>
 <p>Al moverte, el Errante vuelve al modo <b>Auto</b>. Abre <b>Errante 3D</b> para ver las animaciones y los huesos de cerca. El selector repite una acción en el mapa.</p>
-<p>Activa <b>Giro</b> para observar el horizonte. Alterna <b>Pasto</b> para comparar las plantas con el color del suelo. El giro se detiene al rotar la cámara manualmente.</p>
-<p>Usa la rueda, pellizca con dos dedos o desliza el control entre Errante y Órbita. Ambos botones mueven la misma cámara.</p>
+<p>En el mapa, activa <b>Giro</b> para observar el horizonte. Alterna <b>Pasto</b> para comparar las plantas con el color del suelo. El giro se detiene al rotar la cámara manualmente.</p>
+<p>Usa Mayús y la rueda, pellizca con dos dedos o desliza el control entre Errante y Órbita. Ambos botones mueven la misma cámara.</p>
 <p>Desde lejos, arrastra para desplazarte. Gira e inclina la vista con el botón derecho o arrastra con dos dedos. Cerca del suelo, camina con WASD o la palanca. En modo Caminar también puedes tocar un destino. Corre con Mayús. Recoge los cristales dorados a pie o nadando.</p>
 <p>El icono de nube abre <b>Cielo y luz</b>. Elige Ocaso o Alba para orientar la cámara, o amplía un astro en Sistema solar. Abre <b>Clima</b> para leer la celda central. Las líneas indican hacia dónde sopla el viento. Prueba <b>Borrasca</b> o mira el oleaje en <b>Playa</b>.</p>
 <p>Abre el menú con <b>Esc</b> o ☰. Desde lejos, toca el planeta para centrar la cámara. El Errante se queda en su sitio hasta que elijas <b>Viajar al centro del mapa</b>. Usa Q/E para girar, las flechas verticales para inclinar y H para ocultar los controles.</p>

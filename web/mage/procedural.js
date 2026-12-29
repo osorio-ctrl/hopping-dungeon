@@ -1,7 +1,7 @@
 import {drape} from './drape.js';
 import {hairDynamics} from './hair.js';
 import {drawStaff,sampleAction,staffPhase} from './handling.js';
-import {casting,shaft} from './gestures.js';
+import {arm,casting,shaft} from './gestures.js';
 import {blend} from './matching.js';
 import {clamp} from '../world.js';
 import {point} from '../magic/field.js';
@@ -43,6 +43,25 @@ export function solveKnee(hip,old,target,pole,length1,length2){
  return [add(add(hip,axis,reach),guide,Math.sqrt(Math.max(0,length1**2-reach**2))),foot];
 }
 export {locks} from './hair.js';
+// One stride from touchdown through toe-off, flight, recovery and reach.
+// Thigh, knee, absolute ankle pitch, opposite shoulder, elbow, pelvis height.
+const sprint=[
+ [-.76,.35,-.16, 1.04,-1.42,.518],
+ [-.47,.87,.01, .78,-1.36,.543],
+ [ .19,.67,.52, .21,-1.24,.546],
+ [ .52,.93,1.08,-.55,-1.42,.586],
+ [ .11,1.88,1.11,-1.04,-1.55,.518],
+ [-.78,2.07,.63,-.86,-1.47,.543],
+ [-1.32,1.67,.33,-.13,-1.28,.546],
+ [-1.06,.79,-.09,.64,-1.29,.586]
+];
+export function runCycle(phase){
+ const t=(phase%1)*8,i=Math.floor(t),u=t-i;
+ return sprint[i].map((b,k)=>{
+   const a=sprint[(i+7)%8][k],c=sprint[(i+1)%8][k],d=sprint[(i+2)%8][k];
+   return b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)));
+ });
+}
 export function pose(C,actor,rig,hair=hairDynamics()){
  const nodes=actor&&rig.bones.map(b=>actor.getNode(b.name)),contacts=[];
  const m=rig.bones.map(b=>b.local),restHip=rig.data.nodes[rig.data.skins[0].joints[1]].translation[1];
@@ -55,7 +74,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
  function move(action,phase,dt,body,facing){
    const gait=action==='Run'||action==='Walk';
    const speed=body?.speed??(action==='Walk'?2.45:action==='Run'?6.4:0);
-   const run=clamp((speed-2.3)/4,0,1);
+   const run=action==='Run'?clamp(speed/5.5,.24,1):0;
    const turn=lastFacing==null?0:atan2(sin(facing-lastFacing),cos(facing-lastFacing));
    if(dt>0){
      lastFacing=facing;
@@ -63,21 +82,23 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      impact*=Math.exp(-dt*13);
      if(!body?.lift&&down<0)impact=clamp(-down/11,0,1);
      down=body?.vy||0;
-     if(body&&gait)stride=(stride+speed*dt/(2.14+1.8*run))%1;
+     if(body&&gait)stride=(stride+speed*dt/(2.14+2.05*run))%1;
    }
    const t=body&&gait?stride:phase,w=t*2*Math.PI;
    phaseOfStep=w;
    rig.sample(gait?'Idle':action,t);
+   if(gait){m[6][5]=1;m[6][13]=.15;}
    if(gait||action==='Idle'){
      const amplitude=gait?clamp(speed/2,.16,1)*(.43+.46*run):0;
      const bounce=sin(w)**2;
      // Lower the pelvis as the feet separate. Keep the support leg within reach.
      const spread=amplitude*cos(w);
      m[1][13]=restHip-(gait?.009+.37*(1-cos(spread)):0)+bounce*run*.028-.055*impact;
-     twist(m[3],0,.17*amplitude+.22*impact);
+     if(run)m[1][13]+=(runCycle(t)[5]-m[1][13])*run;
+     twist(m[3],0,.105*amplitude+.24*run+.22*impact);
      twist(m[3],2,lean);
      twist(m[3],1,-cos(w)*amplitude*.19);
-     twist(m[4],0,-.13*amplitude-.15*impact);
+     twist(m[4],0,-.12*amplitude-.16*run-.15*impact);
      twist(m[4],2,-lean*.6);
      for(const i of [7,19]){
        const sign=i===7?1:-1,reach=sign*cos(w)*amplitude;
@@ -85,6 +106,17 @@ export function pose(C,actor,rig,hair=hairDynamics()){
        const knee=.09+impact*.48+amplitude*(.11+lift*(.8+.41*run));
        for(const j of [i,i+1,i+2,i+4,i+5,i+6]){
          m[j].set([1,0,0,0,0,1,0,0,0,0,1,0]);
+       }
+       if(run){
+         const [thigh,bend,ankle,shoulder,elbow]=runCycle(t+(i===7?0:.5));
+         twist(m[i],0,thigh*run-reach*(1-run));
+         twist(m[i+1],0,bend*run);
+         twist(m[i+2],0,(ankle-thigh-bend)*run+reach*(1-run));
+         twist(m[i+4],0,(shoulder-.19)*run);
+         twist(m[i+4],2,sign*.2);
+         twist(m[i+5],0,elbow*(.44+.56*run));
+         twist(m[i+5],2,sign*.11);
+         continue;
        }
        twist(m[i],0,-reach-.52*knee);
        twist(m[i+1],0,knee);
@@ -210,7 +242,11 @@ export function pose(C,actor,rig,hair=hairDynamics()){
          y+=.026*sin(Math.PI*w);
        }
      }
-     if(cloth&&(action==='Walk'||action==='Run')){
+     if(cloth&&action==='Run'){
+       const cycle=(phaseOfStep/(2*Math.PI)+(i===7?0:.5))%1;
+       if(cycle>.27&&cycle<.975)continue;
+       y=.157+.068*clamp((cycle-.16)/.11,0,1)*(cycle<.3?1:0);
+     }else if(cloth&&action==='Walk'){
        const swing=Math.max(0,(i===7?-1:1)*sin(phaseOfStep));
        y=.158+swing*(action==='Run'?.175:.085);
      }
@@ -235,6 +271,19 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      align(world(i+1),m[i+2],[sole[4],sole[5],sole[6]],[-sin(q.roll*weight),1,sin(q.pitch*weight)]);
    }
    if(cloth){
+     const tool=focus.tool;
+     if(tool?.id==='sword'){
+       // Reach from the shoulder, with forearm rotation lagging the pointer.
+       const {x,y}=tool;
+       twist(m[3],1,-x*.31);twist(m[3],0,-y*.14);
+       arm(m,11,[-.17+.32*x,.105+.29*y,.29+.09*(1-Math.abs(x))],-.52*x,[-.14,-.1,-.12]);
+       arm(m,23,[.3+.08*x,-.105-.09*y,.09-.12*x],.14,[.11,-.1,-.13]);
+     }else if(tool?.id==='bow'){
+       const pitch=tool.pitch||0,pull=tool.pull||0;
+       twist(m[3],0,-pitch*.56-.12);twist(m[3],1,-.26);
+       arm(m,23,[.12,.2+.18*sin(pitch),.382],-.15,[.15,0,-.08]);
+       arm(m,11,[-.045,.17+.044*pull,.30-.29*pull],.14,[-.2,.20,-.17]);
+     }
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
        swimming:action==='Swim',vy:action==='Fall'?-8:0};
      cloth(dt,s*u-c*v,c*u+s*v,preview,facing);

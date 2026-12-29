@@ -72,9 +72,9 @@ export function freeCamera(C,camera,state,axis,stop,sky){
     }else delete state.free;
     document.body.classList.toggle('flying',on);
     button.setAttribute('aria-pressed',String(on));
-    button.title=on?'Volver al Errante (F)':'Cámara libre (F)';
+    button.title=on?'Volver al Errante (F)':'Centrar cámara (F)';
     button.setAttribute('aria-label',button.title);
-    button.querySelector('span').textContent=on?'Errante':'Libre';
+    button.querySelector('span').textContent=on?'Errante':'Centrar';
   }
   button.onclick=()=>toggle(!state.free);
   function turn(yaw,pitch){

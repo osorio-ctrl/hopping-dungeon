@@ -139,7 +139,17 @@ Abre **Errante 3D** en el menú para caminar, correr, saltar, caer, esquivar, se
 
 En el mapa la zancada depende de la distancia recorrida. Los pies se adaptan al terreno y la postura responde a los giros, al salto y al aterrizaje. La ropa se genera por separado y queda fuera de la cuadrícula de heridas. El esqueleto y algunas poses base proceden de la biblioteca de animación original.
 
-La magia está desactivada. El Errante tiene las manos libres. Los enlaces antiguos de dibujo, hechizos y carga se abren sin equipar nada. El agua acumulada y los cambios de terreno guardados se conservan.
+La magia está desactivada. El Errante empieza con las manos libres. Los enlaces antiguos de dibujo, hechizos y carga se abren sin equipar nada. El agua acumulada y los cambios de terreno guardados se conservan.
+
+### Herramientas
+
+Gira la rueda o desliza los iconos sobre los cuernos. El icono dorado indica la selección y la fila se oculta tras unos dos segundos. En **Errante 3D** también puedes ver el agarre y el recorrido de las armas con WebGL 2. Los impactos y la vista en primera persona se prueban en el mapa.
+
+| Tecla | Equipo | Cómo se usa |
+| --- | --- | --- |
+| 1 | Manos libres | Recupera el movimiento normal de los brazos. |
+| 2 | Espada | Haz un gesto rápido con el ratón o arrastra el dedo. Acerca el filo a una mata, un tronco o una piedra. Los objetos grandes requieren varios golpes. |
+| 3 | Arco | Mueve el puntero y haz clic para disparar. Mantén el botón izquierdo o el dedo un cuarto de segundo para apuntar en primera persona. Suelta para disparar. La tensión cambia la velocidad y el viento desvía la flecha. |
 
 <details>
 <summary>Archivo del sistema anterior de magia y animación, desactivado en el juego</summary>
@@ -250,22 +260,11 @@ Abre [el juego](http://127.0.0.1:4173/). El visor abre en **Pradera**, a 11 m de
 
 En el menú (Esc o el botón del celular), elige **Arrecife** o **Mar profundo** para empezar a nadar junto al fondo. También puedes entrar en el agua desde cualquier costa. [Explorar el fondo del Caribe](https://hopping-dungeon-tierra-3d.davids-villamedianao.chatgpt.site/&lon=-70&lat=16&range=9&tilt=13&heading=0&hour=14&buceo=1).
 
-Con el Errante, mantén **C** para bajar y **Espacio** para subir. Al soltar, flotas hacia la superficie. Con la cámara libre puedes mantener la profundidad y observar los animales sin mover al Errante. El indicador muestra los metros bajo el agua.
+Con el Errante, mantén **C** para bajar y **Espacio** para subir. Al soltar, flotas hacia la superficie. El indicador muestra los metros bajo el agua.
 
-## Cámara libre
+## Cámara en tercera persona
 
-Pulsa **Libre** en el menú de cámara o abre el visor con `?free=1`. La cámara se separa en el punto donde estás mirando. Puedes cruzar la pradera y mirar las nubes sin mover al Errante ni recoger cristales. **Errante** devuelve la vista al personaje. En vuelo, el indicador inferior muestra el rumbo, la inclinación y la altura sobre el terreno.
-
-| Acción | Pantalla táctil | Ratón y teclado |
-| --- | --- | --- |
-| Entrar y volver | Libre / Errante | F para alternar o Inicio para volver |
-| Mirar en cualquier dirección | Desliza un dedo | Arrastra con el ratón o usa las flechas |
-| Volar y desplazarte lateralmente | Palanca izquierda | WASD y Mayús para acelerar |
-| Subir y bajar | Flechas de la derecha | E o Espacio para subir y Q o C para bajar |
-| Avanzar y retroceder en la dirección de la vista | Separa y junta dos dedos | Rueda o teclas + y − |
-| Nivelar la vista | Botón entre las flechas | Clic en el mismo botón |
-
-Puedes mover la palanca con un pulgar y girar con el otro. Para encuadrar el Sol, abre **Cielo y luz** y elige **Alba** u **Ocaso**. Al arrastrar recuperas el control manual.
+La cámara sigue al Errante, compara el espacio disponible a ambos lados y ajusta la inclinación y la distancia ante desniveles, vegetación y edificios. Arrastra con el botón derecho o usa Q y E para cambiar de rumbo. Pulsa F para centrar la vista. Usa Mayús con la rueda o los botones de zoom para pasar del personaje al mapa. Los modos de observación de fauna se conservan por separado.
 
 ## Cómo jugar
 

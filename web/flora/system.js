@@ -1,3 +1,4 @@
+import {harvestLog,splinters} from '../combat/harvest.js';
 import {meshBuffers,viewPlanes} from '../instances.js';
 import {foliageStencil} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
@@ -73,12 +74,27 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     b.draw.instanceCount=n/8;
   }
   let current,pending,revision=0,terrainRevision=-1,dirtyRoots=false;
-  const trunks=[];
+  const trunks=[],plants=[],cuts=harvestLog('flora');
+  function strike(q,r,damage=false){
+    if(!enabled||!current)return;
+    for(const a of plants){
+      if(Math.abs(a.lat-q.lat)*111195>a.radius+r||a.batch.gone.has(a.i)||q.z<a.z-r||q.z>a.z+a.height+r||distance(a,q)>a.radius+r)continue;
+      if(damage){
+        const rest=cuts.cut(a.id,a.tree?1/Math.max(1,Math.ceil(a.radius*4))+.001:1);
+        splinters(scene,q,true,rest?6:18);
+        if(!rest){
+          a.batch.gone.add(a.i);dirtyRoots=true;light.hide();
+          const j=trunks.indexOf(a);if(j!==-1)trunks.splice(j,1);
+        }
+      }
+      return a;
+    }
+  }
   function refreshRoots(){
     if(current.rootsReady&&terrainRevision===field.revision)return;
     current.rootsReady=true;
     terrainRevision=field.revision;
-    trunks.length=0;
+    trunks.length=plants.length=0;
     const center={lon:current.lon,lat:current.lat};
     for(const [key,b] of batches){
       const roots=b.roots,old=b.gone,tree=key>=0&&key%10<5;
@@ -87,9 +103,12 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         const x=roots[i],y=roots[i+1];
         if(Math.abs(x)>175||Math.abs(y)>175)continue;
         const q=pointAt(center,x,y),h=current.floor+roots[i+2]+.015;
-        if(uprooted(field,q,h)){gone.add(i);continue;}
-        if(tree&&roots[i+6]<1.5&&Math.hypot(x,y)<100){
-          trunks.push({...q,z:h+field.delta(q),height:roots[i+3],radius:clamp(roots[i+3]*.044,.08,1.8)});
+        if((b.ids?.[i/8]&&cuts.remaining(b.ids[i/8])===0)||uprooted(field,q,h)){gone.add(i);continue;}
+        if(key>=0&&Math.hypot(x,y)<100){
+          const size=roots[i+3],a={...q,z:h+field.delta(q),height:size,tree,
+            radius:tree?clamp(size*.044,.08,1.8):clamp(size*.29,.14,.65),id:b.ids[i/8],batch:b,i};
+          if(tree&&roots[i+6]<1.5)trunks.push(a);
+          plants.push(a);
         }
       }
       if(!old||gone.size!==old.size||[...gone].some(i=>!old.has(i)))dirtyRoots=true;
@@ -112,7 +131,8 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         if(!c){yield;continue}
         if(++index%32===0)yield;
         const {lng,phi,angle,env,id,condition,light}=c;
-        if(inLake(lng,phi))continue;
+        const rootID=(tree?'T':'P')+lng.toFixed(7)+'/'+phi.toFixed(7);
+        if(!cuts.remaining(rootID)||inLake(lng,phi))continue;
         const h=height(lng,phi);
         if(!Number.isFinite(h)){plan.missing=true;continue;}
         if(c.threshold>=density(env,tree,phi,h))continue;
@@ -135,6 +155,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         if(!groups.has(key))groups.set(key,{variant,biome:env.biome,values:[]});
         C.Cartesian3.fromDegrees(lng,phi,h-.015,C.Ellipsoid.WGS84,point);
         C.Matrix4.multiplyByPoint(inverse,point,point);
+        (groups.get(key).ids??=[]).push(rootID);
         groups.get(key).values.push(point.x,point.y,point.z,size,angle,light,condition,slope);
       }
     }
@@ -172,13 +193,13 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     const prepared=new Map();
     let until=performance.now()+1.8;
     try{
-      for(const [key,{variant,biome,values,band}] of plan.groups){
+      for(const [key,{variant,biome,values,band,ids}] of plan.groups){
         if(performance.now()>until){
           await new Promise(resolve=>requestAnimationFrame(resolve));
           if(plan!==pending||destroyed)return;
           until=performance.now()+1.8;
         }
-        const rec={roots:new Float32Array(values),packed:new Float32Array(values.length)};
+        const rec={ids,roots:new Float32Array(values),packed:new Float32Array(values.length)};
         if(!batches.has(key)||batches.get(key).instances.sizeInBytes<values.length*4){
           const src=biome?loaded.get(biome)[variant]:null;
           const vertices=key<0?groveMesh(band):foliage(src,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
@@ -189,7 +210,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       for(const key of batches.keys())if(!prepared.has(key)||prepared.get(key).fresh)release(key);
       for(const [key,rec] of prepared){
         if(rec.fresh){batches.set(key,rec.fresh);rec.fresh=null}
-        const b=batches.get(key);
+        const b=batches.get(key);b.ids=rec.ids;
         b.roots=rec.roots;b.packed=rec.packed;
         b.draw.modelMatrix=plan.frame;
         b.draw.boundingVolume=plan.bounds;
@@ -275,5 +296,5 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     },
     destroy(){destroyed=true;off();light.destroy();woods.destroy();sheet.destroy();for(const key of batches.keys())release(key);shader.destroy();}
   });
-  return {ready,tick,info,trunks,lighting:light.uniforms,get lookup(){return lookup;}};
+  return {ready,tick,info,trunks,strike,lighting:light.uniforms,get lookup(){return lookup;}};
 }

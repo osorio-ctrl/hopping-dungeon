@@ -57,20 +57,85 @@ function sculpture(mesh,step){
  }
  return {shape,finish};
 }
-function head(mesh){
- const {shape:q,finish}=sculpture(mesh,.65);
- q(0,49.4,.7,7.4,7.4,6.7,3.1,'face',4);
- for(const s of [-1,1]){
-   q(s*7.55,47,.4,1.2,2.1,2.1,3,'leather',4);
-   q(s*7.65,46,1,1.3,.55,2.2,3,'light',4);
-   q(s*3.24,47.4,7.15,1.34,1.73,.45,5,'ink',4);
-   q(s*3.24,47,7.75,.98,1.39,.29,5,(x,y)=>y<46.5?'honey':'iris',4);
-   q(s*3.25,47.45,7.8,.49,.8,.29,5,'ink',4);
-   q(s*3.25-.65,48.1,7.8,.31,.31,.31,4,'snow',4);
-   q(s*3.5,48.8,7.6,1.85,.49,.43,6,'ink',4);
-   q(s*4.9,45.6,6.86,1,.36,.4,5,'blush',4);
+// The face is a continuous shaded surface. Thin curved panels follow its
+// contour, with the eyes weighted to the original blinking joint.
+function portrait(mesh){
+ const pow=(x,n)=>Math.sign(x)*abs(x)**n;
+ const rgb=c=>[16,8,0].map(b=>linear(((c>>b)&255)/255));
+ function patch(nx,ny,bone,at,paint,reverse=false){
+   const first=mesh.p.length/3;
+   for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
+     const u=i/nx,v=j/ny,p=at(u,v),q=at(u+.0001,v),r=at(u,v+.0001);
+     const a=q.map((x,k)=>x-p[k]),b=r.map((x,k)=>x-p[k]);
+     const n=a.map((x,k)=>a[(k+1)%3]*b[(k+2)%3]-a[(k+2)%3]*b[(k+1)%3]);
+     const l=(hypot(...n)||1)*(reverse?-1:1);
+     const color=paint(u,v,p);
+     for(let k=0;k<3;k++){
+       const x=p[k]/40;mesh.p.push(x);mesh.n.push(n[k]/l);
+       mesh.c.push(round(65535*limit(color[k])));
+       mesh.min[k]=min(mesh.min[k],x);mesh.max[k]=max(mesh.max[k],x);
+     }
+     mesh.c.push(65535);mesh.j.push(bone,0,0,0);mesh.w.push(255,0,0,0);
+     if(i&&j){
+       const d=first+j*(nx+1)+i,c=d-1,b=d-nx-1,a=b-1;
+       mesh.ix.push(...(reverse?[a,d,b,a,c,d]:[a,b,d,a,d,c]));
+     }
+   }
  }
- q(.3,44.85,7.15,.55,.3,.36,4,'boot',4);
+ const width=y=>7.66*(1-.12*limit((48-y)/6));
+ const front=(x,y)=>.65+6.84*max(.001,1-abs(x/width(y))**3-abs((y-49.64)/7.69)**3)**(1/3);
+ const skin=rgb(0xffefdb);
+ patch(80,44,4,(u,v)=>{
+   const a=tau*u,t=(v-.5)*PI,y=49.64+7.69*pow(sin(t),2/3),r=pow(cos(t),2/3);
+   return [width(y)*pow(sin(a),2/3)*r,y,.65+6.84*pow(cos(a),2/3)*r];
+ },(u,v,[x,y,z])=>{
+   const blush=Math.exp(-((abs(x)-4.48)**2+(y-46.08)**2*3)/2.1);
+   const light=.80+.21*limit(z/6.2)-.11*limit((y-49)/2)-.08*limit((44-y)/2);
+   return skin.map((c,i)=>c*(light-blush*[0,.16,.20][i]));
+ });
+ function panel(x,y,w,h,z,c,bone=6,tilt=0,corner=.16){
+   const base=rgb(c);
+   patch(16,10,bone,(u,v)=>{
+     const a=u*2-1,b=v*2-1;
+     const X=x+w*a*(1-corner*abs(b)**4),Y=y+h*b+tilt*a;
+     return [X,Y,front(X,Y)+z];
+   },(u,v)=>base.map(k=>k*(bone===6?.99-.1*v:1)));
+ }
+ for(const s of [-1,1]){
+   const x=s*3.5;
+   panel(x,48.03,2.01,1.87,.075,0xfffcf3,6,-s*.025,.22);
+   panel(x-.21*s,48,1.42,1.83,.127,0x57372b,6,0,.21);
+   const amber=rgb(0xe4a657),brown=rgb(0x65361e);
+   patch(16,10,6,(u,v)=>{
+     const X=x-.21*s+1.23*(2*u-1)*(1-.23*(2*v-1)**4),Y=46.36+3.26*v;
+     return [X,Y,front(X,Y)+.17];
+   },(u,v)=>amber.map((a,i)=>a+(brown[i]-a)*v));
+   panel(x-.2*s,48.12,.91,.22,.23,0x291c1b,6,0,.25);
+   panel(x-.84,48.85,.17,.18,.29,0xfff4d8);
+   panel(x,49.72,2.14,.35,.22,0x2b2024,6,-s*.12,.07);
+   panel(x+1.94*s,49.3,.18,.43,.21,0x2b2024);
+   panel(x-.19*s,50.73,1.38,.105,.12,0x987d67,4,-s*.2);
+ }
+ panel(.16,44.5,.48,.105,.075,0x87574a,4,-.055);
+ panel(-.12,45.76,.19,.09,.07,0xfff9e8,4);
+}
+function head(mesh){
+ portrait(mesh);
+ const {shape:q,finish}=sculpture(mesh,.65);
+ // A tapered cup below each horn, with a rolled rim and recessed concha.
+ for(const s of [-1,1]){
+   for(let i=0;i<12;i++){
+     const t=i/11,r=.87+1.07*sin(PI*t)-.66*t;
+     const y=48.1-2.45*t-.4*sin(PI*t),z=2.85-2.35*t;
+     q(s*(6.64+6.48*t),y,z,.92,r,1.18*r,2.6,(x,Y,Z)=>{
+       const u=(Y-y)/r;
+       if(Z>z+.15&&abs(u)<.53&&t>.18&&t<.91)return null;
+       return abs(u)<.52&&t>.18&&t<.92?'leather':u<-.6?'flax':'ivory';
+     },4);
+   }
+   q(s*7.6,46.9,4,1.13,1.48,1,3,'leather',4);
+   q(s*7.6,46.4,4.2,1.24,.37,1,3,'light',4);
+ }
  // Layered hair cap, staggered fringe, winged locks and a short nape.
  q(0,52,-1,8.8,7.55,8.15,2.65,(x,y,z)=>z>2&&y<50.7&&abs(x)<6.5?null:y<47?'shade':y<50?'flax':y>56?'snow':'ivory',4);
  for(const s of [-1,1]){
@@ -80,8 +145,8 @@ function head(mesh){
        2.9-2.45*t,2.5-2*t,1.84-t,3,t>.86?'flax':j===1?'snow':'ivory',4);
    }
    for(let j=0;j<3;j++)for(let h=0;h<8;h++)
-     q(s*(6.3+.72*h),53-3*j-.42*h+.07*max(0,h-4)**2,-1.8-j*.65,
-       2.1-h*.17,3-h*.35,5-h*.53,2.5,h>5?'flax':j===0?'snow':'ivory',4);
+     q(s*(6.3+.72*h),53-2.7*j-.42*h+.07*max(0,h-4)**2,-1.8-j*.65,
+       2.1-h*.17,3-h*.35,4.1-h*.47,2.5,h>5?'flax':j===0?'snow':'ivory',4);
    for(let h=0;h<9;h++)q(s*(6.5+.18*h),54-h*.98,4.2,2.2-h*.18,2.6-h*.23,2.45-h*.16,3,h>6?'flax':'ivory',4);
  }
  for(let j=-2;j<=2;j++)for(let k=0;k<=10;k++){
@@ -118,11 +183,26 @@ function body(mesh){
    q(s*5.9,2.4,5.75,1.8,.42,.56,4,'gold',base+2);
    q(s*7.25,35.1,0,2.28,4,2.16,3,'pants',base+4);
    q(s*10.4,29.4,0,2.36,4.1,2.06,3,'trim',base+5);
-   q(s*13.3,25.65,0,2.2,2.7,2.04,4,'boot',base+6);
-   q(s*14.9,23.6,0,1.98,2,1.85,4,'coal',base+7);
-   q(s*13,23.3,1.6,.89,1.29,1.1,4,'trim',base+7);
-   q(s*13.6,25.6,2.1,.65,.95,.4,4,'gold',base+6);
    finish();
+   // A closed wrist seam, four offset fingertips and an opposing thumb.
+   const glove=sculpture(mesh,.4),g=glove.shape;
+   const link=(x,y)=>{
+     const t=limit((26.32-y)/1.78);
+     return [[base+6,1-t],[base+7,t]];
+   };
+   g(s*12.47,26.35,0,1.82,1.42,1.97,4,'boot',base+6);
+   g(s*12.16,27.21,0,2.05,.44,2.07,5,'trim',base+6);
+   g(s*13.71,24.56,.07,1.38,1.88,1.87,3.6,'boot',link);
+   for(let k=0;k<4;k++){
+     const z=1.37-k*.87,y=22.91+[0,-.24,-.08,.38][k];
+     g(s*(14.32+.09*k),y,z,.77,1.3,.39,3.5,k%2?'coal':'trim',base+7);
+     g(s*(14.02+.09*k),y-.97,z,.64,.55,.39,3,'coal',base+7);
+   }
+   g(s*12.49,24.02,1.47,.64,1.12,.64,3,'trim',link);
+   g(s*12.16,23.42,1.65,.55,.63,.53,3,'coal',base+7);
+   for(const a of [-1,1])for(let n=-1;n<=1;n++)
+     g(s*(13.16+.4*n),25.61+.4*n*a,1.92,.23,.23,.28,4,'gold',link);
+   glove.finish();
  }
  head(mesh);
 }

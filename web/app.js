@@ -1,3 +1,5 @@
+import {playTools} from './mage/play-tools.js';
+import {chase} from './mage/camera.js';
 import {floorMap} from './leviatham/floorMap.js';
 import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
@@ -222,10 +224,11 @@ async function boot(){
   const pad=controls(()=>{
     walking=null;tap=null;setSpin(false);dome.ui.reset();$('action').value='';
   });
-  let rig={};
+  let rig={},equipment,followRig={};
   const frame=new C.Matrix4(),eyeOffset=new C.Cartesian3(),eyeWorld=new C.Cartesian3(),eyeGeo=new C.Cartographic();
   function eyeProbe(span,z){
-    C.Cartesian3.fromElements(-Math.sin(state.heading)*span,-Math.cos(state.heading)*span,z,eyeOffset);
+    const yaw=state.follow?.heading??state.heading;
+    C.Cartesian3.fromElements(-Math.sin(yaw)*span,-Math.cos(yaw)*span,z,eyeOffset);
     C.Matrix4.multiplyByPoint(frame,eyeOffset,eyeWorld);
     C.Cartographic.fromCartesian(eyeWorld,C.Ellipsoid.WGS84,eyeGeo);
     const lon=eyeGeo.longitude/rad,lat=eyeGeo.latitude/rad;
@@ -250,7 +253,7 @@ async function boot(){
     return {height,water,ceiling:cut?.ceiling};
   }
   function stopControls(){
-    keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
+    equipment?.cancel();keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
   }
   const terrainState=environment(C,scene,mat,state,field,ground,lakes.contains,(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
@@ -277,7 +280,7 @@ async function boot(){
     }
     state.heading-=dx*.006;
     if((dx||dy)&&dome.ui.rotate(dy))return;
-    state.tilt=clamp(state.tilt+dy*.23,-89.95,89.95);
+    state.tilt=state.map||state.range>playRange?clamp(state.tilt+dy*.23,-89.95,89.95):clamp(state.tilt+dy*.14,5,38);
   }
   function unboard(){
     if(!state.deck)return;
@@ -291,7 +294,7 @@ async function boot(){
     unboard();
     flight.toggle(false);
     dome.ui.reset();
-    stopControls();diveStart=false;state.body=locomotion();state.travel=0;state.walkZ=undefined;rig={};
+    stopControls();diveStart=false;state.body=locomotion();state.travel=0;state.walkZ=undefined;rig={};followRig={};
     delete state.map;state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   $('plus').onclick=()=>zoom(goal-.95);
@@ -311,6 +314,34 @@ async function boot(){
     menu.toggle();
   },ground);
   const wounds=combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,lakes,stepHeight,()=>{if(state.deck){Object.assign(state.deck,passenger(state.deck.offset));state.body=locomotion()}else go(state.lon,state.lat)});
+  equipment=playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field);
+  const {belt}=equipment;
+  const cameraButton=$('freeCamera');
+  cameraButton.onclick=()=>{flight.toggle(false);state.heading=state.travel??state.heading;state.tilt=15;followRig={}};
+  // Only the fauna and boss observation modes may detach from the player.
+  function follow(dt){
+    const q=state.deck;
+    if(followRig.deck!==q)followRig={deck:q,city:!!q};
+    const floor=q?.y??state.walkZ;
+    const lift=state.body.lift;
+    function blocked(x,y,z,r){
+      if(q){
+        const u=q.x+x,v=q.z-y,h=q.y+lift+z;
+        const room=boss.streets?.sample(u,v,q.y+lift,.2);
+        return room&&(room.height>h-r||room.ceiling<h+r||!!boss.streets.damage.contact(u,h,v,r,false));
+      }
+      if(!Number.isFinite(floor))return false;
+      const lat=state.lat+y/111195,lon=state.lon+x/(111195*Math.max(.001,Math.cos(state.lat*rad)));
+      const h=floor+lift+z;
+      if(stepHeight(lon,lat)>h-r&&!state.body.swimming)return true;
+      return !!flora.strike({lon,lat,z:h},r,false);
+    }
+    if(walking&&state.body.speed&&Number.isFinite(state.travel)){
+      const t=state.travel-state.heading;
+      state.heading+=Math.atan2(Math.sin(t),Math.cos(t))*(1-Math.exp(-dt*3.2));
+    }
+    return chase(followRig,dt,state.heading,state.tilt*rad,state.range,blocked,belt.tool.first);
+  }
   function boardCity(action){
     if(state.deck){unboard();if(menu.open)menu.toggle();return}
     if(boss.dead)return;
@@ -461,6 +492,7 @@ async function boot(){
   canvas.oncontextmenu=e=>e.preventDefault();
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
+    if(inGame()&&!e.ctrlKey&&!e.shiftKey){belt.wheel(e);return}
     const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
     if(state.free)flight.dolly(-delta);else zoom(goal+delta);
   },{passive:false});
@@ -470,12 +502,13 @@ async function boot(){
   };
   const inGame=()=>!state.free&&!state.map&&state.range<=playRange;
   canvas.onpointerdown=e=>{
-    if(inGame()&&e.button===0&&e.altKey){wounds.aim(e.clientX,e.clientY);e.preventDefault();return}
+    if(inGame()&&equipment.down(e)){tap=walking=null;return}
     canvas.setPointerCapture(e.pointerId);
     tap=!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   };
   canvas.onpointermove=e=>{
+    if(inGame()&&equipment.move(e))return;
     if(!pointers.has(e.pointerId))return;
     const [x,y,d]=gesture();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -491,7 +524,7 @@ async function boot(){
     else if(!tap)pan(state,state.heading+Math.atan2(-dx,dy),Math.hypot(dx,dy)*state.range/Math.max(innerWidth,innerHeight)*1.15);
   };
   canvas.onpointerup=e=>{
-    if(tap&&inGame()&&e.pointerType==='touch'&&wounds.aim(e.clientX,e.clientY))tap=null;
+    if(equipment.release(e))return;
     if(tap&&!state.free&&state.deck){
       walking=streetTap(C,state.deck,camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY)),state.body.lift);
     }else if(tap&&!state.free){
@@ -509,7 +542,10 @@ async function boot(){
     }
     pointers.delete(e.pointerId);tap=null;
   };
-  canvas.onpointercancel=canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);tap=null;};
+  canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+    if(belt.tool.pointer===e.pointerId)equipment.cancel();
+    pointers.delete(e.pointerId);tap=null;
+  };
   window.addEventListener('keydown',e=>{
     if(!studio.hidden){if(e.key==='Escape')viewer.close();return;}
     if(!$('mageView').hidden){
@@ -536,9 +572,8 @@ async function boot(){
       return;
     }
     const k=e.key.toLowerCase();
-    if(!e.repeat&&k==='f'){
-      e.preventDefault();flight.toggle(!state.free);return;
-    }
+    if(!e.repeat&&k==='f'){e.preventDefault();cameraButton.click();return}
+    if(!e.repeat&&inGame()&&/^[123]$/.test(k)){belt.select(+k-1);return}
     if(k==='h'&&!e.repeat){document.body.classList.toggle('clean');$('restoreSky').hidden=true;}
     if(k==='?'&&!e.repeat)$('help').click();
     if(k==='+'||k==='='||k==='-'){
@@ -558,7 +593,7 @@ async function boot(){
     const input=pad.read(),x=axis('d','a')+input.x,y=axis('w','s')+input.y;
     if(!state.map&&state.range<=playRange){
       if(state.dead)return false;
-      let strength=Math.hypot(x,y),direction=state.heading+Math.atan2(x,y),remaining;
+      let strength=Math.hypot(x,y),direction=(state.tool?.first?state.tool.yaw:state.heading)+Math.atan2(x,y),remaining;
       if(strength)walking=null;
       if(walking){
         const east=state.deck?walking.x-state.deck.x:wrap(walking.lon-state.lon)*Math.cos(state.lat*rad)*111195;
@@ -612,8 +647,10 @@ async function boot(){
       pad.read();
       if(playing&&!state.deck)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
+    equipment.begin(dt,playing&&!first&&!menu.open&&!help.open&&$('mageView').hidden&&studio.hidden);
     const moving=!menu.open&&!state.free&&!help.open&&move(dt);
     boss.locate(Date.now()+(state.deck?.offset||watching?.offset||0));boss.tracking=false;
+    state.follow=playing&&!first?follow(dt):null;
     if(state.deck){
       if(boss.streets)directory();
       boss.draw(state,dt);
@@ -633,9 +670,9 @@ async function boot(){
     const observer=state.free??state.map??state;
     $('travelHere').hidden=!state.map||!!state.free;
     pad.display(playing&&!first,state.body);
-    if(rotating&&!help.open)observer.heading+=dt*.34;
+    if(rotating&&!playing&&!help.open)observer.heading+=dt*.34;
     const view=dome.start(t);
-    const {lon,lat,heading}=observer;
+    const {lon,lat}=observer,heading=state.follow?.heading??observer.heading;
     const h=ground(lon,lat);
     if(state.free){
       const lake=lakes.contains(lon,lat);
@@ -679,16 +716,18 @@ async function boot(){
         }
         state.walkZ=supportHeight+(state.body.swimming&&!pond?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)-(state.body.depth||0)+(state.body.swimming&&water.height?0:state.body.bob||0);
       }
-      const target=(state.map?supportHeight:state.walkZ)+clamp((32-range)/16,0,1)*(.98+.35*state.body.lift);
-      // Third person orbits freely. Blend back to an above-ground view on the globe.
-      const pitch=cameraPitch(range,state.tilt+Math.max(0,12-state.tilt)*clamp((range-playRange)/120,0,1))*rad;
+      const target=(state.map?supportHeight:state.walkZ)+clamp((32-range)/16,0,1)*(1.86+.68*state.body.lift);
+      // The chase camera chooses a clear shoulder line before floor damping.
+      const pitch=state.follow?.pitch??cameraPitch(range,state.tilt+Math.max(0,12-state.tilt)*clamp((range-playRange)/120,0,1))*rad;
       let viewPitch=pitch;
       if(range<=3000){
         C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,0),C.Ellipsoid.WGS84,frame);
         const inside=!state.map&&passage(field.cuts,state,surface,state.walkZ);
         const immersed=!state.map&&state.body.swimming&&(state.body.depth||0)>0;
-        const span=immersed?range+(Math.min(range,8)-range)*clamp(state.body.depth*.45,0,1):range;
+        const span=immersed?range+(Math.min(range,8)-range)*clamp(state.body.depth*.45,0,1):(state.follow?.range??range);
         const divePitch=immersed?pitch+(Math.min(pitch,Math.max(.03,(state.body.depth-1.85)/span))-pitch)*clamp(state.body.depth*.65,0,1):pitch;
+        // A terrain tile can replace a provisional height by hundreds of metres.
+        if(Math.abs(target-rig.pivot)>7)rig={map:state.map};
         const shot=orbitCamera(rig,dt,target,span,divePitch,eyeProbe,!!inside);
         camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,shot.pivot),
           new C.HeadingPitchRange(heading,-shot.angle,shot.range));
@@ -700,6 +739,7 @@ async function boot(){
       if(!first&&view.elevation!==undefined&&range<26000)
         camera.lookUp((viewPitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
+    equipment.firstPerson();
     if(!state.deck)boss.draw(playing?state:null,dt);
     let eyeDepth=0,inPool=false;
     const geo=camera.positionCartographic;
@@ -751,9 +791,10 @@ async function boot(){
     // A detached view can evict the player's terrain tile. Retain her floor.
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,field.cell(state).heat<-.1);
+    equipment.finish(dt,hasModel);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
-    if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
+    if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!state.tool?.first&&!character.debug?.swimming&&!eyeDepth);
     terrainState.render(observer,floor);
     const count=cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
     if(frames++%3===0){
@@ -772,15 +813,6 @@ async function boot(){
           if(query.has('edificio'))visit(Number(query.get('edificio')));
         });
         else if(query.get('leviatham')==='1')requestAnimationFrame(()=>trackBoss(query.get('maniobra')));
-        else if(query.has('free'))requestAnimationFrame(()=>{
-          if(state.free)return;
-          flight.toggle(true);
-          // Reproducible viewpoint while Cesium refines the floor under the camera.
-          if(state.free&&query.has('altura'))Object.assign(state.free,{
-            lon:state.lon,lat:state.lat,heading:state.heading,pitch:number('pitch',0,-89,89)*rad,
-            initialAGL:number('altura',state.range,1.65,MAX)
-          });
-        });
       }
     }
   }
@@ -788,10 +820,10 @@ async function boot(){
   // Update even with no player input, after the whale and the camera move
   // and before Cesium collects opaque geometry and silhouette commands.
   scene.preRender.addEventListener(()=>{
-    if(state.deck)placeWindow(C,scene,mat.uniforms,state,state.walkZ,!!state.deck.focus&&!state.dead);
+    if(state.deck)placeWindow(C,scene,mat.uniforms,state,state.walkZ,!!state.deck.focus&&!state.dead&&!state.tool?.first);
   });
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={equipment,wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

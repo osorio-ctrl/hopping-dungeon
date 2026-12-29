@@ -104,5 +104,24 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
     cache.clear();
     debris.tick(dt,eye,[state,boss,...fauna.actors,...(boss.dead?[]:field.spirits||[])]);
   }
-  return {tick,land,aim,debris};
+  // Narrow phase uses the same per-voxel contacts as the injury system.
+  function weaponHit(q,r,v,sword){
+    const reach=sword?.62:.48,len=Math.hypot(...v)||1;
+    const impulse=v.map(t=>t*(sword?4:6)/len);
+    for(const a of fauna.actors){
+      if(a.dead||species[a.kind].body==='fungus')continue;
+      const limit=species[a.kind].size*2.5+1;
+      if(Math.abs(a.lat-q.lat)*111195>limit||Math.hypot(...offset(q,a))>limit)continue;
+      const frame=bodyFrame(a);
+      if(!frame||Math.abs(frame.anchor.z-q.z)>limit)continue;
+      const hit=contact(a,q,r);
+      if(hit){strike(a,...impulse,reach,Date.now(),hit);return true}
+    }
+    for(const a of field.spirits||[]){
+      if(!a.hp||Math.hypot(...offset(q,a))>a.size*1.5+1)continue;
+      const hit=contact(a,q,r);if(hit){wound(a,reach,hit);return true}
+    }
+    return false;
+  }
+  return {tick,land,aim,debris,weaponHit};
 }

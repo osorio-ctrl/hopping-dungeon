@@ -118,10 +118,13 @@ export function mage(C,scene,query,widget,inLake){
     if(state.deck?.frame)C.Matrix4.clone(state.deck.frame,frame);
     else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
-    const facing=rotationForTravel(travel,heading,action);
+    const tool=state.tool;
+    const look=tool?.id==='bow'?tool.yaw:tool?.id==='sword'?(state.follow?.heading??heading):travel;
+    const facing=rotationForTravel(look??heading,heading,action);
     C.Matrix3.fromRotationZ(facing,turn);
     C.Matrix4.multiplyByMatrix3(frame,turn,actor.modelMatrix);
     if(!actor.ready)return false;
+    if(tool?.first)actor.show=false;
     seat??=actor.getNode('Asiento');
     seat.show=action==='Sit';
     if(action!==active){active=action;clock=0}
@@ -131,6 +134,7 @@ export function mage(C,scene,query,widget,inLake){
     clock=(clock+dt*(body?.rate??1))%duration;
     debug=step(action,body?.phase??clock/duration,dt,state,facing,base,sample,air,null,body);
     bindMage(state,grid,height,facing,rig.palette(),scene.fragment);
+    debug.height=height;
     debug.swimming=action==='Swim'||!!state.body.swimming;
     return true;
   }

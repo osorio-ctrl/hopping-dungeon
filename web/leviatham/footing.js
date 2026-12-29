@@ -122,7 +122,8 @@ export function strideOnDeck(map,q,body,input,dt){
  return moved;
 }
 export function deckCamera(C,camera,boss,state,pitch){
- const q=state.deck,h=state.heading,range=state.range;
+ const q=state.deck,h=state.follow?.heading??state.heading,range=state.follow?.range??state.range;
+ pitch=state.follow?.pitch??pitch;
  const base=streetFrame(boss.spine,q.x,q.y,q.z);
  const V=C.Cartesian3,M=C.Matrix4;
  const transform=v=>V.fromArray(courseVector(boss.pose,v));
@@ -142,7 +143,7 @@ export function deckCamera(C,camera,boss,state,pitch){
  // The camera can orbit through the shell of a room. Do not retract the
  // boom at every chair, doorway or ceiling: the visibility pass cuts them out.
  const pivot=2.06+state.body.lift;
- const arm=max(range,2.79*camera.frustum.projectionMatrix[5]);
+ const arm=max(range,2.48*camera.frustum.projectionMatrix[5]);
  const focus=M.multiplyByTranslation(world,new V(0,0,pivot),new M());
  q.focus=M.getTranslation(focus,q.focus||new V());
  q.cameraHeight=pivot+arm*sin(pitch);
