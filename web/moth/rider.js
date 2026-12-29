@@ -1,5 +1,7 @@
 import {plus,minus,times,normal,norm,dot,cross} from './steps.js';
 import {limit,unit,mix,smooth} from './pilot.js';
+import {sample,support} from './grip.js';
+import {joint} from './paws.js';
 const {sin,cos,sqrt,exp}=Math;
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
 const transform=(B,v)=>plus(plus(times(B[0],v[0]),B[1],v[1]),B[2],v[2]);
@@ -26,7 +28,7 @@ export class Suspension{
    const acceleration=dt?times(minus(target,this.handV),1/dt):[0,0,0];
    this.handV=target;this.prev=p;
    const gust=[6*sin(t*1.74+p[1]*.22),3*cos(t*2.2+p[0]*.1),4*sin(t*.83+p[2]*.15)];
-   const flow=minus(times(gust,.18+.82*pilot.air),plus(pilot.velocity,target));
+   const flow=minus(times(gust,.18+.82*pilot.air),plus(pilot.windVelocity||pilot.velocity,target));
    this.wind=mix(this.wind,flow,1-exp(-7*dt));
    const force=plus(plus([0,-22,0],this.wind,.52),acceleration,-.1);
    if(!this.down)this.down=outside(unit(force),out,.42);
@@ -40,7 +42,7 @@ export class Suspension{
  }
 }
 
-// The inspection scale keeps the original Ruby mesh readable on a 14.4 km moth.
+// The inspection scale keeps the original Ruby mesh readable on both giant animals.
 export const scale=5.6;
 export function skeleton(data){
  const ids=data.skins[0].joints.slice(0,31);
@@ -50,23 +52,87 @@ export function skeleton(data){
  bones.forEach((v,i)=>rest[i]=i?plus(rest[parent[i]],v):v);
  const matrices=new Float32Array(41*16),dynamics=new Suspension();
  const P=[],A=[],locks=[];
- let front;
- function reset(){dynamics.reset();locks.length=0;front=null}
+ let lastUp,front,effort,active,tilt,probe,delay;
+ const pins=[];
+ function reset(){dynamics.reset();locks.length=0;pins.length=0;front=null;lastUp=null;effort=null;active=null;probe=null;delay=tilt=0}
+ reset();
+ // Reuse the material point while it stays reachable. A new foothold
+ // follows a lifted arc, leaving the opposite boot loaded until it lands.
+ function brace(i,scene,dt,n,goal,root,reach,free,allow){
+   if(!scene)return free;
+   const pin=pins[i]??={retry:0};
+   let target=pin.ref&&sample(pin.ref,scene).p;
+   const lost=!target||norm(minus(target,root))>reach+.02;
+   pin.retry-=dt;
+   if(lost){pin.ref=null;target=null}
+   if((lost||norm(minus(target,goal))>1.24)&&pin.retry<=0&&
+      (active===null||active===i)&&(allow||!pin.last)){
+     const ref=support(scene,goal,n,root,reach-.03);
+     pin.retry=ref ? .16 : .1;
+     if(ref){
+       pin.ref=ref;target=sample(ref,scene).p;
+       pin.from=pin.last||target;pin.phase=pin.last?0:1;
+     }
+   }
+   if(!target){
+     if(active===i)active=null;
+     pin.last=pin.last?mix(pin.last,free,1-exp(-16*dt)):free;
+     return pin.last;
+   }
+   pin.phase=Math.min(1,pin.phase+dt/(.11+.03*effort));
+   if(pin.phase<1){
+     active=i;
+     pin.last=plus(mix(pin.from,target,smooth(pin.phase)),n,.29*sin(Math.PI*pin.phase));
+   }else{
+     if(active===i)active=null;
+     pin.last=target;
+   }
+   return pin.last;
+ }
  function pose(grip,sim,dt,t){
    const {n,p,other,side,k}=grip;
    const hand=other?mix(p,other,smooth((k-.3)/.4)):p;
    const {down,flow,rate}=dynamics.step(dt,hand,n,sim,t);
-   const y=times(down,-1);
-   const z0=tangent(n,y);
+   // Chest and face point into the hold. Project head-up along the surface,
+   // letting the lower body swing independently of the hands.
+   const inward=times(n,-1);
+   const vertical=sim.basis.local(Y);
+   // Tangential drag resists the climb. Normal drag matters only if
+   // it pulls the rider off the surface. Gravity loads an overhang most.
+   const slope=dot(vertical,n),peel=Math.max(0,dot(flow,n));
+   const drag=norm(tangent(flow,n));
+   const load=limit(.09+.37*(1-slope)+.57*(drag/57)**2+.52*(peel/55)**2+.035*norm(rate),.08,1);
+   effort=effort==null?load:effort+(load-effort)*(1-exp(-dt*9));
+   let contacts=0;
+   const guideUp=unit(tangent(vertical,n),unit(tangent(Math.abs(n[2])>.85?X:Z,n)));
+   const desiredUp=unit(plus(tangent(times(down,-1),n),guideUp,.31),guideUp);
+   const previous=lastUp&&unit(tangent(lastUp,n),desiredUp);
+   const up=previous?unit(mix(previous,desiredUp,1-exp(-10*dt)),desiredUp):desiredUp;
+   lastUp=up;
+   // A single fur normal is often misleading at the brow. Probe below the
+   // hand and tilt the pelvis toward the actual profile underneath the boots.
+   if(grip.scene){
+     const below=plus(hand,up,-4.4);
+     delay-=dt;
+     if(delay<=0){
+       probe=support(grip.scene,below,n,hand,6);
+       delay=.105;
+     }
+     const depth=probe?dot(minus(below,sample(probe,grip.scene).p),n):0;
+     const target=limit(depth/4.4,-.24,.39);
+     tilt=front?tilt+(target-tilt)*(1-exp(-12*dt)):target;
+   }
+   const y=unit(plus(up,n,tilt));
+   const z0=unit(tangent(inward,y));
    const fallback=unit(tangent(Math.abs(y[2])>.85?X:Z,y));
-   const desired=unit(z0,front||fallback);
-   const z=front?unit(tangent(mix(front,desired,1-exp(-9*dt)),y),desired):desired;
+   const desired=unit(z0,fallback);
+   const z=front&&dot(front,desired)>.6?unit(tangent(mix(front,desired,1-exp(-14*dt)),y),desired):desired;
    const x=unit(cross(y,z)),B=[x,y,cross(x,y)];front=B[2];
    const speed=limit(norm(flow)/45,0,1.6);
    const stream=unit(flow,down);
    const limb=(origin,i)=>plus(origin,transform(B,bones[i]),scale);
    const offset=(a,b,c)=>transform(B,[scale*a,scale*b,scale*c]);
-   const shoulder=(s,target)=>minus(target,offset(.265*s,.218,-.139));
+   const shoulder=(s,target)=>minus(target,offset((-.055+.016*effort)*s,.174,.277-.05*effort));
    let spine=minus(shoulder(side,p),offset(.148*side,.196,0));
    if(other){
      // Bring the torso within reach of both hands before releasing the old one.
@@ -75,24 +141,39 @@ export function skeleton(data){
      const across=minus(a,b),axis=unit(across,x);
      const reach=scale*(norm(bones[12])+norm(bones[13])+norm(bones[14]));
      const slack=sqrt(Math.max(0,reach*reach-.25*dot(across,across)));
-     const bridge=plus(mix(a,b,.5),unit(tangent(plus(down,z,.6),axis),z),Math.min(1.45,slack*.98));
+     const bridge=plus(mix(a,b,.5),unit(tangent(plus(down,z,-1.4),axis),n),Math.min(1.45,slack*.98));
      spine=k<.5?mix(spine,bridge,smooth((k-.08)/.38)):mix(bridge,end,smooth((k-.54)/.38));
    }
    P[3]=spine;P[1]=minus(spine,offset(0,.183,0));P[0]=minus(P[1],offset(0,.583,0));
    P[4]=limb(spine,4);P[2]=limb(P[1],2);
    A[0]=A[1]=A[3]=B;
    A[2]=swing(B,[0,-1,0],plus(down,stream,.35*speed));
-   A[4]=swing(B,Z,plus(plus(z,y,.22),x,.16*side+.05*sin(2*t)));
+   A[4]=swing(B,Z,plus(plus(z,y,.12),x,.14*side+.05*sin(2*t)));
    for(const i of [5,6]){A[i]=A[4];P[i]=plus(P[4],transform(A[4],bones[i]),scale)}
    for(const s of [-1,1]){
      const j=s<0?7:19,a=j+4;
      P[a]=limb(spine,a);
      const free=unit(plus(plus(plus(down,x,s*(.38+.12*sin(t*2))),stream,speed*.62),z,.22));
      const loose=plus(P[a],free,.353*scale);
-     let goal=s===side?p:loose;
-     if(other){
-       goal=s===side?mix(p,loose,smooth((k-.54)/.46)):mix(loose,other,smooth(k/.46));
-     }
+     const arm=scale*(norm(bones[a+1])+norm(bones[a+2])+norm(bones[a+3]));
+     const reserve=plus(plus(P[a],offset(s*(.068+.046*effort),.13,.25)),tangent(stream,n),-.36*effort);
+     let goal;
+     if(s===side){
+       goal=p;
+       pins[a]={ref:grip.anchor,last:p,phase:1,retry:0};
+       if(other&&k>.54){
+         const move=smooth((k-.54)/.46);
+         goal=plus(mix(p,reserve,move),n,.32*sin(Math.PI*move));
+         pins[a]={last:goal,retry:0};
+       }
+     }else if(other){
+       const start=pins[a]?.ref?sample(pins[a].ref,grip.scene).p:pins[a]?.last||loose;
+       const move=smooth(k/.46);
+       goal=plus(mix(start,other,move),n,.39*sin(Math.PI*move));
+     }else if(effort>.24||pins[a]?.ref){
+       goal=brace(a,grip.scene,dt,n,reserve,P[a],arm,loose,true);
+     }else goal=loose;
+     if(other&&(active===a))active=null;
      // Two-link elbow with a short wrist extension, palm locked to the grip.
      const axis=unit(minus(goal,P[a])),l1=norm(bones[a+1])*scale;
      const l2=(norm(bones[a+2])+norm(bones[a+3]))*scale;
@@ -101,6 +182,9 @@ export function skeleton(data){
      const guide=unit(tangent(plus(times(x,s),z,-.47),axis),z);
      P[a+1]=plus(plus(P[a],axis,reach),guide,sqrt(Math.max(0,l1*l1-reach*reach)));
      P[a+3]=plus(P[a],axis,dist);
+     const ref=s===side?(!other||k<=.54)&&p:other?k>=.46&&other:
+       pins[a]?.ref&&pins[a].phase===1&&goal;
+     if(ref&&norm(minus(P[a+3],ref))<.003)contacts++;
      P[a+2]=mix(P[a+1],P[a+3],norm(bones[a+2])*scale/l2);
      for(let b=a;b<a+3;b++)A[b]=swing(B,bones[b+1],minus(P[b+1],P[b]));
      A[a+3]=A[a+2];
@@ -114,6 +198,23 @@ export function skeleton(data){
      }
      A[j+2]=A[j+3]=swing(B,[0,-1,0],calf);
      P[j+3]=plus(P[j+2],transform(A[j+2],bones[j+3]),scale);
+     if(grip.scene){
+       const toe=offset(...bones[j+3]),origin=plus(P[j],toe);
+       const upwind=times(tangent(stream,n),-.44*effort);
+       const stance=plus(plus(P[j],offset(s*(.086+.081*effort),-.388+.07*effort,.25)),upwind);
+       const l1=scale*norm(bones[j+1]),l2=scale*norm(bones[j+2]);
+       // During strong gusts move boots only around a double-hand transfer.
+       const allow=!other||effort<.61||k>.42&&k<.62||k>.94;
+       const tip=brace(j,grip.scene,dt,n,stance,origin,l1+l2,P[j+3],allow);
+       if(pins[j].ref||norm(minus(tip,P[j+3]))>.1){
+         const leg=joint(P[j],minus(tip,toe),plus(times(x,s),z,.42),l1,l2);
+         P[j+1]=leg.mid;P[j+2]=leg.end;
+         for(let b=j;b<=j+1;b++)A[b]=swing(B,bones[b+1],minus(P[b+1],P[b]));
+         A[j+2]=A[j+3]=B;
+         P[j+3]=plus(leg.end,toe);
+         if(pins[j].ref&&pins[j].phase===1&&norm(minus(P[j+3],tip))<.003)contacts++;
+       }
+     }
      const h=j+8;
      P[h]=plus(P[4],transform(A[4],bones[h]),scale);
      for(let b=h;b<h+3;b++){
@@ -133,7 +234,7 @@ export function skeleton(data){
      A[i].forEach((axis,c)=>matrices.set(times(axis,scale),o+c*4));
      matrices.set(minus(P[i],times(transform(A[i],rest[i]),scale)),o+12);matrices[o+15]=1;
    }
-   return {matrices,center:P[3],palm:P[side<0?14:26],second:P[side<0?26:14],wind:norm(flow)};
+   return {matrices,effort,contacts,feet:[P[10],P[22]],chest:B[2],gaze:A[4][2],center:P[3],palm:P[side<0?14:26],second:P[side<0?26:14],wind:norm(flow)};
  }
  return {pose,reset};
 }

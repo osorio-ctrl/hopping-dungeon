@@ -2,6 +2,7 @@ import {moth,varieties,buildMoth,boxes,dressLeg} from './model.js';
 import {habits,clean,idleUniforms} from './habits.js';
 import {wounds,mothOrgans} from './anatomy.js';
 import {rabbitView,coats} from './rabbit.js';
+import {Steering} from './steering.js';
 import {studio} from './studio.js';
 import {legs,legBounds,minus,plus,times,normal,rotate,cross,castBoxes,terrain,traverse} from './steps.js';
 import {renderer} from './render.js';
@@ -17,7 +18,6 @@ function viewer(){
    $('backMap').onclick=e=>{e.preventDefault();parent.postMessage({closeMage:true},'*')};
  }
  const draw=renderer(canvas);
- $('span').textContent=(moth.wingspan/1000).toLocaleString('es-ES')+' km';
  for(let i=1;i<=145;i++){
    const el=document.createElement('i');
    el.style.cssText='left:'+i*73.13%100+'%;top:'+i*i*7.782%100+'%;opacity:'+(i%8+1)/17+';transform:scale('+(i%4+1)/4+')';
@@ -25,7 +25,7 @@ function viewer(){
  }
  let mode=0,variant=0,model,pose,blocks,clock=0,start=0,paused=false,zoom=1,yaw=0,elev=0,face=false;
  let geometry,press,rabbit=false,hurt=false,inside=false;
- const injury=wounds();
+ const injury=wounds(),straight=new Steering().links;
  const flightDeck=studio(canvas,action,reset,scale);
  const markers=[...document.querySelectorAll('[data-mode]')];
  function choose(k){
@@ -71,7 +71,7 @@ function viewer(){
    $('entry').textContent='Bestiario de jefes  /  Presa 0'+(rabbit?2:1);
    $('species').textContent=rabbit?'‹ Polilla':'Conejo ›';
    $('go').textContent=rabbit?'Montar':'Pilotar';
-   $('span').textContent=rabbit?'300 m':'14,4 km';
+   $('span').textContent=(rabbit?300:moth.wingspan)+' m';
    $('measure').textContent=rabbit?' hasta el lomo':' de envergadura';
    canvas.setAttribute('aria-label',$('speciesName').textContent+' en 3D');
    const labels=rabbit?['Reposo','Brincar','Caminar','Rascarse','Comer','Aseo','Dormir']:['Extender','Volar','Caminar','Trepar','Posarse','Aseo','Dormir'];
@@ -132,7 +132,7 @@ function viewer(){
    const idle=habits(mode,t);
    const {body,angle}=ground?traverse(idle.rest?0:t,wall):{body:[0,0,0],angle:0};
    const height=manual?sim.position[1]:0;
-   const breath=.24*sin(clock*(idle.sleep?1.1:2.6))-idle.sleep*2.35-F*1.72*sin(clock*4.4-.65);
+   const breath=.24*sin(clock*(idle.sleep?1.1:2.6))-idle.sleep*3.85-F*1.72*sin(clock*4.4-.65);
    let footPose;
    // Substep foot planting even at 2x or when the frame rate drops.
    const pad=manual&&height<4?((o,v,d)=>v[1]<-.0001&&(-12-height-o[1])/v[1]>0&&(-12-height-o[1])/v[1]<=d?{point:plus(o,v,(-12-height-o[1])/v[1]),n:[0,1,0]}:null):null;
@@ -141,7 +141,7 @@ function viewer(){
      const lag=dt*(steps-i)/steps;
      const at=ground?traverse(idle.rest?0:t-lag,wall):{body,angle};
      const dy=ground&&!idle.rest?.24*sin((clock-lag)*2.6):breath;
-     footPose=pose(dt/steps,plus(at.body,rotate([0,dy,0],at.angle)),at.angle,ground?cast:pad,clock-lag);
+     footPose=pose(dt/steps,plus(at.body,rotate([0,dy,0],at.angle)),at.angle,ground?cast:pad,clock-lag,idle.sleep);
    }
    const g=boxes(),{box,data}=g,C=varieties[variant].palette;
    clean(footPose,body,idle);
@@ -165,17 +165,17 @@ function viewer(){
    const aspect=canvas.clientWidth/canvas.clientHeight;
    const rest=idle.rest;
    const a=yaw+(face?.46:mode===6?.32:wall?1.96:rest?.94:ground?.71:0);
-   const e=Math.max(-1.52,Math.min(1.52,elev+(face?.13:wall?.48:rest?.16:ground?.41:flying?.65:.93)));
+   const e=Math.max(-1.52,Math.min(1.52,elev+(face?.13:wall?.48:rest?.16+.21*idle.sleep:ground?.41:flying?.65:.93)));
    const eye=rotate([sin(a)*cos(e),sin(e),cos(a)*cos(e)],face?angle:0);
    const right=rotate([cos(a),0,-sin(a)],face?angle:0),up=normal(cross(eye,right));
    const r=inside?[28,35]:face?[24,30]:mode===6?[31,39]:wall?[60,60]:rest?[47.5,56]:ground?[45,55]:flying?[65,103]:[52,93];
    const compact=innerWidth<680&&innerHeight>510;
    const radius=zoom*Math.max(r[0]*(compact?1.58:1),r[1]/aspect);
-   const center=inside?[0,0,-3]:face?[0,4.5+breath,12]:mode===6?[0,3,8]:rest?[0,12,-12]:wall?[0,-2,-17]:ground?[0,-2,-9]:[0,0,-3];
+   const center=inside?[0,0,-3]:face?[0,4.5+breath,12]:mode===6?[0,3,8]:rest?[0,12-15*idle.sleep,-12]:wall?[0,-2,-17]:ground?[0,-2,-9]:[0,0,-3];
    const focus=plus(rotate(center,angle),up,radius*(compact?.04:0));
    const cam={right,eye,up,radius,focus,aspect};
    const state={clock,breath,flight:F,openPose:+(mode===0),habit:idleUniforms(idle),fold:rest?1:ground?.89:0,
-     perched:manual?1-F:+rest,pitch:angle,floorY:ground?2.1-body[1]:-100,wallZ:wall?90-body[2]:120,toes,guard};
+     perched:manual?1-F:+rest*(1-idle.sleep),sleep:idle.sleep,spine:sim?.spine.links||straight,isRabbit:0,pitch:angle,floorY:ground?2.1-body[1]:-100,wallZ:wall?90-body[2]:120,toes,guard};
    const scene={...state,model:geometry,legs:data};
    const rider=face&&flying?null:flightDeck.camera(cam,scene,dt,yaw,elev,zoom,paused);
    if(injury.count||inside){

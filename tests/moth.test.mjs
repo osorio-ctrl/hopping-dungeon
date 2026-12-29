@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {length} from '../web/leviatham/motion.js';
 import {buildMoth,moth,varieties,boxes,dressLeg} from '../web/moth/model.js';
 import {legs,castBoxes,terrain,traverse,minus,norm,plus,rotate} from '../web/moth/steps.js';
 
-test('Six different wing maps, four wings and the whale span in metres',()=>{
+test('Six different wing maps, four wings and a 300 m span in metres',()=>{
  const maps=new Set();
  for(let k=0;k<varieties.length;k++){
    const data=buildMoth(k);
@@ -19,7 +18,7 @@ test('Six different wing maps, four wings and the whale span in metres',()=>{
      left=Math.min(left,x-w/2);right=Math.max(right,x+w/2);
      wings.add(id*Math.sign(x));map.push(x,w,data[i+2]);
    }
-   assert.equal((right-left)*moth.metresPerUnit,length);
+   assert.equal((right-left)*moth.metresPerUnit,300);
    assert.equal(wings.size,4);assert.ok(hairs>1800);
    maps.add(JSON.stringify(map));
  }

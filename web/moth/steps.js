@@ -64,20 +64,20 @@ export function legs(){
    feet.push({s,i,group:(i===0)^(s>0),hip:[4.4*s,-3,1+5*i],toe:[s*(i?15:19),-13,1+13*i]});
  }
  let turn=0;
- return (dt,body,angle,cast,time)=>{
+ return (dt,body,angle,cast,time,sleep=0)=>{
    const local=v=>rotate(v,angle),up=local([0,1,0]),forward=local([0,0,1]);
    let moving=false;
    for(const f of feet){
      f.a=plus(body,local(f.hip));
-     const goal=plus(body,local(f.toe));
+     const goal=plus(body,local(mix(f.toe,[f.s*11,-9,2+f.i*10],sleep)));
      f.hit=cast&&foothold(f.a,goal,up,forward,cast);
      if(!f.hit){
        f.step=null;f.planted=false;
-       // Fold down and trail the feet aft, away from the beating wing roots.
-       const tucked=plus(body,local([f.s*(11-f.i),-12+Math.sin(time*3+f.i),f.i*9-13]));
+       const tucked=plus(body,local([f.s*(9-f.i),-10+Math.sin(time*3+f.i),f.i*9-5]));
        f.p=f.p?mix(f.p,tucked,1-Math.exp(-10*dt)):tucked;
        continue;
      }
+     if(sleep&&f.hit){f.step=null;f.planted=false}
      if(!f.planted){
        f.p=f.hit.point;f.n=f.hit.n;f.planted=true;
      }
@@ -99,9 +99,7 @@ export function legs(){
      }
    }
    return feet.map(f=>{
-     const pole=f.hit?[f.s,1,.7*f.i]:[f.s*.68,-.68,.54+.16*f.i];
-     f.pole=f.pole?mix(f.pole,pole,1-Math.exp(-12*dt)):pole;
-     const {knee,foot}=solve(f.a,f.p,local(f.pole));
+     const {knee,foot}=solve(f.a,f.p,local(mix([f.s,1,.7*f.i],[f.s,0,-1.18],sleep)));
      return {hip:f.a,knee,foot,n:f.n||up,contact:f.planted&&!f.step&&norm(minus(foot,f.p))<.00001};
    });
  };

@@ -10,7 +10,8 @@ layout(location=5) in vec3 c;
 layout(location=6) in vec4 pigment;
 uniform vec3 right,up,eye,focus;
 uniform float floorY,wallZ,perched;
-uniform vec3 guard,habit;
+uniform vec3 guard,habit,spine[7];
+uniform float sleep,isRabbit;
 uniform float radius,aspect,clock,flight,fold,pitch,breath,openPose;
 out vec3 color;
 out vec3 headPoint;
@@ -25,7 +26,7 @@ void main(){
  float ao=1.,t=clock,s=sign(origin.x);
  terrain=id==9||id==10?float(id-8):id==11?-1.:0.;
  if(id==1||id==2){
-   float rear=id==2?1.:0., x=abs(p.x)-4.;
+   float rear=id==2?1.:0., x=(abs(p.x)-3.)*(69.5/69.);
    // Keep one bending frame wherever the two wing sheets overlap.
    // Only the free trailing margin behind the last forewing row can lag.
    float delay=rear*mix(1.,smoothstep(12.,35.,-p.z),flight);
@@ -34,8 +35,12 @@ void main(){
    float angle=phase*(1.-fold);
    vec2 q=rot(angle)*vec2(x,p.y);
    float span=max(0.,.34*x+.34*(p.z-5.)+rear*2.);
-   vec3 folded=vec3(s*(3.+span),8.+p.y-.47*span-.041*x,6.-.81*x+.58*(p.z-5.));
-   p=mix(vec3(s*(4.+q.x),q.y,p.z),folded,fold);
+   vec3 folded=vec3(s*(2.5+span),8.6+p.y-.47*span-.041*x,6.-.81*x+.58*(p.z-5.));
+   // Settle into a low roof over the abdomen, with the distal edges
+   // resting clear of the ground even when the supporting legs fold.
+   vec3 asleep=vec3(s*(2.5+.82*span),max(-6.,8.6-.29*span-.104*x)+p.y,5.-.77*x+.55*(p.z-5.));
+   folded=mix(folded,asleep,sleep);
+   p=mix(vec3(s*(2.5+q.x),8.3+q.y,p.z),folded,fold);
    n.xy=rot(s*mix(angle,-.44,fold))*n.xy;
    if(perched>0.){
      float z=origin.z+1.012*c.z*corner.z-5.;
@@ -43,7 +48,7 @@ void main(){
      float rise=.46*x+(.64-.19*rear)*z;
      float open=.42+.045*sin(t*1.65-.28*rear)+rear*.17;
      vec2 sail=rot(-open)*vec2(-(origin.y+b.y*corner.y),rise);
-     p=mix(p,vec3(s*(5.6+sail.x),4.5+sail.y,4.-.81*x+.55*z),perched);
+     p=mix(p,vec3(s*(3.35+sail.x),7.2+sail.y,4.-.81*x+.55*z),perched);
      vec3 across=vec3(s*sin(open),cos(open),0.);
      vec3 dx=.46*across+vec3(0.,0.,-.81);
      vec3 dz=(.64-.19*rear)*across+vec3(0.,0.,.55);
@@ -55,7 +60,7 @@ void main(){
  }else if(id==3||id==7){
    float k=corner.x+.5;
    // The facial tuft follows the head rigidly, including during flight.
-   if(id==3||origin.z<14.8){
+   if(isRabbit<.5&&(id==3||origin.z<14.8)){
      p.z+=k*(.37*sin(t*3.+p.x*.31+p.z*.26)-flight*.65);
      p.y+=k*(.28*cos(t*2.+origin.z)+flight*.64*sin(t*4.4+p.x*.14));
    }
@@ -73,6 +78,12 @@ void main(){
    p.yz=rot(.046*sin(1.75*t)-.07-habit.x)*(p.yz-vec2(2,7))+vec2(2,7);
  }
  if(id<8){
+   if(isRabbit<.5&&id!=1&&id!=2){
+     int k=id>=4?0:int(clamp(floor(2.5-origin.z/8.),2.,6.));
+     vec3 joint=spine[k];
+     p.xz=joint.xy+rot(-joint.z)*(p.xz-vec2(0.,float(2-k)*8.));
+     n.xz=rot(-joint.z)*n.xz;
+   }
    p.y+=breath;
    // Folded tips lag the thorax until they clear the floor. Rotate the
    // entire sheet at its hinge so its rows stay joined through the turn.

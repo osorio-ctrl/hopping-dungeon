@@ -1,3 +1,4 @@
+import {warp} from './steering.js';
 import {pick,sample} from './grip.js';
 import {plus,rotate,minus} from './steps.js';
 
@@ -40,7 +41,7 @@ export function organ(g,p,r,c,step=1){
 }
 export function mothOrgans(g,state){
  const {breath,pitch,clock:t,habit}=state;
- const point=p=>rotate(plus(p,[0,breath,0]),pitch);
+ const point=p=>rotate(plus(warp(p,state.spine,p[2]>8?0:Math.min(6,Math.max(2,Math.round(2-p[2]/8)))),[0,breath,0]),pitch);
  const head=p=>point(plus(rotate(minus(p,[0,2,7]),-.07+.046*Math.sin(1.75*t)-habit[0]),[0,2,7]));
  const tube=(a,b,r,c)=>g.beam(point(a),point(b),r,r,c,11);
  organ(g,head([0,4,13]),[4,2.7,3],0xffb783,.82);

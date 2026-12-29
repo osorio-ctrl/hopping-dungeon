@@ -1,6 +1,7 @@
 import {plus,times,normal,cross,dot} from './steps.js';
 import {Pilot,tricks,night,limit,mix,unit} from './pilot.js';
 import {pick,Climber} from './grip.js';
+import {moth} from './model.js';
 import {Runner} from './bounds.js';
 import {skinRenderer} from './rider.js';
 
@@ -10,7 +11,7 @@ export function studio(canvas,action,orbit,scale){
  const keys=new Set(),climber=new Climber(),sky=night($('mist'));
  let pilot,manual=false,actor,loading,last,near=false,choosing=false,notice='',expiry=0;
  let chase,previous,view,rabbit=false;
- const actions={0:'Reposo',3:'Rascarse',4:'Comer',6:'Aseo',7:'Dormir'};
+ const actions={left:'Giro izquierdo',right:'Giro derecho',0:'Reposo',3:'Rascarse',4:'Comer',6:'Aseo',7:'Dormir'};
  function tip(text,duration=2800){notice=text;expiry=performance.now()+duration}
  function loadMage(){
    if(actor||loading)return;
@@ -111,7 +112,7 @@ export function studio(canvas,action,orbit,scale){
  function camera(cam,scene,dt,yaw,elev,zoom,paused){
    if(!pilot)return;
    const B=pilot.basis;
-   const angle=pilot.cameraYaw+(rabbit?.89:manual?1.04+pilot.air*1.79:.47)+yaw;
+   const angle=pilot.cameraYaw+(rabbit?.83:manual?1.04+pilot.air*1.79:.47)+yaw;
    const pitch=limit((manual?.33:.54)+elev,-1.52,1.52);
    let eye=B.local([sin(angle)*cos(pitch),sin(pitch),cos(angle)*cos(pitch)]);
    let right=B.local([cos(angle),0,-sin(angle)]);
@@ -129,6 +130,7 @@ export function studio(canvas,action,orbit,scale){
    last=scene;
    const grab=climber.step(scene,dt,axis('ArrowRight','ArrowLeft'),axis('ArrowUp','ArrowDown'),previous||{right,up});
    const rider=actor?.pose(grab,pilot,dt,scene.clock);
+   if(rider)climber.effort=rider.effort;
    if(near){
      const N=grab.n;
      // Keep the close camera on the exposed side of the attachment.
@@ -146,17 +148,17 @@ export function studio(canvas,action,orbit,scale){
    const flight=pilot.maneuver?.name;
    const label=flight?tricks[flight]:air===0?'Posada':air<1?(pilot.takeoff?'Despegando':'Aterrizando'):pilot.inverted?'Boca arriba':'Vuelo libre';
    const part=['Cuerpo','Ala anterior','Ala posterior','Pelaje','Cabeza','Antena','Cabeza','Pelaje','Pata'][grab.id];
-   $('instruments').textContent=label+'  ·  '+(pilot.position[1]*.1).toFixed(1).replace('.',',')+' km  ·  '+(pilot.speed*.1).toFixed(1).replace('.',',')+' km/s';
-   $('status').textContent=(rider?part+' · '+(grab.other?'Trepando':grab.side<0?'Mano derecha':'Mano izquierda'):'Cargando maga…');
+   $('instruments').textContent=label+'  ·  '+(pilot.position[1]*moth.metresPerUnit/1000).toFixed(1).replace('.',',')+' km  ·  '+(pilot.speed*moth.metresPerUnit/1000).toFixed(1).replace('.',',')+' km/s';
+   $('status').textContent=(rider?(grab.other?'Trepando':part)+' · '+rider.contacts+(rider.contacts===1?' apoyo':' apoyos')+' · Esfuerzo '+Math.round(100*rider.effort)+' %':'Cargando maga…');
    $('take').textContent=pilot.takeoff?'Aterrizar':'Despegar';
    $('hold').textContent=paused?'Seguir':'Pausa';
    $('flip').textContent=pilot.inverted?'Enderezar':'Invertir';
    if(rabbit){
      $('take').textContent='Saltar';$('flip').textContent='Comer';
-     const state=pilot.leap?'Salto':Math.abs(pilot.speed)>.6?'Carrera':actions[pilot.action];
+     const state=pilot.arc?actions[pilot.arc.sign>0?'left':'right']:pilot.leap?'Salto':Math.abs(pilot.speed)>.6?'Carrera':actions[pilot.action];
      $('instruments').textContent=state+' · '+Math.round(10*pilot.position[1])+' m · '+Math.round(10*Math.abs(pilot.speed))+' m/s';
    }
-   $('tips').textContent=performance.now()<expiry?notice:climber.blocked?'Sin pelo al alcance · Toca otro punto o pulsa ⌂':climber.to?'Cambiando de mano · '+climber.count+' pasos':
+   $('tips').textContent=performance.now()<expiry?notice:climber.blocked?'Sin apoyo al alcance · Toca otro punto o pulsa ⌂':climber.to?'Cambiando de mano · '+climber.count+' pasos':
      rabbit?'WASD mover · Espacio saltar · Flechas trepar · C cámara':'WASD volar · Q/E inclinar · Mayús acelerar · Flechas trepar · C cámara';
    return rider;
  }

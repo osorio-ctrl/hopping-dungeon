@@ -1,3 +1,5 @@
+import {pawRig} from './paws.js';
+import {warp,bendBoxes} from './steering.js';
 import {boxes} from './model.js';
 import {behavior} from './bounds.js';
 import {organ} from './anatomy.js';
@@ -27,7 +29,9 @@ function between(a,b){
 export function makeRabbit(k,t,m,inspect=false){
  const g=boxes(),C=coats[k].palette,I=axes();
  let seed=824,home;
- const skeleton=[];
+ const skeleton=[],rigs=[];
+ let begin=0;
+ const finish=i=>{bendBoxes(g.data,begin,g.data.length,m.links,i);begin=g.data.length};
  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
  // Constant topology within each animated part preserves the picked triangle.
  function oval(p,r,color,b=I,step=1,id=0){
@@ -69,26 +73,29 @@ export function makeRabbit(k,t,m,inspect=false){
  }
  oval(torso,[15,15,19],shade);
  fur(torso,[15,15,19],I,1020,shade,1.46);
+ finish(3);
  oval(chest,[13,13,12],(v,w)=>v<.07||w>.65?C[3]:C[2]);
  fur(chest,[13,13,12],I,450,(v,w)=>v<.1||w>.55?C[3]:C[2],1.52);
+ finish(1);
  const tail=[0,14+bob+1.4*sin(t*4)-4*push,-23];
  oval(tail,[5,5,5],C[3]);fur(tail,[5,5,5],I,150,C[3],1.8);
+ finish(5);
  for(const s of [-1,1]){
-   const hip=[s*10,13+bob-lean*.27,-10],shoulder=[s*7,14+bob+lean*.7,9];
-   const haunch=[s*10,11.7+bob-lean*.24+scratch*(s===flip?2:0),-9+push*-2];
+   const rig=pawRig(s,m);rigs.push(rig);
+   const {hip,shoulder,knee,hock,hind,elbow,wrist,fore,angle,tilt,scr}=rig;
+   const haunch=[s*10,11.7+bob-lean*.24+scr*1.4,-9+push*-2+scr*2];
    oval(haunch,[7.6,10,10.8],(v,w)=>v<-.64?C[4]:C[1],axes(0,.29-push*.7));
-   const hind=m.toe(s,true),fore=m.toe(s,false),scr=s===flip?scratch:0;
-   const hock=mix([s*11,5+m.air*22+4*push,-15-10*push+10*land],[s*16,6.7,6],scr);
-   const knee=mix([s*11,9+bob,-3-8*push],[s*14,13,1],scr);
-   limb(hip,knee,5.5,C[1]);limb(knee,hock,4.2,C[1]);limb(hock,hind,3,C[4]);
-   skeleton.push([plus(torso,[s*2,6,-7]),hip,knee,hock,hind]);
-   const bp=axes(-s*scr*.15,1.1*scr+.41*push);
+   limb(hip,knee,5.5,C[1]);limb(knee,hock,4.2,C[1]);limb(hock,hind,2.6,C[4]);
+   skeleton.push([plus(torso,[s*2,6,-7]),hip,knee,hock,hind].map(p=>warp(p,m.links,3)));
+   const bp=axes(0,-angle);
    oval(hind,[3.8,2,6.8],C[3],bp,1,8);
-   const elbow=mix(shoulder,fore,.56);elbow[2]-=3.2;elbow[0]+=s*(1.5+3*wash);
-   skeleton.push([plus(chest,[0,5,0]),shoulder,elbow,fore]);
-   limb(shoulder,elbow,3.6,C[2]);limb(elbow,fore,2.85,C[4]);
-   oval(fore,[3,2,4],C[3],axes(0,wash*1.25),.8,8);
-   for(let i=-1;i<=1;i++)oval(plus(fore,[i*1.54,-.42,3]),[.97,1.24,1.44],C[3],I,.65,8);
+   finish(3);
+   skeleton.push([plus(chest,[0,5,0]),shoulder,elbow,wrist].map(p=>warp(p,m.links,1)));
+   limb(shoulder,elbow,3.6,C[2]);limb(elbow,wrist,2.85,C[4]);
+   const hand=axes(0,-tilt);
+   oval(fore,[3,2,4],C[3],hand,.8,8);
+   for(let i=-1;i<=1;i++)oval(at(fore,hand,i*1.54,-.42,3),[.97,1.24,1.44],C[3],hand,.65,8);
+   finish(1);
  }
  const hb=axes(.16*scratch*flip+.03*sin(t*1.6),.27*eat+.13*sleep-.11*push+.13*land);
  const face=(x,y,z)=>at(H,hb,x,y,z);
@@ -129,15 +136,20 @@ export function makeRabbit(k,t,m,inspect=false){
  for(const s of [-1,1])g.beam(face(0,-4,13.02),face(s*1.38,-4.68,12.91),.26,.26,0x633838,0);
  home={j:g.data.length,tri:[1,3,5],u:.5,v:.5,sign:1};
  g.beam(face(0,4.1,9.45),face(0,4.5,11.39),.84,.8,C[4],3);
+ finish(0);
  if(inspect){
    rabbitOrgans(g,torso,H,lean,t);
+   if(m.links)for(let j=begin;j<g.data.length;j+=16){
+     const z=g.data[j+2];
+     bendBoxes(g.data,j,j+16,m.links,z>12?0:Math.min(5,Math.max(1,Math.round(2-z/8))));
+   }
    for(const chain of skeleton)for(let i=1;i<chain.length;i++){
      const a=chain[i-1],b=chain[i],w=2.2-i*.26;
      g.beam(a,b,w,w,0xffe2ac,11);
      g.box(b,w+1,w+1,w+1,0xffeac7,11);
    }
  }
- return {model:new Float32Array(g.data),home,face};
+ return {model:new Float32Array(g.data),home,rigs,face:(x,y,z)=>warp(face(x,y,z),m.links,0)};
 }
 
 function rabbitOrgans(g,p,h,lean,t){
@@ -193,8 +205,9 @@ export function rabbitView({draw,flightDeck,sim,mode,variant,t,clock,yaw,elev,fa
  const radius=zoom*(inside?Math.max(29,32/aspect):face?Math.max(21,22/aspect):Math.max(portrait?48:innerWidth<1250?43:37,39/aspect));
  const focus=inside?[0,14+22*m.air,2]:face?plus(m.head,[0,0,6]):[0,19+17*m.air-4*m.eat-3*m.sleep,1];
  const cam={eye,right,up,radius,aspect,focus};
- const state={clock,breath:0,flight:0,perched:0,pitch:0,guard:[0,0,0],fold:0,floorY:0,wallZ:99,openPose:0,habit:[0,0,0],
-   toes:[...m.toe(-1,true),...m.toe(1,true),...m.toe(-1,false),...m.toe(1,false),0,4,-10,0,4,8]};
+ const feet=creature.rigs.flatMap(r=>[...warp(r.hind,m.links,3),...warp(r.fore,m.links,1)]);
+ const state={clock,sleep:0,isRabbit:1,breath:0,flight:0,perched:0,pitch:0,guard:[0,0,0],fold:0,floorY:0,wallZ:99,openPose:0,habit:[0,0,0],
+   toes:[...feet,0,4,-10,0,4,8]};
  const scene={...creature,...state,rabbit:true,legs:[],motion:m};
  const rider=flightDeck.camera(cam,scene,dt,yaw,elev,zoom,paused);
  draw(creature.model,new Float32Array(g.data),{...state,...cam,...injury.update(scene,cam,inside)});

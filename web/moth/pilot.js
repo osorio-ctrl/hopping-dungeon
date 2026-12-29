@@ -1,3 +1,7 @@
+import {Steering} from './steering.js';
+import {speeds} from '../leviatham/flight.js';
+import {moth} from './model.js';
+export const cruise=1.2*Math.max(...Object.values(speeds))/moth.metresPerUnit;
 import {plus,minus,times,normal,norm,dot,cross,rotate} from './steps.js';
 const {sin,cos,exp,PI}=Math;
 export const limit=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -14,7 +18,9 @@ export const tricks={left:'Giro izquierdo',right:'Giro derecho',bankL:'Inclinar 
 
 export class Pilot{
  constructor(air=false){
-   this.power=air?1:0;this.takeoff=air;this.speed=air?38:0;
+   this.spine=new Steering(11);
+   this.course=0;this.windVelocity=[0,0,0];this.skyPosition=[0,0,0];
+   this.power=air?1:0;this.takeoff=air;this.speed=air?cruise:0;
    this.position=[0,air?145:0,0];this.velocity=[0,0,0];
    this.yaw=this.pitch=this.roll=this.lean=this.turn=this.nose=this.cameraYaw=0;
    this.basis=frame();this.inverted=false;this.alt=145;
@@ -49,15 +55,21 @@ export class Pilot{
      if(t>=1){this.maneuver=null;roll=this.inverted?PI:0;loop=0}
    }
    this.turn+=(steer*air-this.turn)*lag(4);
-   this.yaw+=dt*this.turn*1.1;
+   this.course+=dt*this.turn*1.1;
+   this.spine.step(dt,this.course);
+   this.yaw=this.spine.yaw;
    this.cameraYaw+=(this.yaw-this.cameraYaw)*lag(2.25);
    this.lean+=(limit(this.turn*.78+bank*air,-1.47,1.47)-this.lean)*lag(4.8);
    this.nose+=(nose*air-this.nose)*lag(3.8);
    this.roll=m?roll:this.roll+(roll-this.roll)*lag(4);
    this.pitch=loop+this.nose+.32*sin(PI*air)*(this.takeoff?1:-1);
    this.basis=frame(this.yaw,this.pitch,this.lean+this.roll);
-   this.speed+=((axis.boost?76:38)*air-this.speed)*lag(3.6);
+   this.speed+=((axis.boost?2:1)*cruise*air-this.speed)*lag(3.6);
    this.velocity=times(this.basis.f,this.speed);
+   // Distant particles use parallax. Scale aerodynamic response separately
+   // so that the suspension remains stable at supersonic travel speeds.
+   this.windVelocity=times(this.velocity,55/cruise);
+   this.skyPosition=plus(this.skyPosition,this.windVelocity,dt*2.7);
    this.alt=Math.max(48,this.alt+dt*this.velocity[1]);
    if(!this.takeoff&&air===0){this.alt=145;this.speed=0}
 
@@ -81,7 +93,8 @@ export function night(canvas){
    const grad=ctx.createLinearGradient(0,0,0,H);
    grad.addColorStop(0,'#141025');grad.addColorStop(.63,'#393357');grad.addColorStop(1,'#915675');
    ctx.globalAlpha=.75;ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
-   const origin=plus(p.position,p.basis.world(cam.focus));
+   const drift=p.windVelocity||p.velocity;
+   const origin=plus(p.skyPosition||p.position,p.basis.world(cam.focus));
    for(let i=0;i<dust.length;i++){
      const v=dust[i].map((x,k)=>{const d=x-origin[k];return d-680*Math.round(d/680)});
      const z=dot(v,eye),d=cam.radius*3-z;
@@ -93,7 +106,7 @@ export function night(canvas){
      ctx.fillStyle=i%6?'#cec7f8':'#ffe5a6';ctx.fillRect(x,y,sz,sz);
      if(p.speed>2){
        ctx.beginPath();ctx.moveTo(x,y);
-       ctx.lineTo(x+dot(p.velocity,r)*scale*.04,y-dot(p.velocity,up)*scale*.04);
+       ctx.lineTo(x+dot(drift,r)*scale*.04,y-dot(drift,up)*scale*.04);
        ctx.strokeStyle='#d7e9ff75';ctx.stroke();
      }
    }

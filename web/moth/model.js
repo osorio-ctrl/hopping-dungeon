@@ -1,9 +1,8 @@
-import {whaleLength} from '../leviatham/scale.js';
 import {plus,minus,times,normal,cross} from './steps.js';
 
 export const moth={
  id:'polilla-gigante', name:'Polilla gigante', predator:'leviatham-lechuza',
- preyOrder:1, wingspan:whaleLength, metresPerUnit:whaleLength/144
+ preyOrder:1, wingspan:300, metresPerUnit:300/144
 };
 // Border, shadow, main field, silk, accent, eye, thorax, mane.
 export const varieties=[
