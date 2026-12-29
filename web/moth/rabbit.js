@@ -206,7 +206,7 @@ export function rabbitView({draw,flightDeck,sim,mode,variant,t,clock,yaw,elev,fa
  const focus=inside?[0,14+22*m.air,2]:face?plus(m.head,[0,0,6]):[0,19+17*m.air-4*m.eat-3*m.sleep,1];
  const cam={eye,right,up,radius,aspect,focus};
  const feet=creature.rigs.flatMap(r=>[...warp(r.hind,m.links,3),...warp(r.fore,m.links,1)]);
- const state={clock,sleep:0,isRabbit:1,breath:0,flight:0,perched:0,pitch:0,guard:[0,0,0],fold:0,floorY:0,wallZ:99,openPose:0,habit:[0,0,0],
+ const state={clock,sleep:0,isRabbit:1,breath:0,flight:0,perched:0,pitch:0,fold:0,floorY:0,wallZ:99,openPose:0,habit:[0,0,0],
    toes:[...feet,0,4,-10,0,4,8]};
  const scene={...creature,...state,rabbit:true,legs:[],motion:m};
  const rider=flightDeck.camera(cam,scene,dt,yaw,elev,zoom,paused);

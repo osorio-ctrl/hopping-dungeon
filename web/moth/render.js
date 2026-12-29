@@ -10,7 +10,9 @@ layout(location=5) in vec3 c;
 layout(location=6) in vec4 pigment;
 uniform vec3 right,up,eye,focus;
 uniform float floorY,wallZ,perched;
-uniform vec3 guard,habit,spine[7];
+uniform vec3 habit,frames[28];
+uniform bool wingPass;
+flat out int leg;
 uniform float sleep,isRabbit;
 uniform float radius,aspect,clock,flight,fold,pitch,breath,openPose;
 out vec3 color;
@@ -18,8 +20,13 @@ out vec3 headPoint;
 out vec3 pos;
 flat out float terrain;
 mat2 rot(float t){float x=cos(t),y=sin(t);return mat2(x,y,-y,x);}
+mat3 basis(int i){return mat3(frames[4*i],frames[4*i+1],frames[4*i+2]);}
+vec3 bend(vec3 p,int i){
+ return frames[4*i+3]+basis(i)*(p-vec3(0.,0.,float(2-i)*8.));
+}
 void main(){
  int id=int(pigment.w+.5);
+ leg=id==8&&isRabbit<.5?1:0;
  vec3 p=origin+mat3(a,b,c)*corner;
  vec3 n=normalize(mat3(normalize(a),normalize(b),normalize(c))*face);
  headPoint=id==4?p:vec3(0.);
@@ -79,10 +86,10 @@ void main(){
  }
  if(id<8){
    if(isRabbit<.5&&id!=1&&id!=2){
-     int k=id>=4?0:int(clamp(floor(2.5-origin.z/8.),2.,6.));
-     vec3 joint=spine[k];
-     p.xz=joint.xy+rot(-joint.z)*(p.xz-vec2(0.,float(2-k)*8.));
-     n.xz=rot(-joint.z)*n.xz;
+     float link=id>=4?0.:clamp(2.-p.z/8.,1.,6.);
+     int i=int(link),j=min(6,i+1);
+     p=mix(bend(p,i),bend(p,j),fract(link));
+     n=normalize(mix(basis(i)*n,basis(j)*n,fract(link)));
    }
    p.y+=breath;
    // Folded tips lag the thorax until they clear the floor. Rotate the
@@ -98,16 +105,13 @@ void main(){
    p.yz=rot(-tilt)*p.yz;
    n.yz=rot(-tilt)*n.yz;
    if(id==5)p.z=min(p.z,wallZ);
-   // In the thorax frame both skins must clear all six legs. Keep the
-   // front sheet above the hind sheet and fade the lift toward the tips.
-   if(id==1||id==2){
-     vec2 local=rot(pitch)*p.yz;
-     float edge=max(abs(p.x)-guard.x,abs(local.y)-guard.z);
-     float floorH=guard.y;
-     float h=local.x-(origin.y+b.y*corner.y);
-     local.x+=(1.-smoothstep(0.,24.,edge))*max(0.,floorH+1.7-h);
-     p.yz=rot(-pitch)*local;
-   }
+ }
+ // Look up from beneath the animal to capture the nearest wing surface.
+ // This pass never changes the flight pose or any leg target.
+ if(wingPass){
+   vec2 local=rot(pitch)*p.yz;
+   gl_Position=vec4(p.x,local.y,local.x,40.);
+   pos=p;return;
  }
  vec3 v=p-focus;
  float d=dot(v,eye);
@@ -126,6 +130,9 @@ precision highp float;
 in vec3 color;
 in vec3 headPoint;
 in vec3 pos;
+flat in int leg;
+uniform bool wingPass;
+uniform highp sampler2D wingDepth;
 flat in float terrain;
 uniform vec3 toes[6],holes[8];
 uniform float cutRadius,inside;
@@ -134,6 +141,14 @@ uniform float pitch;
 uniform vec3 eye;
 out vec4 outColor;
 void main(){
+ if(wingPass){outColor=vec4(0.);return;}
+ if(leg==1){
+   float y=pos.y*cos(pitch)-pos.z*sin(pitch);
+   float z=pos.z*cos(pitch)+pos.y*sin(pitch);
+   vec2 uv=vec2(pos.x,z)/80.+.5;
+   float underside=texture(wingDepth,uv).r*80.-40.;
+   if(y>=underside-.025)discard;
+ }
  vec3 rgb=color;
  if(terrain==0.){
    if(inside>.5)discard;
@@ -200,17 +215,29 @@ export function renderer(canvas){
    gl.bindBuffer(gl.ARRAY_BUFFER,buf);
    for(let i=0;i<5;i++)attrib(i+2,i===4?4:3,16,i*3,1);
    let count=0;
-   return data=>{
+   return (data,limit)=>{
      gl.bindVertexArray(vao);
      if(data){
        gl.bindBuffer(gl.ARRAY_BUFFER,buf);
        gl.bufferData(gl.ARRAY_BUFFER,data,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);count=data.length/16;
      }
-     gl.drawArraysInstanced(gl.TRIANGLES,0,36,count);
+     gl.drawArraysInstanced(gl.TRIANGLES,0,36,limit??count);
    };
  }
  const still=stream(false),motion=stream(true);
  const locations=new Map();
+ const pass=gl.getUniformLocation(program,'wingPass');
+ const size=768,mask=gl.createFramebuffer(),depth=gl.createTexture();
+ gl.bindTexture(gl.TEXTURE_2D,depth);
+ gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,size,size);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,mask);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth,0);
+ gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
+ if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('No se pudo preparar la máscara de alas.');
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ let wings=0;
  return (model,extra,uniforms)=>{
    gl.useProgram(program);
    const scale=Math.min(2,devicePixelRatio,2100/canvas.clientWidth);
@@ -223,6 +250,23 @@ export function renderer(canvas){
      if(name==='impacts')gl.uniform1i(u,value);
      else if(typeof value==='number')gl.uniform1f(u,value);else gl.uniform3fv(u,value);
    }
+   if(model){
+     // buildMoth packs both wing pairs before the coat, once per variant.
+     wings=0;
+     while(model[wings*16+15]===1||model[wings*16+15]===2)wings++;
+   }
+   gl.activeTexture(gl.TEXTURE0);
+   if(!uniforms.isRabbit&&wings){
+     gl.bindTexture(gl.TEXTURE_2D,null);
+     gl.bindFramebuffer(gl.FRAMEBUFFER,mask);
+     gl.viewport(0,0,size,size);gl.clear(gl.DEPTH_BUFFER_BIT);
+     gl.disable(gl.CULL_FACE);gl.uniform1i(pass,1);
+     still(model,wings);
+     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+     gl.viewport(0,0,w,h);gl.enable(gl.CULL_FACE);gl.uniform1i(pass,0);
+     model=null;
+   }
+   gl.bindTexture(gl.TEXTURE_2D,depth);
    still(model);motion(new Float32Array(extra));
  };
 }

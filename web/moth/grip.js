@@ -1,5 +1,5 @@
 import {plus,minus,times,normal,norm,dot,cross,rotate} from './steps.js';
-import {warp} from './steering.js';
+import {warp,bendMoth} from './steering.js';
 import {mix,smooth,unit} from './pilot.js';
 const {sin,cos,abs,sign}=Math;
 const corners=Array.from({length:8},(_,i)=>[i&1,(i>>1)&1,i>>2].map(k=>k-.5));
@@ -28,17 +28,12 @@ export function vertex(data,j,index,state){
    const d=data[j+2]+1.012*data[j+11]*c-5;
    const rise=.46*r+(.64-.19*rear)*d,o=.42+.045*sin(t*1.65-.28*rear)+rear*.17;
    const folded=[s*(3.35-y*cos(o)+rise*sin(o)),7.2+y*sin(o)+rise*cos(o),4-.81*r+.55*d];
-   const core=y;
    const span=Math.max(0,.34*r+.34*(z-5)+rear*2);
    const low=mix([s*(2.5+span),8.6+y-.47*span-.041*r,6-.81*r+.58*(z-5)],
      [s*(2.5+.82*span),Math.max(-6,8.6-.29*span-.104*r)+y,5-.77*r+.55*(z-5)],state.sleep||0);
    [x,y,z]=mix(mix(spread,low,fold),folded,state.perched);
    const pitch=state.pitch||0,tilt=Math.min(pitch,1.570796*Math.min(1,Math.max(0,(-(state.floorY??-100)-9)/60)));
-   [x,y,z]=rotate([x,y+state.breath,z],tilt-pitch);
-   const [gx,gy,gz]=state.guard;
-   const edge=Math.max(abs(x)-gx,abs(z)-gz);
-   y+=(1-smooth(edge/24))*Math.max(0,gy+1.7-(y-core));
-   return rotate([x,y,z],pitch);
+   return rotate([x,y+state.breath,z],tilt);
  }else if(id===3||id===7){
    if(id===3||data[j+2]<14.8){
      z+=(a+.5)*(.37*sin(t*3+x*.31+z*.26)-F*.65);
@@ -58,7 +53,7 @@ export function vertex(data,j,index,state){
    y=v[1]+2;z=v[2]+7;
  }
  const k=id>=4?0:Math.min(6,Math.max(2,Math.floor(2.5-data[j+2]/8)));
- const v=warp([x,y,z],state.spine,k);
+ const v=state.frames?bendMoth([x,y,z],state.frames,id>=4):warp([x,y,z],state.spine,k);
  return rotate([v[0],v[1]+state.breath,v[2]],state.pitch||0);
 }
 
@@ -118,7 +113,7 @@ export function nextTuft(scene,from,dir){
    if(leg&&id!==8)continue;
    if(leg?Math.hypot(model[j+6],model[j+7],model[j+8])>.9:id!==3&&id!==7)continue;
    const root=[model[j],model[j+1]+(leg?0:scene.breath),model[j+2]];
-   if(norm(minus(root,from.p))>(scene.spine?24:8))continue;
+   if(norm(minus(root,from.p))>(scene.frames||scene.spine?24:8))continue;
    const g={j,leg,tri:[1,3,5],u:.5,v:.5,sign:1};
    const {p,n}=sample(g,scene),d=minus(p,from.p),r=norm(d),advance=dot(d,dir);
    if(r>(from.id===undefined?5:2.56)||advance<.45||dot(from.n,n)<-.15)continue;
@@ -129,6 +124,11 @@ export function nextTuft(scene,from,dir){
 }
 export function startGrip(scene){
  if(scene.rabbit)return scene.home;
+ if(scene.frames){
+   const n=bendMoth([0,0,1],scene.frames,true,true);
+   const p=plus(bendMoth([0,6.5,18],scene.frames,true),[0,scene.breath,0]);
+   return nextTuft(scene,{p,n},n);
+ }
  const n=warp([0,0,1],scene.spine,0,true);
  return nextTuft(scene,{p:warp([0,6.5+scene.breath,18],scene.spine,0),n},n);
 }
@@ -145,7 +145,7 @@ export function support(scene,goal,n,root,reach,advance=null){
      const id=data[j+15];
      if(id>8)continue;
      const wing=!scene.rabbit&&(id===1||id===2);
-     if(wing&&!scene.guard)continue;
+     if(wing&&scene.perched===undefined)continue;
      const pad=3+1.8*Math.sqrt(data[j+3]**2+data[j+4]**2+data[j+5]**2+
        data[j+6]**2+data[j+7]**2+data[j+8]**2+data[j+9]**2+data[j+10]**2+data[j+11]**2);
      if(!wing){

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildMoth,boxes,dressLeg,varieties} from '../web/moth/model.js';
-import {legs,legBounds,terrain,castBoxes,traverse,plus,minus,rotate,norm,dot} from '../web/moth/steps.js';
+import {buildMoth} from '../web/moth/model.js';
+import {MothBack,bendMoth} from '../web/moth/steering.js';
+import {minus,norm,dot} from '../web/moth/steps.js';
 import {Pilot,tricks} from '../web/moth/pilot.js';
 import {vertex,pick,sample,Climber} from '../web/moth/grip.js';
 import {skeleton} from '../web/moth/rider.js';
@@ -13,41 +14,44 @@ function rig(){
  const buf=readFileSync(new URL('../web/mage/maga.glb',import.meta.url));
  return skeleton(JSON.parse(buf.subarray(20,20+buf.readUInt32LE(12))));
 }
-test('The wing boxes clear every dressed leg through walking, wall transitions and flight',()=>{
- for(const mode of ['walk','cliff','rest','launch','flight','land']){
-   const wall=mode==='cliff',ground=['cliff','rest','walk'].includes(mode);
-   const pose=legs(),rocks=terrain(wall),cast=(...args)=>castBoxes(rocks,...args);
-   for(let i=0;i<=60;i++){
-     const clock=ground?i*.26:i*.05;
-     const flight=ground?0:mode==='flight'?1:mode==='launch'?i/60:1-i/60;
-     const {body,angle:pitch}=ground?traverse(mode==='rest'?0:clock,wall):{body:[0,0,0],angle:0};
-     const breath=.24*Math.sin(clock*2.6)-flight*1.72*Math.sin(clock*4.4-.65);
-     const g=boxes(),h=flight*145;
-     const pad=(o,v,d)=>v[1]<0&&(-12-h-o[1])/v[1]<=d?{point:plus(o,v,(-12-h-o[1])/v[1]),n:[0,1,0]}:null;
-     const feet=pose(ground?.26:.05,plus(body,rotate([0,breath,0],pitch)),pitch,ground?cast:h<4?pad:null,clock);
-     for(const f of feet)dressLeg(g,minus(f.hip,body),minus(f.knee,body),minus(f.foot,body),f.n,varieties[0].palette);
-     const guard=legBounds(g.data,pitch);
-     const state={clock,breath,flight,pitch,guard,perched:ground?+(mode==='rest'):1-flight,
-       fold:ground?.89:0,floorY:ground?2.1-body[1]:-100};
-     const [X,Y,Z]=guard;
-     let count=0;
-     for(let j=0;j<model.length;j+=16){
-       if(![1,2].includes(model[j+15]))continue;
-       let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,minY=Infinity;
-       for(let k=0;k<8;k++){
-         const [x,y,z]=rotate(vertex(model,j,k,state),-pitch);
-         minX=Math.min(x,minX);maxX=Math.max(x,maxX);minZ=Math.min(z,minZ);maxZ=Math.max(z,maxZ);
-         minY=Math.min(minY,y);
-       }
-       if(minX>X-7||maxX<7-X||minZ>Z-7||maxZ<7-Z)continue;
-       count++;assert.ok(minY>Y,mode+' '+i+' wing '+j+' clearance '+(minY-Y));
-     }
-     assert.ok(count>0);
+test('The dorsal hinge completes its downstroke regardless of where the legs are',()=>{
+ const state={flight:1,breath:0,pitch:0,perched:0,fold:0};
+ let crossings=0;
+ for(let j=0;j<model.length;j+=16){
+   if(model[j+15]!==1||Math.abs(model[j])>25)continue;
+   const x=model[j]+model[j+3]*.5,y=model[j+1]+model[j+7]*.5;
+   const r=(Math.abs(x)-3)*69.5/69;
+   for(let i=0;i<240;i++){
+     const t=state.clock=i/60;
+     const angle=.11+.055*Math.sin(t*1.8)+.59*Math.sin(t*4.4-r*.012)+.19;
+     const pt=vertex(model,j,7,state);
+     assert.ok(Math.abs(pt[1]-(8.3+r*Math.sin(angle)+y*Math.cos(angle)))<1e-6);
+     if(pt[1]<4)crossings++;
    }
  }
+ assert.ok(crossings>0);
+});
+test('The wing hinge stays on the thorax while the abdomen flexes in three axes',()=>{
+ const pilot=new Pilot(true),back=new MothBack();
+ let sway=0,wave=0,twist=0;
+ for(let i=0;i<400;i++){
+   if(i===150)pilot.command('loop');
+   pilot.step(1/60,{...neutral,turn:i<120?1:0,bank:i<120?.5:0});
+   const frames=back.step(1/60,i/60,pilot);
+   assert.deepEqual(bendMoth([0,0,0],frames),[0,0,0]);
+   for(let k=1;k<7;k++){
+     const a=12*k+9;
+     assert.ok(Math.abs(norm(minus(frames.slice(a,a+3),frames.slice(a-12,a-9)))-8)<.00001);
+   }
+   const end=bendMoth([0,0,-28],frames);
+   sway=Math.max(sway,Math.abs(end[0]));wave=Math.max(wave,Math.abs(end[1]));
+   twist=Math.max(twist,Math.abs(frames[73]));
+   assert.ok(frames.every(Number.isFinite));
+ }
+ assert.ok(sway>6&&wave>4&&twist>.2);
 });
 test('A picked triangle follows the moving wing and stays under the hand',()=>{
- const s={model,legs:[],guard:[22,2,24],flight:1,perched:0,clock:0,breath:0};
+ const s={model,legs:[],flight:1,perched:0,clock:0,breath:0};
  const cam={...camera,eye:[0,1,0],up:[0,0,-1]};
  const g=pick(s,cam,.52,-.12);
  assert.ok(g);

@@ -2,9 +2,9 @@ import {moth,varieties,buildMoth,boxes,dressLeg} from './model.js';
 import {habits,clean,idleUniforms} from './habits.js';
 import {wounds,mothOrgans} from './anatomy.js';
 import {rabbitView,coats} from './rabbit.js';
-import {Steering} from './steering.js';
+import {MothBack} from './steering.js';
 import {studio} from './studio.js';
-import {legs,legBounds,minus,plus,times,normal,rotate,cross,castBoxes,terrain,traverse} from './steps.js';
+import {legs,minus,plus,times,normal,rotate,cross,castBoxes,terrain,traverse} from './steps.js';
 import {renderer} from './render.js';
 
 const $=id=>document.getElementById(id),canvas=$('model');
@@ -25,7 +25,8 @@ function viewer(){
  }
  let mode=0,variant=0,model,pose,blocks,clock=0,start=0,paused=false,zoom=1,yaw=0,elev=0,face=false;
  let geometry,press,rabbit=false,hurt=false,inside=false;
- const injury=wounds(),straight=new Steering().links;
+ const injury=wounds();
+ let back=new MothBack();
  const flightDeck=studio(canvas,action,reset,scale);
  const markers=[...document.querySelectorAll('[data-mode]')];
  function choose(k){
@@ -60,7 +61,7 @@ function viewer(){
  }
  function action(k){
    mode=k;pose=legs();start=clock;reset();blocks=!rabbit&&k>=2&&k!==5?terrain(k===3):[];
-   flightDeck.enter(k,rabbit);
+   flightDeck.enter(k,rabbit);back=new MothBack();
    if(k===5)tools(false,false);
    markers.forEach(b=>b.setAttribute('aria-pressed',k===Number(b.dataset.mode)));
  }
@@ -151,7 +152,7 @@ function viewer(){
      dressLeg(g,a,b,c,f.n,C);
      toes.push(...c);
    }
-   const guard=legBounds(data,angle);
+   const frames=back.step(dt,clock,sim,ground&&!idle.rest,idle.sleep);
    for(const b of blocks){
      const p=minus(b.p,body);
      if(Math.abs(p[2])<100&&Math.abs(p[1])<100)box(p,...b.size,[0x403854,0x39334c,0x4b415b,0x463e5c,0x39344f][b.k],b.p[2]>90&&b.size[2]<16?10:9);
@@ -175,7 +176,7 @@ function viewer(){
    const focus=plus(rotate(center,angle),up,radius*(compact?.04:0));
    const cam={right,eye,up,radius,focus,aspect};
    const state={clock,breath,flight:F,openPose:+(mode===0),habit:idleUniforms(idle),fold:rest?1:ground?.89:0,
-     perched:manual?1-F:+rest*(1-idle.sleep),sleep:idle.sleep,spine:sim?.spine.links||straight,isRabbit:0,pitch:angle,floorY:ground?2.1-body[1]:-100,wallZ:wall?90-body[2]:120,toes,guard};
+     perched:manual?1-F:+rest*(1-idle.sleep),sleep:idle.sleep,frames,isRabbit:0,pitch:angle,floorY:ground?2.1-body[1]:-100,wallZ:wall?90-body[2]:120,toes};
    const scene={...state,model:geometry,legs:data};
    const rider=face&&flying?null:flightDeck.camera(cam,scene,dt,yaw,elev,zoom,paused);
    if(injury.count||inside){

@@ -8,6 +8,7 @@ import {Runner,behavior} from '../web/moth/bounds.js';
 import {pawRig} from '../web/moth/paws.js';
 import {makeRabbit} from '../web/moth/rabbit.js';
 import {dot,minus,norm} from '../web/moth/steps.js';
+import {MothBack} from '../web/moth/steering.js';
 import {Climber,sample,support} from '../web/moth/grip.js';
 import {skeleton} from '../web/moth/rider.js';
 
@@ -67,7 +68,7 @@ test('Surface pins follow the mesh. Wind and overhangs increase the effort',()=>
 test('A climbing hand stays pinned through a jump or takeoff, a turn and a gust',()=>{
  const model=buildMoth();
  for(const rabbit of [false,true]){
-   const c=new Climber(),actor=rig(),sim=rabbit?new Runner():new Pilot();
+   const c=new Climber(),actor=rig(),back=new MothBack(),sim=rabbit?new Runner():new Pilot();
    let max=0;
    for(let i=0;i<156;i++){
      const t=i/40;
@@ -75,7 +76,7 @@ test('A climbing hand stays pinned through a jump or takeoff, a turn and a gust'
      sim.step(1/40,{turn:i>70?.82:0,pitch:rabbit?.75:0,bank:0,boost:i>105});
      const mesh=rabbit?makeRabbit(0,t,behavior(5,t,sim)):{model};
      const scene={...mesh,rabbit,legs:[],clock:t,breath:0,flight:sim.air,
-       perched:1-sim.air,spine:sim.spine.links,guard:[21,4,22]};
+       perched:1-sim.air,frames:back.step(1/40,t,sim)};
      const g=c.step(scene,1/40,0,i>14?1:0,cam),r=actor.pose(g,sim,1/40,t);
      c.effort=r.effort;max=Math.max(max,r.contacts);
      assert.ok(r.contacts>0&&r.matrices.every(Number.isFinite));
