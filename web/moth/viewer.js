@@ -79,7 +79,7 @@ function viewer(){
  markers.forEach(b=>b.onclick=()=>action(Number(b.dataset.mode)));
  function select(isRabbit){
    rabbit=isRabbit;
-   moves.replaceChildren(new Option('Ataques…'),new Option(rabbit?'Zarpazo':'Barrido'),new Option(rabbit?'Coz doble':'Agarre'));
+   moves.replaceChildren(new Option('Ataques…'),new Option(rabbit?'Zarpazo':'Embestida frontal'),new Option(rabbit?'Coz doble':'Agarre'));
    $('speciesName').textContent=rabbit?'Conejo gigante':'Polilla gigante';
    $('entry').textContent='Bestiario de jefes  /  Presa 0'+(rabbit?2:1);
    $('species').textContent=rabbit?'‹ Polilla':'Conejo ›';
@@ -146,8 +146,10 @@ function viewer(){
    }
    const idle=habits(mode,t);
    const {body,angle}=ground?traverse(idle.rest?0:t,wall):{body:[0,0,0],angle:0};
+   const charge=strike&&!strike.index?21*strike.hit-5*strike.load:0;
+   if(charge)body[2]+=charge;
    const height=manual?sim.position[1]:0;
-   const breath=.24*sin(clock*(idle.sleep?1.1:2.6))-idle.sleep*3.85-F*1.72*sin(clock*4.4-.65);
+   const breath=.12*charge+.24*sin(clock*(idle.sleep?1.1:2.6))-idle.sleep*3.85-F*1.72*sin(clock*4.4-.65);
    let footPose;
    // Substep foot planting even at 2x or when the frame rate drops.
    const pad=manual&&height<4?((o,v,d)=>v[1]<-.0001&&(-12-height-o[1])/v[1]>0&&(-12-height-o[1])/v[1]<=d?{point:plus(o,v,(-12-height-o[1])/v[1]),n:[0,1,0]}:null):null;
@@ -155,12 +157,13 @@ function viewer(){
    for(let i=1;i<=steps;i++){
      const lag=dt*(steps-i)/steps;
      const at=ground?traverse(idle.rest?0:t-lag,wall):{body,angle};
-     const dy=ground&&!idle.rest?.24*sin((clock-lag)*2.6):breath;
+     if(ground&&charge)at.body[2]+=charge;
+     const dy=charge?.12*charge:ground&&!idle.rest?.24*sin((clock-lag)*2.6):breath;
      footPose=pose(dt/steps,plus(at.body,rotate([0,dy,0],at.angle)),at.angle,ground?cast:pad,clock-lag,idle.sleep);
    }
    const g=boxes(),{box,data}=g,C=varieties[variant].palette;
    clean(footPose,body,idle);
-   if(strike){
+   if(strike?.index){
      const {index,load,hit,swing}=strike;
      for(const i of [2,5]){
        const f=footPose[i],side=i===2?-1:1;
@@ -176,7 +179,7 @@ function viewer(){
      dressLeg(g,a,b,c,f.n,C);
      toes.push(...c);
    }
-   const frames=back.step(dt,clock,sim,ground&&!idle.rest,idle.sleep);
+   const frames=back.step(dt,clock,sim,ground&&!idle.rest&&!charge,idle.sleep,charge/21);
    for(const b of blocks){
      const p=minus(b.p,body);
      if(Math.abs(p[2])<100&&Math.abs(p[1])<100)box(p,...b.size,[0x403854,0x39334c,0x4b415b,0x463e5c,0x39344f][b.k],b.p[2]>90&&b.size[2]<16?10:9);
@@ -198,6 +201,7 @@ function viewer(){
    const radius=zoom*Math.max(r[0]*(compact?1.58:1),r[1]/aspect);
    const center=inside?[0,0,-3]:face?[0,4.5+breath,12]:mode===6?[0,3,8]:rest?[0,12-15*idle.sleep,-12]:wall?[0,-2,-17]:ground?[0,-2,-9]:[0,0,-3];
    const focus=plus(rotate(center,angle),up,radius*(compact?.04:0));
+   focus[2]-=charge*.52;
    const cam={right,eye,up,radius,focus,aspect};
    const state={clock,breath,flight:strike?strike.hit:F,openPose:+(mode===0),habit:idleUniforms(idle),fold:strike?1-.94*Math.min(1,strike.load+strike.hit):rest?1:ground?.89:0,
      perched:manual?1-F:+rest*(1-idle.sleep),sleep:idle.sleep,frames,isRabbit:0,pitch:angle,floorY:ground?2.1-body[1]:-100,wallZ:wall?90-body[2]:120,toes};

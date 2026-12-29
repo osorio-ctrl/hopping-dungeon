@@ -1,5 +1,6 @@
+import {prepare,flex,targetOf} from './reach.js';
 import {crabLegs} from './crab.js';
-import {motion,attackAngle,attackBody} from './attacks.js';
+import {motion,attackAngle,attackBody,toRestSpace} from './attacks.js';
 import {followTail} from './tail.js';
 import {coastModel} from './voxel.js';
 import {coastPose,snakeFrame} from './stride.js';
@@ -86,10 +87,11 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
   const attack=!a.dead&&!a.ragdoll&&motion(a.attack);
   const body=a.ragdoll;
   const soft=rig.soft&&!a.dead?softPose(s,rig,a,dt):null;
-  const swim=rig.coast&&!a.dead?coastPose(s,rig,a,dt):soft||(rig.marine&&!a.dead?driveMarine(s,a,dt):null);
+  const swim=rig.coast&&!a.dead?coastPose(s,rig,a,dt,attack):soft||(rig.marine&&!a.dead?driveMarine(s,a,dt):null);
   if(body){if(a.lastBody!==body)a.loose=[];}
   else a.loose=null;
   a.lastBody=body;
+  const bends=prepare(rig),aim=toRestSpace(s,rig,attack,targetOf(a,attack));
   let bottom=Infinity;
   for(let i=0;i<rig.joints.length;i++){
     let theta=0,scale=1;
@@ -105,6 +107,11 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
     if(swim?.chain&&!body&&i<swim.chain.yaw.length){
       snakeFrame(swim.chain,j,i,buf,base);
       continue;
+    }
+    if(bends[i]&&!bends[i].tail&&!body&&swim&&
+       !(j.name==='cloak'&&!bends[i].level&&!attack)){
+      theta=0;
+      if(swim.yaw)swim.yaw[i]=0;
     }
     rotate(buf,base,body&&!i?{...j,axis:1}:j,i,theta,scale);
     if(!body&&swim?.heave&&!i)buf[base+11]+=swim.heave;
@@ -126,7 +133,16 @@ export function pose(s,rig,a,t,buf,base,dt=1/60){
         buf[k+3]+=(x-buf[k])*j.x+(y-buf[k+1])*j.y;
       }
     }
-    if(soft&&!body)softTransform(s,rig,a,soft,j,i,buf,base,dt);
+    if(s.body==='penguin'&&attack?.index&&j.name==='flipper'&&attack.side===j.side){
+      const a=1.65*attack.hit-.51*attack.load,c=Math.cos(a),sn=Math.sin(a);
+      for(let r=base+12*i;r<base+12*i+12;r+=4){
+        const y=buf[r+1],z=buf[r+2];
+        buf[r+1]=y*c+z*sn;buf[r+2]=z*c-y*sn;
+        buf[r+3]+=(y-buf[r+1])*j.y+(z-buf[r+2])*j.z;
+      }
+    }
+    if(soft&&!body)softTransform(s,rig,a,soft,j,i,buf,base,dt,attack,bends[i],aim);
+    if(swim&&!body&&bends[i]&&s.body!=='jelly')flex(j,i,buf,base,bends[i],a,attack,aim,dt,s);
     if((body||swim&&a.dry&&(s.body!=='bird'||j.name==='toes'))&&j.ends){
       const k=base+i*12+8;
       for(const p of j.ends)bottom=Math.min(bottom,buf[k]*p.x+buf[k+1]*p.y+buf[k+2]*p.z+buf[k+3]);

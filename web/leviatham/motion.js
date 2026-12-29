@@ -1,3 +1,4 @@
+import {whip,propulsive} from '../fauna/wave.js';
 import {attackStep,motion} from '../fauna/attacks.js';
 import {attitude} from './migration.js';
 import {speeds,beatRate,tiltFor,turnRate,bankGain,propagation,breach} from './flight.js';
@@ -17,10 +18,12 @@ function solveSpine(path,rolls,steer,incline,beat,spine,guide=false,strike){
   for(let i=1;i<count;i++){
     const t=i/(count-1),d=unit(sub(path[i],path[i-1])),[,up,side]=frame(d,rolls[i]);
     const drive=.024+.64*t**3;
-    const load=strike?.swing||0;
-    const wave=(strike&&!strike.index?-.4*load*Math.max(0,1-3*t):0)+drive*cos(beat-6.8*t)-incline[i]*.16*t;
-    const bend=(strike?.index?1.18*load*t**4:0)+.022*sin(beat*.57-5*t)+steer[i]*t*.15;
-    positions.push(add(positions[i-1],unit(add(add(d,up,wave),side,bend)),spacing));
+    const hit=strike&&(!strike.id||['ram','whip','ambush','swallow'].includes(strike.id))?strike:null;
+    const torque=whip(hit,t),coil=strike?.id==='vortex'?strike.charge*1.37*sin(beat-4*t):0;
+    const wave=drive*cos(beat-6.8*t)-incline[i]*.16*t+propulsive(hit,t)*.58;
+    const bend=torque+.022*sin(beat*.57-5*t)+steer[i]*t*.15+coil;
+    const dir=add(mul(d,cos(bend)),side,sin(bend));
+    positions.push(add(positions[i-1],unit(add(dir,up,wave)),spacing));
   }
   for(let i=0;i<count;i++){
     const d=unit(sub(positions[Math.min(i+1,count-1)],positions[Math.max(i-1,0)]));
@@ -28,7 +31,8 @@ function solveSpine(path,rolls,steer,incline,beat,spine,guide=false,strike){
     // near-vertical fluke must not reverse the side axis at the pole.
     const axis=guide?unit(sub(path[Math.min(i+1,count-1)],path[Math.max(i-1,0)])):null;
     const up=guide?cross(cross(axis,[0,1,0]),axis):undefined;
-    const [x,y,z]=frame(d,rolls[i],up);
+    const roll=rolls[i]+(strike?.id==='whip'||strike?.index===1?.55*whip(strike,i/(count-1)):0);
+    const [x,y,z]=frame(d,roll,up);
     spine.set([...x,0,...y,0,...z,0,...positions[i],1],i*16);
   }
 }
@@ -44,14 +48,15 @@ export function migratingSpine(){
    // Reconstruct the steering wave at UTC without a frame-dependent
    // simulation history. Each link trails the previous one as in advance().
    const head=moving?attitude(pose.flightTime):null;
+   const routeWeight=1-(strike?.charge||0);
    for(let i=0;i<count;i++){
      const a=moving?attitude(pose.flightTime-i/propagation):null;
-     rolls[i]=a?.bank??0;
-     steer[i]=a?.angular??0;
-     incline[i]=a?.pitch??pitch;
+     rolls[i]=(a?.bank??0)*routeWeight;
+     steer[i]=(a?.angular??0)*routeWeight;
+     incline[i]=pitch+((a?.pitch??pitch)-pitch)*routeWeight;
      if(!i)continue;
-     const yaw=moving?a.yaw-head.yaw:0;
-     const h=moving?head.pitch:0,b=a?.pitch??0;
+     const yaw=moving?(a.yaw-head.yaw)*routeWeight:0;
+     const h=moving?head.pitch*routeWeight:0,b=(a?.pitch??0)*routeWeight;
      const along=cos(b)*cos(yaw),vertical=-sin(b);
      const prev=path[i-1],p=path[i];
      p[0]=prev[0]+spacing*(along*cos(h)-vertical*sin(h));
@@ -137,7 +142,12 @@ export function leviatham(){
    attackStep(combat,dt);
    const n=Math.max(1,Math.ceil(dt*60));
    for(let i=0;i<n;i++)advance(dt/n);
-   solveSpine(path,rolls,steer,incline,beat,spine,false,motion(combat.attack));
+   const strike=motion(combat.attack);
+   if(strike&&!strike.index){
+     const speedUp=dt*(2300*strike.hit-360*strike.load);
+     path[0]=add(path[0],unit(sub(path[0],path[1])),speedUp);
+   }
+   solveSpine(path,rolls,steer,incline,beat,spine,false,strike);
  }
  function at(x){
    const f=clamp(x/spacing,0,count-1),i=Math.min(count-2,Math.floor(f));

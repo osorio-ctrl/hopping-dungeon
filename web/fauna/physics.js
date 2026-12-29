@@ -208,6 +208,15 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
         const hit=contact(player,at,.72);
         if(hit)field.hurtPlayer?.(hit,clamp(.095+s.size*(index?.072:.085),.1,.6),[-n*4,-c*4,index?1.5:.65]);
       });
+      if(a.attack?.hostile){
+        a.attack.target.z=level;
+        const tail=a.attack.index&&['whale','fish','snake','angler'].includes(s.body)&&s.id!=='walrus';
+        const facing=bearing+(tail?0:Math.PI);
+        if(s.body!=='crab'){
+          const delta=facing-a.heading;
+          a.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*6));
+        }
+      }
     }else if(a.attack?.hostile)a.attack=null;
     if(s.small||a.dead&&a.ragdoll?.rest>2.2)continue;
     if(Math.abs(z-(player.walkZ+(player.body?.lift||0)+1.25))<1.27+r)

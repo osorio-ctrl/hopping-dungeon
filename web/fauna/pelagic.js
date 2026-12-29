@@ -22,10 +22,12 @@ export function siphon(id,{joint,oval,line,dot}){
    if(i%2)continue;
    const d=i%4?1:-1,b=joint('thread',i,0,y,-2,0,d,i);
    const h=round(17+5*sin(i*.7)+3*cos(i*1.9));
+   let link=b;
    for(let k=2;k<=h;k++){
+     if(i>0&&i%8===0&&k===9)link=joint('thread',b,d,y-2,-9,0,d,i);
      const x=round(d*(1+sin(k*.34+i))),j=y-round((k-2)*.24+sin(i+k*.35));
-     dot(x,j,-k,k===h?5:k%4===0?4:3,b);
-     if(k%5===0)dot(x+d,j,-k,5,b);
+     dot(x,j,-k,k===h?5:k%4===0?4:3,link);
+     if(k%5===0)dot(x+d,j,-k,5,link);
    }
  }
  // One representative gastrozooid under the stem, not a head or an eye.
@@ -62,8 +64,12 @@ export function vampire(id,{joint,oval,line,dot}){
    dot(16*cos(a),27,16*sin(a),5,b);
  }
  for(const d of sides){
-   const t=joint('filament',0,d*6,0,3,2,d);
-   for(let i=0;i<=22;i++)dot(d*(6+i*.95),i*.38,3+3*sin(i*.23),i===22?5:4,t);
+   let t=joint('filament',0,d*6,0,3,2,d);
+   for(let i=0;i<=22;i++){
+     const p=[d*(6+i*.95),i*.38,3+3*sin(i*.23)];
+     if(i&&i%4===0)t=joint('filament',t,...p,2,d);
+     dot(...p,i===22?5:4,t);
+   }
  }
 }
 

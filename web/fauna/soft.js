@@ -1,3 +1,4 @@
+import {whip,propulsive} from './wave.js';
 export const reefNames={
  'giant-manta-ray':'Mobula birostris','sea-star':'Asterias rubens','sea-nettle':'Chrysaora fuscescens',
  cuttlefish:'Sepia officinalis','longfin-squid':'Doryteuthis pealeii','common-octopus':'Octopus vulgaris',
@@ -130,7 +131,7 @@ function drive(s,rig,a,state,h){
 }
 // Damped Verlet with a root pinned to the contracting bell. Project each
 // link to its rest length after integration. Three threads share a guide.
-export function softTransform(s,rig,a,state,j,i,buf,base,dt){
+export function softTransform(s,rig,a,state,j,i,buf,base,dt,attack,link,aim){
  const k=base+i*12;
  if(j.name==='stomach'||j.name==='oral'){
    buf[k+11]-=state.gape*(j.name==='stomach'?.035:.018);
@@ -140,17 +141,15 @@ export function softTransform(s,rig,a,state,j,i,buf,base,dt){
  // Translate each link by its parent's extension, then scale only
  // this link about its own hinge. The club itself stays full sized.
  if(j.name==='club'){
-   const stretch=(s.id==='cuttlefish'?.37:.52)+state.reach*1.08;
+   const stretch=attack?.index?1+attack.grip*.57:(s.id==='cuttlefish'?.37:.52)+state.reach*1.08;
    const prev=base+j.parent*12;
    for(let r=0;r<12;r+=4){
      const at=k+r;
      if(j.index){
        // Remove the inherited axial scale before applying local stretch.
        const d=buf[prev+r+1]*(1-1/stretch);
-       const c=cos(state.angle[i]),sn=sin(state.angle[i]),y=state.yaw[i];
-       const x1=d*c*sin(y),y1=d*c*cos(y),z1=-d*sn;
-       buf[at]-=x1;buf[at+1]-=y1;buf[at+2]-=z1;
-       buf[at+3]+=x1*j.x+y1*j.y+z1*j.z;
+       buf[at+1]-=d;
+       buf[at+3]+=d*j.y;
      }
      if(j.index<5){
        buf[at+3]+=buf[at+1]*(1-stretch)*j.y;
@@ -177,7 +176,21 @@ export function softTransform(s,rig,a,state,j,i,buf,base,dt){
  let dx=pt.x+(pt.x-pt.px)*d+f*(.45*sin(t*2+j.slot)+.7*(a.turn||0)+lateral)-x;
  let dy=pt.y+(pt.y-pt.py)*d+f*(.36*cos(t*1.6+j.slot)-(a.speed||0)*.43+along)-y;
  let dz=pt.z+(pt.z-pt.pz)*d-f*(oral?2.8:1.6)-z;
- dz=min(dz,-len*.32);
+ // Propagate the impulse without discarding the existing Verlet strand.
+ const u=link?.u??0;
+ if(attack){
+   dx+=f*whip(attack,u)*11;
+   dy+=f*propulsive(attack,u)*8;
+ }
+ const grip=aim?(attack?.index?attack.grip:attack?0:.36):0;
+ if(grip){
+   const angle=Math.atan2(y-aim[1],x-aim[0])+u*(j.slot%2?1:-1)*3.4;
+   const k=grip*f*68;
+   dx+=k*(aim[0]+aim[3]*cos(angle)-x);
+   dy+=k*(aim[1]+aim[3]*sin(angle)-y);
+   dz+=k*(aim[2]-z);
+ }
+ dz=min(dz,len*(grip-.32));
  const r=len/max(.00001,Math.hypot(dx,dy,dz));
  dx*=r;dy*=r;dz*=r;
  if(h){pt.px=pt.x;pt.py=pt.y;pt.pz=pt.z;pt.h=h;}

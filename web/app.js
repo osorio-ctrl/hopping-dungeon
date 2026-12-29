@@ -5,6 +5,7 @@ import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
 import {mobility} from './combat/injury.js';
+import {arsenal,oceanic} from './leviatham/battle.js';
 import {spiritWorld} from './leviatham/spiritWorld.js';
 import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
@@ -323,7 +324,7 @@ async function boot(){
   const {belt}=equipment;
   const cameraButton=$('freeCamera');
   function endScout(){if(state.scout)equipment.pet.leave()}
-  function recenter(){endScout();watching=null;flight.toggle(false);state.heading=state.travel??state.heading;state.tilt=15;followRig={}}
+  function recenter(){boss.cancelPreview();endScout();watching=null;flight.toggle(false);state.heading=state.travel??state.heading;state.tilt=15;followRig={}}
   cameraButton.onclick=()=>{
     if(state.free)recenter();
     else{endScout();flight.toggle(true)}
@@ -415,6 +416,7 @@ async function boot(){
     const q=state.deck,r=boss.streets.homes.room(q.x,q.z,q.y);if(r)visit(r.p.id,r.j+d);
   };
   function trackBoss(action){
+    boss.cancelPreview();
     unboard();
     endScout();flight.toggle(true);
     if(!state.free)return;
@@ -423,6 +425,24 @@ async function boot(){
     if(offset)$('bossAction').value=action;
     watching={boss:true,offset};setSpin(false);dome.ui.reset();
   }
+  const strikes=[...arsenal,['vortexWater','Vórtice submarino']];
+  for(const [id,name] of strikes)$('bossStrike').add(new Option(name,id));
+  function watchStrike(id){
+    if(!strikes.some(([k])=>k===id))return trackBoss();
+    const sea=oceanic(id)||id==='jet'||id==='vortexWater';
+    trackBoss(sea?'Dive':undefined);
+    if(!watching?.boss)return;
+    if(sea)watching.offset+=34000;
+    $('bossStrike').value=id;
+    boss.preview(id);
+    if(menu.open)menu.toggle();
+  }
+  $('seeStrike').onclick=()=>watchStrike($('bossStrike').value);
+  window.addEventListener('message',e=>{
+    if(e.origin!==location.origin||!e.data?.leviathanPreview)return;
+    if(e.source!==$('mageView').querySelector('iframe').contentWindow)return;
+    $('closeMage').click();watchStrike(e.data.leviathanPreview);
+  });
   if($('inkView'))$('inkView').onclick=()=>location.assign('./leviatham-ink.html');
   $('seeBossAction').onclick=()=>{trackBoss($('bossAction').value);if(menu.open)menu.toggle()};
   $('trackBoss').onclick=()=>{trackBoss();if(menu.open)menu.toggle()};
@@ -512,6 +532,7 @@ async function boot(){
   };
   const inGame=()=>!state.scout&&!state.free&&!state.map&&state.range<=playRange;
   canvas.onpointerdown=e=>{
+    if(boss.frozen&&inGame())return;
     if(state.scout&&equipment.pet.clicked(e)){tap=walking=null;return}
     if(inGame()&&equipment.down(e)){tap=walking=null;return}
     canvas.setPointerCapture(e.pointerId);
@@ -519,7 +540,7 @@ async function boot(){
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   };
   canvas.onpointermove=e=>{
-    if(inGame()&&equipment.move(e))return;
+    if(inGame()&&!boss.frozen&&equipment.move(e))return;
     if(!pointers.has(e.pointerId))return;
     const [x,y,d]=gesture();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -579,7 +600,7 @@ async function boot(){
     if(!state.free&&!state.map&&state.range<=playRange&&(e.code==='Space'||e.key.toLowerCase()==='c')){
       e.preventDefault();
       keys.add(e.key.toLowerCase());
-      if(!e.repeat)pad.request(e.code==='Space'?'jump':'dodge');
+      if(!boss.frozen&&!e.repeat)pad.request(e.code==='Space'?'jump':'dodge');
       return;
     }
     const k=e.key.toLowerCase();
@@ -642,7 +663,7 @@ async function boot(){
   let clockLag=0;
   function update(t){
     const realDt=Math.max(0,(t-last)/1000);last=t;
-    const rate=belt.focus(Math.min(.1,realDt));
+    const rate=belt.focus(Math.min(.1,realDt))*boss.slowdown;
     clockLag+=realDt*1000*(1-rate);
     t-=clockLag;
     const dt=Math.min(.08,realDt)*rate;
@@ -660,23 +681,24 @@ async function boot(){
     if(playing&&field.walls.length)field.alignWalls(ground,state);
     if(menu.open||help.open){
       pad.read();
-      if(playing&&!state.deck)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
+      if(playing&&!boss.frozen&&!state.deck)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
+    if(boss.frozen){pad.read();walking=null}
     state.danger=null;
-    equipment.begin(dt,playing&&!first&&!menu.open&&!help.open&&$('mageView').hidden&&studio.hidden);
+    equipment.begin(dt,playing&&!boss.frozen&&!first&&!menu.open&&!help.open&&$('mageView').hidden&&studio.hidden);
     state.steering=undefined;
     if(state.scout){
       const input=pad.read();
       state.body.speed=0;
-      equipment.pet.step(menu.open||help.open?0:dt,{
+      equipment.pet.step(boss.frozen||menu.open||help.open?0:dt,{
         x:clamp(input.x+axis('d','a')+axis('arrowright','arrowleft'),-1,1),
         y:clamp(input.y+axis('w','s'),-1,1),
         rise:Number(input.rise||keys.has(' ')||keys.has('arrowup')),
         dive:Number(input.dive||keys.has('c')||keys.has('arrowdown')),boost:keys.has('shift')
       });
     }
-    const moving=playing&&!menu.open&&!help.open&&move(dt);
-    boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0));boss.tracking=false;
+    const moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);
+    boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0),playing&&!first?state:null,dt,!!watching?.boss);boss.tracking=false;
     state.follow=playing&&!first?follow(dt):null;
     if(state.deck){
       if(boss.streets)directory();
@@ -818,7 +840,7 @@ async function boot(){
     // Keep the player's floor if the scout or DEV camera evicts the local tile.
     const standing=state.walkZ??surface;
     equipment.beforePose();
-    const hasModel=character.tick(state,standing,moving,dt,state.deck?()=>standing:stepHeight,state.air,field.cell(state).heat<-.1,fauna.actors);
+    const hasModel=character.tick(state,standing,moving,boss.frozen?0:dt,state.deck?()=>standing:stepHeight,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
     pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo);
     wounds.tick(dt,observer,playing&&!first);
@@ -841,7 +863,7 @@ async function boot(){
           boardCity(query.get('maniobra'));
           if(query.has('edificio'))visit(Number(query.get('edificio')));
         });
-        else if(query.get('leviatham')==='1')requestAnimationFrame(()=>trackBoss(query.get('maniobra')));
+        else if(query.get('leviatham')==='1')requestAnimationFrame(()=>query.has("ataque")?watchStrike(query.get("ataque")):trackBoss(query.get("maniobra")));
       }
     }
   }

@@ -40,10 +40,20 @@ function grid(){
 function flexibleSkin(s,joints,center,extent,tail){
  if(s.body==='vampire'){
    const base=joints.findIndex(j=>j.name==='cloak');
-   return (bone,x,y,z)=>{
+    const rings=[base];
+    for(let k=1;k<5;k++){
+      const start=joints.length;rings.push(start);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,r=6+2.08*k;
+        joints.push({...joints[base+i],parent:rings[k-1]+i,index:k,
+          x:(r*Math.cos(a)-center[0])/extent,y:(1+5*k-center[1])/extent,z:(r*Math.sin(a)-center[2])/extent});
+      }
+    }
+    return (bone,x,y,z)=>{
      if(joints[bone].name!=='cloak')return [bone,bone,0];
      const f=(Math.atan2(z,x)*4/Math.PI+8)%8,i=Math.floor(f);
-     return [base+i,base+(i+1)%8,f-i];
+      const ring=rings[Math.max(0,Math.min(4,Math.floor((y-1)/5)))];
+      return [ring+i,ring+(i+1)%8,f-i];
    };
  }
  if(s.body==='snake'||s.body==='siphon'){

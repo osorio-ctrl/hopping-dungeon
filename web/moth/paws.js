@@ -55,7 +55,7 @@ export function pawRig(s,m){
  const scr=flip===s?scratch:0;
  const hip=[s*10,13+bob-lean*.27,-10+2.1*scr],shoulder=[s*(7+2.35*wash),14+bob+lean*.7+2.2*wash,9+5.25*wash];
  let hind=m.toe(s,true),fore=m.toe(s,false);
- const angle=1.26*scr-.41*push;
+ const angle=1.26*scr-.41*push+(m.kick||0)*2.78;
  const long=[0,sin(angle),cos(angle)];
  const heel=plus(hind,long,-6.7);
  const pole=[s*(.24+scr),-.53-.48*scr,1-.73*scr];

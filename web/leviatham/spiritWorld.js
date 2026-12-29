@@ -2,7 +2,8 @@ import {ghostMeshes} from './ghostMesh.js';
 import {courseVector} from './footing.js';
 import {contact} from '../combat/injury.js';
 import {delta} from '../fauna/ecology.js';
-import {guard,hitEscort,wound,orbit} from './escort.js';
+import {pursuit} from './battle.js';
+import {burstSpirit,guard,hitEscort,wound,orbit} from './escort.js';
 import {spectral,spectralIn,spectralOut} from './spectral.js';
 
 export function spiritWorld(C,scene,field){
@@ -63,12 +64,20 @@ export function spiritWorld(C,scene,field){
      for(const draw of entry.draws){draw.count=data.length/8;state.commandList.push(draw)}
    }
  }});
+ let victim;
+ const strike=pursuit(group,burstSpirit,(power,push)=>{
+   const h=contact(victim,{...victim,z:victim.walkZ+(victim.body?.lift||0)+1.3});
+   if(h)field.hurtPlayer?.(h,power,push);
+ });
  return function tick(boss,animals,player,ground,dt,utc){
    const eye=scene.camera.positionWC,p=boss.pose;
    const spine=boss.visible?boss.spine:null;
    if(boss.dead){active=false;hud.hidden=true;return}
    if(!spine&&!active){hud.hidden=true;return}
-   realm.update(p,spine,animals,player,ground,dt,utc,boss.streets);
+   victim=player;
+   if(boss.frozen)dt=0;
+   else realm.update(p,spine,animals,player,ground,dt,utc,boss.streets);
+   const echoes=strike(boss.battle,player,dt);
    active=!!spine||group.some(a=>a.mode==='chase'||a.mode==='burst');
    const locked=group.filter(a=>a.hp&&(a.mode==='chase'&&a.target===player||a.resident&&a.pursuing&&player?.deck));
    hud.hidden=!player||!locked.length||!!player.dead;
@@ -85,7 +94,7 @@ export function spiritWorld(C,scene,field){
      const axis=M.multiplyByPointAsVector(toEye,V.fromArray(courseVector(p,v)),new V());
      return [axis.x,axis.y,axis.z];
    };
-   for(const a of group){
+   for(const a of echoes.length?[...group,...echoes]:group){
      if(a.mode==='lost'||!spine&&a.mode!=='chase'&&a.mode!=='burst'||!Number.isFinite(a.lon))continue;
      const fixed=spine&&toEye&&['orbit','forming'].includes(a.mode)?orbit(a,spine,realm.clock):null;
      if(fixed){

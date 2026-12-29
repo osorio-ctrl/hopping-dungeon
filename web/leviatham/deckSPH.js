@@ -195,9 +195,16 @@ export function deckSPH(model){
        }else write(a[j],a[j+1],a[j+2],r,f);
      }
    }
-   for(const p of spray)write(p.x*c+(p.y-base+p.x*s)/c*s,p.y,p.z,
+   // Pressure jets and the lifted sea sheet already use horizontal metres.
+   for(const p of spray)write(p.stream==='pressure'||p.stream==='tidal'?p.x:
+      p.x*c+(p.y-base+p.x*s)/c*s,p.y,p.z,
       min(125,max(6,Math.cbrt(p.m3)*.82)),.8);
    return data.subarray(0,count*5);
  }
- return {water,free,stats,update,pack};
+ function drawParcels(n){
+   const used=min(water.n,n);
+   for(let i=0;i<used;i++)erase(water,water.n-1);
+   return used;
+ }
+ return {water,free,stats,update,pack,drawParcels};
 }

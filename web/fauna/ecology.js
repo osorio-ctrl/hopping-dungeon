@@ -363,6 +363,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         a.chew=Math.max(0,(a.chew||0)-dt);
         if(!a.chew&&!a.attack?.hostile){
           preyStrike(a,s);
+          a.attack.target={lon:prey.lon,lat:prey.lat,z:(prey.z||0)+prey.alt,r:Math.max(.035,(species[prey.kind]?.size||.2)*.33)};
           const mouth={lon:a.lon,lat:a.lat,z:(a.z||0)+a.alt};
           const power=clamp(.32+.13*s.size/species[prey.kind].size,.38,1.15);
           if(damage(prey,contact(prey,mouth),power,[Math.sin(heading)*3,Math.cos(heading)*3,1])){

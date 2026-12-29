@@ -51,7 +51,7 @@ export class MothBack{
    this.angles=new Float64Array(14);
    this.step(0,0);
  }
- step(dt,t,pilot,walking=false,sleep=0){
+ step(dt,t,pilot,walking=false,sleep=0,thrust=0){
    const a=this.angles,b=this.frames,F=pilot?.air||0;
    const yaw=pilot?.spine.links,head=pilot?.pitch||0,bank=(pilot?.lean||0)+(pilot?.roll||0);
    const {sin,cos,hypot,atan2,tanh}=Math;
@@ -68,7 +68,7 @@ export class MothBack{
      const y=.91*tanh(steer/.91)+tail*(gait*sin(3.9*t-4*u)+F*.14*sin(2.65*t-4*u));
      const pitchLag=delta(a[2*i]-a[4]),rollLag=delta(a[2*i+1]-a[5]);
      const p=F*(.78*tanh(pitchLag/.78)+tail*(.42*sin(wave)+.08)+Math.min(0,u)*.15*sin(wave+1.1))
-       +tail*(.042-.019*sleep)*cos(t*2.7-4*u);
+       +tail*(.042-.019*sleep)*cos(t*2.7-4*u)-.24*thrust*Math.exp(-i*.83);
      const r=F*(.89*tanh(rollLag/.89)+.24*u*sin(wave-.72));
      const Y=sin(y),C=cos(y),P=sin(p),D=cos(p),R=sin(r),S=cos(r);
      b.set([C*S-Y*P*R,D*R,-Y*S-C*P*R,

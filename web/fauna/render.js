@@ -228,7 +228,8 @@ export function renderer(C,scene,mobile,info){
       const bounds=level.draw.boundingVolume;
       bounds.radius=Math.max(bounds.radius,length+size*(model.height+4));
       if(s.body==='crab')a.legScale=size;
-      pose(s,model.rig,a,t/1000,data,i*bones*12,dt);
+      a.rigSize=size;a.rigZ=chosen[i].height;
+      pose(s,model.rig,a,t/1000,data,i*bones*12,scene.boss?.frozen?0:dt);
       const jet=['longfin-squid','cuttlefish','common-octopus'].includes(s.id)&&a.action==='huida';
       const h=a.heading+(s.body==='crab'?Math.PI*.5:jet?Math.PI:0),cs=Math.cos(h),sn=Math.sin(h);
       const tilt=clamp((a.slopeX||0)*cs-(a.slopeY||0)*sn,-.78,.78);

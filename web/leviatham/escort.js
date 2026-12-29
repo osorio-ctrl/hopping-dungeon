@@ -77,6 +77,7 @@ function transition(a,mode){
    a.target=null;a.action='explorar';
  }
 }
+export function burstSpirit(a){a.hp=0;a.target=null;transition(a,'burst')}
 export function wound(a,power,hit){
  if(!['orbit','chase','return'].includes(a.mode))return false;
  const f=bodyFrame(a);
@@ -138,7 +139,11 @@ export function hunt(a,target,dt,utc){
  if(target.player)threaten(a,species[a.kind],victim,dt,!a.cool,d,reach,a.heading+PI,hit);
  else{
    attackStep(a,dt);
-   if(d<=reach&&!a.cool){preyStrike(a,species[a.kind]);hit()}
+   if(d<=reach&&!a.cool){
+      preyStrike(a,species[a.kind]);
+      a.attack.target={lon:target.lon,lat:target.lat,z:target.z,r:target.radius};
+      hit();
+    }
  }
 }
 export function guard(hurt){
@@ -158,6 +163,7 @@ export function guard(hurt){
    }
    let count=0;const claims=new Map();
    for(const a of group){
+     if(a.missile)continue;
      if(!spine&&!a.mode.match(/^(chase|burst|lost)$/))continue;
      if(a.resident&&spine&&streets)patrol(a,streets,clock,dt,player?.dead?null:player?.deck);
      const anchor=spine?home(a,spine,clock,p):null;
@@ -202,7 +208,7 @@ export function guard(hurt){
      for(const target of targets){
        if((claims.get(target.actor)||0)>=(target.player?2:1)||delta(p,target).d>12000)continue;
        for(const a of group){
-         if(a.resident||a.mode!=='orbit'||a.cool)continue;
+         if(a.missile||a.resident||a.mode!=='orbit'||a.cool)continue;
          const d=hypot(delta(a,target).d,a.z-target.z);
          const score=d*(target.player?.25:1);
          if(d<16500&&score<best){best=score;pair={a,target}}

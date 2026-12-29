@@ -178,8 +178,17 @@ function penguin(id,{joint,oval,line,dot}){
    const n=chick?15:21;
    for(let i=0;i<n;i++)oval(s*(w+i*.24),1-i*.27,z+7-i,1.65,3.6-i*1.8/n,1.6,(x,y)=>chick?1:y< -1-i*.27?4:0,arm);
    const leg=joint('foot',0,s*4,0,6,0,s);
-   line([s*4,0,10],[s*4,0,1],2.5,chick?5:1,leg);
-   oval(s*4,2,1,3.5,6.1,1.2,rock||id==='adelie'?10:1,leg);
+   // The ankle ends above a flat, webbed sole.
+   const color=rock||id==='adelie'?10:1;
+   oval(s*4,0,4,1.96,2,2.7,chick?5:1,leg);
+   for(let y=-2;y<=7;y++){
+     const width=y<0?1:y<3?2:3;
+     for(let x=-width;x<=width;x++){
+       if(y>=6&&Math.abs(x)===1||y===7&&x!==0)continue;
+       dot(s*4+x,y,1,color,leg);
+       if(y<4&&Math.abs(x)<2)dot(s*4+x,y,2,color,leg);
+     }
+   }
  }
 }
 function bird(id,{joint,oval,line,dot}){
@@ -219,9 +228,16 @@ function angler(id,{joint,oval,line,dot}){
  line([0,8,10],[0,15,23],.5,4,rod);
  line([0,15,23],[0,22,20],.5,5,rod);
  oval(0,22,20,1.4,1.4,1.4,6,rod);
- const tail=joint('tail',0,0,-10,0,2);
- line([0,-11,0],[0,-22,0],4,1,tail,1);
- for(let i=-4;i<=4;i++)line([0,-18,0],[0,-31+abs(i),i*2],.6,5,tail);
+ let tail=0;
+ for(let k=0;k<5;k++){
+   const y=-10-4*k;
+   tail=joint('tail',tail,0,y,0,2,0,k);
+   if(k<3)line([0,y,0],[0,y-4,0],4-k,1,tail,3-k);
+   if(k>=2)for(let i=-4;i<=4;i++){
+     const ray=t=>[0,-18+(-13+abs(i))*t,i*2*t];
+     line(ray((k-2)/3),ray((k-1)/3),.6,5,tail);
+   }
+ }
  for(const s of sides){
    oval(s*8,11,7,1.45,1.3,1.22,8);
    const fin=joint('fin',0,s*8,1,0,1,s);

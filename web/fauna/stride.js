@@ -1,3 +1,4 @@
+import {whip,propulsive} from './wave.js';
 // Per-animal state; the solver has no shared playhead or clips.
 const {min,max,sin,cos,exp,PI,abs}=Math;
 const limit=(x,a,b)=>max(a,min(x,b));
@@ -5,7 +6,7 @@ const limit=(x,a,b)=>max(a,min(x,b));
 // Pull the spine through water in the animal's moving frame. As on
 // Leviatham the guiding path and the propulsive wave are separate:
 // each link trails the previous one, then gets its local swimming bend.
-function swimSpine(q,a,rig,h,flow,colony){
+function swimSpine(q,a,rig,h,flow,colony,attack){
  const n=rig.joints.findLastIndex(j=>j.name==='spine')+1;
  const chain=q.chain??={course:new Float64Array(n),incline:new Float64Array(n),
    roll:new Float64Array(n),yaw:new Float64Array(n),pitch:new Float64Array(n),
@@ -35,8 +36,8 @@ function swimSpine(q,a,rig,h,flow,colony){
  for(let i=0;i<n;i++){
    const u=i/(n-1),phase=f-u*PI*3.12;
    const drive=colony?.45+.19*u:(.13+.88*Math.pow(u,.78))*(.2+.87*e);
-   yaw[i]=course[i]+drive*sin(phase)+.09*flow*u;
-   pitch[i]=incline[i]+(colony?.38+.17*u:.012+.068*u)*sin(phase-.95)+.045*u*flow;
+   yaw[i]=course[i]+drive*sin(phase)+.09*flow*u+whip(attack,u);
+   pitch[i]=incline[i]+(colony?.38+.17*u:.012+.068*u)*sin(phase-.95)+.045*u*flow+propulsive(attack,u);
    if(!i)continue;
    // Integrate unit tangents, so faster beating never stretches the tail.
    const y=(yaw[i]+yaw[i-1])*.5,p=(pitch[i]+pitch[i-1])*.5,r=i*3;
@@ -78,7 +79,7 @@ function flight(q,a,h,s){
  q.probe=(q.probe||0)+((a.biting||a.action==='alimentación'?1:0)-(q.probe||0))*(1-exp(-h*9));
 }
 
-export function coastPose(s,rig,a,dt){
+export function coastPose(s,rig,a,dt,attack){
  const n=rig.joints.length;
  const q=a.coast??={angle:new Float32Array(n),yaw:new Float32Array(n),time:a.phase||0,
    beat:a.phase||0,gape:0,effort:0,bank:0,water:a.dry?0:1,lift:0};
@@ -97,7 +98,7 @@ export function coastPose(s,rig,a,dt){
  q.beat+=2*PI*stride*(fly?.33*h+.67*travel:snake?.22*h+.78*travel:h*(crab||bird&&a.dry?e:.14+e*.86));
  if(s.habit==='hover'&&!a.dry)q.beat+=2*PI*stride*.67*(h-travel);
  const f=q.beat,flow=(a.flowX||0)*cos(a.heading||0)-(a.flowY||0)*sin(a.heading||0);
- if(snake||colony)swimSpine(q,a,rig,h,flow,colony);
+ if(snake||colony)swimSpine(q,a,rig,h,flow,colony,attack);
  if(fly)flight(q,a,h,s);
  if(s.body==='vampire'){
    const defend=Number(a.defend||a.action==='defensa'||a.action==='huida');

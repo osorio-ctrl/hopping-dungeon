@@ -143,7 +143,7 @@ export function weaponMesh(capacity=9800){
  }
  return {clear(){used=0},array:()=>vertices.subarray(0,used),sword,bow,arrow,shield,flute,segment};
 }
-export function weaponRenderer(C,scene,capacity=9800){
+export function weaponRenderer(C,scene,capacity=9800,radius=420){
  const mesh=weaponMesh(capacity),context=scene.context;
  const buffer=C.Buffer.createVertexBuffer({context,sizeInBytes:capacity*24,usage:C.BufferUsage.DYNAMIC_DRAW});
  const vertexArray=new C.VertexArray({context,attributes:[0,1].map(index=>({index,vertexBuffer:buffer,
@@ -163,6 +163,6 @@ export function weaponRenderer(C,scene,capacity=9800){
    }});
  return {mesh,setFrame(m){
    command.modelMatrix=m;
-   C.Matrix4.getTranslation(m,command.boundingVolume.center);command.boundingVolume.radius=420;
+   C.Matrix4.getTranslation(m,command.boundingVolume.center);command.boundingVolume.radius=radius;
  }};
 }

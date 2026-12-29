@@ -1,4 +1,6 @@
-import {motion,threaten} from '../fauna/attacks.js';
+import {arsenal,oceanic,start,steer,resolve} from './battle.js';
+import {phenomena} from './phenomena.js';
+import {point} from '../magic/coordinates.js';
 import {scarShader} from './scars.js';
 import {deckAperture,foliageStencil} from '../mage/visibility.js';
 import {streetGlass} from './streets.js';
@@ -38,6 +40,7 @@ ${cutGLSL}
 uniform vec3 centres[${count}];
 uniform vec3 tangents[${count}],dorsals[${count}];
 uniform float beat,clock;
+uniform vec2 combatGlow;
 uniform vec3 visitor;
 ${glazing}
 out vec4 paint;
@@ -61,6 +64,10 @@ void main(){
  vec3 p=center+.5*basis*corner;
  ${moveIris}
  ${organs}
+ if(layer<14&&layer!=6){
+   float gape=combatGlow.x*(1.-smoothstep(0.,2350.,center.x))*smoothstep(30.,190.,-center.y);
+   p.y-=920.*gape;p.x+=164.*gape;
+ }
  float x=clamp(attach.x<0.?p.x:attach.x,0.,14400.);
  int n=min(${count-2},int(x*.005));
  float f=x*.005-float(n);
@@ -81,6 +88,10 @@ void main(){
  vec3 N=normalize(spine*basis*faceNormal);
  vec3 light;
  ${lighting}
+ if(layer<14&&layer!=6){
+   float pulse=pow(.5+.5*cos(.003*x-clock*7.),6.);
+   light+=vec3(.09,.88,1.24)*combatGlow.y*(.08+.68*fres+.44*pulse+combatGlow.x*(1.-smoothstep(0.,1770.,x)));
+ }
  if(layer==4)light*=1.+contraction*.39;
  if(layer==1)light+=vec3(.015,.136,.159)*fres;
  edges=corner*(1.-abs(faceNormal));
@@ -236,13 +247,15 @@ function buffers(C,scene,model,uniformMap){
  return {commands,props,nearby,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
- const heading=p.heading-(p.yaw||0)*.72+2.13;
+ const heading=p.viewHeading??(p.heading-(p.yaw||0)*.72+2.13);
  const r=Math.min(47000,Math.max(16900,16500/aspect,7800*aspect));
  const [lon,lat]=destination(p.lon,p.lat,heading+Math.PI,r);
  const altitude=p.z+Math.min(r*.24,960+Math.max(0,p.z+1950)*.63);
  return {lon,lat,heading,altitude,pitch:Math.atan2(p.z-altitude-110,r)};
 }
 export function worldBoss(C,scene,water,field){
+ const effects=phenomena(C,scene),glow=new C.Cartesian2();
+ let active,pending,cooldown=0,sequence=0;
  const centre=new C.Cartesian3(),course=new C.Cartesian4();
  const solve=migratingSpine(),gaze=new C.Cartesian4(),offsets=new Float32Array(4);
  const target=new C.Cartesian3(),inverse=new C.Matrix4();
@@ -251,6 +264,7 @@ export function worldBoss(C,scene,water,field){
  const localSpine=new Float32Array(count*16);
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
+ let encounterBeat=0;
  let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
  function attach(spine,p){
    bindBody(boss,grid,p,1,cell=>{
@@ -261,7 +275,11 @@ export function worldBoss(C,scene,water,field){
    },scene.fragment);
  }
 
- const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
+ const boss={pose:null,tracking:false,get visible(){return visible&&!active?.hidden},get utc(){return utc},
+   get battle(){return active},get frozen(){return !!active?.stun},
+   get slowdown(){return active?.shock>.05?.45:1},
+   preview(id){active=null;pending=id},
+   cancelPreview(){if(active?.preview)active=null;pending=null},
    castShadow(u,v,l,origin){
      C.Cartesian4.fromElements(centre.x*.001,centre.y*.001,centre.z*.001,0,origin);
      // Reuse the light-space depths between updates. Keep their world
@@ -287,11 +305,42 @@ export function worldBoss(C,scene,water,field){
      const [x,,z]=toWhaleFrame(target,course);
      return cmd.gardens.flow.receive(x,z,m,-u*course.x-v*course.y,v*course.x-u*course.y);
    },
-   locate(ms){
-     if(boss.dead)return;
+   locate(ms,player,dt=0,watch=false){
+     effects.clear();
+     if(field?.squall)field.squall.strength=0;
+     if(cmd)cmd.gardens.flow.force=null;
+     if(boss.dead){active=null;return}
      const elapsed=ms-lastMs;
-     if(elapsed>0&&elapsed<2000)lag+=elapsed*(1-mobility(boss));
+     // Pause forward migration while fighting so the whale can finish
+     // the manoeuvre locally instead of snapping kilometres downrange.
+     const fighting=active&&!active.preview&&player&&!watch;
+     if(elapsed>0&&elapsed<2000){
+       lag+=elapsed*(fighting?1:1-mobility(boss));
+       if(fighting)encounterBeat+=dt*1.35;
+     }
      lastMs=ms;utc=ms-lag;boss.pose=migration(utc);
+     const p=boss.pose;
+     p.beat+=encounterBeat;
+     cooldown=Math.max(0,cooldown-dt);
+     const live=player&&!watch&&!player.deck&&!player.dead&&Number.isFinite(player.walkZ);
+     if(!watch)pending=null;
+     if(active&&(active.preview?!watch:!live))active=null;
+     if(cmd&&pending&&watch){
+       const id=pending==='vortexWater'?'vortex':pending;
+       const wet=oceanic(id)||pending==='vortexWater'||id==='jet';
+       const aim={...point(p,Math.sin(p.heading)*8200,Math.cos(p.heading)*8200),z:wet?0:p.z-400};
+       active=start(id,p,aim,true,wet);pending=null;
+     }else if(cmd&&!active&&!cooldown&&live&&Math.hypot(...offset(p,player),p.z-player.walkZ)<13500){
+       const wet=p.mode==='Dive'||p.action==='WaterBreach'||!!player.body?.swimming;
+       for(let i=0;i<arsenal.length;i++){
+         const id=arsenal[sequence++%arsenal.length][0];
+         if(!wet&&oceanic(id))continue;
+         active=start(id,p,{lon:player.lon,lat:player.lat,z:player.walkZ+1.4},false,wet);break;
+       }
+     }
+     if(active&&!steer(active,p,player,dt)){active=null;cooldown=2.8}
+     if(active?.preview)p.viewHeading=active.base.heading+2.13;
+     glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },
    drawWater(){ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,true)},
    draw(player,dt){
@@ -328,32 +377,17 @@ export function worldBoss(C,scene,water,field){
          ...model.damage.mask.uniforms,
          deckWindow:()=>scene.globe.material.uniforms.mageWindow,
          deckFloor:()=>rider&&scene.globe.material.uniforms.mageFloor.y>=0?rider.y+.06:-1e5,
-         whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
+         combatGlow:()=>glow,whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
      }
      if(boss.wound)sheet.sync(boss.wound);
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      beat=p.beat;
-     clock=(utc%86400000)*.001;
-     // Test only the active extremity. A passenger on the city is safe.
-     if(!player||rider||player.dead)boss.attack=null;
-     if(player&&!rider&&range<20000&&Number.isFinite(player.walkZ)){
-       const [dx,dy]=offset(p,player),dz=player.walkZ+1.6-p.z;
-       const previous=boss.spineLast;
-       const end=index=>{
-         const i=(index?count-1:0)*16+12;
-         const v=previous?[previous[i],previous[i+1],previous[i+2]]:[index?7400:-7000,0,0];
-         const [x,y,z]=courseVector(p,v);
-         return {d:Math.hypot(x-dx,y-dy,z-dz),bearing:Math.atan2(x-dx,y-dy)};
-       };
-       if(!boss.attack)boss.nextAttack=+(end(1).d<end(0).d);
-       const index=boss.attack?.index??boss.nextAttack,q=end(index);
-       threaten(boss,{body:'whale',size:14000},player,dt,true,q.d,index?1080:810,q.bearing,()=>{
-         const hit=contact(player,{...player,z:player.walkZ+1.3});
-         field?.hurtPlayer?.(hit,.68,[-8*Math.sin(q.bearing),-8*Math.cos(q.bearing),4]);
-       });
-     }
-     const wave=solve(beat,p.pitch,p,motion(boss.attack));
-     boss.spineLast=wave;
+     clock=(utc%86400000)*.001+encounterBeat/1.35;
+     const wave=solve(beat,p.pitch,p,active?.strike);
+     if(active)resolve(active,p,wave,player,dt,cmd.gardens.flow,water,(power,push)=>{
+       const h=contact(player,{...player,z:player.walkZ+(player.body?.lift||0)+1.25});
+       if(h)field.hurtPlayer?.(h,power,push);
+     },field);
      attach(wave,p);
      // Rebuild even when the passenger's city coordinates have not changed.
      // The next camera, traffic, residents and draw calls share this frame.
@@ -373,7 +407,8 @@ export function worldBoss(C,scene,water,field){
      }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
      boss.chart=cmd.modelMatrix;
-     if(!rider&&range<56000)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
+     effects.draw(active,p,boss.chart);
+     if(!active?.hidden&&!rider&&range<56000)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
@@ -393,7 +428,7 @@ export function worldBoss(C,scene,water,field){
      C.Cartesian4.fromArray(offsets,0,gaze);
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};
- scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render){
+ scene.primitives.add({update(frame){if(visible&&!active?.hidden&&cmd&&frame.passes.render){
      boss.streets.damage.mask.sync(C,scene.context);
      const [inside,depth,skin]=cmd.commands;
      if(rider){
@@ -415,6 +450,6 @@ export function worldBoss(C,scene,water,field){
      frame.commandList.push(depth,skin);
      if(cityRange<2100&&cmd.props[2])frame.commandList.push(cmd.props[2]);
    }},
-   isDestroyed:()=>disposed,destroy(){disposed=true;ink.destroy();sheet.destroy();cmd?.destroy();}});
+   isDestroyed:()=>disposed,destroy(){disposed=true;effects.destroy();ink.destroy();sheet.destroy();cmd?.destroy();}});
  return boss;
 }

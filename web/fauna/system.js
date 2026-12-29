@@ -167,12 +167,12 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       last=t;
       // Detached cameras do not scare animals. Keep a local spatial index
       // around the observer but only flee from the physical player.
-      if(!first&&elapsed>0)simulate(cells,observer,utc,elapsed,ground,player,batch++,observer.windAt,flora.trunks);
+      if(!first&&!scene.boss?.frozen&&elapsed>0)simulate(cells,observer,utc,elapsed,ground,player,batch++,observer.windAt,flora.trunks);
       actors=cells.flatMap(c=>c.animals);
       info.cells=cells.length;info.population=actors.length;
       if(t-lastSaved>12000){save();lastSaved=t;}
     }
-    if(!first)contacts(actors,observer,player,dt,utc,ground,field,scree.bodies,flora.trunks);
+    if(!first&&!scene.boss?.frozen)contacts(actors,observer,player,dt,utc,ground,field,scree.bodies,flora.trunks);
     const render=[],near=[];
     for(const a of actors){
       const s=species[a.kind],d=distance(observer,a);
@@ -182,7 +182,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         v={...a,stamp:t,next:0,angle:a.heading};
         visual.set(a.id,v);
       }
-      const dt=Math.min(.25,(t-v.stamp)*.001),blend=1-Math.exp(-dt*13);
+      const dt=scene.boss?.frozen?0:Math.min(.25,(t-v.stamp)*.001),blend=1-Math.exp(-dt*13);
       v.actor=a;v.attack=a.attack;v.stamp=t;
       const step=delta(v,a);
       if(step.d>13){v.lon=a.lon;v.lat=a.lat;}
@@ -202,6 +202,18 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
           v.slopeX=east?(east.h-g.h)/r:0;v.slopeY=north?(north.h-g.h)/r:0;
           if(d<22&&!v.ragdoll)g.h=scree.top(v.lon,v.lat,g.h);
         }
+      }
+      if((s.body==='octopus'||s.body==='vampire'||s.body==='jelly'||s.body==='siphon')&&v.g&&d<42){
+        v.anchorObject=null;
+        let closest=s.size*1.5;
+        const z=v.g.h+(v.alt||0);
+        const consider=(p,r,base,height)=>{
+          if(Math.abs(p.lat-v.lat)*111195>closest+r||z<base-closest||z>base+height+closest)return;
+          const gap=distance(v,p)-r;
+          if(gap<closest){closest=gap;v.anchorObject={lon:p.lon,lat:p.lat,z:Math.max(base,Math.min(base+height,z)),r}}
+        };
+        for(const rock of scree.bodies)if(rock.r)consider(rock,rock.r,rock.z,2*rock.r);
+        for(const tree of flora.trunks)consider(tree,tree.radius,tree.z,tree.height);
       }
       if(s.body==='crab'&&v.g){
         v.footHeight=d<30&&!v.g.water?(x,y)=>{

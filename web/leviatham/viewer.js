@@ -1,3 +1,4 @@
+import {arsenal} from './battle.js';
 import {beginAttack,attackStep,techniques} from '../fauna/attacks.js';
 import {patrol} from './residents.js';
 import {streetMap} from './footing.js';
@@ -74,12 +75,18 @@ let spirit;
 const strikes=document.createElement('select');
 strikes.setAttribute('aria-label','Ataques');$('speed').before(strikes);
 function listAttacks(){
- const names=spirit?techniques(species[spirit.kind]):['Embestida','Coletazo'];
+ const names=spirit?techniques(species[spirit.kind]):arsenal.slice(0,location.protocol==='file:'?2:arsenal.length).map(a=>a[1]);
  strikes.replaceChildren(new Option('Ataques…'),...names.map(s=>new Option(s)));
 }
 listAttacks();
 strikes.onchange=()=>{
  if(!strikes.selectedIndex)return;
+ if(!spirit&&strikes.selectedIndex>2){
+   const id=arsenal[strikes.selectedIndex-1][0];strikes.selectedIndex=0;
+   if(parent!==window)parent.postMessage({leviathanPreview:id},location.origin);
+   else location.assign('./?leviatham=1&ataque='+id);
+   return;
+ }
  beginAttack(spirit||sim.combat,spirit?species[spirit.kind]:{size:32},strikes.selectedIndex-1);
  strikes.selectedIndex=0;play(true);
 };

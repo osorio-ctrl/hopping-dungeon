@@ -262,7 +262,15 @@ export function landscape(storage,fields){
    }
    if(dirty)rebuild();
  }
+ const squall={strength:0};
  function affect(a,lon,lat){
+   if(squall.strength){
+     const [dx,dy]=offset(squall,{lon,lat}),d=Math.hypot(dx,dy);
+     const k=squall.strength*Math.exp(-(d*d)/(squall.vortex?1.6e7:6.4e7));
+     a.u-=dy/(d+1)*38*k;a.v+=dx/(d+1)*38*k;
+     a.w+=k*8;a.pressure-=k*35;a.rh+=(100-a.rh)*k;
+     a.cloud+=(100-a.cloud)*k;a.turb+=(100-a.turb)*k;
+   }
    for(const s of sources){
      let [x,y]=offset(s,{lon,lat});
      if(s.trail){
@@ -283,7 +291,7 @@ export function landscape(storage,fields){
    a.u*=k;a.v*=k;a.w=clamp(a.w,-9,12);a.pressure=clamp(a.pressure,250,1100);
    a.speed=Math.hypot(a.u,a.v);return a;
  }
- return {soak,wake,walls,cuts,alignWalls,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
+ return {squall,soak,wake,walls,cuts,alignWalls,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
   get edits(){return edits},get sources(){return sources},get saved(){return saved},
   clear(){walls.length=cuts.length=0;films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
 }

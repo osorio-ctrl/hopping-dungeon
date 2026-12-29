@@ -65,6 +65,7 @@ export function spectral(emit,gpu){
    a.openMouth=a.biting||danger&&a.cool<.25;a.speed=a.streetSpeed??s.pace??min(4,s.size*1.26);
    a.drift=t;a.afloat=false;a.dry=a.resident;
    if(s.body==='crab')a.legScale=L;
+   a.rigSize=L;a.rigZ=a.z-(a.resident?0:m.height*L*.5);
    pose(s,m.rig,a,t,mat,0,dt);
    if(emit){
      const palette=mat.slice(0,m.rig.joints.length*12);
@@ -74,7 +75,7 @@ export function spectral(emit,gpu){
        return [0,1,2].map(i=>L*(R[i]*r+F[i]*f+U[i]*u));
      },emit);
      // Detached voxels still use the exact per-triangle wound mask.
-     if(gpu&&!a.wound?.holes.size)return gpu.put(m,a,p,R,F,U,d,fade,palette);
+     if(gpu&&!a.missile?.clone&&!a.wound?.holes.size)return gpu.put(m,a,p,R,F,U,d,fade,palette);
    }
    for(const [layer,mesh] of [[0,m.inside],[1,m.skin]]){
      // Below about twenty pixels the internal skeleton is subpixel.

@@ -181,14 +181,21 @@ function rabbitOrgans(g,p,h,lean,t){
 export function rabbitView({strike,draw,flightDeck,sim,mode,variant,t,clock,yaw,elev,face,zoom,paused,dt,injury,inside,hurt,canvas}){
  const m=behavior(mode,t,sim);
  if(strike){
-   const {index,load,hit,swing}=strike,foot=m.toe;
-   m.lean+=(index?-4:4)*swing;m.bob+=index?hit*3:-2*load;
-   m.head[1]+=m.lean;m.head[2]+=swing*2;
-   m.toe=(side,back)=>{
-     const p=foot(side,back);
-     if(index&&back)return plus(p,[side*2,8*load+11*hit,-21*swing]);
-     if(!index&&!back&&side<0)return plus(p,[7*swing,11*load+8*hit,11*swing]);
-     return p;
+   const {index,load,hit,side}=strike,foot=m.toe;
+   const reach=Math.min(1,load+hit*1.65),turn=side*(load-hit);
+   m.scratch=0;m.wash=0;m.kick=index?hit:0;
+   m.lean+=index?3.2*load-4*hit:2.8*load-2*hit;
+   m.bob+=index?-2*load+3*hit:2*load;
+   m.head[0]-=turn*2;m.head[1]+=m.lean;m.head[2]+=hit*2;
+   m.toe=(sign,back)=>{
+     const rest=foot(sign,back);
+     if(index!==Number(back))return rest;
+     if(!index&&sign!==side)return plus(rest,[sign*1.1*reach,0,2*reach]);
+     // The paw comes from the outside, drives forwards across the chest
+     // and follows through below the shoulder. Both hocks extend on a kick.
+     const goal=index?[sign*(9+2*hit),7+5*load+6*hit,-8-15*hit]:
+       [sign*(13-9*hit),15+2*load-7*hit,12+12*hit];
+     return plus(rest,minus(goal,rest),reach);
    };
  }
  const creature=makeRabbit(variant,t,m,inside||injury.count);
