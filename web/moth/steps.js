@@ -73,7 +73,8 @@ export function legs(){
      f.hit=cast&&foothold(f.a,goal,up,forward,cast);
      if(!f.hit){
        f.step=null;f.planted=false;
-       const tucked=plus(body,local([f.s*(9-f.i),-10+Math.sin(time*3+f.i),f.i*9-5]));
+       // Fold down and trail the feet aft, away from the beating wing roots.
+       const tucked=plus(body,local([f.s*(11-f.i),-12+Math.sin(time*3+f.i),f.i*9-13]));
        f.p=f.p?mix(f.p,tucked,1-Math.exp(-10*dt)):tucked;
        continue;
      }
@@ -98,7 +99,9 @@ export function legs(){
      }
    }
    return feet.map(f=>{
-     const {knee,foot}=solve(f.a,f.p,local([f.s,1,.7*f.i]));
+     const pole=f.hit?[f.s,1,.7*f.i]:[f.s*.68,-.68,.54+.16*f.i];
+     f.pole=f.pole?mix(f.pole,pole,1-Math.exp(-12*dt)):pole;
+     const {knee,foot}=solve(f.a,f.p,local(f.pole));
      return {hip:f.a,knee,foot,n:f.n||up,contact:f.planted&&!f.step&&norm(minus(foot,f.p))<.00001};
    });
  };
@@ -124,4 +127,22 @@ export function traverse(t,wall){
  const body=[0,35-(r-bounce)*Math.cos(angle)+Math.max(0,path-l),
               57+(r-bounce)*Math.sin(angle)+Math.min(0,path)];
  return {angle,body};
+}
+
+// Exact support of each oriented box in the thorax frame, including hair.
+// The guard extends by more than one merged wing strip in each direction.
+export function legBounds(data,pitch){
+ const c=Math.cos(pitch),s=Math.sin(pitch);
+ let x=0,y=-Infinity,z=0;
+ for(let i=0;i<data.length;i+=16){
+   if(data[i+15]!==8)continue;
+   let X=Math.abs(data[i]),Y=c*data[i+1]-s*data[i+2],Z=Math.abs(s*data[i+1]+c*data[i+2]);
+   for(let k=i+3;k<i+12;k+=3){
+     X+=.5*Math.abs(data[k]);
+     Y+=.5*Math.abs(c*data[k+1]-s*data[k+2]);
+     Z+=.5*Math.abs(s*data[k+1]+c*data[k+2]);
+   }
+   x=Math.max(x,X);y=Math.max(y,Y);z=Math.max(z,Z);
+ }
+ return [x+7,y+.65,z+7];
 }

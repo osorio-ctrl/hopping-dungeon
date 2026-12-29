@@ -10,6 +10,7 @@ layout(location=5) in vec3 c;
 layout(location=6) in vec4 pigment;
 uniform vec3 right,up,eye,focus;
 uniform float floorY,wallZ,perched;
+uniform vec3 guard;
 uniform float radius,aspect,clock,flight,fold,pitch,breath,openPose;
 out vec3 color;
 out vec3 headPoint;
@@ -36,18 +37,18 @@ void main(){
    vec3 folded=vec3(s*(3.+span),8.+p.y-.47*span-.041*x,6.-.81*x+.58*(p.z-5.));
    p=mix(vec3(s*(4.+q.x),q.y,p.z),folded,fold);
    n.xy=rot(s*mix(angle,-.44,fold))*n.xy;
-   if(perched>.5){
+   if(perched>0.){
      float z=origin.z+1.012*c.z*corner.z-5.;
      // Project each wing into its own raised plane at rest.
      float rise=.46*x+(.64-.19*rear)*z;
      float open=.42+.045*sin(t*1.65-.28*rear)+rear*.17;
      vec2 sail=rot(-open)*vec2(-(origin.y+b.y*corner.y),rise);
-     p=vec3(s*(5.6+sail.x),4.5+sail.y,4.-.81*x+.55*z);
+     p=mix(p,vec3(s*(5.6+sail.x),4.5+sail.y,4.-.81*x+.55*z),perched);
      vec3 across=vec3(s*sin(open),cos(open),0.);
      vec3 dx=.46*across+vec3(0.,0.,-.81);
      vec3 dz=(.64-.19*rear)*across+vec3(0.,0.,.55);
      vec3 dy=vec3(-s*cos(open),sin(open),0.);
-     n=normalize(s*face.x*cross(dy,dz)+face.y*dy+s*face.z*cross(dx,dy));
+     n=normalize(mix(n,normalize(s*face.x*cross(dy,dz)+face.y*dy+s*face.z*cross(dx,dy)),perched));
    }
    ao=(.77+.23*smoothstep(3.,18.,x))*(1.-.13*rear);
    if(id==2)ao*=.82+.18*smoothstep(6.,16.,-p.z);
@@ -82,6 +83,16 @@ void main(){
    p.yz=rot(-tilt)*p.yz;
    n.yz=rot(-tilt)*n.yz;
    if(id==5)p.z=min(p.z,wallZ);
+   // In the thorax frame both skins must clear all six legs. Keep the
+   // front sheet above the hind sheet and fade the lift toward the tips.
+   if(id==1||id==2){
+     vec2 local=rot(pitch)*p.yz;
+     float edge=max(abs(p.x)-guard.x,abs(local.y)-guard.z);
+     float floorH=guard.y;
+     float h=local.x-(origin.y+b.y*corner.y);
+     local.x+=(1.-smoothstep(0.,24.,edge))*max(0.,floorH+1.7-h);
+     p.yz=rot(-pitch)*local;
+   }
  }
  vec3 v=p-focus;
  float d=dot(v,eye);
@@ -174,6 +185,7 @@ export function renderer(canvas){
  const still=stream(false),motion=stream(true);
  const locations=new Map();
  return (model,extra,uniforms)=>{
+   gl.useProgram(program);
    const scale=Math.min(2,devicePixelRatio,2100/canvas.clientWidth);
    const w=Math.round(canvas.clientWidth*scale),h=Math.round(canvas.clientHeight*scale);
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}

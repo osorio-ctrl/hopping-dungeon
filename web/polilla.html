@@ -58,15 +58,69 @@ footer{bottom:0;align-items:flex-end;padding:30px clamp(18px,3vw,46px);backgroun
  #actions{bottom:8px;width:auto}button,a,select{font-size:11px;min-height:32px;padding:0 7px}
  .tools{width:auto}.tools button,header button{width:32px}#face{position:static}
 }
+#go{width:auto;padding:0 14px;font-size:13px;background:var(--gold);color:#21172b}
+#mist{pointer-events:none}
+@media(max-width:680px){#go{min-height:32px;font-size:12px;padding:0 9px}header a{padding:0 9px}}
+#flightDeck{z-index:3;position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:18px;gap:4px}
+#flightDeck>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#flightDeck button,#flightDeck select{pointer-events:auto;touch-action:none}
+#flightDeck button:active,.held{background:var(--gold)!important;color:#191427!important}
+#flightDeck nav{flex-wrap:wrap;justify-content:center;pointer-events:none}
+#flightDeck button,#flightDeck select,#autoMove{font:600 13px system-ui;border-radius:9px;min-height:38px;padding:0 12px}
+#flightDeck select,#autoMove{color:var(--gold);max-width:162px;cursor:pointer;pointer-events:auto}
+#flightDeck output{font:600 12px monospace;color:#ffe5b2;text-shadow:0 1px 4px black;line-height:1.7}
+#tips{text-align:center;font-size:12px;color:#ede6ff;text-shadow:0 1px 3px #09051b}
+#flightDeck .pad{display:grid;grid-template-columns:repeat(3,40px);gap:4px;justify-items:stretch;align-items:center;text-align:center}
+#flightDeck .pad button{font-size:18px;padding:0;min-height:38px;background:#151229ca}
+.pad b{grid-column:1/-1;font:600 10px monospace;letter-spacing:.15em;color:var(--gold);text-shadow:0 2px 4px #000}
+.pad button:first-of-type{grid-column:2}
+.pad button:nth-of-type(2){grid-column:1}
+#flightDeck #take{background:#ffda96;color:#24152b}
+#deckBottom{background:linear-gradient(transparent,#080619c4);margin:-18px;padding:26px 18px 16px}
+#deckBottom section{max-width:660px;display:grid;gap:10px}
+#flightDeck .topline{align-items:start}
+#flightDeck .topline nav{justify-content:flex-end}
+#flightDeck #status{font-size:13px;font-family:system-ui;color:white;display:block}
+#autoMove{position:absolute;left:50%;transform:translateX(-50%);top:26px}
+#flightDeck .pad .smallKey{font-size:12px}
+body.manual header,body.manual footer,body.manual #sky{display:none}
+body.manual #flightDeck{background:linear-gradient(#08061788,transparent 19%)}
+@media(max-width:850px){
+ #autoMove{top:130px;left:auto;right:10px;transform:none}
+ #flightDeck{padding:9px}
+ #flightDeck button,#flightDeck select,#go{min-height:32px;font-size:11px;padding:0 8px}
+ #flightDeck output{font-size:10px}#flightDeck #status{font-size:11px}
+ #flightDeck .pad{grid-template-columns:repeat(3,32px);gap:2px}
+ #flightDeck .pad button{min-height:32px}
+ #tips{font-size:10px}#deckBottom{margin:-9px;padding:16px 9px 10px}
+}
+@media(max-width:580px){
+ #flightDeck .topline{display:grid;gap:5px}
+ #flightDeck .topline nav{justify-content:flex-start}
+ #flightDeck #status{display:inline;margin-left:6px}
+ #flightDeck .pad{grid-template-columns:repeat(3,28px)}
+ #flightDeck .pad button{min-height:30px}
+ #flightDeck select{max-width:128px}
+ #tips{position:absolute;bottom:142px;left:12px;right:12px}
+ #deckBottom section{gap:3px;max-width:calc(100% - 194px)}
+ #flightDeck .topline button{padding:0 6px}
+}
+@media(max-height:520px){
+ #tips{display:none}#flightDeck .pad b{font-size:9px}
+ #flightDeck .pad button{min-height:26px}#deckBottom{padding-top:0}
+ #autoMove{top:62px}
+}
 </style></head>
 <body>
 <div id="sky" aria-hidden="true"></div>
-<canvas tabindex="0" aria-label="Modelo 3D de la polilla. Arrastra para girar y usa la rueda o dos dedos para acercar."></canvas>
+<canvas id="mist" hidden aria-hidden="true"></canvas>
+<canvas id="model" tabindex="0" aria-label="Modelo 3D de la polilla. Arrastra para girar y usa la rueda o dos dedos para acercar."></canvas>
 <header>
 <div><small>Bestiario de jefes &nbsp; / &nbsp; Presa 01</small>
 <h1>Polilla gigante</h1>
 <div class="sub">Leviatham lechuza <b>✦</b> <span id="span"></span> de envergadura</div></div>
 <nav aria-label="Navegación">
+<button id="go">Pilotar</button>
 <a id="switchWhale" href="./leviatham.html">‹ &nbsp; Ballena</a>
 <a id="backMap" href="./index.html">Volver al mapa</a>
 <button id="face" aria-label="Ver rostro" title="Ver rostro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg></button>
@@ -83,6 +137,25 @@ footer{bottom:0;align-items:flex-end;padding:30px clamp(18px,3vw,46px);backgroun
 <button id="out" title="Alejar" aria-label="Alejar">−</button>
 <button id="in" title="Acercar" aria-label="Acercar">+</button>
 </div></footer>
+<select id="autoMove" aria-label="Maniobra de vuelo" hidden></select>
+<section id="flightDeck" hidden aria-label="Pilotar la polilla">
+<div class="topline">
+<output><span id="instruments"></span><span id="status"></span></output>
+<nav><button id="follow">Ver maga</button><button id="relocate">Elegir agarre</button><button id="hold">Pausa</button><button id="quit">Salir</button></nav>
+</div>
+<div id="deckBottom">
+<div class="pad"><b>VUELO · WASD</b>
+<button data-key="KeyW" aria-label="Subir">↑</button><button data-key="KeyA" aria-label="Izquierda">←</button>
+<button data-key="KeyS" aria-label="Bajar">↓</button><button data-key="KeyD" aria-label="Derecha">→</button>
+<button data-key="KeyQ" class="smallKey">Q</button><button data-key="ShiftLeft" class="smallKey" aria-label="Acelerar">×2</button><button data-key="KeyE" class="smallKey">E</button></div>
+<section><div id="tips"></div>
+<nav><button id="take">Despegar</button><select id="move" aria-label="Maniobras"></select><button id="flip">Invertir</button><button id="loop">Loop</button></nav>
+</section>
+<div class="pad"><b>MAGA · FLECHAS</b>
+<button data-key="ArrowUp" aria-label="Trepar arriba">↑</button><button data-key="ArrowLeft" aria-label="Trepar izquierda">←</button>
+<button data-key="ArrowDown" aria-label="Trepar abajo">↓</button><button data-key="ArrowRight" aria-label="Trepar derecha">→</button>
+<button id="less" aria-label="Alejar">−</button><button id="home" aria-label="Volver al pelaje">⌂</button><button id="more" aria-label="Acercar">+</button></div>
+</div></section>
 <div id="err" role="alert" hidden></div>
 <script type="module" src="./moth/viewer.js"></script>
 </body></html>
