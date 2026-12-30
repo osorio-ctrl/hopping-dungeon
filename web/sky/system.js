@@ -94,7 +94,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
         V.multiplyByScalar(v,.001,v);v.z*=1.00336409;
       };
       fixed(ray?battle.mouth:plume.at,cloud.arcStart);
-      fixed(ray?geo(scene.boss.pose,ray.to):{...plume.at,z:plume.top||8400},cloud.arcEnd);
+      fixed(ray?geo(scene.boss.pose,ray.to):{...plume.at,z:plume.at.z+(plume.top??plume.height)},cloud.arcEnd);
     }
     if(cloud.wakeOn){
       const trace=wakePath(scene.boss.utc);

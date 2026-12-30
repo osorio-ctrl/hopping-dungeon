@@ -1156,7 +1156,9 @@ async function boot(){
       if(!meter.stats.fps||now-lastReport<900)return;
       lastReport=now;
       const {fps,p95}=meter.stats;
-      counter.textContent=Math.round(fps)+' FPS   ·   p95 '+p95.toFixed(1)+' ms';
+      const attack=boss.battle?.name;
+      counter.textContent=(attack?attack+' · ':'')+Math.round(fps)+' FPS   ·   p95 '+p95.toFixed(1)+' ms'+
+        (attack?' / 8.33 ms':'');
     });
   }
   widget.useDefaultRenderLoop=true;
