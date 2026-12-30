@@ -178,11 +178,8 @@ czm_material czm_getMaterial(czm_materialInput inputData){
     color=mix(color,vec3(.87,.9,.91),strip*foam*smoothstep(.018,.06,fluid.r));
   }
   color=mix(color,vec3(.60,.78,.89),smoothstep(2400.,30000.,dist)*.43*(1.-smoothstep(42000.,159000.,dist)));
-  vec3 eyeDir=normalize(czm_inverseViewRotation*eye);
-  float facing=max(0.,dot(eyeDir,up));
   float orbit=smoothstep(800000.,8000000.,dist);
-  color*=1.-orbit*.41*(1.-facing);
-  color=mix(color,vec3(.26,.75,1.),orbit*pow(1.-facing,3.)*.8);
+  // Orbital scattering is applied after cloud composition in sky/light.js.
   color=atmosphereColor(color,up,east,north,czm_inverseViewRotation*eye,orbit);
   ${groundColor}
   color*=mix(groundShadow(-eyeWorld),1.,cover*.46);

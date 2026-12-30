@@ -54,11 +54,10 @@ import {weather} from './weather/view.js';
 import {asset,bytes} from './assets.js';
 import {terrainProvider} from './terrain/provider.js';
 import {prepareLocal} from './terrain/local.js';
-const followLimit=20;
 import {gameMenu} from './menu.js';
 import {actors} from './field.js';
 import {appearance} from './render.js';
-import {clamp,wrap,MIN,cameraPitch} from './world.js';
+import {clamp,wrap,MIN,MAX as followLimit,cameraPitch,zoomBlend,zoomStep,orbitSubject} from './world.js';
 
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
 const query=new URLSearchParams(location.search);
@@ -370,8 +369,14 @@ async function boot(){
     stopControls();diveStart=false;state.body=locomotion();state.travel=0;state.walkZ=undefined;rig={};followRig={};
     delete state.map;state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
-  $('plus').onclick=()=>zoom(goal-.95);
-  $('minus').onclick=()=>zoom(goal+.95);
+  const bossZoomLimit=Math.log(followLimit/18000);
+  function bossZoom(delta){
+    if(!watching?.boss||boss.pass)return false;
+    watching.goal=clamp((watching.goal||0)+delta,0,bossZoomLimit);
+    return true;
+  }
+  $('plus').onclick=()=>{if(!bossZoom(-.65))zoom(goal-.65)};
+  $('minus').onclick=()=>{if(!bossZoom(.65))zoom(goal+.65)};
   $('near').onclick=()=>{endScout();watching=null;flight.toggle(false);delete state.map;dome.ui.reset();zoom(Math.log(11));};
   $('travelHere').onclick=()=>{if(state.map){go(state.map.lon,state.map.lat);zoom(Math.log(11))}};
   scene.wingWind=wingWind(C,scene);
@@ -429,7 +434,7 @@ async function boot(){
     const tool=state.tool,aim=tool?.aim||0;
     const {yaw,pitch}=bowView(tool,state.heading,state.tilt*rad);
     const distance=state.range;
-    const view=chase(followRig,dt,yaw,pitch,distance,blocked,aim>0,state.body.swimming?state.body.depth:0);
+    const view=chase(followRig,dt,yaw,pitch,Math.min(20,distance),blocked,aim>0,state.body.swimming?state.body.depth:0);
     // Test the shoulder offset as well as the centre ray near door frames.
     if(aim){
       const s=Math.sin(view.heading),c=Math.cos(view.heading);
@@ -446,7 +451,14 @@ async function boot(){
       if(!clear(side))side=clear(side*.45)?side*.45:0;
       followRig.offset=(followRig.offset||0)+(side-(followRig.offset||0))*(1-Math.exp(-dt*15));
     }else followRig.offset=0;
-    view.offset=followRig.offset;
+    // Release collision damping continuously before leaving play range.
+    const k=zoomBlend(distance,20,playRange);
+    const orbital=cameraPitch(distance,state.tilt)*rad;
+    view.offset=followRig.offset*(1-k);
+    view.pitch+=(orbital-view.pitch)*k;
+    view.lookPitch+=(orbital-view.lookPitch)*k;
+    view.heading+=(state.heading-view.heading)*k;
+    view.range=distance+(view.range-Math.min(20,distance))*(1-k);
     return view;
   }
   function boardCity(action,touch){
@@ -516,7 +528,7 @@ async function boot(){
   $('seeBossAction').onclick=()=>{trackBoss($('bossAction').value);if(menu.open)menu.toggle()};
   $('trackBoss').onclick=()=>{trackBoss();if(menu.open)menu.toggle()};
   // Tracking is subject-bound. Manual camera input returns to the player.
-  function observe(){
+  function observe(dt){
     if(!watching)return;
     const p=state.free;
     const last=watching.pose;
@@ -525,6 +537,13 @@ async function boot(){
     }
     if(watching.boss){
       watching.pose=boss.pass?.camera(boss.pose,camera.frustum.aspectRatio)??followPose(boss.pose,camera.frustum.aspectRatio);
+      watching.zoom=zoomStep(watching.zoom||0,watching.goal||0,dt);
+      if(watching.zoom>0&&!boss.pass){
+        // Keep the same moving subject. Lift the eye and contract its
+        // horizontal offset so the target stays framed even at orbital scale.
+        const eye=watching.pose,focus=boss.pose.focus||boss.pose;
+        orbitSubject(eye,focus,watching.zoom);
+      }
       Object.assign(p,watching.pose);boss.tracking=true;
       return;
     }
@@ -569,8 +588,12 @@ async function boot(){
   restoreMenu(field,state);
   $('visitReef').onclick=()=>diveAt(-38.6,-3.5);
   $('visitDeep').onclick=()=>diveAt(-70,16);
-  $('far').onclick=()=>zoom(Math.log(followLimit));
-  $('distance').oninput=()=>zoom(Math.log(MIN)+Math.log(followLimit/MIN)*+$('distance').value/1000);
+  $('far').onclick=()=>{if(!bossZoom(10))zoom(Math.log(followLimit))};
+  $('distance').oninput=()=>{
+    const ratio=+$('distance').value/1000;
+    if(watching?.boss&&!boss.pass)watching.goal=bossZoomLimit*ratio;
+    else zoom(Math.log(MIN)+Math.log(followLimit/MIN)*ratio);
+  };
   $('grid').onclick=()=>{block=block%4+1;pixelSize();};
   $('tilt').onclick=()=>{dome.ui.reset();state.tilt=state.tilt<28?43:state.tilt<60?72:21;};
   $('action').onchange=()=>{endScout();watching=null;flight.toggle(false);dome.ui.reset();if($('action').value){delete state.map;zoom(Math.log(16))};$('action').blur();};
@@ -595,10 +618,11 @@ async function boot(){
   canvas.oncontextmenu=e=>e.preventDefault();
   for(const target of [canvas,belt.bar,equipment.pet.belt.bar])target.addEventListener('wheel',e=>{
     e.preventDefault();
+    const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
+    if(bossZoom(delta))return;
     if(watching){recenter();return}
     if(inGame()&&equipment.cycle(e))return;
     if((inGame()||state.scout)&&e.shiftKey){(state.scout?equipment.pet.belt:belt).wheel(e);return}
-    const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
     if(state.scout)equipment.pet.zoom(delta);
     else if(state.free)flight.dolly(-delta);else zoom(goal+delta);
   },{passive:false});
@@ -629,11 +653,11 @@ async function boot(){
     if(tap&&Math.hypot(tap[0]-u,tap[1]-v)>5)tap=null;
     if(state.free){
       if(pointers.size===1)rotate(dx,dy);
-      else if(d>1&&l>1)flight.dolly(Math.log(l/d)*1.6);
+      else if(d>1&&l>1&&!bossZoom(Math.log(d/l)*1.45))flight.dolly(Math.log(l/d)*1.6);
       return;
     }
     if(d>1&&l>1){zoom(goal+Math.log(d/l)*1.45);if(Math.abs(l-d)<3)rotate(dx,dy);}
-    else if((e.buttons&2)||e.shiftKey||(!tap&&!state.map&&state.range<=playRange))rotate(dx,dy);
+    else if((e.buttons&2)||e.shiftKey||(!tap&&!state.map))rotate(dx,dy);
   };
   canvas.onpointerup=e=>{
     if(equipment.release(e))return;
@@ -701,6 +725,7 @@ async function boot(){
     if(k==='?'&&!e.repeat)$('help').click();
     if(k==='+'||k==='='||k==='-'){
       const amount=k==='-'?-.42:.42;
+      if(bossZoom(-amount))return;
       if(state.scout)equipment.pet.zoom(-amount);
       else if(state.free)flight.dolly(amount);else zoom(goal-amount);
     }
@@ -809,13 +834,16 @@ async function boot(){
     if(state.deck&&(boss.dead||state.free||state.map))unboard();
     const delta=state.free?0:goal-Math.log(state.range);
     // Limit travel in log-space. Never gate a frame on network or tile readiness.
-    const step=clamp(delta*(1-Math.exp(-7*dt)),-3.7*dt,3.7*dt);
     if(state.free){
       if(axis('arrowright','arrowleft')||axis('arrowup','arrowdown'))setSpin(false);
       if(!watching)flight.step(dt,keys.has('shift'));
-    }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
+    }else state.range=Math.exp(zoomStep(Math.log(state.range),goal,dt));
     const playing=inGame();
-    if(!playing)walking=null;
+    if(!playing){
+      walking=null;
+      if(followRig.arm!=null)followRig={};
+      if(!state.free&&!state.scout&&!menu.open&&!help.open)rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowdown','arrowup')*dt*140);
+    }
     if(menu.open||help.open){
       pad.read();
       if(playing&&!boss.frozen&&!state.deck&&!state.body.ledge?.giant)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
@@ -865,13 +893,13 @@ async function boot(){
         }
         state.deck.placed=true;
       }
-      deckCamera(C,camera,boss,state,state.tilt*rad,dt);
+      deckCamera(C,camera,boss,state,cameraPitch(state.range,state.tilt)*rad,dt);
       if(state.follow&&state.follow.lookPitch<state.follow.pitch){
         camera.lookUp(state.follow.pitch-state.follow.lookPitch);
         state.aimView.pitch=state.follow.lookPitch;
       }
     }
-    observe();
+    observe(dt);
     if(passHUD){passHUD(boss);if(!boss.pass)passHUD=null}
     $('showcase').hidden=!boss.tracking||!boss.previewing;
     if(!$('showcase').hidden){
@@ -925,7 +953,7 @@ async function boot(){
     }
     terrain.stream.tick();
     if(state.free||rig.map!==state.map||range>3000||first)rig={map:state.map};
-    camera.frustum.near=range<3000?.10:1;
+    camera.frustum.near=range<3000?.10:Math.max(1,range*.0002);
     if(!state.scout&&!state.free&&!state.deck){
       const supportHere=state.map?null:support(lon,lat,false,surface);
       const supportHeight=state.map?floor:supportHere.height;
@@ -941,12 +969,12 @@ async function boot(){
       const trim=(state.body.immersionBlend||0)*(.59*(state.tool?.aim||0)+1.18*submerged*(1-.42*(state.tool?.aim||0)));
       const target=(state.map?supportHeight:state.walkZ+(state.body.stepOffset||0))+clamp((32-range)/16,0,1)*(1.86+.68*state.body.lift-trim);
       // The chase camera chooses a clear shoulder line before floor damping.
-      const pitch=state.follow?.pitch??cameraPitch(range,state.tilt+Math.max(0,12-state.tilt)*clamp((range-playRange)/120,0,1))*rad;
+      const pitch=state.follow?.pitch??cameraPitch(range,state.tilt)*rad;
       let viewPitch=pitch;
       if(range<=3000){
         C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,0),C.Ellipsoid.WGS84,frame);
         const inside=cavern(lon,lat);
-        const depth=!state.map&&(state.body.swimming||state.body.onBed)?state.body.depth||0:0;
+        const depth=!state.map&&(state.body.swimming||state.body.onBed)?(state.body.depth||0)*(1-zoomBlend(range,20,120)):0;
         const zoomRange=state.follow?.range??range;
         const divePitch=swimPitch(pitch,zoomRange,depth);
         const lookPitch=Math.min(divePitch,state.follow?.lookPitch??divePitch);
@@ -1100,7 +1128,10 @@ async function boot(){
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
       $('elevation').textContent='COTA '+Math.round(observer!==state?floor:standing)+' m';
       $('site').textContent=lat.toFixed(4)+'°  '+lon.toFixed(4)+'°';
-      if(!$('distance').matches(':active'))$('distance').value=Math.round(1000*Math.log(state.range/MIN)/Math.log(followLimit/MIN));
+      if(!$('distance').matches(':active')){
+        const ratio=watching?.boss&&!boss.pass?(watching.zoom||0)/bossZoomLimit:Math.log(state.range/MIN)/Math.log(followLimit/MIN);
+        $('distance').value=Math.round(1000*ratio);
+      }
       if(first&&ready&&animalsReady){
         document.body.classList.remove('loading');
         $('message').hidden=true;canvas.dataset.ready='true';first=false;

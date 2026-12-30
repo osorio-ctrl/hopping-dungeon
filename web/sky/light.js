@@ -3,6 +3,7 @@ import {whaleLight} from '../leviatham/shadow.js';
 import {pointSource} from '../magic/radiance.js';
 import {scatterSource} from './scatter.js';
 import {woodlandSource} from '../flora/light.js';
+import {orbitalSource} from './orbit.js';
 import {common} from './volume.js';
 // Port of SpaceTime shaders/scene.frag photosphere and planet branches.
 // Surface models are evaluated only inside their projected sphere.
@@ -36,6 +37,7 @@ uniform vec3 wanderer1,wanderer2,wanderer4,wanderer5,wanderer6,wanderer7,wandere
 ${pointSource}
 ${woodlandSource}
 ${scatterSource}
+${orbitalSource}
 float fbm(vec3 p){return .55*field3(p)+.28*field3(p*2.1)+.17*field3(p*4.43);}
 vec3 photosphere(vec3 n,float facing,float spin,float dx){
   float t=mod(clockInfo.x*.19,90.);
@@ -123,6 +125,7 @@ void main(){
   vec3 ray=viewingRay(),o=skyEye*scaleEarth,up=normalize(o);
   float alt=length(o)-radius,sun=dot(up,solarDisk.xyz);
   float space=smoothstep(10.,100.,alt);
+  float px=max(.00001,2./(czm_projection[1][1]*czm_viewport.w));
 ${divePass}
   float distanceKm=pathLimit();
   vec4 layer=texture(colorTexture,v_textureCoordinates);
@@ -132,12 +135,11 @@ ${divePass}
   vec3 hit=ray*distanceKm;
   vec3 plane=cross(dFdx(hit),dFdy(hit));
   if(distanceKm>99999.){
-    float px=max(.00001,2./(czm_projection[1][1]*czm_viewport.w));
     float visibility=mix(1.-smoothstep(-.16,-.035,sun),1.,space);
     vec3 sky=atmosphere(ray,up,sun);
-    float limb=length(cross(o,ray))-radius;
+    float limb=length(cross(o,normalize(ray*scaleEarth)))-radius;
     float edge=step(dot(up,ray),0.)*exp(-max(0.,limb)/22.);
-    col=mix(sky,vec3(.007,.012,.03),space*(1.-edge));
+    col=mix(sky,vec3(.007,.012,.03),space*(1.-edge*(1.-space)));
     col+=visibility*nightSky(ray,px);
     float a=length(ray-solarDisk.xyz);
     col+=vec3(1.,.67,.36)*(.45*exp(-a*21.)+.72*exp(-a*85.));
@@ -219,13 +221,18 @@ ${divePass}
     vec3 bounds=cloudBand(alt);
     if(alt>bounds.x+bounds.y&&beforeClouds(o,ray,distanceKm,bounds.x+bounds.y))cloud=vec4(0.);
   }
+  float orbit=cloudBand(alt).z;
+  vec3 v=normalize(ray*scaleEarth);
+  if(orbit>0.)cloud=mix(cloud,orbitalCloud(o,v,distanceKm*length(ray*scaleEarth),px),orbit);
   float direct;
   col=aerialLight(col,cloud,ray,distanceKm,alt,direct);
+  if(space>0.)col=mix(col,orbitalAir(col,o,v,px),space);
   col=shafts(col,ray,distanceKm*1000.,sun,direct*(1.-caveAmbient));
   col*=mix(vec3(1.),vec3(.76,.73,.77),caveAmbient);
   float d=float((int(gl_FragCoord.x)%2)*2+(int(gl_FragCoord.y)%2)-1)*.10;
   col=max(col,incandescent*.96);
   // Preserve gradients in the blue end of the night palette.
   float levels=mix(83.,31.,smoothstep(-.1,.16,sun));
-  out_FragColor=vec4(floor(clamp(col,0.,1.)*levels+.5+d)/levels,1.);
+  vec3 graded=floor(clamp(col,0.,1.)*levels+.5+d)/levels;
+  out_FragColor=vec4(mix(graded,clamp(col,0.,1.),space),1.);
 }`;

@@ -1,3 +1,4 @@
+import {zoomBlend} from '../world.js';
 import {londonDeck} from './londonDeck.js';
 import {townEnabled} from './townSwitch.js';
 import {dorsal,meadowPitch} from './voxelHull.js';
@@ -216,16 +217,30 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  // Respect the obstacle solver even when the room is narrower than the framing distance.
  const pivot=2.06+state.body.lift;
  const arm=state.follow?range:max(range,2.48*camera.frustum.projectionMatrix[5]);
- if(!q.inside&&!q.flank&&!q.wall&&!q.lake&&boss.streets?.chart){
+ if(arm<320&&!q.inside&&!q.flank&&!q.wall&&!q.lake&&boss.streets?.chart){
    const safe=meadowPitch(boss.streets.chart,q.x,q.y+pivot,q.z,-h,pitch,arm);
    q.pitchCorrection=max(safe-pitch,(q.pitchCorrection||0)*Math.exp(-dt*7));
-   pitch=min(1.55,pitch+q.pitchCorrection);
+   pitch=min(1.55,pitch+q.pitchCorrection*(1-zoomBlend(arm,80,320)));
  }else q.pitchCorrection=0;
  const focus=M.multiplyByTranslation(world,new V(0,0,pivot),new M());
  q.focus=M.getTranslation(focus,q.focus||new V());
  q.cameraHeight=pivot+arm*sin(pitch);
  q.arm=arm;
- camera.lookAtTransform(focus,new C.HeadingPitchRange(h,-pitch,arm));
+ // Follow the passenger's position but gradually remove deck roll and
+ // bank. Keep q.frame in the original frame for collisions and visibility.
+ const level=zoomBlend(arm,28,2200);
+ let frame=focus;
+ if(level>0){
+   const flat=C.Transforms.eastNorthUpToFixedFrame(q.focus);
+   frame=flat;
+   if(level<1){
+     const Q=C.Quaternion;
+     const rotation=m=>Q.fromRotationMatrix(M.getMatrix3(m,new C.Matrix3()));
+     const r=Q.slerp(rotation(focus),rotation(flat),level,new Q());
+     frame=M.fromRotationTranslation(C.Matrix3.fromQuaternion(r),q.focus);
+   }
+ }
+ camera.lookAtTransform(frame,new C.HeadingPitchRange(h,-pitch,arm));
  state.aimView={heading:h,pitch};
 }
 

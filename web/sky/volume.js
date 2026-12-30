@@ -33,7 +33,7 @@ float pathLimit(){
 // Shared by the reduced cloud pass and the full-resolution composite.
 // x = cloud base, y = thickness, z = transition to orbital weather.
 vec3 cloudBand(float alt){
-  float farView=smoothstep(40.,260.,alt);
+  float farView=smoothstep(28.,155.,alt);
   return vec3(mix(band.xy,vec2(2.,6.),farView),farView);
 }
 // The closest approach of the *visible* ray segment to the ellipsoid.
@@ -74,7 +74,6 @@ const cloudMedium=common+`
 uniform vec3 driftLow;
 uniform vec3 driftMiddle;
 uniform vec3 driftHigh;
-uniform sampler2D cloudField;
 uniform float detail;
 uniform float immersionDepth;
 uniform float wakeOn,arcPower;
@@ -168,6 +167,7 @@ void main(){
   float proj=dot(o,v),eye2=dot(o,o),alt=length(o)-radius;
   if(limit<.04||alt+limit<band.x)return;
   vec3 layerBounds=cloudBand(alt);
+  if(layerBounds.z>=1.)return;
   float base=layerBounds.x,width=layerBounds.y,farView=layerBounds.z;
   vec2 outer=hits(base+width,proj,eye2),inner=hits(base,proj,eye2);
   // Always stop at the first opaque hit. For sky pixels pathLimit()
@@ -179,12 +179,7 @@ void main(){
   if(start>=end)return;
   vec3 center=normalize(o+v*(start+.45*(end-start)));
   float cover=band.z;
-  if(weather.y>0.){
-    vec2 uv=vec2(.5+atan(center.y,center.x)/6.2831853,.5-asin(clamp(center.z,-1.,1.))/3.14159265);
-    float global=textureLod(cloudField,uv,0.).a;
-    cover=mix(cover,sat(global*.92+weather.z-.40),weather.y);
-  }
-  float count=mix(detail,6.,farView);
+  float count=floor(mix(detail,8.,farView)+.5);
   float stepKm=(end-start)/count;
   float adapt=(1.-farView)*smoothstep(.22,1.9,stepKm)*.81;
   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -201,20 +196,14 @@ void main(){
     float height=length(p)-radius,z=(height-base)/width;
     vec3 up=normalize(p);
     float sun=dot(up,solarDisk.xyz);
-    float rho=0.;
-    if(farView<1.)rho=density(p,z,kind,cover);
-    if(farView>0.){
-      float broad=field3(p*.005)+.35*field3(p*.014);
-      float layer=smoothstep(.24,.86,cover+.40*(broad-.68));
-      rho=mix(rho,layer*.126*4.*z*(1.-z),farView);
-    }
+    float rho=density(p,z,kind,cover);
     if(rho<.002)continue;
     float optical=rho*min(ds,1.4)*2.1;
     // Keep the foreground translucent only in the follow camera.
     // The bank behind the animal and the light transport are unchanged.
     if(wakeOn>1.5)optical*=mix(.032,1.,smoothstep(.86,1.06,t/max(.1,length(o-(wake0+wake1)*.5))));
     float opacity=1.-exp(-optical);
-    float shadow=farView<1.?density(p+beam.xyz*.31,z+dot(up,beam.xyz)*.31/width,kind,cover):.08;
+    float shadow=density(p+beam.xyz*.31,z+dot(up,beam.xyz)*.31/width,kind,cover);
     float blocked=whaleShade(p/scaleEarth);
     float direct=exp(-2.48*shadow-.98*rho)*(1.-blocked);
     float solarHeight=sun+sqrt(max(0.,2.*height/radius));

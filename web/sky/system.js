@@ -23,8 +23,8 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     litTint:new V(),shadeTint:new V(),rimTint:new V()};
   const wake=Array.from({length:5},()=>new V());
   const cloud={arcStart:new V(),arcEnd:new V(),arcPower:0,immersionDepth:0,wakeOn:0,wake0:wake[0],wake1:wake[1],wake2:wake[2],wake3:wake[3],wake4:wake[4],band:shared.band,weather:shared.weather,driftLow:new V(),driftMiddle:new V(),driftHigh:new V(),
-    detail:22,cloudField:mat.uniforms.airMap};
-  const light={moonMap:texture(new Uint8Array(moon),512,256),moonAxis:new V(),sunAxis:new V(),
+    detail:22};
+  const light={cloudField:mat.uniforms.airMap,moonMap:texture(new Uint8Array(moon),512,256),moonAxis:new V(),sunAxis:new V(),
     selectedBody:new D(),selectedLight:new V(),clockInfo:new D()};
   const planets=[1,2,4,5,6,7,8];
   for(const i of planets)light['wanderer'+i]=new V();
@@ -52,7 +52,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
       focalPlane:()=>focusSettings(focalPlane,mat.uniforms.mageWindow,
         scene.drawingBufferWidth,scene.drawingBufferHeight,state.range,
         !state.free&&!state.map&&!state.scout&&!scene.boss?.tracking),
-      lensStrength:()=>scene.diveDepth||mat.uniforms.airOverlay||state.map||state.range>600?0:1,
+      lensStrength:()=>scene.diveDepth||mat.uniforms.airOverlay||state.map||(state.free?.range??state.range)>600?0:1,
       nightStrength:()=>nightStrength
     }});
   lens.enabled=!query.has('nolens');
@@ -68,7 +68,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     return ui.update(t,dt);
   }
   function tick(t,p,observer){
-    const {lon,lat,range}=observer,{astro,lens}=p,{apparent}=astro;
+    const {lon,lat}=observer,{astro,lens}=p,{apparent}=astro;
     const air=[model.at(lon,lat),model.at(lon,lat,1),model.at(lon,lat,2)];
     // Surface spells modify only the local wind grid. Clouds use regional air.
     // Approximate the diurnal heating anomaly at constant dew point.
@@ -143,7 +143,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     cloud.detail=Math.min(p.detail,cloud.immersionDepth?(mobile||reduced?5:8):reduced===2?11:reduced?16:p.detail);
     D.fromElements(flow.bottom,flow.thickness,band.cover,band.kind,cloud.band);
     D.fromElements(cloud.immersionDepth<165&&p.amount>0&&!mat.uniforms.airOverlay?1:0,
-      p.mode?0:clamp((range-40000)/150000,0,1),p.amount,query.has('noao')?1:0,cloud.weather);
+      p.mode?0:1,p.amount,query.has('noao')?1:0,cloud.weather);
     const gathering=Math.max(battle?.charge||0,cloud.arcPower);
     if(gathering>0){
       cloud.band.z=Math.min(1,cloud.band.z+.22*gathering);
