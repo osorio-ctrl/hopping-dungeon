@@ -384,12 +384,6 @@ body:has(#guardLife:not([hidden])) #injuries{top:calc(85px + env(safe-area-inset
 #mageStick.fast i{background:#ffda83}
 #moves #sink[hidden]{display:none}
 #movement.soaring #sink{color:#b0edff}
-.giyerno-bar{z-index:20;position:fixed;display:flex;gap:18px;transform:translate(-50%,-100%);filter:drop-shadow(1px 3px 3px #101b33)}
-.giyerno-bar[hidden]{display:none}
-.giyerno-bar button{border:0;background:none;padding:4px;color:#fff;touch-action:manipulation}
-.giyerno-bar svg{height:38px;width:38px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.giyerno-bar button:first-child{color:#ffde91}
-.giyerno-bar button:hover{color:#8ffff5}
 #frameMeter{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;pointer-events:none;background:#061321d9;color:#d9ffed;padding:6px 10px;font:600 13px monospace;border-radius:6px}
 .in-menu #frameMeter{display:none}
 

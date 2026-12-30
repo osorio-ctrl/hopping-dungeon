@@ -3,6 +3,7 @@ import {flockModel} from './wings.js';
 // Slots 7–11 match the oral, eye, white, soft tissue and horn swatches.
 const colors={
  'australian-pelican':'151b27 25303d ebefef fffff2 f6f8ef f39283 ffc695',
+ 'kelp-gull':'1b222e 313846 9299a5 fdfcf5 f0efeb f7c048 e86433',
  'arctic-tern':'273343 929faf ccd7db 141925 f9fbfb cd2434 141925',
  pekin:'d1cbb2 e9e5d4 f5f1e4 fffff2 fffdf2 ff9a20 ffc331',
  muscovy:'10161e 192b31 193a38 252732 171d27 b68779 d43a36',
@@ -32,9 +33,9 @@ export function sculptBird(s,g){
  const {joint,oval,dot,line}=g,{id,habit}=s;
  const duck=habit==='duck',runner=id==='runner',mall=id==='mallard'||id==='rouen',mand=id==='mandarin';
  const parrot=habit==='macaw'||habit==='crest',mac=habit==='macaw',cock=habit==='crest';
- const pel=habit==='scoop',tern=habit==='plunge',fork=id==='forktail',peck=habit==='tap';
+ const pel=habit==='scoop',gull=id==='kelp-gull',tern=id==='arctic-tern',fork=id==='forktail',peck=habit==='tap';
  const tiny=habit==='hop'||habit==='seed'||habit==='sally',scarlet=id==='red-cardinal';
- const span=pel?32:tern?24:fork?19:mac?22:duck?19:18;
+ const span=pel?32:gull?23:tern?24:fork?19:mac?22:duck?19:18;
  const w=pel?4.2:duck&&!runner?4:tiny?2.9:3.3,l=pel?10:runner?5:duck?8:tern?6:mac?7:5;
  const h=runner?5.5:pel?4:duck||mac?3.6:3;
  const y=pel?9:runner?4:duck?7:mac?5:4,z=pel?10:runner?12:duck?6:tern?2:parrot?6:peck?5:4;
@@ -76,7 +77,7 @@ export function sculptBird(s,g){
      line([i,y,z+2],[i,y-(peck?5:3)+i,tip],.99,cock||peck?6:3,crest);
    }
  }
- const base=y+Math.floor(head),bill=pel?14:tern||peck?5:duck?4:parrot||id==='kiskadee'?3:2;
+ const base=y+Math.floor(head),bill=pel?14:gull?4:tern||peck?5:duck?4:parrot||id==='kiskadee'?3:2;
  const jaw=joint('beak',neck,0,base,z-1);
  for(let i=0;i<=bill;i++){
    const wide=pel&&i<12||duck&&i<4||parrot&&i<3?1:0;

@@ -48,7 +48,7 @@ export function controls(begin,doubleTap,urgent){
  function reset(){
    release();dive=rise=leap=roll=false;previous=-Infinity;
  }
- function display(on,body,flying=false,guard=false,moving=false){
+ function display(on,body,flying=false,guard=false,moving=false,walking=false){
    if(on===panel.hidden){
      panel.hidden=!on;document.body.classList.toggle('playing',on);
      if(!on)reset();
@@ -56,8 +56,8 @@ export function controls(begin,doubleTap,urgent){
    if(!on)return;
    const water=body.swimming&&!flying;
    panel.classList.toggle('swimming',!!water);panel.classList.toggle('soaring',flying);
-   stick.classList.toggle('guarding',guard);sink.hidden=!water&&!flying;
-   const label=urgent()?'Esquivar':flying?(moving?'Parar':'Avanzar'):water?'Subir':'Saltar';
+   stick.classList.toggle('guarding',guard);sink.hidden=walking||(!water&&!flying);
+   const label=walking?'Despegar':urgent()?'Esquivar':flying?(moving?'Parar':'Avanzar'):water?'Subir':'Saltar';
    const down=flying?'Aterrizar':'Bajar';
    if(sink.lastElementChild.textContent!==down){sink.lastElementChild.textContent=down;sink.title=down+' (C)'}
    if(jump.lastElementChild.textContent!==label){jump.title=label;jump.lastElementChild.textContent=label}

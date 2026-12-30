@@ -1,3 +1,4 @@
+import {burrows} from '../fauna/burrows.js';
 import {wallMark,archHeight} from './walls.js';
 import {profile} from './relief.js';
 import {traits} from './materials.js';
@@ -15,6 +16,7 @@ const smooth=x=>x*x*(3-2*x);
 // Georeferenced edits stay separate from streamed DEMs. Only rebuild the nearby
 // one-metre field on simulation steps, never on a camera turn.
 export function landscape(storage,fields){
+ const dens=burrows();
  let edits=[],sources=[],anchor,dirty=true,elapsed=0,saveIn=0,time=0,revision=0,saved=true;
  try{edits=JSON.parse(storage?.getItem(key)||'[]').filter(e=>Number.isFinite(e.lon+e.lat+e.r+e.h)).slice(-256)}catch{}
  const pixels=new Uint8Array(N*N*4);
@@ -43,6 +45,7 @@ export function landscape(storage,fields){
  }
  // The same rock index, scale and strike angle survive travel and reload.
  function quarry(q,rock){
+   dens.disturb(q,rock.radius*2.1);
    const cut={...q,dir:rock.angle,r:rock.radius*2.1,h:-rock.radius*.81,
      shape:'cut',kind:rock.mesh%5,rise:1,age:0};
    const evicted=edits.length===256?edits[0]:null;
@@ -114,6 +117,9 @@ export function landscape(storage,fields){
    try{storage?.setItem(key,JSON.stringify(edits));saved=!!storage}catch{saved=false}
  }
  function delta(q){
+   return relief(q)+(dens.active.size?dens.delta(q):0);
+ }
+ function relief(q){
    if(!anchor||!edits.length)return 0;
    const [x,y]=offset(anchor,q),u=x+half,v=y+half;
    if(u<0||v<0||u>=N-1||v>=N-1)return 0;
@@ -173,6 +179,7 @@ export function landscape(storage,fields){
    dirty=true;if(!saveIn)saveIn=1;
  }
  function impact(q,p,level,dir,water=false,jet=false,area=1){
+   if(dens.active.size)dens.disturb(q,impactRadius(p,level,jet,area));
    if(q.wall&&Number.isFinite(q.h)&&Number.isFinite(q.base)){
      const mark=wallMark(q,p,level,dir,area);
      if(Number.isFinite(q.pin?.h))mark.pin={...q.pin,dz:mark.z-q.pin.h};
@@ -299,7 +306,7 @@ export function landscape(storage,fields){
    a.u*=k;a.v*=k;a.w=clamp(a.w,-9,12);a.pressure=clamp(a.pressure,250,1100);
    a.speed=Math.hypot(a.u,a.v);return a;
  }
- return {squall,soak,wake,walls,cuts,alignWalls,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
+ return {dens,squall,soak,wake,walls,cuts,alignWalls,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
   get edits(){return edits},get sources(){return sources},get saved(){return saved},
-  clear(){walls.length=cuts.length=0;films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
+  clear(){dens.clear();walls.length=cuts.length=0;films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
 }

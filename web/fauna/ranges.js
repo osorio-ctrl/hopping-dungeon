@@ -34,7 +34,7 @@ set('seahorse','Atlántico occidental',[[-100,-52,8,46],[-60,-34,-24,9]],1,60,'b
 set('clownfish','Arrecifes del Indopacífico',[[90,143,-18,27]],1,15,'bed');
 set('spider-crab','Talud de Japón',[[129,143,29,38]],200,550,'bed');
 set('tasmanian-crab','Sur de Australia y Tasmania',australia,120,370,'bed');
-set('coconut-crab','Islas del Indopacífico',[[42,60,-22,-3],[72,76,-8,8],[93,107,-13,-5],[117,180,-24,24],[-180,-135,-25,15]],0,0,'land');
+set('coconut-crab','Islas del Indopacífico',[[42,60,-22,-3],[72,76,-8,8],[93,107,-13,-5],[117,180,-24,24],[-180,-135,-25,15]],.35,1.95,'bed');
 set('red-king','Pacífico norte',[...northPacific,[136,165,40,59],[-168,-124,49,60]],12,195,'bed');
 set('mud-crab','Esteros del Indopacífico',indo,.35,12,'bed');
 set('blue-king','Bering y Ojotsk',[[157,-160,54,66],[140,159,44,57]],15,90,'bed');

@@ -1,3 +1,4 @@
+import {growth} from './nursery.js';
 import {cutGLSL,cutSheet,bindWildlife} from '../combat/skin.js';
 import {atlas,coatIndex,coatCount} from './coats.js';
 import {visibleGroups,wildlifeLimit,colonyLimit} from '../anywater/depth.js';
@@ -174,13 +175,13 @@ export function renderer(C,scene,mobile,info){
       model.used=t;
       const g=a.fixed?{h:floor,water:true}:ground(a);
       if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&!s.shore&&s.id!=='walrus')continue;
-      const size=a.fixed?s.size*(.63+.91*a.variation):displaySize(s,model.height)*(.92+.16*a.variation)*(s.chick?1:.37+.63*Math.sqrt(maturity(a,utc)))*
+      const size=a.fixed?s.size*(.63+.91*a.variation):displaySize(s,model.height)*growth(a,utc)*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
       a.dry=!!(s.body==='bird'?a.dry:s.id==='walrus'||s.shore)&&!g.water&&!a.ragdoll;
       const alt=a.alt;
       const rooted=!a.ragdoll&&(s.bottom&&!(s.id==='dancer'&&a.action==='huida')||s.body==='star'||s.id==='common-octopus'&&a.action!=='huida'&&a.alt< -g.depth+.5);
-      const burrow=a.action==='enterrado en el barro'?model.height*size*.44:0;
-      const height=g.h-burrow+(s.body==='bird'&&!a.ragdoll?a.dry?0:a.afloat&&g.water?-size*(model.rig.joints[0].z-.027):alt:a.dry?0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
+      // The crab stays on the lower floor even when the roof becomes walkable.
+      const height=(s.body==='bird'||a.nestling)&&!a.ragdoll&&!a.afloat&&Number.isFinite(a.flyZ)?Math.max(g.h,a.flyZ):a.den?a.den.base-a.den.unit*a.den.layers:g.h+(s.body==='bird'&&!a.ragdoll?a.dry?0:a.afloat&&g.water?-size*(model.rig.joints[0].z-.027):alt:a.dry?a.perched?a.alt:0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
         Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
@@ -208,6 +209,10 @@ export function renderer(C,scene,mobile,info){
     list.sort((a,b)=>a.priority-b.priority);
     live.clear();
     const chosen=visibleGroups(list,mobile);
+    // Reuse the nearest hatchlings' skinned poses in the low-detail batch.
+    // Each extra instance keeps its own world transform, tint and fade.
+    const wave=[];
+    for(let i=0;i<chosen.length;i++)if(chosen[i].a.hatch&&!chosen[i].a.dead)wave.push(i);
     const wildlife=chosen.length;
     garden.sort((a,b)=>a.length-b.length);
     chosen.push(...garden.slice(0,Math.min(limit-wildlife,mobile?62-reduced*10:115-reduced*31)));
@@ -254,6 +259,23 @@ export function renderer(C,scene,mobile,info){
       }
       p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;p[l+11]=a.dead?1:-Math.min(1,a.burning||0);
     }
+    let extras=0;
+    if(wave.length)for(const row of list){
+      const {a,x,y,z,length,size,model,fade,depth}=row;
+      if(!a.hatch||a.dead||length>46||chosen.includes(row))continue;
+      const level=model.levels[1];
+      if(level.count>=limit)break;
+      if(!live.has(level)){
+        level.count=0;live.add(level);
+        V.clone(eye,level.draw.boundingVolume.center);level.draw.boundingVolume.radius=50;
+      }
+      level.draw.boundingVolume.radius=Math.max(50,level.draw.boundingVolume.radius);
+      const k=level.count++*stride,slot=wave[Math.floor(a.variation*wave.length)%wave.length];
+      level.packed.set([x,y,z,size,a.heading,0,a.pitch||0,slot,fade,.94+.15*a.variation,
+        scene.diveDepth?0:depth,0,coatIndex(row.s.id,a),coatCount(row.s.id)],k);
+      extras++;
+    }
+    info.hatchInstances=extras;
     info.submitted=wildlife;info.reef=count-wildlife;info.models=cache.size;
     info.nearby=chosen.slice(0,wildlife).filter(v=>v.length<42&&!v.a.dead).length;
     return info.ready;

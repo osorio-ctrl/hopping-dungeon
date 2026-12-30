@@ -3,6 +3,7 @@ import {turboTrail} from './turbo-trail.js';
 import {destination} from '../terrain/terrain-stream.js';
 import {Steering,MothBack,bendMoth,wingPoint} from '../moth/steering.js';
 import {solve} from '../moth/steps.js';
+import {toolbelt} from './toolbelt.js';
 import {clamp} from '../world.js';
 const {sin,cos,sqrt,abs,min,max,exp,hypot,PI}=Math;
 
@@ -50,7 +51,7 @@ export function rabbit(mesh,origin,yaw,beat,fold,roll=0,pitch=0,scale=1,rig=null
      const gait=rig?.gait||0,walking=rig?.walking;
      const reach=(front?.16:-.25)+.12*gait*cos(phase);
      const lifted=max(0,sin(phase))*.095*gait;
-     const z=walking?-.292+lifted:-.206;
+     const z=walking?-.292+lifted+.127*rig.tuck+.063*rig.compress:-.206;
      const goal=[s*(front?.107:.16),walking?reach:front?.12+.095*fold:-.42+.37*fold,z];
      const {knee,foot}=solve(hip,goal,[s*.24,front?-1:1,.2],front?.144:.19,front?.15:.202);
      bar(hip,knee,front?.103:.198,front?.108:.18,snow,.8,l);
@@ -99,7 +100,7 @@ export class GiyernoRig{
    this.spine=new Steering(12);
    this.spine.yaws.fill(yaw);this.spine.rebuild();
    this.back=new MothBack();
-   this.time=0;this.yaw=yaw;this.stride=0;this.gait=0;
+   this.tuck=this.compress=0;this.time=0;this.yaw=yaw;this.stride=0;this.gait=0;
  }
  step(dt,yaw,pitch,bank,air,speed=0,walking=false){
    this.time+=dt;
@@ -114,70 +115,139 @@ export class GiyernoRig{
  }
 }
 const footHeight=.325;
+const hopLimit=1.35;
+const smooth=t=>t*t*(3-2*t);
+const angleDelta=(from,to)=>Math.atan2(sin(to-from),cos(to-from));
+
+// The takeoff point is the last sample on the lower tread. Reach the
+// next tread's height before moving the paws across the vertical face.
+function hopStep(a,dt){
+ const j=a.hop;
+ j.age+=dt;
+ const t=min(1,j.age/j.duration);
+ const u=clamp((t-.10)/.90,0,1);
+ const travel=smooth(clamp((u-j.clear)/(1-j.clear),0,1));
+ [a.lon,a.lat]=destination(j.lon,j.lat,j.heading,j.span*travel);
+ a.altitude=j.base+u*(j.rise+4*j.arc*(1-u));
+ a.tuck=sin(PI*u);
+ a.springPitch=.32*sin(2*PI*u);
+ a.compress=t<.10?sin(PI*t/.10):0;
+ if(t>=1){
+   a.floor=j.base+j.rise-footHeight;
+   a.hop=null;a.landing=.16;a.tuck=a.springPitch=0;
+ }
+}
+function walk(a,dt,keys,ground){
+ a.groundYaw??=a.heading;
+ a.turn=0;a.pitch=0;
+ a.landing=max(0,(a.landing||0)-dt);
+ a.compress=sin(PI*a.landing/.16);
+ if(a.hop){hopStep(a,dt);return}
+ const x=keys.x||0,y=(keys.y||0)+Number(!!keys.forward)-Number(!!keys.stop);
+ const strength=min(1,hypot(x,y));
+ a.moving=strength>.04;
+ if(!a.moving){a.speed=0;return}
+ // Feet travel in the camera frame. Rotate the articulated spine toward
+ // that direction independently, keeping the orbit fixed when backing up.
+ const yaw=a.groundYaw+Math.atan2(x,y);
+ a.heading+=clamp(angleDelta(a.heading,yaw),-7*dt,7*dt);
+ const speed=(keys.boost||a.turbo?4:1.65)*strength;
+ a.speed+=(speed-a.speed)*(1-exp(-dt*14));
+ const travel=a.speed*dt,steps=max(1,Math.ceil(travel/.105)),span=travel/steps;
+ for(let i=0;i<steps;i++){
+   const [lon,lat]=destination(a.lon,a.lat,yaw,span);
+   const z=ground(lon,lat);
+   if(!Number.isFinite(z)||z-a.floor>hopLimit){a.speed=0;break}
+   if(z<=.05||z<a.floor-hopLimit){
+     a.walking=false;a.moving=false;a.speed=0;
+     a.lon=lon;a.lat=lat;a.floor=max(0,z);
+     a.heading+=angleDelta(a.heading,a.groundYaw);
+     break;
+   }
+   if(abs(z-a.floor)>.18){
+     // Check the landing pad so a short run-up cannot skip the next wall.
+     let reach=span;
+     for(const extra of [.09,.18,.27]){
+       const h=ground(...destination(lon,lat,yaw,extra));
+       if(!Number.isFinite(h)||abs(h-z)>.035)break;
+       reach=span+extra;
+     }
+     const rise=z-a.floor,arc=.18+.37*abs(rise);
+     a.hop={lon:a.lon,lat:a.lat,base:a.altitude,span:reach,heading:yaw,rise,
+       age:0,arc,clear:max(0,rise/(4*arc)),duration:sqrt(8*arc/18)/.9};
+     hopStep(a,dt*(steps-i)/steps);
+     break;
+   }
+   a.lon=lon;a.lat=lat;a.floor=z;a.altitude=z+footHeight;
+ }
+}
+
 export function flightStep(a,dt,keys,ground){
  if(!dt)return;
  a.rig??=new GiyernoRig(a.heading);
  a.moving??=a.speed>0;
  a.fold??=a.walking?1:0;
- if(keys.toggle)a.moving=!a.moving;
- if(keys.forward)a.moving=true;
- if(keys.stop)a.moving=false;
+ if(a.walking&&keys.toggle){
+   a.heading+=angleDelta(a.heading,a.groundYaw??a.heading);
+   a.walking=false;a.moving=false;a.speed=0;a.turn=0;
+   a.hop=null;a.landing=a.compress=a.tuck=a.springPitch=0;
+   a.takeoff=.46;
+ }else if(!a.walking&&keys.toggle)a.moving=!a.moving;
+ if(a.walking)walk(a,dt,keys,ground);
+ else{
+   if(keys.forward)a.moving=true;
+   if(keys.stop)a.moving=false;
+   fly(a,dt,keys,ground);
+ }
+ const k=1-exp(-dt*6);
+ a.fold+=((a.walking?1-.3*(a.tuck||0):0)-a.fold)*(1-exp(-dt*12));
+ a.cloud+=(((a.turbo||keys.boost)&&a.moving&&!a.walking?1:0)-a.cloud)*k;
+ a.bank+=((-a.turn*.74*(1-a.fold))-a.bank)*k;
+ a.beat+=dt*(11+min(8,a.speed*.18));
+ a.rig.tuck=a.tuck||0;
+ a.rig.compress=a.compress||0;
+ a.rig.step(dt,a.heading,a.pitch+(a.springPitch||0),a.bank,1-a.fold,a.hop?0:a.speed,a.walking);
+ a.zoom??=1;
+ a.zoom+=((a.zoomGoal??1)-a.zoom)*(1-exp(-dt*9));
+ a.range=clamp(max(a.altitude-a.floor,5.3*a.zoom),8,20000);
+}
+
+function fly(a,dt,keys,ground){
  const turn=clamp(keys.x||0,-1,1),nose=clamp((keys.y||0)+(keys.rise||0)-(keys.dive||0),-1,1);
  const boost=!!(a.turbo||keys.boost)&&a.moving;
  const k=1-exp(-dt*6);
  a.turn=(a.turn||0)+(turn-(a.turn||0))*k;
  a.heading+=a.turn*dt*(boost?1.42:2.23);
  a.pitch=clamp(a.pitch+nose*dt*1.32,-1.04,1.18);
- if(keys.land&&!a.walking)a.pitch+=(-.54-a.pitch)*k;
- if(a.walking&&a.pitch>.14&&!keys.land){
-   a.walking=false;a.altitude+=.18;a.takeoff=.42;
- }
- if(a.walking)a.pitch=max(0,a.pitch);
  const launching=a.takeoff>0;
+ if(keys.land&&!launching)a.pitch+=(-.54-a.pitch)*k;
+ const lift=min(dt,a.takeoff||0)*4.6;
  a.takeoff=max(0,(a.takeoff||0)-dt);
- const cruise=a.walking?(boost?4:1.55):(boost?155:35);
- const goal=a.moving?cruise:0;
- const response=goal===0?13:a.walking?9:4;
+ const goal=a.moving?(boost?155:35):0;
+ const response=goal===0?13:4;
  const v=a.speed;
  a.speed=goal+(v-goal)*exp(-dt*response);
  const travel=goal*dt+(v-a.speed)/response;
  if(a.speed<.02&&!goal)a.speed=0;
- // Substep turbo over ridges and walking over voxel risers. Keep the
- // player at the launch site. Landing is intentional, never a ground snap
- // while just hovering, and slow downhill travel can follow stairs.
- const steps=max(1,Math.ceil(travel/(a.walking?.14:1.4)));
+ const steps=max(1,Math.ceil(travel/1.4));
  for(let i=0;i<steps;i++){
    const span=travel/steps;
    const [lon,lat]=span?destination(a.lon,a.lat,a.heading,span*cos(a.pitch)):[a.lon,a.lat];
    const h=ground(lon,lat);
    const height=Number.isFinite(h)?max(0,h):a.floor;
-   if(a.walking&&height-a.floor>.4){a.speed=0;break}
-   // A cliff or the shoreline ends walking without snapping to the bottom.
-   if(a.walking&&(height<=.05||height<a.floor-.45))a.walking=false;
    a.lon=lon;a.lat=lat;a.floor=height;
    const base=height+footHeight;
-   if(a.walking){
-     a.altitude=base;
-     continue;
-   }
-   const dz=launching?dt*4.6/steps:keys.land?-dt*5.4/steps:span*sin(a.pitch);
+   const dz=launching?lift/steps:keys.land?-dt*5.4/steps:span*sin(a.pitch);
    const desired=a.altitude+dz;
    if(desired<=base+.02&&height>.05&&dz<0&&!launching){
-     a.walking=true;a.altitude=base;a.pitch=0;
-     a.speed=min(a.speed,1.55);
-     if(keys.land){a.moving=false;a.speed=0}
+     a.walking=true;a.altitude=base;a.pitch=0;a.turn=0;
+     a.groundYaw=a.heading;a.groundPitch=-.18;a.landing=.16;
+     a.moving=false;a.speed=0;
      break;
    }
-   const clearance=height<=.05?.82:dz<0||launching?footHeight:Math.min(2.15,max(footHeight,a.altitude-height));
-   a.altitude=max(height+clearance,desired);
-   if(!a.walking&&dz>=0&&!launching&&height>desired-footHeight)a.altitude=height+2.15;
+   a.altitude=max(height+(height<=.05?.82:footHeight),desired);
+   if(dz>=0&&!launching&&height>desired-footHeight)a.altitude=height+2.15;
  }
- a.fold+=((a.walking?1:0)-a.fold)*(1-exp(-dt*9));
- a.cloud+=((boost&&!a.walking?1:0)-a.cloud)*k;
- a.bank+=((-a.turn*.74*(1-a.fold))-a.bank)*k;
- a.beat+=dt*(11+min(8,a.speed*.18));
- a.rig.step(dt,a.heading,a.pitch,a.bank,1-a.fold,a.speed,a.walking);
- a.range=clamp(a.altitude-a.floor,8,20000);
 }
 
 export function giyerno(C,scene,state,tool,ground){
@@ -185,10 +255,8 @@ export function giyerno(C,scene,state,tool,ground){
  const V=C.Cartesian3,M=C.Matrix4,cam=scene.camera;
  const world=(m,p)=>M.multiplyByPoint(m,new V(...p),new V());
  const project=p=>C.SceneTransforms.worldToWindowCoordinates(scene,p);
- const bar=document.createElement('div');
- bar.className='giyerno-bar';bar.hidden=true;
- bar.innerHTML='<button aria-label="Giyerno" aria-pressed="true"><svg viewBox="0 0 32 32"><path d="M11 15Q4 1 9 2Q13 2 16 13Q19 2 23 2Q28 1 21 15C32 30 0 32 11 15Z"/><path d="M12 20v1m8-1v1m-5 3h2"/></svg></button><button aria-label="Liberar y volver al Errante"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><path d="M8 8 24 24"/></svg></button>';
- document.body.append(bar);
+ const belt=toolbelt(document.body,leave);
+ belt.bar.hidden=true;
  let petRig,poseYaw,trail;
  function drawFlight(m,loc,rig,beat,fold,bank,pitch,walking=false){
    const tips=[];
@@ -197,7 +265,7 @@ export function giyerno(C,scene,state,tool,ground){
    scene.wingWind?.emit(rig,m,tips,forward(rig.yaw,pitch),3.2,walking?0:1-fold);
    return tail;
  }
- let phase='away',age=0,beat=0,anchor,screen,timer,release;
+ let phase='away',age=0,beat=0,anchor,screen,release;
  const update=mode=>{
    if(mode==='coming')scene.foley?.('flute');
    if(mode==='perched')scene.foley?.('pet');
@@ -212,11 +280,9 @@ export function giyerno(C,scene,state,tool,ground){
    }
    delete state.scout;tool.perch=tool.launch=0;
    trail?.clear();
-   bar.hidden=true;mesh.clear();screen=null;anchor=null;
+   belt.show(false);mesh.clear();screen=null;anchor=null;
    update(release?'released':'away');
  }
- bar.firstChild.onclick=()=>{bar.hidden=true};
- bar.lastChild.onclick=leave;
  function call(){
    if(phase==='away'||phase==='released'){
      release=null;petRig=null;tool.perch=1;update('coming');
@@ -231,7 +297,7 @@ export function giyerno(C,scene,state,tool,ground){
    if(phase==='perched'){
      update('launch');tool.launch=.001;
    }else if(state.scout){
-     bar.hidden=false;clearTimeout(timer);timer=setTimeout(()=>bar.hidden=true,3600);
+     belt.reveal();
    }
    return phase!=='released';
  }
@@ -240,19 +306,30 @@ export function giyerno(C,scene,state,tool,ground){
    state.scout={lon:geo.longitude*180/PI,lat:geo.latitude*180/PI,altitude:geo.height,
      floor:state.walkZ||0,heading:state.bearing??state.heading,pitch:0,bank:0,beat,speed:0,
      moving:false,walking:false,rig:petRig,cloud:0,turbo:false,range:9};
+   belt.select(0);belt.show(true);
    tool.perch=tool.launch=0;update('flying');
  }
  function steer(dx,dy){
    const a=state.scout;
-   if(a){a.heading+=dx*.005;a.pitch=clamp(a.pitch-dy*.005,-1.04,1.18)}
+   if(!a)return;
+   if(a.walking){
+     a.groundYaw+=dx*.005;
+     a.groundPitch=clamp(a.groundPitch-dy*.005,-.89,.28);
+   }else{a.heading+=dx*.005;a.pitch=clamp(a.pitch-dy*.005,-1.04,1.18)}
+ }
+ function zoom(delta){
+   const a=state.scout;
+   if(a)a.zoomGoal=clamp((a.zoomGoal??1)*exp(delta),.48,3.6);
  }
  function step(dt,input){
    if(!state.scout)return;
    const a=state.scout;
    flightStep(a,dt,input,ground);
    const k=1-exp(-dt*9);
-   a.viewHeading=(a.viewHeading??a.heading)+(a.heading-(a.viewHeading??a.heading))*k;
-   a.viewPitch=(a.viewPitch??a.pitch)+(a.pitch-(a.viewPitch??a.pitch))*k;
+   const heading=a.walking?a.groundYaw:a.heading,pitch=a.walking?a.groundPitch:a.pitch;
+   a.viewHeading??=heading;
+   a.viewHeading+=angleDelta(a.viewHeading,heading)*k;
+   a.viewPitch=(a.viewPitch??pitch)+(pitch-(a.viewPitch??pitch))*k;
    const last=a.viewHeight??a.altitude;
    a.viewHeight=a.walking?clamp(last+(a.altitude-last)*k,a.altitude-.17,a.altitude+.17):a.altitude;
    a.viewDt=dt;
@@ -262,7 +339,7 @@ export function giyerno(C,scene,state,tool,ground){
    if(!a)return;
    const heading=a.viewHeading??a.heading;
    const p=V.fromDegrees(a.lon,a.lat,a.viewHeight??a.altitude);
-   const dist=5.3+1.65*a.cloud-.95*(a.fold||0);
+   const dist=(5.3+1.65*a.cloud-.95*(a.fold||0))*(a.zoom??1);
    const back=destination(a.lon,a.lat,heading+PI,dist);
    const floor=ground(...back);
    const limit=Math.asin(clamp(((a.viewHeight??a.altitude)-(Number.isFinite(floor)?max(0,floor):a.floor)-.85)/dist,-1,1));
@@ -293,8 +370,8 @@ export function giyerno(C,scene,state,tool,ground){
    if(a){
      anchor=V.fromDegrees(a.lon,a.lat,a.altitude);
      const m=C.Transforms.eastNorthUpToFixedFrame(anchor);
-     const bob=.05*sin(a.beat-.9)*(1-a.fold)+.022*a.rig.gait*sin(2*a.rig.stride);
-     const tail=drawFlight(m,[0,0,bob],a.rig,a.beat,a.fold,a.bank,a.pitch,a.walking);
+     const bob=.05*sin(a.beat-.9)*(1-a.fold)+.022*a.rig.gait*sin(2*a.rig.stride)-.063*a.rig.compress;
+     const tail=drawFlight(m,[0,0,bob],a.rig,a.beat,a.fold,a.bank,a.rig.pitch,a.walking);
      const power=a.moving&&!a.walking?a.cloud:0;
      if(power>.01)trail??=turboTrail(C,scene);
      trail?.draw(world(m,tail),dt,power);
@@ -322,10 +399,7 @@ export function giyerno(C,scene,state,tool,ground){
    const w=scene.canvas.clientWidth,h=scene.canvas.clientHeight;
    const span=.5/(Math.tan(cam.frustum.fovy*.5)*max(.5,V.distance(cam.positionWC,anchor)));
    screen={x:pt.x,y:pt.y,r:max(29,h*span*(a?1.15:.58))};
-   if(!bar.hidden){
-     bar.style.left=clamp(pt.x,68,w-68)+'px';
-     bar.style.top=max(56,pt.y-screen.r*.74)+'px';
-   }
+   if(a)belt.show(true,pt.x,pt.y-screen.r*.91-38);
  }
- return {draw,clicked,call,camera,leave,steer,step,get phase(){return phase},get screen(){return screen}};
+ return {belt,zoom,draw,clicked,call,camera,leave,steer,step,get phase(){return phase},get screen(){return screen}};
 }

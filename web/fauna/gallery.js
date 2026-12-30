@@ -119,7 +119,7 @@ async function select(id){
    actor={phase:1.4,turn:0,pitch:0,speed:0,variation:.37,action:'explorar'};
    $('mouth').setAttribute('aria-pressed','false');
    $('land').textContent='Tierra';
-   const walking=s.body==='penguin'||s.landOnly,air=s.body==='bird',crawl=s.bottom;
+   const walking=s.body==='penguin'||s.body==='crab'||s.landOnly,air=s.body==='bird',crawl=s.bottom;
    variant=0;$('coat').hidden=coatCount(id)===1;$('coat').textContent=coatLabel(id,0);
    $('afloat').hidden=!canFloat(s);
    $('land').hidden=!air&&id!=='walrus'&&!(s.body==='penguin'&&!s.chick);

@@ -38,8 +38,8 @@ const rows=[
  ['wilson','Paíño de Wilson','Oceanites oceanicus','bird',.4,6.8]
 ];
 export const littoral=rows.map(([id,name,latin,body,size,pace])=>{
- const bird=body==='penguin',chick=id==='emperor-chick',landOnly=chick||id==='coconut-crab';
- const shore=bird||landOnly||body==='bird';
+ const bird=body==='penguin',chick=id==='emperor-chick',landOnly=chick;
+ const shore=bird||body==='turtle'||body==='crab'||body==='bird';
  const diet=body==='siphon'||body==='vampire'||id==='wilson'?'plankton':body==='turtle'||id==='lettuce-slug'?'graze':body==='crab'?'mixed':'hunt';
  return {id,name,latin,body,diet,size,pace,shore,landOnly,chick,procedural:true,
    measure:bird?'de alto':body==='bird'?'de envergadura':body==='crab'?'de extremo a extremo':'de largo',

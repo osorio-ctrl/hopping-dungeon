@@ -41,6 +41,7 @@ void main(){
   vec2 root=grassRoot.xy*vec2(1.,-1.);
   float seed=grassInfo.x, tier=grassInfo.z;
   vec2 offset=(grassRoot.xy-player.xy)*vec2(1.,-1.);
+  if(uprootedByCrab(grassRoot.xy-player.xy)){gl_Position=vec4(2.,2.,2.,1.);return;}
   float distanceXZ=length(offset);
   float fade=tier>1.5?1.-smoothstep(42.,72.,distanceXZ):
     tier>.5?1.-smoothstep(96.,144.,distanceXZ):1.-smoothstep(.62*reach,reach,distanceXZ);

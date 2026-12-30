@@ -39,6 +39,7 @@ function bubbles(bank,rate,gap,v,pan){
 export function inWater(a,s){
  if(a.dry||a.resident||s.landOnly)return false;
  if(a.afloat)return true;
+ if(s.body==='crab')return !!(a.g?.water??(a.alt<0));
  return s.body!=='bird'&&(a.g?.water??true)&&(a.alt??0)<=0;
 }
 export function attackSound(bank,s,wet,power=1,pan=0){

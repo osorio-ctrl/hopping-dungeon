@@ -226,7 +226,8 @@ test('air velocity and weather advection remain separate at waypoints and unload
      assert.equal(samples,75);
      return delta(p,a).dx;
    };
-   assert(run(18)>40&&run(-18)<-40,s.id);
+   if(s.habit==='hover')assert.equal(run(18),run(-18),s.id);
+   else assert(run(18)>40&&run(-18)<-40,s.id);
  }
 });
 test('birds break a headwind stall and can drift on the surface, never hover to eat',async()=>{

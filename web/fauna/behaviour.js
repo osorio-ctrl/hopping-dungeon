@@ -9,6 +9,7 @@ export const social={
 };
 export function groupSize(s,r,fallback){
  if(s.id.endsWith('-king'))return 2+Math.floor(r()*3);
+ if(s.body==='bird')return s.group;
  if(s.procedural)return s.body==='penguin'?3+Math.floor(r()*4):1;
  const pair=social[s.id];
  return pair?pair[0]+Math.floor(r()*(pair[1]-pair[0]+1)):fallback;

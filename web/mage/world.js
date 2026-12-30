@@ -118,6 +118,23 @@ export function mage(C,scene,query,widget,inLake){
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
     cuts.sync(state.wound);
     actor.show=!state.dead&&(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
+    // The Errant stays at the launch point. Do not let the stationary
+    // model cover the scout when its orbit crosses the launch point.
+    if(actor.show&&state.scout){
+      const eye=scene.camera.positionWC;
+      const d=C.Cartesian3.distance(eye,origin);
+      if(d<22){
+        const up=C.Cartesian3.normalize(origin,new C.Cartesian3());
+        const ray=C.Cartesian3.subtract(origin,eye,new C.Cartesian3());
+        const axis=scene.camera.directionWC;
+        const range=C.Cartesian3.distance(eye,C.Cartesian3.fromDegrees(state.scout.lon,state.scout.lat,state.scout.altitude));
+        for(let i=0;i<5;i++){
+          C.Cartesian3.add(ray,C.Cartesian3.multiplyByScalar(up,.56,new C.Cartesian3()),ray);
+          const along=C.Cartesian3.dot(axis,ray);
+          if(along>0&&along<range&&C.Cartesian3.magnitudeSquared(ray)-along*along<1.3){actor.show=false;break}
+        }
+      }
+    }
     if(!actor.show)return false;
     if(state.deck?.frame)C.Matrix4.clone(state.deck.frame,frame);
     else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);

@@ -76,9 +76,10 @@ export function visibleGroups(list,mobile){
     }
     if(picked.length>=max)continue;
     const near=row.length<32;
-    if(near&&!row.a.haulout&&close>=(mobile?5:8))continue;
+    const flock=row.s.body==='bird'&&row.a.herd&&row.s.group>1;
+    if(near&&!row.a.haulout&&close>=(mobile?5:8)&&!flock)continue;
     const id=row.a.kind,n=groups.get(id)||0;
-    if(n>=(row.a.haulout?(mobile?12:24):['orca','walrus','narwhal','hammerhead-shark','yellowfin-tuna'].includes(id)?8:row.s.size>3?2:row.s.water?6:4))continue;
+    if(n>=(flock?Math.max(6,row.s.group):row.a.haulout?(mobile?12:24):['orca','walrus','narwhal','hammerhead-shark','yellowfin-tuna'].includes(id)?8:row.s.size>3?2:row.s.water?6:4))continue;
     groups.set(id,n+1);picked.push(row);
     if(near)close++;
 

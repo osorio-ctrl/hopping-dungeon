@@ -2,9 +2,15 @@
 // XY in the observer's tangent plane, Z in metres above sea level.
 export const brushMap=scene=>({
   walker:()=>scene.walker,
+  ...Object.fromEntries([0,1,2].map(i=>['dig'+i,()=>scene.digTracks[i]])),
   ...Object.fromEntries(Array.from({length:8},(_,i)=>['herd'+i,()=>scene.herdTracks[i]]))
 });
 export const brushingSource=`
+uniform vec4 dig0,dig1,dig2;
+bool uprootedByCrab(vec2 p){
+  return dig0.w>0. && (all(lessThan(abs(p-dig0.xy),vec2(dig0.w)))||
+    all(lessThan(abs(p-dig1.xy),vec2(dig1.w)))||all(lessThan(abs(p-dig2.xy),vec2(dig2.w))));
+}
 uniform vec4 walker,herd0,herd1,herd2,herd3,herd4,herd5,herd6,herd7;
 vec2 brushing(vec3 root,vec4 track){
   vec2 p=root.xy-track.xy;

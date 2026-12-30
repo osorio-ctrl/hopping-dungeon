@@ -47,7 +47,7 @@ export function hitAnimal(actors,q,b,dt,utc,ground){
   const path=[b.u*dt,b.v*dt,b.w*dt];
   for(const a of actors){
     const s=species[a.kind];
-    if(a.dead||s.body==='fungus'||delta(q,a).d>s.size*worldScale*1.3+b.radius+Math.hypot(...path))continue;
+    if(a.dead||a.den?.covered||s.body==='fungus'||delta(q,a).d>s.size*worldScale*1.3+b.radius+Math.hypot(...path))continue;
     const g=ground(a);
     if(!Number.isFinite(g?.h))continue;
     a.z=g.h;
@@ -141,6 +141,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
   for(const o of trunks)obstacle(o,false);
   for(const a of actors){
     const s=species[a.kind],{dx,dy,d}=delta(observer,a);
+    if(a.den)continue;
     if(d>78&&!a.ragdoll&&!a.dead)continue;
     if(a.dead){
       a.corpseAge=(a.corpseAge||0)+dt;
@@ -149,7 +150,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
     if(d>155||s.body==='fungus')continue;
     const g=ground(a);
     if(!g)continue;
-    const r=radius(s);
+    const r=radius(s)*(a.bodyScale??1);
     const breeze=observer.windAt?.(dx,dy)??observer.air??{};
     const spell=field.sources.length||field.squall?.strength?airAt(field,a):{u:0,v:0,w:0};
     const wind=Math.hypot(breeze.u||0,breeze.v||0)>Math.hypot(spell.u,spell.v)?
@@ -175,7 +176,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       }
     }
     if(a.dead&&!a.ragdoll)strike(a,0,0,0,0,utc);
-    if(!a.ragdoll&&!a.steady&&!g.water&&force>resistance(s)){
+    if(!a.ragdoll&&!a.steady&&!g.water&&!(s.body==='bird'&&(!a.dry||a.perched))&&force>resistance(s)){
       strike(a,wind.u,wind.v,Math.min(12,3.4+force*.21+wind.w),0,utc);
     }
     if(a.ragdoll){
@@ -188,7 +189,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
         a.ragdoll.height+=a.z-g.h;a.ragdoll.rest=0;a.z=g.h;
       }
       if(a.ragdoll.rest<2.2||!a.dead)tumble(a,s,dt,ground,wind,utc);
-    }else if(!g.water&&force>5){
+    }else if(!g.water&&force>5&&s.body!=='crab'&&s.body!=='bird'){
       const drift=.065;
       const p=shift(a,wind.u*dt*drift,wind.v*dt*drift);
       const next=ground(p);
@@ -211,12 +212,13 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
         a.attack.target.z=level;
         const tail=a.attack.index&&['whale','fish','snake','angler'].includes(s.body)&&s.id!=='walrus';
         const facing=bearing+(tail?0:Math.PI);
-        if(s.body!=='crab'){
+        if(s.body!=='crab'&&s.body!=='bird'){
           const delta=facing-a.heading;
           a.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*6));
         }
       }
     }else if(a.attack?.hostile)a.attack=null;
+    if((a.perched||a.tending||a.nestling)&&!a.ragdoll)continue;
     if(s.small||a.dead&&a.ragdoll?.rest>2.2)continue;
     if(Math.abs(z-(player.walkZ+(player.body?.lift||0)+1.25))<1.27+r)
       separate(a,player,r+.48,1);

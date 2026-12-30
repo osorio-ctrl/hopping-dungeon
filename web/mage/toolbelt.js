@@ -1,15 +1,21 @@
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-const items=[
+const equipment=[
  ['none','Manos libres','<circle r="11" cx="16" cy="16"/><path d="M8 8l16 16"/>'],
  ['sword','Espada','<path d="M11 18L24 5l4-1-1 5-13 13M7 15l10 10M11 21l-6 6M4 25l3 3"/>'],
  ['bow','Arco','<path d="M5 5q21 0 22 22L7 25zM4 28L26 6m-7 0h7v7"/>'],
  ['shield','Escudo · equipar o quitar','<path d="M16 3L27 7v8q0 9-11 14Q5 24 5 15V7zM16 4v23M6 12h20"/>'],
  ['flute','Flauta transversal · llamar al Giyerno','<path d="M4 25 24 5l3 3L7 28zM6 23l3 3m11-17 3 3m2-8 3 3M11 21l-3-3m7-1-3-3m7-1-3-3"/>']
 ];
-export function toolbelt(host=document.body){
+const companion=[
+ ['giyerno','Controlar a Giyerno','<path d="M11 15Q4 1 9 2Q13 2 16 13Q19 2 23 2Q28 1 21 15C32 30 0 32 11 15Z"/><path d="M12 20v1m8-1v1m-5 3h2"/>'],
+ ['return','Liberar y volver al Errante','<circle cx="16" cy="16" r="12"/><path d="M8 8 24 24"/>']
+];
+export function toolbelt(host=document.body,onReturn=null){
+ const items=onReturn?companion:equipment;
  const bar=document.createElement('div'),rail=document.createElement('div'),windowEl=document.createElement('div');
- const slots=[0,1,2,4];
- bar.className='hd-belt';bar.role='toolbar';bar.ariaLabel='Herramientas';
+ const slots=onReturn?[0,1]:[0,1,2,4];
+ bar.className=onReturn?'hd-belt scout':'hd-belt';bar.role='toolbar';
+ bar.ariaLabel=onReturn?'Herramientas de Giyerno':'Herramientas';
  const style=document.createElement('style');
  style.textContent=`
  .hd-belt{position:absolute;left:50%;top:14%;transform:translate(-50%,-50%);width:258px;height:60px;
@@ -18,6 +24,9 @@ export function toolbelt(host=document.body){
  .hd-belt[role=toolbar]>button[data-tool=shield]{position:absolute;top:3px;right:0}
  .hd-belt:after{content:'';position:absolute;right:59px;top:14px;height:32px;width:1px;background:#fff8;pointer-events:none}
  body>.hd-belt{position:fixed}
+ .hd-belt.scout{width:174px;z-index:20}
+ .hd-belt.scout .tools{right:0}
+ .hd-belt.scout:after{display:none}
  .hd-belt[hidden]{display:none!important}
  .hd-belt:not(.show):not(:focus-within){pointer-events:none}
  .hd-belt.show,.hd-belt:focus-within{opacity:1;transition:opacity .13s}
@@ -43,13 +52,16 @@ export function toolbelt(host=document.body){
  border:1px solid #fffc;border-radius:50%;box-shadow:0 0 3px #151515,inset 0 0 3px #151515}
  .hd-sight:after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#ffe3ab;width:3px;height:3px;border-radius:50%;box-shadow:0 1px 2px #000}
  `;
- document.head.append(style);windowEl.className='tools';windowEl.append(rail);bar.append(windowEl);host.append(bar);
+ if(!document.getElementById('hd-tool-styles')){
+   style.id='hd-tool-styles';document.head.append(style);
+ }
+ windowEl.className='tools';windowEl.append(rail);bar.append(windowEl);host.append(bar);
  const tool={id:'none',x:0,y:0,tx:0,ty:0,pull:0,pitch:0,down:false,aim:0,guardMix:0,pointerSign:1,held:0,shield:false,block:false,force:0,vx:0,vy:0};
  let index=0,drag,timer,until=0,slow=0,prevWheel=-Infinity;
  const reveal=()=>{bar.classList.add('show');clearTimeout(timer);
    timer=setTimeout(()=>{if(!drag&&tool.guardPointer==null)bar.classList.remove('show')},1950)};
  function cancel(){tool.block=false;tool.guardPointer=null;tool.down=false;tool.held=tool.pull=0;tool.pointer=null;tool.fire=tool.lastAxis=null}
- function slide(dx=0){rail.style.transform='translateX('+(-27-54*clamp(index,.62,2.38)+dx)+'px)'}
+ function slide(dx=0){rail.style.transform='translateX('+(-27-54*(onReturn?index:clamp(index,.62,2.38))+dx)+'px)'}
  function select(next,scroll=false){
    if(!scroll)until=0;
    if(next===3){
@@ -66,9 +78,10 @@ export function toolbelt(host=document.body){
      el.setAttribute('aria-pressed',String(j===index));el.classList.toggle('edge',j!==index);
    });
    const shield=bar.querySelector('[data-tool=shield]');
-   shield.setAttribute('aria-pressed',String(tool.shield));
-   shield.classList.toggle('equipped',tool.shield);
+   shield?.setAttribute('aria-pressed',String(tool.shield));
+   shield?.classList.toggle('equipped',tool.shield);
    slide();reveal();
+   if(onReturn&&!scroll&&tool.id==='return')onReturn();
  }
  function cycle(n,scroll=false){select(slots[clamp(index+n,0,slots.length-1)],scroll)}
  items.forEach(([id,label,path],j)=>{
@@ -112,6 +125,10 @@ export function toolbelt(host=document.body){
    tool.ty=clamp(1-(e.clientY-box.top)/box.height*2,-1,1);
  }
  function focus(dt){
+   if(onReturn&&until&&performance.now()>=until){
+     until=0;
+     if(!bar.hidden&&!drag&&tool.id==='return')onReturn();
+   }
    const target=!bar.hidden&&(drag||performance.now()<until)?1:0;
    const next=slow+(target-slow)*(1-Math.exp(-dt*18));
    if(next!==slow){

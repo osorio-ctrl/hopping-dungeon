@@ -1,3 +1,4 @@
+import {beach} from './nursery.js';
 import {canSpawn,spawnHeight} from './ranges.js';
 import {reefNames} from './soft.js';
 import {social,groupSize} from './behaviour.js';
@@ -118,6 +119,36 @@ export function populate(c,cell,lookup,ground,depth,utc){
       }
     }
   }
+  if(!c.beachSurvey&&Math.abs(cell.lat)<28&&(!c.residents||c.animals.length)){
+    c.beachSurvey=1;
+    // A low dry bank and a saltwater neighbour are both necessary.
+    const land=[],water=[];
+    for(let i=0;i<16;i++){
+      const p=shift(cell,(i%4-1.5)*36,(Math.floor(i/4)-1.5)*36),g=ground(p);
+      if(!g||g.lake)continue;
+      if(g.water)water.push(p);else if(g.h<8)land.push(p);
+    }
+    if(land.length&&water.length){
+      const p=land[0],q=water.sort((a,b)=>distance(p,a)-distance(p,b))[0];
+      beach(c,p,q,ground,utc);
+      if(c.rookery){
+        const n=c.rookery.nests[0],r=()=>seed(cell.i,cell.j,2300+c.serial);
+        const s=species['kelp-gull'];
+        if(canSpawn(s,q,ground(q))){
+          for(let i=0;i<s.group;i++){
+            const pos=shift(q,(i%2?1:-1)*Math.ceil(i/2)*3,-Math.ceil(i/2)*3);
+            const a=place(c,s,pos,utc,r,0,ground(pos)||ground(q));
+            Object.assign(a,{herd:c.key+':gulls',alt:3,energy:.56});
+          }
+        }
+        const crab=catalog.find(s=>s.body==='crab'&&canSpawn(s,n,ground(n)));
+        if(crab){
+          const a=place(c,crab,{lon:n.lon,lat:n.lat},utc,r,0,ground(n));
+          a.entry=n.entry;a.energy=.62;
+        }
+      }
+    }
+  }
   if(!c.littoralSurvey){
     c.littoralSurvey=1;
     if(!c.residents||c.animals.length){
@@ -125,7 +156,7 @@ export function populate(c,cell,lookup,ground,depth,utc){
       const r=()=>seed(cell.i,cell.j,84645+n++);
       // Sample both sides of the coast. Colonies must have a reachable
       // saltwater neighbour even where a chart pixel overlaps land.
-      const coastal=catalog.filter(s=>s.shore&&!s.chick&&s.body!=='bird');
+      const coastal=catalog.filter(s=>s.shore&&!s.chick&&s.body!=='bird'&&s.body!=='turtle');
       for(let j=0;j<16;j++){
         const p=shift(cell,((j%4)-1.5)*36,(Math.floor(j/4)-1.5)*36),g=ground(p);
         if(!g||g.lake)continue;
@@ -149,6 +180,10 @@ export function populate(c,cell,lookup,ground,depth,utc){
           if(floor?.water||!canSpawn(s,q,floor))continue;
           const adult=place(c,s,q,utc,r,6.28*r(),floor);
           Object.assign(adult,{entry,herd});
+          if(s.body==='penguin'&&k%2===1){
+            const mate=c.animals.find(a=>a.herd===herd&&a.kind===s.id&&!a.due&&a!==adult&&!a.cooldown);
+            if(mate){mate.due=utc+s.gestation*86400000;mate.mate=adult.id;adult.cooldown=mate.due}
+          }
           if(s.id==='emperor'&&k%2===0){
             const pos=shift(q,.95,0),land=ground(pos),chick=species['emperor-chick'];
             if(land&&!land.water&&canSpawn(chick,pos,land)){
@@ -202,6 +237,14 @@ export function populate(c,cell,lookup,ground,depth,utc){
           a.herd=c.key+':birds';a.alt=settled?0:1.8+a.variation*3;
           a.dry=settled&&!floor.water;a.afloat=settled&&floor.water;
           a.restTime=settled?4+r()*10:0;
+          if(k===1&&!floor.water){
+            const mate=c.animals.find(b=>b.kind===s.id&&b.herd===a.herd&&b!==a);
+            if(mate&&mate.variation<.36){
+              mate.sex=0;a.sex=1;
+              mate.due=utc+s.gestation*86400000*(.1+.9*a.variation);
+              mate.mate=a.id;a.cooldown=mate.due;
+            }
+          }
         }
         break;
       }

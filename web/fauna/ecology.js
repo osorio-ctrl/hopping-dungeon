@@ -1,6 +1,8 @@
 import {preyMobility} from './contact.js';
 import {preyStrike,attackStep} from './attacks.js';
 import {damage,contact,mend,mobility} from '../combat/injury.js';
+import {families,nurse,wave,beach,growth} from './nursery.js';
+import {flocks,approachSite} from './airspace.js';
 import {moveBird} from './landing.js';
 import {inRange,canSpawn,spawnHeight,waterBand} from './ranges.js';
 import {social,groupSize,baseSpeed,colonyFood,dietMatch,podPlans,drift} from './behaviour.js';
@@ -69,7 +71,7 @@ export function migration(s,month,lat){
   if([9,10,11].includes(month))return lat<0?1:-1;
   return 0;
 }
-const ageDays=s=>s.small?12:s.body==='fish'?270:s.size>4?1500:s.size<.65?130:635;
+const ageDays=s=>s.body==='bird'?Math.max(32,s.gestation*3):s.body==='penguin'?150:s.small?12:s.body==='fish'?270:s.size>4?1500:s.size<.65?130:635;
 export function maturity(a,utc){
   return clamp((utc-a.born)/(ageDays(species[a.kind])*day),0,1);
 }
@@ -134,12 +136,13 @@ export function advanceCell(c,utc){
   c.detritus=c.detritus.filter(r=>r.mass>.008);
   for(const a of c.animals){
     if(a.kind==='emperor-chick'&&!a.dead&&utc-a.born>150*day)a.kind='emperor';
+    if(a.hatch&&a.dead&&(a.corpseAge>20||utc-a.dead>day)){a.mass=0;continue}
     const s=species[a.kind];
     if(a.dead){
       const mass=a.mass;
       a.mass*=Math.exp(-days*(s.water?.24:.14));
       c.fertility=Math.min(1,c.fertility+(mass-a.mass)*.08);
-    }else if(a.due&&utc>=a.due&&c.animals.length<145&&(s.body!=='penguin'||a.alt===0)){
+    }else if(a.due&&!a.nesting&&s.body!=='bird'&&s.body!=='turtle'&&utc>=a.due&&c.animals.length<145&&(s.body!=='penguin'||a.alt===0)){
       const id=c.key+'#'+c.serial++,r=seed(c.serial,a.born/day|0,74);
       const baby=animal(s.id==='emperor'?species['emperor-chick']:s,id,{lon:a.lon,lat:a.lat},utc,r,r>.5?1:0,true);
       baby.alt=a.alt;baby.depthReady=true;baby.entry=a.entry;
@@ -183,10 +186,13 @@ function feed(a,c,target,dt){
 
 // Neighbourhoods are spatially indexed. An animal can cross a cell boundary
 // without changing identity, losing its partner, or teleporting back home.
-export function simulate(records,observer,utc,step,ground,player=observer,batch=null,windAt=observer.windAt,trunks=[]){
+export function simulate(records,observer,utc,step,ground,player=observer,batch=null,windAt=observer.windAt,trunks=[],plants=null){
   const active=[],bins=new Map(),cells=new Map(),byId=new Map();
+  let capacity=64;
+  for(const c of records)for(const a of c.animals)if(a.hatch)capacity--;
   for(const c of records){
     cells.set(c.key,c);advanceCell(c,utc);
+    capacity-=wave(c,observer,utc,step,animal,capacity);
     for(const a of c.animals){
       const {dx,dy,d}=delta(observer,a);
       const k=Math.floor(dx/48)+Math.floor(dy/48)*65536;
@@ -195,6 +201,8 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       bins.get(k).push(row);byId.set(a.id,a);active.push(row);
     }
   }
+  const family=families(records,active,byId,observer,utc,step,ground,animal,plants);
+  const formation=flocks(active);
   const plans=podPlans(active,bins,(a,b)=>canHunt(species[a.kind],b));
   const transfers=[];
   for(const row of active){
@@ -206,6 +214,9 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       if(dest&&dest!==c)transfers.push([c,dest,a]);
       continue;
     }
+    a.bodyScale=growth(a,utc);
+    if(a.den)continue;
+    if(a.hatch&&row.d>94){a.dispersed=true;continue}
     // Stagger far-away agents. Their elapsed time is carried into the
     // next update, while close interactions always run at the full rate.
     const period=s.body==='bird'||batch==null||row.d<90?1:row.d<230?3:8;
@@ -216,6 +227,19 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     a.biting=false;a.huntId=null;
     const plan=plans.get(a.id);
     const walrus=s.id==='walrus',shore=walrus||s.shore?ground(a):null;
+    const care=family.get(a);
+    if(s.body==='turtle'&&a.due&&utc>=a.due&&shore&&!c.rookery){
+      if(shore.water){
+        for(let i=0;i<8;i++){
+          const p=shift(a,25*Math.sin(i*.7854),25*Math.cos(i*.7854)),g=ground(p);
+          if(g&&!g.water&&g.h<8){beach(c,p,a,ground,utc,1);break}
+        }
+      }else if(a.entry)beach(c,a,a.entry,ground,utc,1);
+      if(c.rookery){a.due=0;a.cooldown=utc+day*120}
+    }
+    if(care?.home&&shore&&nurse(a,s,care,shore,dt))continue;
+    if(a.tending){a.tending=false;a.perched=false}
+    if(a.nestling&&!care){a.nestling=false;a.perched=false}
     if(walrus&&shore?.water&&!shore.lake&&!a.haulout)a.entry={lon:a.lon,lat:a.lat};
     if(s.body==='bird')a.drift=(a.drift??a.phase)+dt;
     else if(s.water)drift(a,dt,utc);
@@ -226,6 +250,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     a.nightHunt=s.id==='hammerhead-shark'&&(night<6||night>18);
     a.energy-=dt*(.00095+.00042*(s.body==='bird'?(a.airspeed||0)/s.pace:a.speed/Math.max(.1,s.size)));
     a.energy=Math.max(0,a.energy);
+    let hatchling,hatchRange=16;
     let prey,mate,danger,food,friend,nearest=42,mateD=39,threat=32,meal=47,buddy=26;
     let avoidX=0,avoidY=0;
     for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
@@ -233,8 +258,12 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       if(!near)continue;
       for(const other of near){
         const b=other.a;
-        if(b===a)continue;
+        if(b===a||b.den?.covered)continue;
         const dx=x-other.x,dy=y-other.y,l=Math.sqrt(dx*dx+dy*dy);
+        if(b.hatch&&!b.dead&&l<hatchRange&&(s.id==='kelp-gull'||s.body==='crab'&&l<5||
+           (s.id==='great-white-shark'||s.id==='hammerhead-shark')&&!b.dry)){
+          hatchling=b;hatchRange=l;
+        }
         if(s.body==='bird'&&b.kind!==a.kind&&b.alt<-.55)continue;
         if(l>48||s.water&&Math.abs(a.alt-b.alt)>9)continue;
         const t=species[b.kind];
@@ -292,7 +321,33 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         v=pace*fast;
       }else v=arrival=0;
     };
-    if(s.chick){
+    if(a.hatch){
+      const run=a.hatch;run.time+=dt;
+      if(shore?.water)run.swam=(run.swam||0)+dt;
+      action=shore?.water?'nadar mar adentro':'hacia el mar';
+      heading=(shore?.water?run.heading:toward(a,run.entry))+.14*Math.sin(run.time*3+a.phase);
+      v=(.74+a.variation*.38)*(shore?.water?1.2:.78);
+      if(run.swam>6||run.time>40){
+        if(shore?.water&&a.variation<.012){delete a.hatch;a.home={lon:a.lon,lat:a.lat}}
+        else {
+          run.fade=(run.fade??1)-dt*.66;
+          if(run.fade<=0)a.dispersed=true;
+        }
+      }
+    }else if(care){
+      const target=care.away||care.home;
+      heading=toward(a,target);v=pace;
+      action=care.away?'buscar alimento':'volver al nido';
+      if(s.body==='penguin'&&shore?.water&&care.away){
+        action='pesca';a.biting=true;a.energy=Math.min(1,a.energy+dt*.055);
+      }
+    }else if(hatchling&&a.energy<.94&&!a.attack&&!(a.panic>0)){
+      action='caza';heading=toward(a,hatchling);v=pace*2;
+      prey=hatchling;a.huntId=prey.id;
+      if(hatchRange<Math.max(.28,s.size*.57)&&Math.abs(a.alt-prey.alt)<Math.max(.58,s.size*.55)){
+        a.biting=true;die(prey,utc);a.energy=Math.min(1,a.energy+.11);
+      }
+    }else if(s.chick){
       action='guardería';v=0;
       const adult=byId.get(a.mother);
       if(adult&&!adult.dead&&adult.alt===0&&distance(a,adult)<12){
@@ -340,6 +395,11 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       action='volver al agua';heading=toward(a,a.entry);v=pace*2.4;
     }else if(a.haulout&&a.energy>=.58&&distance(a,a.home)<4&&!shore?.water){
       action='descanso en colonia';v=0;
+    }else if(s.body==='crab'&&a.entry&&shore&&a.energy>.4&&
+             (shore.water?Math.sin(a.drift*.062+a.phase)<-.12:Math.sin(a.drift*.062+a.phase)>.12)){
+      // Visit each side of the tide line for a while before turning back.
+      action=shore.water?'volver a la playa':'buscar la orilla';
+      heading=toward(a,shore.water?a.home:a.entry);v=pace*1.45;
     }else if(s.id==='coconut-crab'&&night>6&&night<18&&a.energy>.32){
       action='refugio';v=0;
     }else if(s.nocturnal&&night>6&&night<18&&!shore?.water&&a.energy>.29){
@@ -435,35 +495,40 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     if(s.body==='bird'){
       const air=windAt?.(x,y)??observer.air;
       let goal=Math.atan2(Math.sin(heading)+avoidX,Math.cos(heading)+avoidY);
-      a.atBark=false;
-      if(s.habit==='tap'&&row.d<76&&action!=='huida'&&!shore?.water){
-        let bark,range=15;
-        for(const tree of trunks){
-          const gap=distance(a,tree)-tree.radius;
-          if(gap<range&&tree.height>.8){bark=tree;range=gap;}
-        }
-        if(bark){
-          goal=toward(a,bark);
-          if(range<.66&&a.alt<.23){
-            a.atBark=true;a.heading=goal;
-          }else if(range<3&&a.alt>0)a.airTime=28;
-        }
-      }
       const home=row.d>250?Math.atan2(-x,-y):null;
-      const [east,north]=moveBird(a,s,dt,air,goal,action,shore,home);
+      const order=formation.get(a);
+      const follow=!care&&order&&action!=='huida'&&action!=='caza'&&!a.attack;
+      if(follow){
+        goal=order.heading;
+        if(order.far&&!s.grounded){a.restTime=0;action='reagruparse'}
+      }
+      a.wingman=follow?order:null;
+      if(care?.home){
+        a.site={...care.home,nest:true,face:goal};
+        a.siteWait=0;
+      }
+      if(care?.away){a.site=null;a.perched=false;a.restTime=0;a.siteWait=2}
+      const site=approachSite(a,s,shore,dt,row.d<78?plants:null,action);
+      const chase=action==='caza'&&hatchling&&s.id==='kelp-gull';
+      const [east,north]=site??moveBird(a,s,dt,air,goal,chase?'picado':action,shore,care||chase?goal:home);
+      if(chase){a.alt=Math.max(.09,a.alt-dt*s.pace*.48);a.action='picado'}
       const next=shift(a,east*mobility(a),north*mobility(a)),dest=cells.get(cellAt(next.lon,next.lat).key);
       const groundNext=ground(next);
-      if(a.dry||a.afloat){
+      if(!site&&(a.dry||a.afloat)){
         const crosses=groundNext&&groundNext.water!==shore.water;
         if(!groundNext||crosses&&(!s.surface||!canSpawn(s,next,groundNext))||
            !groundNext.water&&Math.abs(groundNext.h-shore.h)>.36){
-          a.heading+=Math.PI*.66;a.speed=0;a.wait=0;
+          a.turn=a.variation>.5?1:-1;a.heading+=a.turn*dt*1.4;a.speed=0;a.wait=0;
           if(!s.grounded)a.restTime=0;
           continue;
         }
         a.dry=!groundNext.water;a.afloat=!a.dry;
       }
-      if(groundNext)a.z=groundNext.h;
+      if(groundNext){
+        // Preserve absolute altitude over descending voxel steps.
+        if((shore&&!a.dry&&!a.afloat)||site)a.alt=Math.max(.01,a.alt+(shore?.h??groundNext.h)-groundNext.h);
+        a.z=groundNext.h;
+      }
       Object.assign(a,next);
       // Stay with the last loaded cell until a neighbour becomes available.
       if(dest&&dest!==c)transfers.push([c,dest,a]);
@@ -501,8 +566,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
           if(!rise)a.alt=alt;
           if(rise)v=.28;
           if(action==='explorar'&&s.body==='crab'){
-            if(s.id==='mud-crab'&&night>6&&night<18){action='enterrado en el barro';v=0}
-            else if(s.id==='med-spider'&&Math.sin(.19*a.drift)>0){action='camuflaje';v=0}
+            if(s.id==='med-spider'&&Math.sin(.19*a.drift)>0){action='camuflaje';v=0}
             else if(s.id.endsWith('-king')&&friend&&buddy>4){action='reunirse';heading=toward(a,friend)}
             else if(Math.sin(.61*a.drift)>.66){action='reposo';v=0}
             else action='marcha lateral';
@@ -529,13 +593,27 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         if(!s.bottom)alt=clamp(alt,-hi,-lo);
       }
       dry=(walrus||s.shore)&&floor&&!floor.water;
+      if(s.body==='crab')a.dry=!!dry;
       if(dry){
-        alt=a.alt=0;v=Math.min(1.24,v*.35);
+        alt=a.alt=0;
+        if(s.body!=='crab')v=Math.min(1.24,v*.35);
         if(!walrus){
           v=Math.min(s.chick?.18:s.body==='crab'?.24:.54,v);
           if(action==='explorar')action=s.id==='rockhopper'?'saltos':s.chick?'guardería':'marcha';
         }else if(action==='explorar')action='saltos';
         if(action!=='volver al agua'&&distance(a,a.home)>26){heading=toward(a,a.home);v=1.08;arrival=Infinity}
+      }
+      if(a.hatch){
+        v=(.74+a.variation*.38)*(dry?.78:1.2);
+        action=dry?'hacia el mar':'nadar mar adentro';
+        alt=dry?0:-Math.min(.15,depth*.75);
+        a.dry=!!dry;
+      }
+      if(care&&s.body==='penguin'){
+        heading=toward(a,care.away||care.home);
+        v=dry?.66:pace;
+        if(!dry)alt=care.home?-.08:-Math.min(depth*.6,3);
+        if(care.home&&dry&&distance(a,care.home)<.9)v=.37;
       }
       if(!a.depthReady){
         if(!a.herd?.endsWith(':arrival'))a.alt=alt;
@@ -561,7 +639,11 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     let next=shift(a,Math.sin(a.heading)*travel,Math.cos(a.heading)*travel);
     let dest=cells.get(cellAt(next.lon,next.lat).key);
     let sample=ground(next);
-    const traversable=(g,p)=>g&&!g.lake&&(g.water?
+    // Spawn bands describe where a population starts, not walls at the tide line.
+    const traversable=(g,p)=>g&&!g.lake&&(a.hatch||s.body==='penguin'&&care?
+      g.water||g.h<14:s.body==='crab'?
+      g.water||g.h>=0&&g.h<45&&Math.abs(g.h-(a.z??0))<travel*1.45+(shore?.water?1.35:.65):
+      g.water?
       !s.landOnly&&(!s.procedural||canSpawn(s,p,g)):
       (walrus&&g.h<3.5||s.shore&&canSpawn(s,p,g))&&Math.abs(g.h-(a.z??0))<travel*1.45+.65);
     if(!dest||!traversable(sample,next)){
@@ -580,14 +662,26 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       if(!dest){a.speed=0;continue;}
     }
     if(sample){
+      if(s.body==='crab'){
+        a.dry=!sample.water;
+        if(shore&&shore.water!==sample.water){
+          const start={lon:a.lon,lat:a.lat};
+          if(sample.water){a.home=start;a.entry={...next}}
+          else {a.entry=start;a.home={...next}}
+        }
+      }
       a.z=sample.h;
-      if(s.bottom&&action!=='huida'&&sample.water)a.alt=-sample.depth;
+      if(s.bottom&&(action!=='huida'||s.body==='crab')&&sample.water)a.alt=-sample.depth;
       if((walrus||s.shore)&&!sample.water){a.alt=0;a.pitch=0;}
     }
     a.lon=next.lon;a.lat=next.lat;
     if(dest!==c)transfers.push([c,dest,a]);
   }
+  for(const c of records){
+    if(c.animals.some(a=>a.dispersed))c.animals=c.animals.filter(a=>!a.dispersed);
+  }
   for(const [from,to,a] of transfers){
+    if(a.dispersed)continue;
     from.animals.splice(from.animals.indexOf(a),1);to.animals.push(a);
   }
 }

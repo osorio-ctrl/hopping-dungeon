@@ -55,7 +55,8 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     const area=([,,,w,d,h])=>w*d+h*(w+d);
     const blocks=vertices.blocks;
     const lobes=blocks.slice().sort((a,b)=>area(b)-area(a));
-    return {draw,instances,blocks,vertices,crown:lobes.slice(0,16),tuft:lobes.slice(0,3)};
+    const highest=part=>blocks.filter(b=>b[6]===part).sort((a,b)=>b[2]+.5*b[5]-a[2]-.5*a[5])[0];
+    return {draw,instances,blocks,vertices,canopy:highest(1),flower:highest(2),crown:lobes.slice(0,16),tuft:lobes.slice(0,3)};
   }
   function release(key){
     batches.get(key).draw.vertexArray.destroy();
@@ -159,6 +160,11 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         if(key>=0&&Math.hypot(x,y)<100){
           const size=roots[i+3],a={...q,z:h+field.delta(q),height:size,tree,
             radius:tree?clamp(size*.044,.08,1.8):clamp(size*.29,.14,.65),id:b.ids[i/8],batch:b,i};
+          a.angle=roots[i+4];
+          if(!roots[i+6]){
+            if(tree)a.canopy=b.canopy;
+            if(roots[i+5]>=.902)a.flower=b.flower;
+          }
           if(tree&&roots[i+6]<1.5)trunks.push(a);
           plants.push(a);
           for(const key of region(a,a.radius*1.02)){

@@ -153,7 +153,7 @@ Usa **Mayús + rueda** o desliza los iconos sobre los cuernos para recorrer mano
 | 4 | Escudo | Equípalo junto con el arma. Mantén el botón derecho para bloquear de frente o mantén pulsado el icono equipado en pantalla táctil. Usa Mayús + botón derecho para girar la cámara. |
 | 5 | Flauta | Pulsa en la escena para llamar a Giyerno. Toca fuera de él para cancelar la llamada. Cuando se pose en el antebrazo, tócalo para volar. Tócalo durante el vuelo y elige liberarlo para volver al Errante. |
 
-Giyerno empieza suspendido. **Espacio** alterna avance y pausa. **A/D** o **←/→** lo hacen girar, **W/S** inclinan el cuerpo y **Mayús** activa el turbo mientras se desplaza. Mantén **C** para aterrizar, usa **↑** para caminar, **↓** para parar y **W** para despegar. En móvil, usa la palanca para orientar el vuelo, toca el botón de avance para arrancar o parar y mantén el de aterrizaje para descender.
+Giyerno empieza suspendido. En vuelo, **Espacio** alterna avance y pausa, **A/D** giran, **W/S** inclinan el cuerpo y **Mayús** activa el turbo. Mantén **C** para aterrizar. En tierra, **WASD** mueve a Giyerno respecto a la cámara. Suelta para parar y pulsa **Espacio** para despegar. Salta automáticamente los escalones de hasta 1,35 m. La rueda cambia el zoom de Giyerno. **Mayús + rueda** recorre su barra. Selecciona el icono de regreso para liberarlo y volver al Errante. En móvil, usa la palanca, pellizca para ajustar el zoom y desliza los iconos sobre Giyerno para cambiar la selección.
 
 ### Combate con la fauna
 

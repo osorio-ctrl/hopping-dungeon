@@ -47,7 +47,7 @@ seahorse clownfish spider-crab tasmanian-crab coconut-crab red-king mud-crab blu
 pink-slug gold-slug orange-tips dark-rim violet-slug blue-dragon dancer spot-slug lattice-slug
 anna-slug striped-slug lettuce-slug flabellina green-turtle sea-snake adelie humboldt emperor
 emperor-chick rockhopper albatross fanfin giant-siphonophore vampire-squid black-browed giant-petrel fulmar
-wilson australian-pelican arctic-tern pekin muscovy runner cayuga rouen crested-duck
+wilson australian-pelican kelp-gull arctic-tern pekin muscovy runner cayuga rouen crested-duck
 aylesbury mallard mandarin sparrow forktail kiskadee red-cardinal blue-gold scarlet
 green-wing hyacinth military blue-throated red-fronted cockatoo woodpecker troupial rock-pigeon
 wood-pigeon nicobar victoria white-crowned band-tail nicobar-imperial enggano speckled mourning

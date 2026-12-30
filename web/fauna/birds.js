@@ -5,6 +5,7 @@ const tropics=[-89,-34,-26,22],world=[-180,180,-54,68],au=[112,179,-47,-3];
 const farm='Anas platyrhynchos domesticus';
 const rows=[
  ['australian-pelican','Pelícano australiano','Pelecanus conspicillatus',2.55,11,2.1,'scoop',au,3,32],
+ ['kelp-gull','Gaviota cocinera','Larus dominicanus',1.34,11.5,3.6,'plunge',[-180,180,-69,8],7,26],
  ['arctic-tern','Charrán ártico','Sterna paradisaea',.79,10,4.6,'plunge',[-180,180,-74,83],4,22],
  ['pekin','Pato Pekín',farm,.91,7,4,'duck',world,4,28],
  ['muscovy','Pato criollo','Cairina moschata',1.35,13,3.6,'duck',[-105,-34,-36,26],2,35],

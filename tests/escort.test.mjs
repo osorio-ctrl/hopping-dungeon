@@ -11,7 +11,7 @@ for(let i=0;i<73;i++)chain.set([1,0,0,0,0,1,0,0,0,0,1,0,i*200-7000,0,0,1],16*i);
 const p={lon:0,lat:0,z:6800,pitch:0,heading:0};
 test('preserved spirits, never new profiles or scenery, with valid anatomy bindings in both poses',()=>{
  const group=escort();
- assert.equal(group.length,152);
+ assert.equal(group.length,153);
  assert.deepEqual(group.map(a=>a.kind),ghostCatalog.map(s=>s.id));
  assert(!hasGhost({id:'new-bird',body:'bird',water:true}));
  assert(hasGhost(species.scarlet)&&hasGhost(species.orca));

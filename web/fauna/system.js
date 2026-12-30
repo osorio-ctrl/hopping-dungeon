@@ -1,3 +1,5 @@
+import {nestView} from './nest-view.js';
+import {denView} from './den-view.js';
 import {contact} from '../combat/injury.js';
 import {strike} from './physics.js';
 import {chartDepth} from '../anywater/depth.js';
@@ -14,6 +16,10 @@ import {surfaceHeight} from '../grass/horizon.js';
 const modes={graze:'herbívoro',mixed:'omnívoro',hunt:'carnívoro',plankton:'planctívoro'};
 export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact){
   const info={storage:'sesión',cells:0,population:0,models:0,submitted:0,errors:0};
+  const dens=field.dens;
+  denView(C,scene,dens);
+  const nests=nestView(C,scene);
+  const openings=scene.digTracks=Array.from({length:3},()=>new C.Cartesian4());
   const walker=scene.walker=new C.Cartesian4();
   const tracks=scene.herdTracks=Array.from({length:8},()=>new C.Cartesian4());
   const ledger=archive(info),view=renderer(C,scene,mobile,info);
@@ -40,7 +46,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     point.longitude=p.lon*Math.PI/180;point.latitude=p.lat*Math.PI/180;
     let h=surfaceHeight(C,scene.globe,point,false);
     if(!Number.isFinite(h))return;
-    if(field.edits.length)h+=field.delta(p);
+    h+=field.delta(p);
     const lake=lakes.contains(p.lon,p.lat);
     const water=lake||h<.2,depth=water?scene.waterDepth(p,lake):0;
     // Coastal shallows are narrower than a chart pixel.
@@ -160,8 +166,9 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       const q=delta(observer,player);
       C.Cartesian4.fromElements(q.dx,q.dy,player.walkZ+(player.body?.lift||0)+.44,1.32,walker);
     }
+    for(const v of openings)v.w=0;
     if(observer.range>740||!Number.isFinite(floor)){
-      view.hide();actors=[];visible=[];
+      dens.clear();nests.clear();view.hide();actors=[];visible=[];
       if(anchor){save();active.clear();cells=[];sequence++;anchor=waiting=null;visual.clear();}
       if(journal.open)describe(observer);
       return true;
@@ -176,12 +183,20 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       last=t;
       // Detached cameras do not scare animals. Keep a local spatial index
       // around the observer but only flee from the physical player.
-      if(!first&&!scene.boss?.frozen&&elapsed>0)simulate(cells,observer,utc,elapsed,ground,player,batch++,observer.windAt,flora.trunks);
+      if(!first&&!scene.boss?.frozen&&elapsed>0)simulate(cells,observer,utc,elapsed,ground,player,batch++,observer.windAt,flora.trunks,flora.candidates);
+      for(const a of actors)if(a.dispersed)visual.delete(a.id);
       actors=cells.flatMap(c=>c.animals);
+      if(!first&&!scene.boss?.frozen&&elapsed>0)dens.tick(actors,observer,scene.diveDepth||0,elapsed,localGround);
+      nests.update(cells,observer,floor);
       info.cells=cells.length;info.population=actors.length;
       if(t-lastSaved>12000){save();lastSaved=t;}
     }
     if(!first&&!scene.boss?.frozen)contacts(actors,observer,player,dt,utc,ground,field,scree.bodies,flora.trunks);
+    let slot=0;
+    for(const d of dens.active.values())if(!d.wet&&d.layers){
+      const p=delta(observer,d);
+      C.Cartesian4.fromElements(p.dx,p.dy,d.base,d.cell*4.5,openings[slot++]);
+    }
     const render=[],near=[];
     for(const a of actors){
       const s=species[a.kind],d=distance(observer,a);
@@ -192,13 +207,17 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         visual.set(a.id,v);
       }
       const dt=scene.boss?.frozen?0:Math.min(.25,(t-v.stamp)*.001),blend=1-Math.exp(-dt*13);
-      v.actor=a;v.attack=a.attack;v.stamp=t;
+      v.hatch=a.hatch;v.nestling=a.nestling;v.den=a.den;v.perched=a.perched;v.actor=a;v.attack=a.attack;v.stamp=t;
       const step=delta(v,a);
-      if(step.d>13){v.lon=a.lon;v.lat=a.lat;}
+      if(v.den||step.d>13){v.lon=a.lon;v.lat=a.lat;}
       else Object.assign(v,shift(v,step.dx*blend,step.dy*blend));
       v.heading+=Math.atan2(Math.sin(a.heading-v.heading),Math.cos(a.heading-v.heading))*blend;
       v.alt+=(a.alt-v.alt)*blend;
-      v.pitch=(v.pitch||0)+((a.pitch||0)-(v.pitch||0))*blend;v.ragdoll=a.ragdoll;v.fade=opacity(a);v.burning=a.burning||0;
+      if((s.body==='bird'||a.nestling)&&Number.isFinite(a.z)){
+        const z=a.z+a.alt;
+        v.flyZ=v.flyZ==null||step.d>13?z:v.flyZ+(z-v.flyZ)*blend;
+      }
+      v.pitch=(v.pitch||0)+((a.pitch||0)-(v.pitch||0))*blend;v.ragdoll=a.ragdoll;v.fade=opacity(a)*(a.hatch?.fade??1);v.burning=a.burning||0;
       v.dry=a.dry;v.airspeed=a.airspeed;v.flight=a.flight;v.afloat=a.afloat;
       v.drift=a.drift;v.action=a.action;v.biting=a.biting;v.flowX=a.flowX;v.flowY=a.flowY;v.turn=a.turn;v.speed=a.speed;v.dead=a.dead;v.mass=a.mass;
       if(t>v.next||step.d>(d<50?.12:2.5)){
@@ -234,7 +253,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         }
       }
       if(s.body==='crab'&&v.g){
-        v.footHeight=d<30&&!v.g.water?(x,y)=>{
+        v.footHeight=!v.den&&d<30&&!v.g.water?(x,y)=>{
           const k=v.legScale||s.size,h=v.heading;
           const r=shift(v,k*(-x*Math.sin(h)+y*Math.cos(h)),k*(-x*Math.cos(h)-y*Math.sin(h)));
           const ground=localGround(r);
@@ -242,9 +261,9 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
           return Math.max(-.077,Math.min(.077,(scree.top(r.lon,r.lat,ground.h)-v.g.h)/k));
         }:null;
       }
-      if(d<36&&v.g&&!v.g.water&&Math.abs(v.alt||0)<13)
+      if(!v.den&&d<36&&v.g&&!v.g.water&&Math.abs(v.alt||0)<13)
         near.push({v,d,z:v.g.h+(v.alt||0)+.28*Math.min(2,s.size),radius:Math.max(.42,s.size*.92)});
-      if(d<38&&v.g?.water)scene.waterContact?.move(v,v,-v.alt,Math.max(.16,s.size*.36),'animal');
+      if(!v.den&&d<38&&v.g?.water)scene.waterContact?.move(v,v,-v.alt,Math.max(.16,s.size*.36),'animal');
       render.push(v);
     }
     for(const b of scree.bodies)if(b.moved&&b.sleep<=.45){
@@ -271,5 +290,5 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     if(!loadedAt||waiting&&cells.length<9)return t-loadTime>12000;
     return ready||!actors.length||t-loadedAt>9000;
   }
-  return {tick,info,save,get cells(){return cells;},get actors(){return actors;},get visible(){return visible;}};
+  return {tick,info,save,hideNests:nests.clear,get cells(){return cells;},get actors(){return actors;},get visible(){return visible;}};
 }

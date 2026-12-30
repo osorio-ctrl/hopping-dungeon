@@ -1,3 +1,4 @@
+import {bedUniforms,bedCut,bedCuts} from '../fauna/den-view.js';
 import {seed} from '../world.js';
 import {distance,shift} from '../fauna/ecology.js';
 import {depthAt} from './depth.js';
@@ -43,6 +44,7 @@ in vec3 local;
 in vec3 leaf;
 uniform float seconds;
 uniform vec2 bedOffset;
+${bedUniforms}
 float speck(vec2 p){return fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));}
 void main(){
   vec2 p=local.xy+bedOffset;
@@ -64,6 +66,7 @@ void main(){
   float deep=smoothstep(25.,92.,-local.z);
   col=mix(col,col*vec3(.51,.64,.79),deep);
   col*=.89+.36*(1.-deep)*caustic+.11*abs(dot(n,normalize(vec3(.52,.46,1.))));
+  ${bedCut}
   out_FragColor=vec4(col,1.);
 }`;
 export function seabed(C,scene,data,mobile,shore){
@@ -115,7 +118,7 @@ export function seabed(C,scene,data,mobile,shore){
     cmd=new C.DrawCommand({vertexArray,modelMatrix:frame,shaderProgram:shader,pass:C.Pass.OPAQUE,cull:false,
       boundingVolume:C.BoundingSphere.transform(bounds,frame),
       renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}}),
-      uniformMap:{seconds:()=>clock,bedOffset:()=>offset}});
+      uniformMap:{...bedCuts(C,scene,frame),seconds:()=>clock,bedOffset:()=>offset}});
     coastFrame=shore.coastFrame;items=reefAt(data,anchor,lake,shore);
   }
   scene.primitives.add({update(f){if(active&&cmd&&f.passes.render)f.commandList.push(cmd);},

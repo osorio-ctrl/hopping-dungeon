@@ -19,8 +19,8 @@ const step=(a,s,g,action='explorar')=>{
 };
 
 test('all flying rigs tuck both wings, support the feet and release the pose',()=>{
- assert.equal(birds.length,97);
- assert.equal(roster.length,102);
+ assert.equal(birds.length,98);
+ assert.equal(roster.length,103);
  for(const s of roster){
    const m=decode(null,s),b=new Float32Array(bones*12),a=actor(s,3);
    const jaw=m.rig.joints.findIndex(j=>j.name==='beak');

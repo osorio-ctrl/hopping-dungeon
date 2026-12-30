@@ -29,15 +29,51 @@ test('A scout lands on a voxel, walks, follows a step, stops at a wall and takes
  const tick=keys=>flightStep(a,1/60,keys,terrain);
  for(let i=0;i<90;i++)tick({land:true});
  assert.ok(a.walking&&a.fold>.99&&!a.moving);
- tick({forward:true});
- for(let i=0;i<110;i++)tick({});
+ for(let i=0;i<110;i++)tick({y:1});
  assert.ok(a.rig.stride>0&&a.lat*111195>1.1&&a.lat*111195<=1.2);
  assert.ok(Math.abs(a.altitude-10.575)<.0001);
  assert.equal(a.speed,0);
- tick({stop:true});
- for(let i=0;i<55;i++)tick({y:1});
+ tick({toggle:true});
+ for(let i=0;i<55;i++)tick({});
  assert.ok(!a.walking&&a.altitude>12&&a.fold<.01);
 });
+test('WASD walks relative to the ground camera and stops on release',()=>{
+ for(const [x,y] of [[0,1],[0,-1],[-1,0],[1,0],[1,1]]){
+   const a={...scout(),walking:true,altitude:10.325,heading:Math.PI/2};
+   for(let i=0;i<60;i++)flightStep(a,1/60,{x,y},flat);
+   const d=Math.hypot(a.lon,a.lat)*111195;
+   assert.ok(d>1.45&&d<1.7);
+   assert.ok(a.walking&&a.pitch===0&&a.groundYaw===Math.PI/2);
+   assert.ok(Math.abs(a.lon*111195-y*d/Math.hypot(x,y))<.01);
+   assert.ok(Math.abs(a.lat*111195+x*d/Math.hypot(x,y))<.01);
+   const p=[a.lon,a.lat];
+   flightStep(a,.05,{},flat);
+   assert.deepEqual([a.lon,a.lat,a.speed],[...p,0]);
+   flightStep(a,.05,{toggle:true},flat);
+   assert.ok(!a.walking&&!a.moving&&a.altitude>10.325);
+ }
+});
+
+test('A hop clears each riser, tucks the legs, lands and respects a wall at different frame rates',()=>{
+ for(const fps of [20,60,120]){
+   const a={...scout(),walking:true,altitude:10.325};
+   const stairs=(_,lat)=>lat*111195>=2?16:lat*111195>=1.25?12.2:lat*111195>=.5?10.9:10;
+   let hops=0,tuck=0,peak=0;
+   for(let n=0;n<fps*4;n++){
+     const prev=a.hop;
+     flightStep(a,1/fps,{y:1,boost:true},stairs);
+     if(!prev&&a.hop)hops++;
+     assert.ok(a.altitude>=stairs(a.lon,a.lat)+.325-1e-5);
+     peak=Math.max(peak,a.altitude);
+     tuck=Math.max(tuck,a.rig.tuck);
+   }
+   assert.equal(hops,2);
+   assert.ok(tuck>.95&&peak>12.59);
+   assert.ok(a.walking&&a.speed===0&&a.lat*111195<2&&a.lat*111195>1.85);
+   assert.ok(Math.abs(a.altitude-12.525)<1e-5);
+ }
+});
+
 test('Moth steering, bank, and pitch propagate through Giyerno without stretching any link',()=>{
  const rig=new GiyernoRig(1),mesh=weaponMesh(15000);
  assert.ok(rig.spine instanceof Steering&&rig.back instanceof MothBack);

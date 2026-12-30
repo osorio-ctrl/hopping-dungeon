@@ -31,7 +31,7 @@ void main(){
   vec3 p=point;
   vec4 traceGround=detached?vec4(0.):traceSpell(root.xy-focus.xy);
   float size=root.w*visibility*(1.-smoothstep(.18,.77,traceGround.y));
-  if(traceGround.x<-.09 || size<.01 || (dry && part>.5) || (part==2. && traits.y<.902)){
+  if((size<1.9&&!detached&&uprootedByCrab(root.xy-focus.xy)) || traceGround.x<-.09 || size<.01 || (dry && part>.5) || (part==2. && traits.y<.902)){
     gl_Position=vec4(2.,2.,2.,1.);
     return;
   }

@@ -136,11 +136,11 @@ async function boot(){
   const lakes=lakeMap(C,scene,mat,geometry);
   const shore=shoreline(C,scene,mat);
   const bed=seabed(C,scene,data,mobile,shore);
-  scene.waterDepth=(p,lake)=>depthAt(data,p,lake,shore);
   let diveStart=query.get('buceo')==='1';
   let storage;
   try{storage=localStorage}catch{}
   const field=landscape(storage,fields);
+  scene.waterDepth=(p,lake)=>depthAt(data,p,lake,shore)-(field.dens.active.size?field.dens.delta(p,true):0);
   window.addEventListener('pagehide',field.save);
   const heights=heightSampler(C,globe);
   const character=mage(C,scene,query,widget,lakes.contains);
@@ -177,7 +177,7 @@ async function boot(){
   }
   ground.collision=(q,r)=>{
     work.longitude=q.lon*rad;work.latitude=q.lat*rad;
-    const edit=field.edits.length?field.delta(q):0;
+    const edit=field.delta(q);
     return heights.get(work,q.z-r-edit)+edit;
   };
   // Avoid hundreds of whole-mesh raycasts for each local weather refresh.
@@ -580,13 +580,13 @@ async function boot(){
     $('places').append(b);
   }
   canvas.oncontextmenu=e=>e.preventDefault();
-  for(const target of [canvas,belt.bar])target.addEventListener('wheel',e=>{
+  for(const target of [canvas,belt.bar,equipment.pet.belt.bar])target.addEventListener('wheel',e=>{
     e.preventDefault();
     if(watching){recenter();return}
-    if(state.scout)return;
-    if(inGame()&&e.shiftKey){belt.wheel(e);return}
+    if((inGame()||state.scout)&&e.shiftKey){(state.scout?equipment.pet.belt:belt).wheel(e);return}
     const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
-    if(state.free)flight.dolly(-delta);else zoom(goal+delta);
+    if(state.scout)equipment.pet.zoom(delta);
+    else if(state.free)flight.dolly(-delta);else zoom(goal+delta);
   },{passive:false});
   const gesture=()=>{
     const [a,b=a]=pointers.values();
@@ -607,7 +607,11 @@ async function boot(){
     const [x,y,d]=gesture();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const [u,v,l]=gesture(),dx=u-x,dy=v-y;
-    if(state.scout){equipment.pet.steer(dx,dy);return}
+    if(state.scout){
+      if(d>1&&l>1)equipment.pet.zoom(Math.log(d/l)*1.45);
+      else equipment.pet.steer(dx,dy);
+      return;
+    }
     if(tap&&Math.hypot(tap[0]-u,tap[1]-v)>5)tap=null;
     if(state.free){
       if(pointers.size===1)rotate(dx,dy);
@@ -625,7 +629,7 @@ async function boot(){
     }else if(tap&&!state.free){
       const ray=camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY));
       let point=ray&&globe.pick(ray,scene);
-      if(point&&field.edits.length&&scene.pickPositionSupported&&state.range<300){
+      if(point&&(field.edits.length||field.dens.active.size)&&scene.pickPositionSupported&&state.range<300){
         const hit=scene.pickPosition(new C.Cartesian2(e.clientX,e.clientY));
         if(hit)point=hit;
       }
@@ -658,7 +662,7 @@ async function boot(){
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
     if(state.scout&&e.code==='Space'){
       e.preventDefault();
-      if(!boss.frozen&&!e.repeat)state.scout.moving=!state.scout.moving;
+      if(!boss.frozen&&!e.repeat)pad.request('jump');
       return;
     }
     if((state.free||state.scout)&&(e.code==='Space'||e.key.toLowerCase()==='c')){
@@ -677,7 +681,8 @@ async function boot(){
     if(k==='?'&&!e.repeat)$('help').click();
     if(k==='+'||k==='='||k==='-'){
       const amount=k==='-'?-.42:.42;
-      if(state.free)flight.dolly(amount);else zoom(goal-amount);
+      if(state.scout)equipment.pet.zoom(-amount);
+      else if(state.free)flight.dolly(amount);else zoom(goal-amount);
     }
     if(['w','a','s','d','shift','q','e','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
       e.preventDefault();if(watching)recenter();keys.add(k);walking=null;
@@ -735,7 +740,8 @@ async function boot(){
   let clockLag=0;
   function update(t){
     const realDt=Math.max(0,(t-last)/1000);last=t;
-    const rate=belt.focus(Math.min(.1,realDt))*boss.slowdown;
+    const focusDt=Math.min(.1,realDt);
+    const rate=Math.min(belt.focus(focusDt),equipment.pet.belt.focus(focusDt))*boss.slowdown;
     clockLag+=realDt*1000*(1-rate);
     t-=clockLag;
     const dt=Math.min(.08,realDt)*rate;
@@ -937,6 +943,7 @@ async function boot(){
       flora.tick(observer,floor,t,dome.info.shared.beam,boss.frozen?0:dt);
     }
     scene.wingWind.begin(boss.frozen?0:dt);
+    if(!ready||state.deck){field.dens.clear();fauna.hideNests()}
     const animalsReady=ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],playing&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
@@ -944,7 +951,7 @@ async function boot(){
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,boss.frozen?0:dt,state.deck?deckStep:stepHeight,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
-    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving);
+    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving,!!state.scout?.walking);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);

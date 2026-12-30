@@ -1,3 +1,4 @@
+import {Steering} from '../moth/steering.js';
 import {whip,propulsive} from './wave.js';
 // Per-animal state; the solver has no shared playhead or clips.
 const {min,max,sin,cos,exp,PI,abs}=Math;
@@ -64,6 +65,8 @@ export function snakeFrame(chain,j,i,buf,base){
 
 function flight(q,a,h,s){
  const e=q.effort;
+ q.steering??=new Steering(16);
+ q.steering.step(h,q.bank);
  const clear=a.alt==null?1:limit((a.alt-.025)/(.42*s.size),0,1);
  const rest=!!(a.afloat||a.dry);
  const active=!rest&&(a.flight==='flap'||a.flight!=='glide'&&a.action!=='planeo');
@@ -88,6 +91,7 @@ export function coastPose(s,rig,a,dt,attack){
  const reach=a.openMouth||a.biting||a.action==='alimentación'||a.action==='carroñeo';
  const speed=max(0,min(1.55,((fly?a.airspeed:null)??a.speed??0)/(bird&&a.dry&&!s.chick?.42:s.pace)));
  const h=min(.2,max(0,dt)),blend=1-exp(-h*8);
+ const digging=crab&&a.den&&!a.den.covered;
  const prior=q.effort;
  q.time+=h;q.effort+=(speed-q.effort)*blend;q.bank+=((a.turn||0)-q.bank)*blend;
  q.water+=((a.dry?0:1)-q.water)*blend;
@@ -109,11 +113,12 @@ export function coastPose(s,rig,a,dt,attack){
  for(let i=0;i<n;i++){
    const j=rig.joints[i],d=j.side,k=j.phase,step=f+PI*(k+(d<0?1:0)),wave=sin(step);
    let angle=0,yaw=0;
+   const scoop=digging?t*10+(d<0?PI:0):0;
    switch(j.name){
      case 'root':
        if(bird)angle=-PI*.5*w;
        else if(crab)yaw=.035*e*sin(f*2);
-       else if(fly)angle=(.35*q.bank+.065*flow)*(1-q.fold)+q.fold*(a.afloat?.038*sin(t*2):.045*q.step*sin(q.walk));
+       else if(fly)angle=(.46*q.steering.yaws[2]+.065*flow)*(1-q.fold)+q.fold*(a.afloat?.038*sin(t*2):.045*q.step*sin(q.walk));
        else if(snake)angle=q.chain.yaw[0];
        else angle=.04*sin(t*1.7)+q.bank*.17;
        break;
@@ -140,9 +145,9 @@ export function coastPose(s,rig,a,dt,attack){
      case 'crest':angle=(s.habit==='crest'?.16+.9*(1-max(q.step,q.effort,g)):.13)+.075*sin(3*t);break;
      case 'leg':angle=-d*.16*e*max(0,wave);yaw=d*e*.16*cos(step);break;
      case 'knee':angle=d*.21*e*cos(step);break;
-     case 'arm':angle=.07*sin(t*1.7+d)+g*.21;yaw=-d*.52*g;break;
-     case 'palm':angle=.12*sin(t*1.3+d)+.31*g;break;
-     case 'pincer':angle=-d*(.08+.09*sin(t*2+d)+.53*g);break;
+     case 'arm':if(digging){angle=.48*sin(scoop)-.24;yaw=d*.32*cos(scoop);break}angle=.07*sin(t*1.7+d)+g*.21;yaw=-d*.52*g;break;
+     case 'palm':if(digging){angle=.43*cos(scoop);break}angle=.12*sin(t*1.3+d)+.31*g;break;
+     case 'pincer':angle=-d*(digging?.33+.29*sin(scoop):.08+.09*sin(t*2+d)+.53*g);break;
      case 'mandible':case 'oral':angle=-.58*g-.07*sin(4*t);break;
      case 'beak':angle=-(s.habit==='scoop'?.58:s.habit==='macaw'?.31:.46)*g-.016*sin(2*t);break;
      case 'jaw':angle=-(snake?.78:s.body==='angler'?.86:.4)*g-.025*(1+sin(t*2));break;
@@ -151,14 +156,17 @@ export function coastPose(s,rig,a,dt,attack){
        const feed=s.habit==='hover'?.12:s.habit==='wade'?1.58+.23*sin(t*13):tap?.18+.26*sin(t*31):dip?(a.afloat?.92:1.32)+.32*sin(t*4):
          s.habit==='macaw'||s.parrot?.4+.18*sin(t*11):1.03+.48*sin(t*8);
        angle=-.82*q.twist[0]+.04*sin(t*2.2)-q.probe*feed+q.fold*(.083*q.step*cos(q.walk*2)+.08*sin(t*1.2));
+       if(a.action==='recibir alimento')angle=.55*q.probe;
        if(s.family==='Palomas')angle+=q.fold*q.step*.19*sin(q.walk*2);
        if(s.owl&&a.action==='reposo diurno')angle-=.48*q.fold;
-       yaw=-.18*q.bank+q.fold*(.19*sin(t*1.6)+.11*sin(t*3.4))*(1-q.probe);
+       yaw=-(1-q.fold)*.28*q.steering.yaws[0]+q.fold*(.19*sin(t*1.6)+.11*sin(t*3.4))*(1-q.probe);
        if(s.owl)yaw+=q.fold*(1-q.probe)*(a.heading==null?.65:1.33)*Math.tanh(2*sin(t*.78));
        break;
      }
      angle=.06*sin(t*1.8)-.23*g+(bird?.13*w:0);yaw=-.28*q.bank;break;
-     case 'head':angle=.08*sin(f)+w*1.22; yaw=.14*sin(t*1.4);break;
+     case 'head':
+       angle=.08*sin(f)+w*1.22+(a.action==='alimentar pico a pico'?-.63:a.action==='recibir alimento'?.39:0)*g;
+       yaw=.14*sin(t*1.4);break;
      case 'foot':angle=s.id==='rockhopper'?.4*sin(f)*e:wave*.27*e*(1-w);break;
      case 'flipper':
        angle=bird?d*((-.08-.09*e*(1+wave))*(1-w)+(-1.03+.73*e*sin(f))*w):
@@ -195,7 +203,10 @@ export function coastPose(s,rig,a,dt,attack){
      case 'lure':angle=.34*sin(t*2.66)+.26*g;yaw=.24*sin(t*1.8);break;
      case 'ray':angle=d*.125*sin(t*2.2-k*.31)+flow*.06;break;
      case 'fin':angle=d*.38*sin(f*2);break;
-     case 'tail':angle=(.17+.3*e)*sin(f)-.42*q.bank;break;
+     case 'tail':
+       if(fly){yaw=.36*q.steering.yaws[6]*(1-q.fold);angle=.08*sin(f-.8)*q.stroke}
+       else angle=(.17+.3*e)*sin(f)-.42*q.bank;
+       break;
    }
    if(fly&&d&&['wing','elbow','wrist','primaries'].includes(j.name)){
      angle*=1-q.fold;yaw*=1-q.fold;q.twist[i]*=1-q.fold;
