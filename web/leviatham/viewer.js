@@ -28,6 +28,7 @@ const landmarks=[
  ['Cresta alpina',9520,450,461,.33,-.34,950],
  london,
  ['Pradera del lomo',4256,886,23,.44,-.26,1297.6],
+ ['Panorámica de las laderas',4256,886,283,.51,-.26,1325],
 ];
 let floor,terrain;
 const width=x=>Math.min(1930,Math.max(180,(13100-x)*.25));

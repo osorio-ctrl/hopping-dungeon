@@ -1,0 +1,78 @@
+// All rings start on survey boundaries. Only load the new strip as the
+// viewpoint crosses a tile. Each LOD samples the same physical height field.
+export const rings=[[0,.5,48],[48,2,144],[144,4,320],[320,8,640]];
+export const reach=rings.at(-1)[2];
+const {abs,min,max,floor}=Math;
+export function hills(chart,layers,hash,shade){
+ let tiles=new Map();
+ const index=(x,z)=>floor(x/16)*1000+floor(z/16);
+ function load(x,z,step,rim){
+   const c=chart.pigment(x+8,z+8),n=16/step;
+   if(!chart.elevation(x+8,z+8))return {step,rim};
+   // Match the original outer wall exactly. A submerged opening may
+   // still carry a pigment from the survey, but has no solid tread.
+   const cap=rim?chart.sample(x+8,z+8).height:0;
+   const data=new Float32Array(n*n*6),h=new Float32Array((n+2)**2);
+   const stride=n+2;
+   for(let k=-1;k<=n;k++)for(let j=-1;j<=n;j++)
+     h[(k+1)*stride+j+1]=chart.elevation(x+(j+.5)*step,z+(k+.5)*step);
+   for(let k=0;k<n;k++)for(let j=0;j<n;j++){
+     const a=x+(j+.5)*step,b=z+(k+.5)*step,i=(k+1)*stride+j+1;
+     const y=rim?cap:h[i],low=min(h[i-1],h[i+1],h[i-stride],h[i+stride]);
+     const p=(k*n+j)*6;
+     data[p]=a;data[p+1]=y;data[p+2]=b;
+     data[p+3]=!low?max(1,y-chart.sample(a,b).base):max(.26,y-low+.06);
+     data[p+4]=shade(c,155+hash(a*2,b*2,75)*42);
+     data[p+5]=-1;
+   }
+   return {step,n,data,rim};
+ }
+ function height(x,z){
+   const tile=tiles.get(index(x,z));
+   if(!tile)return chart.sample(x,z).height;
+   if(!tile.data)return 0;
+   const {n,step,data}=tile;
+   return data[6*(floor((z-floor(z/16)*16)/step)*n+floor((x-floor(x/16)*16)/step))+1];
+ }
+ function update(cx,cz,wide){
+   const next=new Map(),joins=[];
+   for(let i=wide?2:0;i<rings.length;i++){
+     const [start,step,r]=rings[i],layer=layers[i];
+     const inner=wide&&i===2?0:start;
+     for(let z=cz-r;z<cz+r;z+=16)for(let x=cx-r;x<cx+r;x+=16){
+       const d=max(abs(x+8-cx),abs(z+8-cz));
+       if(d<inner)continue;
+       const id=index(x,z),prev=tiles.get(id);
+       const rim=d===reach-8;
+       const tile=prev?.step===step&&prev.rim===rim?prev:load(x,z,step,rim);
+       next.set(id,tile);
+       if(!tile.data)continue;
+       const offset=layer.instances*6;
+       layer.roots.set(tile.data,offset);
+       if(d===r-8||d===inner+8||d===reach-24)joins.push({layer,offset,tile});
+       layer.instances+=tile.n*tile.n;
+     }
+   }
+   tiles=next;
+   // Seal each step against all finer neighbours along its four sides.
+   // At the outer boundary the neighbour is the original 16 m mesh.
+   for(const {layer,offset,tile:{n,step,rim}} of joins){
+     const data=layer.roots;
+     for(let k=0;k<n;k++)for(let j=0;j<n;j++){
+       if(j&&k&&j<n-1&&k<n-1)continue;
+       const p=offset+(k*n+j)*6,x=data[p],z=data[p+2],h=data[p+1];
+       for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){
+         if(a>0&&j!==n-1||a<0&&j||b>0&&k!==n-1||b<0&&k)continue;
+         const u=x+a*(step*.5+.125),v=z+b*(step*.5+.125);
+         const adjacent=tiles.get(index(u,v)),s=adjacent?.step??16;
+         if(s===step&&adjacent.rim===rim)continue;
+         for(let t=(min(s,step)-step)/2;t<step/2;t+=s){
+           const y=height(u+b*t,v+a*t);
+           if(y&&Number.isFinite(y))data[p+3]=max(data[p+3],h-y+.06);
+         }
+       }
+     }
+   }
+ }
+ return {height,update,clear:()=>tiles.clear()};
+}

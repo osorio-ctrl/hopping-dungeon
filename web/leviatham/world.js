@@ -299,7 +299,7 @@ export function worldBoss(C,scene,water,env){
  const centres=vectors(),tangents=vectors(),dorsals=vectors();
  const localSpine=new Float32Array(count*16);
  let drawFluid=false,observer,boardingPoint,delta=0;
- let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0,attention=0;
+ let station,distance,exterior,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0,attention=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
  let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
  function attach(spine,p){
@@ -516,6 +516,17 @@ export function worldBoss(C,scene,water,env){
          rider.seaLevel=Math.max(0,cmd.gardens.flow.seaAt(a*course.w+b*course.z,d)[0]);
        }
      }
+     // A low fly-by should see the same hills as a passenger. Resolve
+     // the camera against the bent spine, independently of player contact.
+     exterior=undefined;
+     if(!rider&&range<18000){
+       const eye=localPoint(spine,[along,up,side],streetFrame);
+       if(eye&&Math.abs(eye.z)<2350){
+         const bed=boss.streets.chart?.elevation(eye.x,eye.z);
+         const clearance=eye.y-(bed||780);
+         if(clearance>=0&&clearance<1600)exterior={...eye,clearance};
+       }
+     }
      station=along+7000;
      distance=Math.hypot(up-780,side);
      if(player?.deck){station=player.deck.x;distance=player.range}
@@ -574,7 +585,7 @@ export function worldBoss(C,scene,water,env){
      const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
      if(cityRange<5800&&cmd.props[0])frame.commandList.push(cmd.props[0]);
      if(cityRange<2100&&cmd.props[1])frame.commandList.push(cmd.props[1]);
-     if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance);
+     if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance,null,null,exterior);
      frame.commandList.push(depth,skin);
      if(cityRange<2100&&cmd.props[2])frame.commandList.push(cmd.props[2]);
    }},

@@ -375,3 +375,49 @@ test('corals and voxel outcrops share local anchors on bone and organ faces',()=
  }
  assert.ok(visible>0&&visible<2000);
 });
+
+test('the back keeps its hills, flowers and groves beyond the close meadow',()=>{
+ const {layers,terrain,update}=meadows(chart);
+ const land=layers.filter(p=>p.name.startsWith('Terrazas '));
+ const trees=layers.slice(6,12);
+ function locations(group,accept){
+   const set=new Set();
+   for(const p of group)for(let k=0;k<p.instances*6;k+=6){
+     const [x,y,z]=p.roots.subarray(k,k+3);
+     if(accept(x,y,z))set.add(p.name+'/'+x+'/'+z);
+   }
+   return set;
+ }
+ update(4256,886,true);
+ assert.deepEqual(land.map(p=>p.instances),[36864,18432,20416,19200]);
+ for(const x of [4256-636,4256+636])assert.equal(terrain.height(x,880),chart.sample(x,880).height);
+ assert.ok(locations(layers.slice(-4),x=>Math.abs(x-4256)>96).size>500);
+ const near=locations(trees,(x,y,z)=>x>=4290&&x<4300&&Math.abs(z-880)<43);
+ assert.ok(near.size>0);
+ const rev=land[0].revision;
+ update(4257,886,true);
+ assert.equal(land[0].revision,rev);
+ update(4352,886,true);
+ const far=locations(trees.slice(3),()=>true);
+ for(const id of near)assert.ok(far.has(id),id);
+ update(4352,886,true,900);
+ assert.equal(land[0].instances+land[1].instances,0);
+ assert.ok(land[2].instances>20000&&land[3].instances>15000);
+ update(4352,886,false);
+ assert.ok(locations(trees.slice(3),x=>Math.abs(x-4352)>1200).size>1000);
+});
+
+test('terrain LOD never plugs the lake or uploads non-finite dimensions',()=>{
+ const {layers,update}=meadows(chart);
+ for(const range of [0,850]){
+   update(7310,0,true,range);
+   for(const p of layers){
+     assert.ok(p.instances*6<=p.roots.length);
+     assert.ok(p.roots.subarray(0,p.instances*6).every(Number.isFinite),p.name);
+     if(p.name.startsWith('Terrazas '))for(let k=0;k<p.instances*6;k+=6){
+       assert.ok(chart.elevation(p.roots[k],p.roots[k+2]));
+       assert.ok(p.roots[k+3]>0);
+     }
+   }
+ }
+});

@@ -1,3 +1,4 @@
+import {reach} from './hills.js';
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
 import {apertureHeader} from '../mage/visibility.js';
 import {scarShader} from './scars.js';
@@ -147,7 +148,7 @@ export function landFragment(globe){
  ${brickwork}
  void main(){
    ${globe?'if(kind<30&&kind!=4&&kind!=5&&missingCity(chart))discard;':''}
-   if(kind==3&&detail.w==0.&&all(lessThan(abs(chart.xz-meadowCenter),vec2(47.999))))discard;
+   if(kind==3&&detail.w==0.&&all(lessThan(abs(chart.xz-meadowCenter),vec2(${reach-.001}))))discard;
    vec3 col=tint;
    vec3 sun=normalize(vec3(-.48,.82,.38));
    vec3 V=normalize(surfaceView);
@@ -168,6 +169,13 @@ export function landFragment(globe){
           texture(waterTile,chart.xz/21.).r,texture(waterTile,chart.xy/23.).r))
           +.52*texture(waterTile,(chart.xz+chart.y*vec2(.3,-.7))/6.).r;
      float light=.5+.69*max(0.,dot(N,sun))+.12*N.y;
+     // Continue the meadow across distant treads with world-locked
+     // patches. Only tint green survey samples, leaving rock faces alone.
+     if(detail.w==0.)col*=.69;
+     float meadow=smoothstep(.005,.085,col.g-col.b)*smoothstep(-.02,.04,col.g-col.r);
+     float canopy=texture(waterTile,floor(chart.xz*1.5)/99.).r;
+     vec3 sward=vec3(.095,.245,.113)*(.68+.57*canopy+.19*grain);
+     col=mix(col,sward,meadow*(.46+.47*max(0.,N.y)));
      col*=light*(.68+.47*grain);
      col+=vec3(.04,.065,.091)*(1.-N.y);
      }else{

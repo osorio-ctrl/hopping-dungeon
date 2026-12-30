@@ -90,7 +90,7 @@ export function gardenViewer(gl,model,program,camera,bones){
    sea.locate(actor.spine,eye,fade.nearest,actor.time*1000,p=>p[1]);
    use(shader);gl.disable(gl.CULL_FACE);
    gl.uniform1i(localSea,sea.active);
-   meadow.update(station,across,range<330);
+   meadow.update(station,across,range<1800,range);
    gl.uniform2fv(center,meadow.center);
    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,leaves);gl.activeTexture(gl.TEXTURE0);
    const blend=gl.isEnabled(gl.BLEND);
@@ -187,11 +187,13 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  return {
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>p.name!=='lakeReef'&&!p.meadow&&castsIsland(p)).map(b=>b.cmd)},
    flow,cars,sea,fade:deckFade(layers),
-   draw(list,station,distance,q,visible){
+   draw(list,station,distance,q,visible,exterior){
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
      coverTrees=0;
      if(distance>52000)return;
-     meadow.update(q?.x??station,q?.z??0,!!q&&!q.inside&&!q.flank);
+     const focus=q??exterior;
+     meadow.update(focus?.x??station,focus?.z??0,!!focus&&!focus.inside&&!focus.flank,
+       q?distance:exterior?.clearance??distance);
      center.x=meadow.center[0];center.y=meadow.center[1];
      for(const batch of batches){
        const {p,cmd,plants,tiles,runs}=batch;
