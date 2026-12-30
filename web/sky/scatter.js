@@ -68,9 +68,9 @@ float ambientVisibility(float distanceKm,vec3 ray){
   float px=2.*z/(czm_projection[1][1]*czm_viewport.w);
   float total=0.;
 #ifdef HD_LIGHT_MOBILE
-  const int pairs=4;
+  const int pairs=3;
 #else
-  const int pairs=6;
+  const int pairs=4;
 #endif
   for(int i=0;i<pairs;i++){
     float a=float(i)*1.2000;
@@ -93,7 +93,7 @@ float sunContact(vec3 worldOffset,float metres,float facing){
 #ifdef HD_LIGHT_MOBILE
   const int steps=4;
 #else
-  const int steps=7;
+  const int steps=5;
 #endif
   for(int i=1;i<=steps;i++){
     float t=float(i)/float(steps);

@@ -3,7 +3,7 @@ import {terraceAt} from '../terrain/voxel.js';
 // the DEM, recording the highest intervening angle before each sample.
 // A ridge may hide a valley and still leave the mountains beyond it visible.
 const tau=Math.PI*2;
-export function traceHorizon(view,heading,horizontalFov,ground,mobile=false){
+export function traceHorizon(view,heading,horizontalFov,ground,mobile=false,maxDistance=12000){
   const half=horizontalFov/2;
   const span=Math.min(Math.PI,half+Math.PI/3);
   const n=mobile?15:25;
@@ -14,7 +14,7 @@ export function traceHorizon(view,heading,horizontalFov,ground,mobile=false){
     const dx=Math.sin(angle),dy=Math.cos(angle);
     const steps=[];
     let skyline=-Infinity;
-    for(let d=5;d<=12000;d+=Math.max(7,d*.23)){
+    for(let d=5;d<=maxDistance;d+=Math.max(7,d*.23)){
       const h=ground(view.x+d*dx,view.y+d*dy);
       samples++;
       if(!Number.isFinite(h))continue;
@@ -50,8 +50,8 @@ export function traceHorizon(view,heading,horizontalFov,ground,mobile=false){
 
 // The inner disk is resident in every direction. Outside it, prepare a
 // wider fan than the viewport and retain previous patches during turns.
-export function grassPlan(player,profile,mobile,size=16){
-  const reach=3*(mobile?96:142)+22,ring=mobile?84:110;
+export function grassPlan(player,profile,mobile,size=16,limit=3*(mobile?96:142)){
+  const reach=limit+22,ring=Math.min(limit*.6,mobile?84:110);
   const px=Math.floor(player.x/size),py=Math.floor(player.y/size);
   const r=Math.ceil(reach/size)+1;
   const plan=[];

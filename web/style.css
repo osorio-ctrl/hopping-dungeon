@@ -390,3 +390,5 @@ body:has(#guardLife:not([hidden])) #injuries{top:calc(85px + env(safe-area-inset
 .giyerno-bar svg{height:38px;width:38px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .giyerno-bar button:first-child{color:#ffde91}
 .giyerno-bar button:hover{color:#8ffff5}
+#frameMeter{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;pointer-events:none;background:#061321d9;color:#d9ffed;padding:6px 10px;font:600 13px monospace;border-radius:6px}
+.in-menu #frameMeter{display:none}

@@ -41,7 +41,10 @@ void main(){
   vec2 offset=(uv-focalPlane.xy)*vec2(czm_viewport.z/czm_viewport.w,1.);
   float protect=(1.-smoothstep(.11,.27,length(offset)))*(1.-smoothstep(.11,.38,defocus));
   float coc=focalPlane.w*max(depthBlur,falloff*.48)*(1.-protect);
-  float radius=coc*clamp(czm_viewport.w*.009,1.6,6.);
+  // Avoid the disk gather on focused pixels. Still allow luminous sources
+  // to bloom after dusk.
+  float radius=coc*clamp(czm_viewport.w*.007,1.35,4.);
+  if(radius<.33&&nightStrength<.05){out_FragColor=vec4(center,1.);return;}
   vec3 filtered=center,glow=brightPart(center)*.42;
   float weight=1.;
   // Fixed golden-angle disk. Reject closer silhouettes during a far gather.
@@ -62,7 +65,7 @@ void main(){
     }
     filtered+=w*c;weight+=w;
     glow+=brightPart(c)*(.88-.42*t);
-    if(i<4)glow+=brightPart(textureLod(colorTexture,uv+dir*texel*clamp(czm_viewport.w*.012,2.5,8.),0.).rgb)*.47;
+    if(i<4&&nightStrength>.05)glow+=brightPart(textureLod(colorTexture,uv+dir*texel*clamp(czm_viewport.w*.012,2.5,8.),0.).rgb)*.47;
   }
   float edge=mix(.065,1.,smoothstep(.02,.72,coc));
   vec3 col=mix(center,filtered/weight,edge*focalPlane.w);

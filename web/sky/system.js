@@ -29,7 +29,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const link=obj=>Object.fromEntries(Object.keys(obj).map(k=>[k,()=>obj[k]]));
   const whale=whaleLighting(C,scene);
   const volume=new C.PostProcessStage({name:'HDClouds',fragmentShader:volumeSource,
-    textureScale:mobile?.56:.67,uniforms:{...link(shared),...link(cloud),...whale.uniforms}});
+    textureScale:mobile?.43:.52,uniforms:{...link(shared),...link(cloud),...whale.uniforms}});
   const transmission=new C.PostProcessStage({name:'HDTransmission',fragmentShader:transmissionSource,
     textureScale:mobile?.24:.29,uniforms:{...link(shared),...link(cloud)}});
   scene.localLights=localLights(C,scene);
@@ -40,7 +40,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const focalPlane=new D();
   let nightStrength=0;
   const lens=new C.PostProcessStage({name:'HDLens',
-    fragmentShader:'#define HD_LENS_SAMPLES '+(mobile?7:13)+'\n'+lensSource,
+    fragmentShader:'#define HD_LENS_SAMPLES '+(mobile?5:8)+'\n'+lensSource,
     sampleMode:C.PostProcessStageSampleMode.LINEAR,
     uniforms:{
       focalPlane:()=>focusSettings(focalPlane,mat.uniforms.mageWindow,

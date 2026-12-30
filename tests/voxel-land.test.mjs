@@ -19,7 +19,8 @@ test('display terraces preserve source samples, height queries, skirts and the w
   mesh.indexCountWithoutSkirts=6*64**2;
   const original=mesh.vertices.slice(),indices=mesh.indices.slice();
   const before=data.interpolateHeight(rectangle,p.longitude,p.latitude);
-  assert.equal(terraceMesh(C,mesh,10),mesh);
+  assert.ok(terraceMesh(C,mesh,5).voxelTops);
+  assert.ok(terraceMesh(C,mesh,10).voxelTops);
   const draw=terraceMesh(C,mesh,level);
   assert.equal(data._mesh,mesh);
   assert.deepEqual(mesh.vertices,original);

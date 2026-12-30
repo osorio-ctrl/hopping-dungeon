@@ -19,7 +19,7 @@ export function leafCards(vertices){
 // Project the planted instances along the light direction onto a shared plane.
 // World-space projection in the composite restores the receiver's actual height.
 export function forestLight(C,context,woods,mobile){
-  const canvas=document.createElement('canvas'),n=mobile?512:768;
+  const canvas=document.createElement('canvas'),n=mobile?384:512;
   canvas.width=canvas.height=n;
   const ctx=canvas.getContext('2d');
   const shadow=new C.Texture({context,width:n,height:n+256,flipY:false});
@@ -31,7 +31,7 @@ export function forestLight(C,context,woods,mobile){
     C.Matrix4.getMatrix3(plan.inverse,uniforms.forestBasis);
     const s=C.Matrix3.multiplyByVector(uniforms.forestBasis,sun,new C.Cartesian3());
     const x=s.x/Math.max(.32,s.z),y=s.y/Math.max(.32,s.z);
-    if(previous===plan&&seconds-lastTime<(mobile?.19:.12)&&Math.hypot(x-lastX,y-lastY)<.018)return;
+    if(previous===plan&&seconds-lastTime<(mobile?.24:.17)&&Math.hypot(x-lastX,y-lastY)<.018)return;
     previous=plan;lastX=x;lastY=y;lastTime=seconds;
     const scale=n/112;
     ctx.setTransform(scale,0,0,scale,n/2,n/2);
@@ -49,6 +49,8 @@ export function forestLight(C,context,woods,mobile){
         if(Math.abs(px-.5*h*x)>57+reach+.66*h*Math.abs(x)||
            Math.abs(py-.5*h*y)>57+reach+.66*h*Math.abs(y))continue;
         if(tree&&!dry&&u*u+v*v<900)cover+=r*r;
+        const near=(u-focus.x)**2+(v-focus.y)**2<(tree?14*14:6*6);
+        const blocks=near?b.blocks:tree?b.crown:b.tuft;
         const c=Math.cos(a),s=Math.sin(a);
         const wind=windAt?.(u-focus.x,v-focus.y);
         const speed=Math.hypot(wind?.u||0,wind?.v||0);
@@ -59,7 +61,7 @@ export function forestLight(C,context,woods,mobile){
         // extinction to the same alpha channel, so overlapping crowns darken.
         ctx.setTransform(scale*h*c,scale*h*s,-scale*h*s,scale*h*c,n/2+px*scale,n/2+py*scale);
         const sx=x*c+y*s,sy=y*c-x*s;
-        for(const [bx,by,bz,width,depth,height,part,rho] of b.blocks){
+        for(const [bx,by,bz,width,depth,height,part,rho] of blocks){
           if(dry&&part||part===2&&roots[i+5]<.902)continue;
           const fallen=dry>1;
           const dz=fallen?-bx+.05+bz*roots[i+7]:bz;
@@ -68,7 +70,7 @@ export function forestLight(C,context,woods,mobile){
           const dy=by-sy*dz+(driftY*c-driftX*s)*bend;
           const w=fallen?height:width,d=depth,l=fallen?width:height;
           const ox=Math.abs(sx)*l,oy=Math.abs(sy)*l;
-          if((w+ox)*scale*h<.38&&(d+oy)*scale*h<.38)continue;
+          if((w+ox)*scale*h<.58&&(d+oy)*scale*h<.58)continue;
           ctx.globalAlpha=part===0?.96:1-transmission(rho,Math.min(1.8,.5+l*5));
           // Extrude the footprint along the projected vertical edge.
           const left=dx-(w+ox)*.5,bottom=dy-(d+oy)*.5;

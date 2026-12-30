@@ -1,7 +1,7 @@
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
 import {plants} from '../magic/surface.js';
 import {side,spacing} from '../weather/air.js';
-import {groundSource,coverSource} from './ground.js';
+import {groundSource} from './ground.js';
 // Beyond the Last Dawn · createGrassMaterial.js, TSL translated to GLSL ES 3.
 // Local frame has east, north and height axes. Beyond uses east, up and south.
 export const vertexShaderSource=`
@@ -12,7 +12,7 @@ in vec3 grassRoot;
 in vec2 grassSize;
 in vec3 groundNormal;
 uniform sampler2D surfaceAtlas;
-uniform sampler2D grassAtlas;
+
 uniform vec2 airWind;
 uniform vec3 pool;
 uniform sampler2D currentMap;
@@ -21,10 +21,10 @@ uniform sampler2D localMap;
 ${plants}
 uniform float reach;
 uniform float growth;
-uniform vec3 detailPhase;
+
 uniform vec3 sunWorld;
 ${groundSource}
-${coverSource}
+
 in vec3 grassInfo;
 uniform sampler2D grassNoise;
 uniform vec3 player;
@@ -38,6 +38,7 @@ uniform vec3 viewPos;
 uniform float seconds;
 uniform float visibility;
 
+flat out float bladeLight;
 out vec3 bladeColor;
 
 void main(){
@@ -47,21 +48,22 @@ void main(){
   float distanceXZ=length(offset);
   float fade=tier>1.5?1.-smoothstep(42.,72.,distanceXZ):
     tier>.5?1.-smoothstep(96.,144.,distanceXZ):1.-smoothstep(.62*reach,reach,distanceXZ);
+  fade*=1.-smoothstep(.72*reach,reach,distanceXZ);
   // Skip wind and terrain shading for fully faded instances.
   vec4 traceGround=traceSpell(grassRoot.xy-player.xy);
   if(fade<=0.||traceGround.y>.26||traceGround.x<-.09||traceGround.x>.55){
     gl_Position=vec4(2.,2.,2.,1.);
 
-    bladeColor=vec3(0.);
+    bladeColor=vec3(0.);bladeLight=1.;
     return;
   }
   vec3 world=(czm_model*vec4(grassRoot.xy,grassRoot.z+.025,1.)).xyz;
   vec3 normal=normalize(mat3(czm_model)*groundNormal);
   vec3 up=hdUp(world);
-  float dist=length(viewPos-grassRoot),h=grassRoot.z+.025;
-  vec3 localPoint=detailPhase+mat3(czm_model)*(vec3(grassRoot.xy,h)-viewPos);
-  float footprint=2.*dist/(czm_viewport.w*czm_projection[1][1]);
-  vec4 surface=hdLand(surfaceAtlas,up,dist,footprint);
+  // Sample the biome once per vertex without repeating the terrain's
+  // geological detail, triplanar tufts and material noise on every blade.
+  float h=grassRoot.z+.025;
+  vec4 surface=textureLod(surfaceAtlas,hdUV(up),0.);
   fade*=smoothstep(.0,.65,surface.a)*smoothstep(1.4,6.,h)
     *(1.-smoothstep(.85,.945,abs(up.z)));
   float t=(floor(seconds*5.+seed)-seed)/5.;
@@ -105,12 +107,18 @@ void main(){
   size.x*=(1.-y*(abs(wind)*.18+push*.22))*(variant==1.?.85:1.);
   float ang=floor(seed*4.)*.392699;
   mat2 turn=mat2(cos(ang),sin(ang),-sin(ang),cos(ang));
-  vec2 lateral=turn*(corner.xy*size.x*mix(1.,1.56,farScale)+vec2(sway*size.y*flex,0.));
+  vec2 lateral=turn*(corner.xy*size.x*mix(1.1,1.66,farScale)+vec2(sway*size.y*flex,0.));
+  if(corner.w==6.){
+    vec2 v=viewPos.xy-grassRoot.xy;
+    lateral=vec2(-v.y,v.x)/max(.001,length(v))*corner.x*size.x;
+  }
   vec2 xy=grassRoot.xy+lateral+bend*vec2(1.,-1.)*size.y*flex;
   float z=grassRoot.z+traceGround.x+y*size.y*(1.-compression*flex);
   gl_Position=czm_modelViewProjection*vec4(xy,z,1.);
-  vec3 tint=hdGround(world,up,normal,surface.rgb,h,dist,localPoint,footprint);
-  tint*=mix(1.,hdCover(localPoint,up,normal,h,dist,seconds,grassAtlas,footprint),surface.a);
+  float alpine=smoothstep(1280.,3050.,h);
+  vec3 tint=mix(surface.rgb,vec3(.383,.444,.327),alpine);
+  tint=mix(tint,vec3(.79,.86,.93),hdIce(up,h,1.-abs(dot(normal,up)),heightPatch));
+  tint*=.49+.55*max(0.,dot(normal,sunWorld));
   float brush=textureLod(grassNoise,root*.038,0.).r;
   float meadow=smoothstep(.015,.15,tint.g-tint.r)*smoothstep(.014,.11,tint.g-tint.b);
   float patchLight=smoothstep(.29,.63,brush+.12*(seed-.5));
@@ -125,12 +133,13 @@ void main(){
   if(grassInfo.y>.5&&y>.4)bladeColor=mix(bladeColor,mix(vec3(1.,.85,.28),vec3(.84,.56,.98),step(.5,seed)),.89);
   vec2 axis=corner.w==2.?vec2(0.,-1.):corner.w==3.?vec2(1.,0.):corner.w==4.?vec2(0.,1.):vec2(-1.,0.);
   vec3 N=corner.w==1.?vec3(0.,0.,1.):vec3(turn*axis,0.);
-  bladeColor*=.71+.39*max(0.,dot(mat3(czm_model)*N,sunWorld))+.18*N.z;
-  bladeColor*=groundShadow(mat3(czm_model)*(vec3(xy,z)-viewPos));
+  bladeLight=corner.w==6.?1.:.71+.39*max(0.,dot(mat3(czm_model)*N,sunWorld))+.18*N.z;
+  if(distanceXZ<55.)bladeColor*=groundShadow(mat3(czm_model)*(vec3(xy,z)-viewPos));
 }`;
 export const fragmentShaderSource=`
 
+flat in float bladeLight;
 in vec3 bladeColor;
 void main(){
-  out_FragColor=vec4(bladeColor,1.);
+  out_FragColor=vec4(bladeColor*bladeLight,1.);
 }`;

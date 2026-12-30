@@ -8,6 +8,7 @@ import {combat} from './combat/world.js';
 import {mobility} from './combat/injury.js';
 import {arsenal} from './leviatham/battle.js';
 import {spiritWorld} from './leviatham/spiritWorld.js';
+import {frameBudget} from './water/budget.js';
 import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
 import {worldBoss,followPose} from './leviatham/world.js';
@@ -115,11 +116,12 @@ async function boot(){
   globe.depthTestAgainstTerrain=true;
   globe.enableLighting=false;
   globe.showGroundAtmosphere=false;
+  terrain.limitRefinement(globe);
   globe.preloadAncestors=true;
-  globe.preloadSiblings=true;
+  globe.preloadSiblings=false;
   globe.showSkirts=true;
   globe.maximumScreenSpaceError=3;
-  globe.tileCacheSize=mobile?540:1120;
+  globe.tileCacheSize=mobile?320:480;
   // Keep geometry uploads within a short slice even when many DEMs finish together.
   if('_loadQueueTimeSlice' in globe._surface)globe._surface._loadQueueTimeSlice=mobile?1.65:2.25;
   globe.loadingDescendantLimit=mobile?8:14;
@@ -744,11 +746,11 @@ async function boot(){
     const floor=observer.floor??surface,range=observer.range;
     scene.backgroundColor=C.Color.lerp(sky,space,clamp(Math.log(range/35000)/Math.log(8),0,1),background);
     // A fixed threshold while running avoids alternating two levels at every turn.
-    const detail=3-2*clamp((range-30000)/120000,0,1);
+    const landError=(mobile?10:9)-(mobile?6:5.5)*clamp((range-30000)/120000,0,1);
     // The zoom is relative to the moving bridge, not the Earth below it.
     const earthRange=state.deck?Math.max(900,Math.abs(camera.positionCartographic.height-floor)):range;
     const blueWater=state.body.swimming&&!state.deck&&!state.map&&h<.2&&range<130&&shore.shoreDistance(observer)>225;
-    globe.maximumScreenSpaceError=state.deck?(mobile?6:4):blueWater?(mobile?4:3):(mobile?4:3)/detail;
+    globe.maximumScreenSpaceError=state.deck?(mobile?6:4):blueWater?(mobile?4:3):landError;
     if(t-lastPlan>(state.deck?1100:250)){
       const key=[lon,lat,range,heading,delta<-.03].join('/');
       if(key!==planKey){
@@ -883,6 +885,22 @@ async function boot(){
   });
   scene.renderError.addEventListener((_,e)=>failure(e));
   if(query.has('debug'))window.hopping={equipment,wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.get('fps')==='1'){
+    const meter=frameBudget(),counter=document.createElement('output');
+    counter.id='frameMeter';
+    counter.setAttribute('aria-label','Rendimiento');
+    document.body.appendChild(counter);
+    let lastReport=0;
+    scene.postRender.addEventListener(()=>{
+      if(first||document.hidden)return;
+      const now=performance.now();
+      meter.update(now,true);
+      if(!meter.stats.fps||now-lastReport<900)return;
+      lastReport=now;
+      const {fps,p95}=meter.stats;
+      counter.textContent=Math.round(fps)+' FPS   ·   p95 '+p95.toFixed(1)+' ms';
+    });
+  }
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);

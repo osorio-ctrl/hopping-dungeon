@@ -65,8 +65,9 @@ void main(){
 }`;
 
 // Sample both sides of the original stone and keep only exposed faces.
-export function voxelStone(mesh){
-  const step=.21,out=[],inverse=mesh.slice();
+export function voxelStone(mesh){return stoneMesh(mesh,.21);}
+function stoneMesh(mesh,step){
+  const out=[],inverse=mesh.slice();
   let reach=0;
   for(let i=0;i<mesh.length;i+=9){
     for(let j=0;j<9;j+=3){
@@ -216,7 +217,9 @@ export function rubble(C,scene,inLake,field,ground){
   const off=globe.tileLoadProgressEvent.addEventListener(()=>changed=true);
   const ready=bytes('rocks/scree.bin').then(buffer=>{
     if(destroyed)return;
-    groups=decodeScree(buffer).map(voxelStone).map(mesh=>{
+    const source=decodeScree(buffer);
+    const full=source.map(mesh=>voxelStone(mesh));
+    groups=[...full,...source.map(mesh=>stoneMesh(mesh,.56))].map((mesh,index)=>{
       const {vertex:shape,indexBuffer}=meshBuffers(C,context,mesh,3);
       const instances=C.Buffer.createVertexBuffer({context,sizeInBytes:32*1296,usage:C.BufferUsage.DYNAMIC_DRAW});
       const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[
@@ -227,7 +230,7 @@ export function rubble(C,scene,inLake,field,ground){
         primitiveType:C.PrimitiveType.TRIANGLES,count:mesh.length/3,instanceCount:0,
         uniformMap:{...shadeMap(u),mageWindow:()=>u.mageWindow,...lightUniforms(u),spellMap:()=>u.spellMap,spellEye:()=>u.spellEye,spellEast:()=>u.spellEast,spellNorth:()=>u.spellNorth,
           sunWorld:()=>u.sunWorld,detailPhase:()=>u.detailPhase}});
-      return {mesh,command,instances,magic:new Float32Array(272*8),extra:0};
+      return {mesh:full[index%full.length],command,instances,magic:new Float32Array(272*8),extra:0};
     });
   });
   // The jet checks hundreds of positions per step. Index the same rendered
@@ -275,7 +278,7 @@ export function rubble(C,scene,inLake,field,ground){
       if(!b.r)continue;
       const d=distance(observer,b);
       if(d<75&&b.r>.12){bodies.push(b);surfaces.set(b,group.mesh)}
-      const active=d<14||b.moved&&b.sleep<=.45;
+      const active=d<b.r+1.6||b.moved&&b.sleep<=.45||d<14&&(field.sources.length||field.squall?.strength);
       if(!active&&entry.revision===field.revision&&entry.next>t)continue;
       if(!active&&d>75&&entry.revision===field.revision)continue;
       entry.revision=field.revision;entry.next=t+750;
@@ -317,6 +320,8 @@ export function rubble(C,scene,inLake,field,ground){
     const positions=groups.map(()=>[]),tracked=[];
     let largest=0,smallest=Infinity,count=0,k=0;
     for(const c of scatter(lon,lat,range,3)){
+      const d=distance(c,focus);
+      if(d>=151&&d>c.radius*115&&!motions.has(c.id))continue;
       if(++k%40===0)yield;
       work.longitude=c.lon*rad;work.latitude=c.lat*rad;
       const h=surfaceHeight(C,globe,work,false);
@@ -327,14 +332,15 @@ export function rubble(C,scene,inLake,field,ground){
       const above=surfaceHeight(C,globe,work,false)??h;
       const grade=Math.hypot(right-h,above-h)/2.1;
       if(grade>1.3||c.chance>.11+.37*grade+.18*clamp((h-1100)/950,0,1))continue;
-      const a=positions[c.mesh];
+      const groupIndex=d>Math.max(23,c.radius*24)&&!motions.has(c.id)?c.mesh+groups.length/2:c.mesh;
+      const a=positions[groupIndex];
       if(a.length>=8192)continue;
       const remaining=cuts.remaining(c.id);
       if(!remaining)continue;
       const b=motions.get(c.id)??stoneBody(c,c.radius,c.angle,NaN);
       b.r=c.radius*remaining;
       if(!Number.isFinite(b.z))b.z=rockFloor(field,b,h+field.delta(b))-b.r*.19;
-      if(distance(c,focus)<151||b.moved)tracked.push({id:c.id,original:c.radius,body:b,group:groups[c.mesh],i:a.length,revision:field.revision,next:0});
+      if(d<151||b.moved)tracked.push({id:c.id,original:c.radius,body:b,group:groups[groupIndex],i:a.length,revision:field.revision,next:0});
       V.fromDegrees(b.lon,b.lat,b.z,C.Ellipsoid.WGS84,pt);
       M.multiplyByPoint(inverse,pt,pt);
       a.push(pt.x,pt.y,pt.z,b.r,Math.cos(b.angle),Math.sin(b.angle),h,.09+.14*c.mesh/10);

@@ -29,7 +29,27 @@ export function terrainProvider(C,base,mobile,rocks){
     width:SIZE,height:SIZE,credit:'Mapzen / AWS Terrain Tiles · NOAA ETOPO · IGN LiDAR HD · Copernicus DEM',
     callback:(x,y,z)=>stream.request(x,y,z)
   });
+  // The physical size of a step is smaller than the provider's
+  // generic error estimate. Avoid keeping whole rings of metre-resolution
+  // tiles around a close camera once their treads project to a few pixels.
+  const error=provider.getLevelMaximumGeometricError.bind(provider);
+  provider.getLevelMaximumGeometricError=z=>error(z)*(z>=17?.38:z>=15?.57:.81);
   installTerraces(C,provider);
+  // Cesium can synthesize children even where getTileDataAvailable is
+  // false. Stop at the last physical DEM instead of re-tessellating it.
+  function limitRefinement(globe){
+    const surface=globe._surface?._tileProvider;
+    if(!surface?.canRefine)return;
+    const canRefine=surface.canRefine;
+    surface.canRefine=function(tile){
+      if(tile.level>=MAX_LITHIC_Z)return false;
+      if(tile.level>=MAX_Z){
+        const x=tile.x*2,y=tile.y*2,z=tile.level+1;
+        if(!available(x,y,z)&&!available(x,y+1,z)&&!available(x+1,y,z)&&!available(x+1,y+1,z))return false;
+      }
+      return canRefine.call(this,tile);
+    };
+  }
   provider.getTileDataAvailable=available;
   function plan(lon,lat,height,heading,descending){
     const focus=[];
@@ -40,12 +60,12 @@ export function terrainProvider(C,base,mobile,rocks){
       if(available(x,y,z))focus.push({x,y,level:z,key:terrainKey(x,y,z)});
     }
     const ring=terrainPlan({lon,lat,height,heading},mobile);
-    const far=terrainPlan({lon,lat,height,heading},mobile,3);
+    const far=descending?terrainPlan({lon,lat,height,heading},mobile,3):[];
     const warm=new Map();
     for(const tile of [...focus,...ring,...far]){
       if(!warm.has(tile.key)&&available(tile.x,tile.y,tile.level))warm.set(tile.key,tile);
     }
     stream.setPlan([...warm.values()]);
   }
-  return {provider,stream,plan,diagnostics};
+  return {provider,stream,plan,diagnostics,limitRefinement};
 }

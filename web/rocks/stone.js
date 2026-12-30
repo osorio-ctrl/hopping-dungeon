@@ -3,6 +3,12 @@
 export const mineralSource=`
 vec3 hdStone(vec3 p,vec3 n,vec3 up,float h,float px,vec3 eye,float iron,float wall){
   float coarse=hdDetail(p,32u,px),chips=hdDetail(p,512u,px);
+  if(px>.24){
+    float lit=.36+.57*max(0.,dot(n,sunWorld));
+    vec3 rock=mix(vec3(.57,.54,.56),vec3(.71,.39,.27),iron);
+    float snow=hdIce(up,h,1.-dot(n,up),chips);
+    return mix(rock,vec3(.84,.89,.97),snow)*lit*(.84+.23*coarse+.11*chips);
+  }
   float chips2=hdDetail(p,4096u,px);
   float fleck=hdDetail(p,32768u,px);
   float silt=hdDetail(p,131072u,px);

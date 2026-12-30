@@ -1,4 +1,4 @@
-import {corners as boxCorners,faces,quad} from '../blocks.js';
+import {corners as boxCorners} from '../blocks.js';
 import {offset} from '../magic/coordinates.js';
 import {shadeMap} from '../mage/shadows.js';
 import {foliageStencil} from '../mage/visibility.js';
@@ -21,13 +21,13 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   const {context,globe}=scene;
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
-  const material=globe.material,reach=3*(mobile?96:142);
+  const material=globe.material,reach=mobile?72:96;
   let queue=[],lastScan=-Infinity,previousHeading=0,previousFov=0;
   const lastPlayer=new C.Cartesian3(),lastView=new C.Cartesian3();
   let anchorPoint,frame,inverse,noise,atlas,wind,shader,uniformMap;
   let seconds=0,visibility=0,enabled=false,settled=false,epoch=0;
   const work=new C.Cartographic(),point=new C.Cartesian3();
-  let corners,worker,sequence=0;
+  let corners,indices,worker,sequence=0;
   const tasks=new Map(),waiting=new Map();
   const pool=new C.Cartesian3();
   let current,mapBytes,revision=-1,lastFlow,lastUpload=-Infinity;
@@ -60,11 +60,27 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     noise=createGrassNoise(187);
     // Two solid shoots at close range, one for the outer rings. The base
     // is buried. Skip the underside and shade each exposed face separately.
-    const vertices=[];
+    const vertices=[],order=[];
     for(const [x,y,w,h] of [[0,0,.19,.72],[.236,.125,.146,.47]]){
       const v=boxCorners(x,y,h*.5,w,w,h);
-      for(let f=1;f<6;f++)quad(vertices,v,faces[f],[f]);
+      // In WebGL the final index selects a flat varying. Make both
+      // triangles end on the same corner to light each face independently.
+      const base=vertices.length/4;
+      for(let i=0;i<8;i++)vertices.push(...v[i],i<4?i+2:1);
+      for(let i=0;i<4;i++){
+        const a=base+i,b=base+(i+1)%4;
+        order.push(b,b+4,a,b+4,a+4,a);
+      }
+      order.push(base+5,base+6,base+4,base+6,base+7,base+4);
     }
+    // One opaque, camera-facing rectangle in distant patches. Adjacent
+    // roots still share the same wind field, pigments and magic response.
+    const strip=boxCorners(0,0,.36,.36,0,.72);
+    for(const i of [0,1,5,4])vertices.push(...strip[i],6);
+    order.push(16,17,18,16,18,19);
+    indices=C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
+      typedArray:new Uint16Array(order),indexDatatype:C.IndexDatatype.UNSIGNED_SHORT});
+    indices.vertexArrayDestroyable=false;
     corners=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
       typedArray:new Float32Array(vertices)});
     corners.vertexArrayDestroyable=false;
@@ -94,8 +110,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:attributes});
     uniformMap={...shadeMap(material.uniforms),...plantUniforms(material.uniforms),airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
       ...Object.fromEntries(Array.from({length:8},(_,i)=>['herd'+i,()=>scene.herdTracks[i]])),
-      grassAtlas:()=>atlas,grassNoise:()=>wind,pool:()=>pool,currentMap:()=>current||context.defaultTexture,player:()=>player,viewPos:()=>view,
-      detailPhase:()=>material.uniforms.detailPhase,
+      grassNoise:()=>wind,pool:()=>pool,currentMap:()=>current||context.defaultTexture,player:()=>player,viewPos:()=>view,
       sunWorld:()=>material.uniforms.sunWorld,
       surfaceAtlas:()=>material._textures.atlas??context.defaultTexture,
       seconds:()=>seconds,visibility:()=>visibility,reach:()=>reach};
@@ -118,7 +133,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   function command(c,instances,old){
     if(!instances.length)return null;
     const count=instances.length/11;
-    const vertexCount=c.tier===2&&c.sparse===1&&!mobile?60:30;
+    const vertexCount=c.tier<2?6:c.d<10&&!mobile?60:30;
     const born=old?.draw?old.born:seconds;
     c.born=born;
     info.instances+=count;
@@ -141,8 +156,8 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
         offsetInBytes:offset,strideInBytes:44,instanceDivisor:1});
       offset+=4*size;
     }
-    const vertexArray=new C.VertexArray({context,attributes:attrs});
-    return new C.DrawCommand({vertexArray,instanceCount:count,count:vertexCount,
+    const vertexArray=new C.VertexArray({context,indexBuffer:indices,attributes:attrs});
+    return new C.DrawCommand({vertexArray,instanceCount:count,count:vertexCount,offset:c.tier<2?60:0,
       modelMatrix:frame,primitiveType:C.PrimitiveType.TRIANGLES,
       shaderProgram:shader,uniformMap:{...uniformMap,growth:()=>smooth(seconds-born,0,.38)},
       renderState,pass:C.Pass.OPAQUE,boundingVolume:c.bounds});
@@ -205,10 +220,10 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   function scan(heading,t){
     const f=scene.camera.frustum;
     const fov=2*Math.atan(Math.tan(f.fovy/2)*f.aspectRatio);
-    const profile=traceHorizon(view,heading,fov,ground,mobile);
+    const profile=traceHorizon(view,heading,fov,ground,mobile,reach+Math.hypot(view.x-player.x,view.y-player.y)+35);
     info.rays=profile.samples;
     info.horizon=Math.round(profile.furthest);
-    const plan=grassPlan(player,profile,mobile,S);
+    const plan=grassPlan(player,profile,mobile,S,reach);
     info.planned=plan.length;
     info.margin=plan.filter(c=>c.zone==='margin').length;
     // Keep the previous view warm. Releasing old lateral patches only after
@@ -219,9 +234,10 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     queue=[];
     for(const c of plan){
       const old=chunks.get(c.key);
-      const tier=c.d<84+(old?.tier===2?6:0)?2:c.d<156+(old?.tier>=1?8:0)?1:0;
+      const tier=c.d<19+(old?.tier===2?3:0)?2:c.d<46+(old?.tier>=1?5:0)?1:0;
       // Distant grass uses fewer clusters from the same fixed world lattice.
-      const sparse=c.d>(old?.sparse===4?60:72)?4:c.d>(old?.sparse===2?19:25)?2:1;
+      const sparse=c.d>(old?.sparse===2?39:46)||tier===2&&c.d>(old?.sparse===2?12:16)?2:1;
+      if(old?.draw&&tier===2&&old.tier===tier)old.draw.count=c.d<10&&!mobile?60:30;
       const pending=waiting.get(c.key);
       if(pending&&pending.epoch===epoch&&pending.tier===tier&&pending.sparse===sparse)continue;
       if(pending)waiting.delete(c.key);
@@ -235,9 +251,9 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   function tick({lon,lat,range,heading},height,t){
     seconds=t/1000;
     material.uniforms.grassTime=seconds;
-    visibility=(1-smooth(range,465,1185))*material.uniforms.meadows;
+    visibility=(1-smooth(range,65,125))*material.uniforms.meadows;
     // Warm actual cards while descending, before they are large enough to see.
-    const warm=Math.abs(lat)<71&&range<1620&&!!shader&&height<3100&&height>.2;
+    const warm=Math.abs(lat)<71&&range<145&&!!shader&&height<3100&&height>.2;
     enabled=warm&&visibility>0;
     if(!warm){
       if(chunks.size||tasks.size)clear();
@@ -278,9 +294,9 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
       if(waiting.get(c.key)!==c)continue;
       waiting.delete(c.key);
       if(c.epoch===epoch&&Math.hypot(c.x-player.x,c.y-player.y)<=reach+40)install(c,c.values);
-      if(performance.now()-start>2)break;
+      if(performance.now()-start>1)break;
     }
-    while(queue.length&&tasks.size<12&&performance.now()-start<=2){
+    while(queue.length&&tasks.size<6&&performance.now()-start<=1){
       const c=queue.shift(),values=prepare(c);
       if(values!==undefined)install(c,values);
     }
@@ -336,7 +352,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
         state.commandList.push(c.draw);
       }
     },
-    destroy(){destroyed=true;clear();worker?.terminate();corners?.destroy();current?.destroy();wind?.destroy();shader?.destroy();}
+    destroy(){destroyed=true;clear();worker?.terminate();corners?.destroy();indices?.destroy();current?.destroy();wind?.destroy();shader?.destroy();}
   });
   return {tick,info,ready};
 }

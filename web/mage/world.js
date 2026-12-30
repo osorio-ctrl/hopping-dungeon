@@ -1,3 +1,4 @@
+import {batchMageJoints} from './joints.js';
 import {swivel} from './attention.js';
 import {gaze} from './face.js';
 import {mageGrid} from '../combat/volume.js';
@@ -137,6 +138,7 @@ export function mage(C,scene,query,widget,inLake){
     C.Matrix3.fromRotationZ(facing,turn);
     C.Matrix4.multiplyByMatrix3(frame,turn,actor.modelMatrix);
     if(!actor.ready)return false;
+    batchMageJoints(C,actor);
     if(tool?.first)actor.show=false;
     seat??=actor.getNode('Asiento');
     seat.show=action==='Sit';

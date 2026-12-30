@@ -47,7 +47,12 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       attr(0,buf,3,44,0),attr(1,buf,4,44,12),attr(4,buf,4,44,28),attr(2,instances,4,32,0,1),attr(3,instances,4,32,16,1)]});
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,uniformMap,renderState,pass:C.Pass.OPAQUE,
       primitiveType:C.PrimitiveType.TRIANGLES,count:vertices.length/11});
-    return {draw,instances,blocks:vertices.blocks};
+    // Keep the largest projected lobes for moving shadows outside the
+    // close contact zone. Sort once per species rather than per instance.
+    const area=([,,,w,d,h])=>w*d+h*(w+d);
+    const blocks=vertices.blocks;
+    const lobes=blocks.slice().sort((a,b)=>area(b)-area(a));
+    return {draw,instances,blocks,crown:lobes.slice(0,16),tuft:lobes.slice(0,3)};
   }
   function release(key){
     batches.get(key).draw.vertexArray.destroy();
@@ -143,8 +148,8 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   function* populate(plan){
     const {lon,lat,groups,inverse,counts}=plan;
     if(plan.range<=2850)for(const tree of [false,true]){
-      const radius=3*(tree?(mobile?232:296):(mobile?58:80));
-      if(!tree&&plan.range>945)continue;
+      const radius=tree?(mobile?300:396):(mobile?86:112);
+      if(!tree&&plan.range>190)continue;
       let index=0;
       for(const c of candidates(lon,lat,tree,radius,lookup,true)){
         if(!c){yield;continue}
@@ -168,7 +173,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         }else counts.understory++;
         // Stagger the switch by a stable trait, not a frame-wide threshold.
         const factor=.84+.32*angle/(2*Math.PI);
-        const far=plan.range>3*(tree?260:118)*factor||c.distance>(tree?(mobile?72:115):(mobile?28:45))*factor;
+        const far=plan.range>(tree?125:48)*factor||c.distance>(tree?(mobile?37:56):(mobile?12:19))*factor;
         if(!far)counts.detailed++;
         const variant=id+(far?10:0),key=env.biome*20+variant;
         if(!groups.has(key))groups.set(key,{variant,biome:env.biome,values:[]});
@@ -180,7 +185,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     }
     if(Math.abs(lat)>81||!woods.available)return;
     let scanned=0;
-    for(const {band,lng,phi,step,edge,i,j} of groveCells(lon,lat,plan.range/3,mobile?232:296,3)){
+    for(const {band,lng,phi,step,edge,i,j} of groveCells(lon,lat,plan.range/3,mobile?146:180,2.5)){
       if(++scanned%80===0)yield;
       if(!woods.sample(lng,phi)||inLake(lng,phi))continue;
       const env=lookup(lng,phi),h=height(lng,phi);
