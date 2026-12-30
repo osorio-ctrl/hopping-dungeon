@@ -771,7 +771,8 @@ async function boot(){
     const detail=3-2*clamp((range-30000)/120000,0,1);
     // The zoom is relative to the moving bridge, not the Earth below it.
     const earthRange=state.deck?Math.max(900,Math.abs(camera.positionCartographic.height-floor)):range;
-    globe.maximumScreenSpaceError=state.deck?(mobile?6:4):(mobile?4:3)/detail;
+    const blueWater=state.body.swimming&&!state.deck&&!state.map&&h<.2&&range<130&&shore.shoreDistance(observer)>225;
+    globe.maximumScreenSpaceError=state.deck?(mobile?6:4):blueWater?(mobile?4:3):(mobile?4:3)/detail;
     if(t-lastPlan>(state.deck?1100:250)){
       const key=[lon,lat,range,heading,delta<-.03].join('/');
       if(key!==planKey){
@@ -853,12 +854,15 @@ async function boot(){
     dome.tick(t,view,observer);
     const earth=state.deck?{...observer,range:earthRange}:observer;
     shore.tick(earth,h,t);
-    if(Number.isFinite(h))water.tick(earth,h,t);
+    if(Number.isFinite(h)){water.tick(earth,h,t);if(boss.visible)scene.waterContact.whale(boss.pose,boss.spine)}
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     const ready=!first||Number.isFinite(h)&&readyAt(lon,lat,range,t);
     if(ready&&!state.deck){
       scree.tick(observer,floor,t,state,dt);
+      if(range<130)for(const rock of scree.bodies){
+        if(rock.z<1||lakeHere)scene.waterContact.move(rock,rock,(lakeHere?floor:0)-rock.z,rock.r);
+      }
       grass.tick(observer,floor,t);
       flora.tick(observer,floor,t,dome.info.shared.beam);
     }

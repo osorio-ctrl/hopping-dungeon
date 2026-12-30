@@ -3,7 +3,7 @@ import {deckAperture} from '../mage/visibility.js';
 import {foamVolume} from '../water/aeration.js';
 import {openings,glazing} from './glazing.js';
 import {brickwork} from './brickwork.js';
-import {waterLighting} from '../anywater/lighting.js';
+import {optics} from '../water/coast.js';
 // Same surface and botanical materials in WebGL and Cesium. Only the
 // projection and the packing of the articulated spine differ.
 import {count} from './motion.js';
@@ -109,7 +109,7 @@ export function landFragment(globe){
  in vec3 tint,chart,surfaceView;
  in vec4 detail;
  flat in int kind;
- ${waterLighting}
+ ${optics}
  ${foamVolume}
  ${glazing}
  ${globe?'uniform vec3 roomEye;'+deckAperture+scarShader:''}
@@ -145,21 +145,12 @@ export function landFragment(globe){
      ${globe?openings:''}
    }else if(kind==4){
      if(detail.z<.02)discard;
-     vec2 waterPos=chart.xz*.09;
-     float fade=1.-smoothstep(.3,2.,length(fwidth(waterPos)));
-     vec2 slope=${globe?'texture(riverSlopes,chart.xz/86.).xy*rippleStrength':'vec2(0.)'};
-     slope+=windRipples(waterPos,detail.xy*vec2(1.,-1.),clock)*fade*.52;
-     vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
-     vec3 ambient,beam;
-     float nl;
-     vec3 light=waterRadiance(V,N,sun,vec3(0.),.014,ambient,beam,nl);
-     light+=uFoamTint*(1.-smoothstep(.02,.65,detail.w))*.31;
-     col=pow(light/(light+.63),vec3(.54));
+     col=coastSurface(chart.xz*.013,clock,vec3(0,1,0),V,sun,2.8,vec3(.52,.67,.6),.31*(1.-smoothstep(.02,.65,detail.w)),1.);
    }else if(kind==5){
      vec2 uv=vec2(detail.x*1.3,detail.y*1.5-clock*.64);
      float flow=texture(waterTile,uv).r+.34*texture(waterTile,uv*2.8).r;
      if(detail.y>.8&&flow<(detail.y-.8)*1.4)discard;
-     col*=.69+.76*flow;
+     col=coastTint(col,2.45,.24*flow,.18*flow,.14,flow);
    }else if(kind==33){
      vec3 face=cross(dFdx(chart),dFdy(chart));
      vec3 N=face*inversesqrt(max(1e-17,dot(face,face)));
@@ -182,19 +173,19 @@ export function landFragment(globe){
      float lighting=.5+.5*dot(normal*sign(normal.y),sun);
      float breakup=texture(waterTile,chart.xz/162.+detail.y*.002-clock*.071).r;
 
-     col=mix(vec3(.018,.11,.21)+vec3(.025,.095,.12)*bubbles,vec3(.70,.94,1.)*(.48+.49*lighting+.19*breakup),cap);
+     col=coastSurface(chart.xz*.0015,clock,normal*sign(normal.y),V,sun,9.,vec3(.43,.67,.62),cap,1.);
      ${globe?`
-     // Only breaking whitewater overlays the existing FFT ocean.
+     // Displaced basin water and froth around the moving hull.
      float activity=max(detail.x,smoothstep(1.5,24.,detail.y));
      crestAlpha=.82*smoothstep(.04,.55,activity)*detail.w*(.32+.68*cap);
      if(crestAlpha<.015)discard;
-     col=vec3(.70,.94,1.)*(.63+.30*lighting+.13*breakup);`:''}
+     col=mix(col,vec3(.90,.98,1.),cap*.8);`:''}
    }else if(kind==32){
      vec2 uv=vec2(chart.x*.006,detail.y*.00092+clock*.23);
      float flow=texture(waterTile,uv).r+.38*texture(waterTile,uv*2.6).r;
      float edge=abs(detail.x);
      if(flow<.18+.52*edge*edge)discard;
-     col=mix(vec3(.10,.47,.63),vec3(.89,.99,1.),smoothstep(.3,1.15,flow));
+     col=coastTint(vec3(.38,.65,.62),2.2,smoothstep(.3,1.15,flow),.09,.18,flow);
    }else if(kind==31){
      if(dot(detail.yz,detail.yz)>=1.)discard;
      vec4 cloud=foamVolume(detail.yz,clock*.7+dot(chart.xz,vec2(.008,.039)));

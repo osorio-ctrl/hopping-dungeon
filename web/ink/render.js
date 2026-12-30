@@ -1,3 +1,4 @@
+import {optics} from '../water/coast.js';
 import {software} from './software.js';
 function body(model){
  const blocks=[],cube=[];
@@ -143,6 +144,7 @@ void main(){
 }`;
 const finalFS=`#version 300 es
 precision highp float;
+${optics}
 uniform sampler2D land,water,frontMap;
 uniform bool sph;
 ${unpackDepth}
@@ -216,11 +218,7 @@ void main(){
      if(bed.a>.5 && scene.a>.5 && texture(water,bent).r>.015)
         behind=mix(base,bed.rgb,.62);
      float fresnel=pow(1.-normal.z,2.);
-     vec3 tint=mix(vec3(.045,.86,.91),vec3(.005,.39,.69),smoothstep(.05,1.15,depth));
-     vec3 liquid=mix(tint,behind,passThrough);
-     liquid=mix(liquid,vec3(.54,.91,1.),.08+.32*fresnel);
-     liquid+=vec3(.03,.10,.12)*max(light,0.)+.53*pow(max(light,0.),24.);
-     liquid=mix(liquid,vec3(.83,.99,1.),smoothstep(.36,1.,foam)*.83);
+     vec3 liquid=coastTint(behind,depth*2.4*(1.4-clarity),smoothstep(.36,1.,foam)*.83,.55*pow(max(light,0.),36.),fresnel,coastLens(pixel*.017,clock));
      base=mix(base,liquid,smoothstep(.006,.11,d));
    }
  }

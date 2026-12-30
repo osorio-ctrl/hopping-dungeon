@@ -26,8 +26,8 @@ export function aeration(random=Math.random,limit=850){
       const size=.04+random()**2*.12;
       particles.push({x:x+r*Math.cos(a),y:y+r*Math.sin(a),
         z:level-(air?Math.max(.07,depth+random()*.32):0),
-        u:u*.24+Math.cos(a)*r*6,v:v*.24+Math.sin(a)*r*6,w:air?-.25*Math.abs(w):0,
-        r:air?size*.78:size*1.65,age:0,life:air?5+random()*4:.55+random()*1.6,
+        u:u*.24+Math.cos(a)*r*6,v:v*.24+Math.sin(a)*r*6,w:air?Math.min(.75,Math.abs(w)*.08):0,
+        r:air?size*.78:size*1.65,age:0,life:air?Math.min(28,5+depth*1.45+random()*4):.55+random()*1.6,
         air,seed:random()*17});
     }
   }
@@ -63,7 +63,7 @@ export function aeration(random=Math.random,limit=850){
       const level=surface(point(anchor,p.x,p.y));
       if(!Number.isFinite(level))continue;
       if(p.air){
-        p.w+=(Math.sqrt(12*p.r)+w-p.w)*k;
+        p.w+=(Math.max(.22,Math.sqrt(12*p.r)+w)-p.w)*k;
         p.z+=p.w*dt;
         if(p.z>=level){p.air=false;p.r*=2.2;p.age=0;p.life=.52+random()*.7}
       }
@@ -73,7 +73,7 @@ export function aeration(random=Math.random,limit=850){
     particles.length=n;
     if(!n&&!currents.length)anchor=null;
   }
-  return {tick,entrain,particles,currents,get anchor(){return anchor}};
+  return {tick,entrain,particles,currents,reset(){anchor=null;carry=0;particles.length=currents.length=0},get anchor(){return anchor}};
 }
 
 const vs=`

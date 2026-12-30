@@ -1,3 +1,4 @@
+import {optics} from './coast.js';
 // Project the physical parcels onto a half-resolution thickness buffer.
 // The surface normal is the gradient of smoothed eye-space liquid depth.
 // Use the scene colour and depth only at composition time, after opaque draws.
@@ -13,7 +14,7 @@ const vertex=`
    gl_PointSize=clamp(pixels*parcel.w/max(.1,-e.z),1.,320.);
    info=vec4(-e.z,parcel.w,detail);
  }`;
-const compose=`
+const compose=optics+`
  uniform sampler2D colorTexture,depthTexture,waterBuffer;
  uniform vec2 delta;
  uniform vec3 sun;
@@ -40,9 +41,7 @@ const compose=`
    float thick=clamp(a.x,0.,3.);
    vec2 warp=clamp(uv-.024*N.xy*min(1.,thick),vec2(0.),vec2(1.));
    vec3 transmitted=texture(colorTexture,warp).rgb;
-   vec3 absorption=exp(-vec3(1.74,.54,.29)*thick);
-   vec3 sky=mix(vec3(.055,.21,.32),vec3(.62,.88,.98),.5+.5*N.y);
-   vec3 col=mix(transmitted*absorption+vec3(.045,.45,.55)*(1.-absorption),sky,fres);
+   vec3 col=coastTint(transmitted,thick*1.6,0.,0.,fres,.23*max(N.y,0.));
    float glint=pow(max(0.,dot(reflect(-sun,N),vec3(0.,0.,1.))),52.);
    col+=vec3(1.,.93,.72)*glint+vec3(.7,.28,.07)*fire*(.09+fres);
    float cells=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00583))));

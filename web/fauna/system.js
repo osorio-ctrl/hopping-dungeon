@@ -234,6 +234,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         }:null;
       }
       if(d<36&&v.g&&!v.g.water&&s.id==='walrus')near.push({v,d,s});
+      if(d<38&&v.g?.water)scene.waterContact?.move(v,v,-v.alt,Math.max(.16,s.size*.36),'animal');
       render.push(v);
     }
     near.sort((a,b)=>a.d-b.d);

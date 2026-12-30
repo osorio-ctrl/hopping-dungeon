@@ -1,0 +1,106 @@
+import {underwater} from './underwater.js';
+export const diveFunctions=underwater+`// Trace an underwater sightline through a moving water/air interface.
+// Use exactly the same ephemeris, lunar texture and premultiplied cloud
+// buffer as the dry camera. Reproject the refracted direction into vapor.
+vec3 outsideSea(vec3 rd,vec3 up,float sun,float phase){
+  float px=max(.00001,2.67/(czm_projection[1][1]*czm_viewport.w));
+  float night=1.-smoothstep(-.16,-.035,sun);
+  vec3 sky=atmosphere(rd,up,sun)+night*nightSky(rd,px);
+  float ds=length(rd-solarDisk.xyz),dm=length(rd-lunarDisk.xyz);
+  if(sun>0.){
+    sky+=vec3(1.,.76,.45)*(.55*exp(-ds*19.)+.92*exp(-ds*85.));
+    sky=body(sky,rd,solarDisk,sunAxis,solarDisk.xyz,0,px);
+  }
+  if(dot(up,lunarDisk.xyz)>0.){
+    sky+=vec3(.36,.58,1.)*night*phase*.55*exp(-dm*19.);
+    sky=mix(sky,body(sky,rd,lunarDisk,moonAxis,solarDisk.xyz,9,px),.42+.58*night);
+  }
+  vec4 projected=czm_projection*vec4(czm_viewRotation*rd,0.);
+  vec2 uv=.5+.5*projected.xy/max(.0001,projected.w);
+  vec2 edge=min(uv,1.-uv);
+  float valid=step(.001,projected.w)*smoothstep(0.,.055,min(edge.x,edge.y));
+  vec4 cloud=textureLod(vapor,clamp(uv,.001,.999),0.)*valid;
+  return sky*(1.-cloud.a)+cloud.rgb;
+}
+// Incoming sunlight and moonlight bend toward the surface normal. Sample
+// the wave pattern along each ray, limited by the nearest solid surface.
+vec3 seaBeam(vec3 ray,vec3 up,vec3 axis,vec3 hue,float reach,float t){
+  float height=dot(axis,up);
+  if(height<=0.||reach<.02||diveDepth>160.)return vec3(0.);
+  vec3 light=-refract(-axis,up,.75);
+  vec3 d=ray-light*(dot(ray,up)/max(.6,dot(light,up)));
+  vec3 start=light*(diveDepth/max(.6,dot(light,up)));
+  float rays=0.;
+  for(int i=0;i<3;i++){
+    vec3 p=start+d*(min(reach,26.)*(float(i)+.5)/3.);
+    float a=field3(p*1.37+vec3(.28*t,-.23*t,.11*t));
+    rays+=smoothstep(.35,.82,a);
+  }
+  vec3 e=normalize(cross(up,abs(up.z)<.98?vec3(0.,0.,1.):vec3(1.,0.,0.)));
+  vec3 f=cross(e,up);
+  vec2 uv=vec2(dot(d,e),dot(d,f))+.018*vec2(dot(start,e),dot(start,f));
+  rays+=3.4*shafts(uv,t);
+  float focus=pow(sat(dot(light,ray)),3.);
+  return hue*(.32+.68*focus)*(.07+.31*rays)*smoothstep(0.,.17,height)
+         *exp(-.034*diveDepth)*(1.-exp(-.21*reach));
+}
+`;
+export const divePass=`  if(diveDepth>.001){
+    float t=clockInfo.x;
+    vec2 uv=diveWarp(v_textureCoordinates,t,diveDepth);
+    vec2 bend=(uv-v_textureCoordinates)*300.;
+    vec3 raw=texture(colorTexture,uv).rgb;
+    float z=texture(depthTexture,uv).r;
+    vec4 q=czm_windowToEyeCoordinates(uv*czm_viewport.zw,z);
+    float distanceEye=z>=.9999999||z<=0.?1.e6:length(q.xyz/q.w);
+    float metres=min(400.,distanceEye*mix(1.,.00125,deepView));
+    float incidence=dot(ray,up);
+    float daylight=.43+.57*smoothstep(-.16,.3,sun);
+    float energy=daylight*(.08+.92*exp(-diveDepth*.014))+.16*deepView;
+    vec3 fog=blueScatter(diveDepth,incidence,daylight);
+    vec3 transmission=exp(-metres*vec3(.039,.022,.017));
+    // Dissolve the finite seafloor into the same scattering colour as
+    // open water before its shortest edge can enter the view.
+    transmission*=1.-smoothstep(42.,62.,metres);
+    float deep=smoothstep(32.,98.,diveDepth);
+    float beam=1.-smoothstep(.19,.72,length(uv-vec2(.5,.47)));
+    float nearLight=(.14+.21*deep+.24*beam)*(1.-smoothstep(5.,38.,metres));
+    vec3 c=raw*vec3(.91,1.,1.)*(.24+.76*energy+.6*nearLight)*transmission+fog*(1.-transmission);
+    // Lift shadow detail around the swimmer without whitening open water.
+    c+=nearLight*transmission*(vec3(.18,.30,.43)*sqrt(max(raw,vec3(0.))))*max(vec3(0.),1.-c);
+    vec3 direction=normalize(ray+.012*vec3(bend,0.));
+    float rim=smoothstep(.65,.99,incidence)*exp(-.036*diveDepth);
+    float glints=field3(direction*31.+t*.51);
+    c+=rim*energy*vec3(.10,.20,.23)*(.78+.22*glints)*smoothstep(3.,24.,metres);
+    float phase=sat(.5-.5*dot(lunarDisk.xyz,solarDisk.xyz));
+    float nightPower=phase*(1.-smoothstep(-.14,.12,sun));
+    float reach=min(metres,diveDepth/max(.001,incidence));
+    if(incidence>.36&&diveDepth<incidence*distanceEye+.025&&diveDepth<165.){
+      float path=diveDepth/incidence;
+      vec3 east=normalize(vec3(-up.y,up.x,0.)),north=cross(up,east);
+      vec2 st=vec2(dot(ray,east),dot(ray,north))*path;
+      vec2 ripple=vec2(sin(dot(st,vec2(5.,8.))+1.7*t),cos(dot(st,vec2(9.,-5.))-2.3*t));
+      vec2 slope=.016*ripple+.42*clamp(waterSlope,vec2(-.4),vec2(.4))*exp(-path*.1);
+      vec3 normal=normalize(up-east*slope.x-north*slope.y);
+      vec3 rd=refract(ray,-normal,1.333);
+      float weight=smoothstep(.36,.64,incidence);
+      vec3 through=fog*(.62+.15*glints);
+      if(dot(rd,rd)>.5&&dot(rd,up)>0.){
+        float fresnel=.02+.98*pow(1.-sat(dot(rd,normal)),5.);
+        through=mix(through,outsideSea(rd,up,sun,phase),1.-fresnel);
+      }
+      vec3 atten=exp(-path*vec3(.084,.049,.032));
+      c=mix(c,through*atten+fog*(1.-atten),weight);
+    }
+    float direct=weather.x>0.?transmittance(vec2(0.)):1.;
+    c+=direct*seaBeam(ray,up,solarDisk.xyz,vec3(.38,.48,.4),reach,t);
+    if(nightPower>.001)c+=direct*nightPower*seaBeam(ray,up,lunarDisk.xyz,vec3(.14,.28,.52),reach,t);
+    // Suspended particles drift at different rates in the local current.
+    vec2 drift=uv*vec2(53.,35.)+vec2(.16,.53)*t;
+    vec2 cell=floor(drift);
+    float rnd=fract(52.982*fract(dot(cell,vec2(.06711,.00584))));
+    float fleck=1.-smoothstep(.008,.055,length(fract(drift)-vec2(rnd,fract(rnd*13.))));
+    c+=vec3(.21,.41,.42)*fleck*smoothstep(.81,.96,rnd)*energy;
+    out_FragColor=vec4(c,1.);return;
+  }
+`;

@@ -1,3 +1,4 @@
+import {whaleViewer} from '../water/whaleViewer.js';
 import {districts,visibleDistricts,localPlants} from './streetView.js';
 import {castsIsland} from './shadow.js';
 import {deckSPH} from './deckSPH.js';
@@ -16,9 +17,10 @@ const isWater=p=>[4,5,30,32].includes(p.mesh.points[6])||p.name==='displacement'
 const layout=motor=>[[3,0],[4,3],[4,7],[4,0],[motor?4:2,4],[3,motor?8:0],[3,motor?11:0]];
 
 export function gardenViewer(gl,model,program,camera,bones){
- const flow=hydraulics(model),cars=addTraffic(model,flow);
+ const flow=hydraulics(model,deckSPH(model)),cars=addTraffic(model,flow);
  model.advance=(dt,spine)=>{flow.update(dt,spine);cars?.update(dt,spine)};
  const header='#version 300 es\n'+camera;
+ const drawWater=whaleViewer(gl,program,header,flow);
  const shader=program(gl,header+landVertex(false),header+landFragment(false));
  gl.uniformBlockBinding(shader,gl.getUniformBlockIndex(shader,'Spine'),0);
  gl.bindBufferBase(gl.UNIFORM_BUFFER,0,bones);
@@ -76,7 +78,7 @@ export function gardenViewer(gl,model,program,camera,bones){
      else gl.drawArraysInstanced(gl.TRIANGLES,0,p.count??p.mesh.points.length/11,p.roots.length/6);
      if(water&&!blend)gl.disable(gl.BLEND);
    }
-   gl.enable(gl.CULL_FACE);
+   drawWater(use);gl.enable(gl.CULL_FACE);
  };
 }
 

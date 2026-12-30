@@ -538,7 +538,7 @@ export function hydraulics(model,deck=null){
    speed=pose?.speed||0;
    if(deck){
      const before=deck.stats.filled;
-     deck.update(dt,bones,pose,wind,(x,side)=>{
+     deck.update(dt,bones,pose??{z:0,pitch:0},wind,(x,side)=>{
        // The detached solver uses horizontal distance. Transform the
        // sea impact back to the mesh station before exchanging volume.
        // Drain spring water into the deep reservoir, never a second
@@ -587,6 +587,13 @@ export function hydraulics(model,deck=null){
    geometry();version++;
  }
  // Sample the rendered sea surface and the flow below it, excluding free spray.
+ function vehicleWake(x,z,u,v,energy){
+   if(!seaActive||Math.abs(x-origin)>midX*dx||Math.abs(z-center)>midZ*dx)return
+   const i=seaIndex(x,z),gain=clamp(energy,0,1)
+   sea.u[i]+=clamp(u*.018,-.22,.22)*gain
+   sea.v[i]+=clamp(v*.018,-.22,.22)*gain
+   sea.foam[i]=min(1,sea.foam[i]+.36*gain)
+ }
  function seaAt(x,z){
    if(!seaActive||abs(x-origin)>midX*dx||abs(z-center)>midZ*dx)return [0,0,0];
    const u=midX+(x-origin)/dx,v=midZ+(z-center)/dx;
@@ -599,5 +606,5 @@ export function hydraulics(model,deck=null){
      y(k+width+1)*(a+b-1)+(1-b)*y(k+1)+(1-a)*y(k+width);
    return [level,blend(sea.u),blend(sea.v)];
  }
- return {update,receive,inventory,stats,deck,patches,parts,sea,seaAt,set force(v){force=v},get version(){return version}};
+ return {update,receive,inventory,stats,deck,patches,parts,sea,seaAt,vehicleWake,set force(v){force=v},get version(){return version}};
 }

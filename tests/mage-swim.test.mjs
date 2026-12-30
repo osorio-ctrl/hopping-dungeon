@@ -56,5 +56,10 @@ test('immersion skips surface uploads and resumes immediately without losing win
   assert.equal(uploads,1);
   tick(0);
   assert.equal(uploads,2);
+  // Swimming now entrains air even when the ocean upload is suspended.
+  assert.ok(field.air.particles.length>0);
+  scene.waterEffects.bubbles=false;
+  tick(2);
   assert.equal(field.air.particles.length,0);
+  assert.equal(field.air.currents.length,0);
 });

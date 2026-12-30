@@ -178,6 +178,7 @@ export function deckSPH(model){
    stats.white=water.whiteN+free.whiteN;
  }
  // ENU data for the globe, including the separate displaced ocean spray.
+ let freeIndex=0,end=0;
  function pack(course,spray){
    count=0;
    function write(x,y,z,r,f){
@@ -187,6 +188,7 @@ export function deckSPH(model){
      data[j+2]=y-base;data[j+3]=r;data[j+4]=f;
    }
    for(const sim of [water,free]){
+     if(sim===free)freeIndex=count*5;
      const a=sim.pack();
      for(let j=0;j<a.length;j+=4){
        const f=a[j+3],r=f<0?-6.8*f:34;
@@ -195,6 +197,7 @@ export function deckSPH(model){
        }else write(a[j],a[j+1],a[j+2],r,f);
      }
    }
+   end=count*5;
    // Pressure jets and the lifted sea sheet already use horizontal metres.
    for(const p of spray){
      const jet=p.stream==='pressure',wave=p.stream==='tidal';
@@ -221,5 +224,5 @@ export function deckSPH(model){
    for(let i=0;i<used;i++)erase(water,water.n-1);
    return used;
  }
- return {water,free,stats,update,pack,drawParcels};
+ return {water,free,stats,update,pack,drawParcels,get freeIndex(){return freeIndex},get end(){return end}};
 }

@@ -1,3 +1,6 @@
+import {galleryAir} from '../water/galleryAir.js';
+import {underwater} from '../water/underwater.js';
+import {waterFlags,optics} from '../water/coast.js';
 import {spiritViewer} from './spiritViewer.js';
 import {gardenViewer} from './landRenderer.js';
 import {gazeAt,moveIris} from './gaze.js';
@@ -148,11 +151,14 @@ void main(){
 const finish=`#version 300 es
 precision highp float;
 uniform sampler2D scene;
+uniform vec3 eye;uniform float clock;
+${underwater}
 uniform vec2 size;
 in vec2 uv;
 out vec4 frag;
 void main(){
- vec3 rgb=texture(scene,uv).rgb;
+ float depth=${waterFlags().immersion?'max(0.,-eye.y*.014)':'0.'};
+ vec3 rgb=texture(scene,depth>.0?diveWarp(uv,clock,depth):uv).rgb;
  vec3 glow=vec3(0.);
  for(int i=0;i<24;i++){
    float a=float(i)*2.4;
@@ -161,6 +167,7 @@ void main(){
  }
  vec3 c=rgb+glow*(1.-rgb*.82);
  float vign=dot(uv-.5,uv-.5);
+ if(depth>0.)c=galleryBlue(c,uv,clock,depth,0.);
  c*=1.05-vign*.69;
  frag=vec4(c,1.);
 }`;
@@ -180,6 +187,7 @@ function program(gl,vs,fs){
 export function renderer(canvas,model){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false});
  if(!gl)throw Error('Activa WebGL 2 para abrir el modelo.');
+ const air=galleryAir(gl,(v,f)=>program(gl,v,f));
  const skybox=program(gl,full,sky),voxel=program(gl,solid,surface),post=program(gl,full,finish);
  const cube=[];
  for(let n=0;n<3;n++)for(const s of [-1,1]){
@@ -274,5 +282,6 @@ export function renderer(canvas,model){
    if(!cut&&actor.escort)spirits(use,actor,eye);
    gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);use(post);gl.drawArrays(gl.TRIANGLES,0,3);
+   air(actor.time,eye[1]<0&&actor.height<1000,actor.speed*.02,canvas.height,-.27,-.2);
  };
 }

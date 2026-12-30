@@ -34,7 +34,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     textureScale:mobile?.24:.29,uniforms:{...link(shared),...link(cloud)}});
   scene.localLights=localLights(C,scene);
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:(mobile?'#define HD_LIGHT_MOBILE\n':'')+lightSource,
-    uniforms:{...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
+    uniforms:{...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
     stages:[volume,transmission,composite],inputPreviousStageTexture:false}));
   const focalPlane=new D();
@@ -110,7 +110,8 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     // The refracted sky uses a lower sampling rate. Deep dives never
     // sample the sky or its cloud shadow, but the weather keeps moving.
     cloud.immersionDepth=scene.diveDepth||0;
-    cloud.detail=cloud.immersionDepth?Math.min(mobile?5:8,p.detail):p.detail;
+    const reduced=scene.seaDetailReduction||0;
+    cloud.detail=Math.min(p.detail,cloud.immersionDepth?(mobile||reduced?5:8):reduced===2?11:reduced?16:p.detail);
     D.fromElements(flow.bottom,flow.thickness,band.cover,band.kind,cloud.band);
     D.fromElements(cloud.immersionDepth<165&&p.amount>0&&!mat.uniforms.airOverlay?1:0,
       p.mode?0:clamp((range-40000)/150000,0,1),p.amount,query.has('noao')?1:0,cloud.weather);

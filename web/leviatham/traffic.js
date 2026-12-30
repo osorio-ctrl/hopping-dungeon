@@ -131,6 +131,11 @@ export function traffic(lanes,flow,capacity=224){
    const Y=vertical();
    const [level,u,v]=sea(c.pos);
    const immersion=level-altitude(c.pos);
+   if(immersion>0&&c.state==='fall'||c.state==='float'){
+     const [x,,z]=c.pos,[vx,vy,vz]=c.velocity
+     const energy=c.state==='fall'?Math.abs(vy)*.15:dt*hypot(vx-u,vz-v)*.13
+     flow?.vehicleWake?.(x,z,vx,vz,energy)
+   }
    if(c.state==='fall'&&immersion>0){
      c.state='float';stats.floats++;
      c.velocity=mul(c.velocity,min(1,24/(hypot(...c.velocity)||1)));

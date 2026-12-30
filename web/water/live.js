@@ -1,3 +1,7 @@
+import {frameBudget} from './budget.js';
+import {oceanMesh} from './mesh.js';
+import {contacts} from './contact.js';
+import {waterFlags} from './coast.js';
 import {surfaceCoupling} from './immersion.js';
 import {waveField,size,cell,mid,span} from './waves.js';
 import {point,offset} from '../magic/coordinates.js';
@@ -9,12 +13,15 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
   const u=material.uniforms,context=scene.context;
   scene.waterSlope=new C.Cartesian2();
   u.liveSwell??=new C.Cartesian4();
+  const flags=scene.waterEffects=waterFlags(),contact=scene.waterContact=contacts(disturb);
+  let mesh=null;
   const waves=waveField(),air=aeration(Math.random,mobile?430:850),mist=drawAir(C,scene,air,mobile);
   let sample=0,texture,frame,windOrigin,spinUp=0,active=false,then,lastUpload=-Infinity,lastMask=-Infinity,prior;
-  const info={supported:true,frames:0,mode:'SPH',cell,particles:waves.particles.capacity};
+  const budget=frameBudget();
+  const info={performance:budget.stats,supported:true,frames:0,mode:'Gerstner + SPH',contact:contact.info,cell,particles:waves.particles.capacity};
   const sampler=Object.keys(material._uniforms).find(k=>k.startsWith('uDisp0_'));
-  material._uniforms[sampler]=()=>texture??context.defaultTexture;
-  scene.primitives.add({update(){},isDestroyed:()=>false,destroy(){texture?.destroy()}});
+  material._uniforms[sampler]=()=>mesh?.texture??texture??context.defaultTexture;
+  scene.primitives.add({update(){},isDestroyed:()=>false,destroy(){mesh?.destroy();texture?.destroy()}});
   function locate(a){
     frame=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(a.lon,a.lat,a.h??0));
     C.Cartesian3.fromElements(frame[0],frame[1],frame[2],u.awEast);
@@ -32,17 +39,20 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
     const gain=surfaceCoupling(depth);
     if(pool&&gain)runoff().stir(q,m3,u*gain,v*gain,w*gain);
     else if(!pool&&active&&gain)waves.impulse(q,m3,Math.max(speed,Math.sqrt(9.81*Math.abs(m3)))*gain,u,v);
-    if(spray&&speed>.25&&prior&&Math.hypot(...offset(prior,q))<35){
-      const base=pool?.level??(lakes.contains(q.lon,q.lat)?ground(q.lon,q.lat):0);
-      air.entrain(q,base+(pool?0:height(q)),depth,Math.abs(m3)*speed,u,v,w);
+    if(flags.bubbles&&spray&&speed>.045&&lastFocus&&Math.hypot(...offset(lastFocus,q))<24){
+      const base=pool?.level??(lakes.contains?.(q.lon,q.lat)?ground(q.lon,q.lat):0);
+      air.entrain(q,base+(pool?0:height(q)),depth,Math.min(.12,Math.abs(m3)*speed)*(typeof spray==="number"?spray:1),u,v,w);
     }
   }
+  let lastFocus;
   function tick(state,h,t){
+    lastFocus=state;contact.begin(state,t);
     const {lon,lat,range,lake}=state,dt=then==null?0:Math.min(.15,(t-then)*.001);
     then=t;scene.waterSlope.x=scene.waterSlope.y=0;
     const surface=lake?h:0;
     const close=range<130&&Number.isFinite(h)&&!state.map;
     const sea=lake||h<.2||shore.shoreDistance(state)<span;
+    const level=scene.seaDetailReduction=budget.update(t,close&&sea);
     const wasActive=active;
     const dive=scene.diveDepth||0;
     // Keep the near solver warm for resurfacing. Hysteresis avoids
@@ -62,8 +72,8 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
         return Number.isFinite(z)&&(lake?lakes.contains(q.lon,q.lat)&&Math.abs(z-surface)<.6:z<.2);
       },t-lastMask>850);
       if(changed)lastMask=t;
-      waves.step(dt,state,state.windAt,lake,lake?null:shore.sampleFlow,wind);
-      if(!scene.diveDepth&&air.particles.length<380){
+      waves.step(dt,state,state.windAt,lake,lake?null:shore.sampleFlow,wind,level===2?2:3);
+      if(flags.bubbles&&!scene.diveDepth&&air.particles.length<380){
         for(let i=0;i<128;i++){
           sample=(sample+6563)%waves.h.length;
           const strength=waves.foam[sample]-.14;
@@ -77,13 +87,15 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
       }
       // The globe discards the water surface during immersion. Upload
       // the first visible frame immediately, even on a rapid crossing.
-      const write=!dive&&(changed||!texture||t-lastUpload>=(mobile?40:24));
+      const write=!dive&&(changed||!texture||t-lastUpload>=(mobile||level===2?40:24));
       if(dive)lastUpload=-Infinity;
       if(changed||!frame)locate(waves.anchor);
       if(write){
         const source={arrayBufferView:waves.encode(),width:size,height:size};
         if(texture)texture.copyFrom({source});
         else texture=new C.Texture({context,source,flipY:false});
+        if(context.webgl2)mesh??=oceanMesh(C,context,mobile);
+        mesh?.draw(texture,waves.sea.state,t*.001,lake);
       }
       const i=waves.index(state);
       if(i>=0&&scene.diveDepth){
@@ -116,20 +128,21 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
     info.swell=[swell.u,swell.v,swell.height];
     const player=close&&state.body,depth=player?.depth||0;
     const feet=player&&runoff().at(state);
-    const wet=!!player?.swimming||!!(feet&&feet.depth>.016&&feet.ice<.02);
+    const wet=!!player&&((lake||h<.2)&&Number.isFinite(state.walkZ)&&state.walkZ<surface+height(state)+.09||!!player.swimming)||!!(feet&&feet.depth>.016&&feet.ice<.02);
     if(prior&&dt>0&&player&&(wet||prior.wet)){
       const [x,y]=offset(prior,state),s=Math.hypot(x,y)/dt;
       if(s<35&&Math.abs(depth-prior.depth)<2){
         const rise=(prior.depth-depth)/dt,exit=!wet&&prior.wet;
         if(exit||s>.08||Math.abs(rise)>.1){
           const m=exit?.09:dt*(.058+.048*Math.min(s,6));
-          disturb(exit?prior:state,feet?Math.min(m,feet.depth*.12):m,x/dt,y/dt,exit?Math.max(2,rise):rise,depth,!player.swimming);
+          disturb(exit?prior:state,feet?Math.min(m,feet.depth*.12):m,x/dt,y/dt,exit?Math.max(2,rise):rise,depth,true);
         }
       }
     }
     prior=player?{lon,lat,wet,depth}:null;
-    air.tick(dt,state,state.air,q=>runoff().at(q)?.level??(active||sea?surface+height(q):NaN));
-    mist(close);info.air=air.particles.length;info.wind=[state.air.u,state.air.v];
+    if(!flags.bubbles){air.particles.length=air.currents.length=0;air.reset()}
+    else air.tick(dt,state,state.air,q=>runoff().at(q)?.level??(active||sea?surface+height(q):NaN));
+    mist(close&&flags.bubbles&&!!context.webgl2);info.air=air.particles.length;info.wind=[state.air.u,state.air.v];
   }
   const scratch=new C.Cartesian3();
   return {tick,info,height,disturb,waves,air,riverSlopes:()=>context.defaultTexture,rippleStrength:()=>0};

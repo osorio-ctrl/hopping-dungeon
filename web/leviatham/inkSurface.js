@@ -1,3 +1,5 @@
+import {meshStream} from '../water/isosurface.js';
+import {optics} from '../water/coast.js';
 import {aperture} from '../mage/visibility.js';
 // Perspective version of ink/render.js. Two sphere passes accumulate
 // optical thickness and the nearest fluid depth independently. RGBA8
@@ -49,7 +51,7 @@ void main(){
  }
  out_FragColor=packZ(z+sum/max(.001,weights));
 }`;
-export const compose=codec+aperture+`
+export const compose=codec+aperture+optics+`
 uniform vec4 deckWindow;
 uniform sampler2D colorTexture,depthTexture,frontMap,thicknessMap;
 uniform vec2 texelSize;
@@ -82,16 +84,13 @@ void main(){
  vec3 normal=normalize(vec3(grad*ppm*texelSize.x/(2.*du.x)+capillary,1.));
  float light=max(0.,dot(normal,normalize(vec3(.36,.64,.68))));
  float thick=clamp((.6*d+1.55*fluid.a)*.77,0.,1.55);
- float passThrough=pow(.63,.28+1.32*thick);
- vec2 bent=uv+normal.xy*clamp(ppm*15.,1.,6.)*texelSize;
+ vec2 bent=clamp(uv+normal.xy*clamp(ppm*41.,1.,14.)*texelSize,.001,.999);
  vec3 behind=sceneColor.rgb;
- if(texture(thicknessMap,bent).r>.015)behind=mix(behind,texture(colorTexture,bent).rgb,.62);
- float fresnel=pow(1.-normal.z,2.);
- vec3 tint=mix(vec3(.045,.86,.91),vec3(.005,.39,.69),smoothstep(.05,1.15,thick));
- vec3 liquid=mix(tint,behind,passThrough);
- liquid=mix(liquid,vec3(.54,.91,1.),.08+.32*fresnel);
- liquid+=vec3(.03,.10,.12)*light+.53*pow(light,24.);
- liquid=mix(liquid,vec3(.83,.99,1.),smoothstep(.36,1.,fluid.g/d)*.83);
+ float bd=czm_unpackDepth(texture(depthTexture,bent));
+ vec4 hit=czm_windowToEyeCoordinates(bent*czm_viewport.zw,bd);
+ if(texture(thicknessMap,bent).r>.015&&(bd<=0.||bd>=1.||-hit.z/hit.w+2.>z))behind=texture(colorTexture,bent).rgb;
+ float fresnel=.026+.84*pow(1.-normal.z,4.);
+ vec3 liquid=coastTint(behind,thick*2.4,.66*smoothstep(.36,1.,fluid.g/d),.65*pow(light,58.),fresnel,coastLens(p*.015,seconds));
  out_FragColor=vec4(mix(sceneColor.rgb,liquid,smoothstep(.006,.11,d)),sceneColor.a);
 }`;
 
@@ -99,6 +98,7 @@ export function inkSurface(C,scene){
  const {context,camera}=scene;
  const localEye=new C.Matrix4(),projection=new C.Matrix4(),texelSize=new C.Cartesian2();
  let pixels,seconds,stage,width,height,va,vb,targets=[],passes=[];
+ let stream,meshVA,meshVB,meshIB,meshCount=0,meshTime=-1,meshPasses=[]
  function init(){
    vb=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STREAM_DRAW,sizeInBytes:30000*20});
    va=new C.VertexArray({context,attributes:[4,1].map((componentsPerAttribute,index)=>({
@@ -109,6 +109,16 @@ export function inkSurface(C,scene){
        fragmentShaderSource:splat(front),attributeLocations:{particle:0,frost:1}});
      passes.push(new C.DrawCommand({vertexArray:va,shaderProgram,primitiveType:C.PrimitiveType.POINTS,
        uniformMap:{pixels:()=>pixels,localEye:()=>localEye,projection:()=>projection}}));
+   }
+   stream=meshStream()
+   meshVB=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STREAM_DRAW,sizeInBytes:110000*12})
+   meshIB=C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STREAM_DRAW,sizeInBytes:660000*4,indexDatatype:C.IndexDatatype.UNSIGNED_INT})
+   meshVA=new C.VertexArray({context,indexBuffer:meshIB,attributes:[{index:0,vertexBuffer:meshVB,componentDatatype:C.ComponentDatatype.FLOAT,componentsPerAttribute:3}]})
+   for(const front of [false,true]){
+     const shaderProgram=C.ShaderProgram.fromCache({context,attributeLocations:{node:0},
+       vertexShaderSource:'in vec3 node;uniform mat4 localEye,projection;out float linearZ;void main(){vec4 v=localEye*vec4(node,1.);linearZ=-v.z;gl_Position=projection*v;}',
+       fragmentShaderSource:codec+'in float linearZ;void main(){'+(front?'gl_FragDepth=linearZ*.00001;out_FragColor=packZ(linearZ);':'out_FragColor=vec4(.31,.043,0.,.13);')+'}'})
+     meshPasses.push(new C.DrawCommand({vertexArray:meshVA,shaderProgram,primitiveType:C.PrimitiveType.TRIANGLES,uniformMap:{localEye:()=>localEye,projection:()=>projection}}))
    }
    for(const j of [1,2]){
      const axis=new C.Cartesian2();
@@ -140,7 +150,7 @@ export function inkSurface(C,scene){
    let data=flow.deck.pack(course,flow.parts);
    C.Matrix4.multiply(camera.viewMatrix,matrix,localEye);
    C.Matrix4.clone(camera.frustum.projectionMatrix,projection);
-   if(onDeck)data=visibleDrops(data,localEye,projection);
+
    if(!data.length){hide();return}
    if(!stage)init();
    const scale=onDeck?Math.min(.68,680/Math.max(context.drawingBufferWidth,context.drawingBufferHeight)):
@@ -148,18 +158,44 @@ export function inkSurface(C,scene){
    const w=Math.ceil(context.drawingBufferWidth*scale),h=Math.ceil(context.drawingBufferHeight*scale);
    if(width!==w||height!==h)resize(w,h);
    pixels=h*projection[5];seconds=flow.deck.water.time;
-   vb.copyFromArrayView(data);
+   const result=stream.update(data,flow.deck,seconds)
+   if(result){
+     meshTime=result.t;meshCount=result.m?.indices.length||0
+     if(meshCount){
+       meshVB.copyFromArrayView(result.m.points);meshIB.copyFromArrayView(result.m.indices)
+     }
+   }
+   // Keep independent foam and ballistic spray. Use current-frame bilateral
+   // reconstruction when a rapid change outruns a pending worker result.
+   const useMesh=meshCount&&flow.deck.end&&seconds>=meshTime&&seconds-meshTime<(onDeck?.085:.23)
+   if(useMesh){
+     let n=0
+     for(let j=0;j<data.length;j+=5)if(j>=flow.deck.end||data[j+4]<0){
+       for(let k=0;k<5;k++)data[n++]=data[j+k]
+     }
+     data=data.subarray(0,n)
+   }
+   if(onDeck)data=visibleDrops(data,localEye,projection)
+   if(data.length)vb.copyFromArrayView(data);
    for(let i=0;i<2;i++){
      new C.ClearCommand({framebuffer:targets[i],color:i?C.Color.RED:C.Color.TRANSPARENT,depth:i?1:undefined}).execute(context);
      passes[i].count=data.length/5;
    }
-   for(const pass of passes)pass.execute(context);
+   for(let i=0;i<2;i++){
+     if(useMesh){
+       const m=meshPasses[i];m.framebuffer=targets[i];m.renderState=passes[i].renderState;m.count=meshCount;m.execute(context)
+     }
+     if(data.length)passes[i].execute(context)
+   }
+   passes[2].execute(context);passes[3].execute(context)
+   flow.stats.surfaceTriangles=useMesh?meshCount/3:0
    stage.enabled=true;
  }
  function destroy(){
    if(stage&&!scene.postProcessStages.isDestroyed())scene.postProcessStages.remove(stage);
    for(const f of targets)f.destroy();
    for(const p of passes)p.shaderProgram.destroy();
+   stream?.stop();meshVA?.destroy();for(const p of meshPasses)p.shaderProgram.destroy();
    va?.destroy();
  }
  return {draw,hide,destroy};

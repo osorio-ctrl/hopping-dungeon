@@ -270,7 +270,7 @@ function tick(now){
    const center=compare&&actor.dry?max(mageHeight,model.height*L)*.5:model.height*L*.5;
    const surface=actor.afloat&&!compare&&!focus&&!spectral?(model.rig.joints[0].z-.027)*L-center:null;
    const habitat=spectral?3:resting&&actor.dry?4:s.body==='bird'?2:['siphon','vampire','angler'].includes(s.body)?3:['humboldt','rockhopper','coconut-crab'].includes(s.id)?1:0;
-   const paint=gpu.draw({time,habitat,yaw:compare?0:yaw+actor.turn*.84,land,pitch:compare?0:pitch,zoom,aspect,surface,ground:.522+(surface??-center)*zoom*.5});
+   const paint=gpu.draw({time,speed:Math.abs(actor.speed||0),habitat,yaw:compare?0:yaw+actor.turn*.84,land,pitch:compare?0:pitch,zoom,aspect,surface,ground:.522+(surface??-center)*zoom*.5});
    if(compare&&human)paint(human,identity,1,[0,width*.5-.83,-mageHeight*.5*(1-land)-center*land]);
    let offset=[0,-(extra+(compare?1.87:0))*.5,-center];
    if(focus&&!compare){
@@ -283,6 +283,7 @@ function tick(now){
    const angle=compare&&['crab','bird'].includes(s.body)?-Math.PI/2:0;
    if(spectral)paint(inside,matrices,L,offset,actor.pitch,null,0,1,angle);
    paint(body,matrices,L,offset,actor.pitch,showBones?model.rig:null,variant,coatCount(s.id),angle,spectral);
+   paint.finish();
  }
  requestAnimationFrame(tick);
 }

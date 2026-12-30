@@ -164,9 +164,10 @@ export function renderer(C,scene,mobile,info){
     const cutoff=Math.cos(Math.min(1.55,scene.camera.frustum.fov*.59+.16));
     let pending=0;
     const garden=[];
+    const reduced=scene.seaDetailReduction||0;
     for(const a of scene.reef?[...actors,...scene.reef]:actors){
       const s=a.fixed?{id:a.kind,body:'fixed',size:reefModels[a.kind],water:true}:species[a.kind],d=distance(a,observer);
-      const max=a.fixed?49:s.small?35:278;
+      const max=a.fixed?49-reduced*7:s.small?35:278;
       if(d>max+48)continue;
       const model=cache.get(s.id);
       if(!model&&!loads.has(s.id))queue.set(s.id,Math.min(d,queue.get(s.id)??Infinity));
@@ -211,13 +212,13 @@ export function renderer(C,scene,mobile,info){
     const chosen=visibleGroups(list,mobile);
     const wildlife=chosen.length;
     garden.sort((a,b)=>a.length-b.length);
-    chosen.push(...garden.slice(0,Math.min(limit-wildlife,mobile?62:115)));
+    chosen.push(...garden.slice(0,Math.min(limit-wildlife,mobile?62-reduced*10:115-reduced*31)));
     const count=chosen.length;
     for(let i=0;i<count;i++){
       const {a,s,model,x,y,z,length,size,fade,depth}=chosen[i];
-      const detail=a.haulout?14:size*(mobile?15:23)+4;
+      const detail=a.haulout?14:(size*(mobile?15:23)+4)/(1+reduced*.48);
       const underwater=scene.diveDepth&&!scene.boss?.tracking;
-      const level=model.levels[+(length>(underwater?Math.min(detail,a.fixed?12:32):detail))];
+      const level=model.levels[+(length>(underwater?Math.min(detail,a.fixed?12-reduced*3:32-reduced*8):detail))];
       if(!live.has(level)){
         level.count=0;live.add(level);
         // Instances share a draw command. Restrict it to depth frusta

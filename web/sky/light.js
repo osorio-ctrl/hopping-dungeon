@@ -1,3 +1,4 @@
+import {divePass,diveFunctions} from '../water/divePass.js';
 import {whaleLight} from '../leviatham/shadow.js';
 import {pointSource} from '../magic/radiance.js';
 import {scatterSource} from './scatter.js';
@@ -104,110 +105,12 @@ vec3 nightSky(vec3 ray,float px){
   float dust=exp(-abs(dot(p,vec3(-.87,-.2,.45)))*8.)*fbm(p*9.);
   return vec3(.10,.115,.18)*dust+vec3(.87,.92,1.)*point+vec3(1.,.86,.65)*planets;
 }
-// Trace an underwater sightline through a moving water/air interface.
-// Use exactly the same ephemeris, lunar texture and premultiplied cloud
-// buffer as the dry camera. Reproject the refracted direction into vapor.
-vec3 outsideSea(vec3 rd,vec3 up,float sun,float phase){
-  float px=max(.00001,2.67/(czm_projection[1][1]*czm_viewport.w));
-  float night=1.-smoothstep(-.16,-.035,sun);
-  vec3 sky=atmosphere(rd,up,sun)+night*nightSky(rd,px);
-  float ds=length(rd-solarDisk.xyz),dm=length(rd-lunarDisk.xyz);
-  if(sun>0.){
-    sky+=vec3(1.,.76,.45)*(.55*exp(-ds*19.)+.92*exp(-ds*85.));
-    sky=body(sky,rd,solarDisk,sunAxis,solarDisk.xyz,0,px);
-  }
-  if(dot(up,lunarDisk.xyz)>0.){
-    sky+=vec3(.36,.58,1.)*night*phase*.55*exp(-dm*19.);
-    sky=mix(sky,body(sky,rd,lunarDisk,moonAxis,solarDisk.xyz,9,px),.42+.58*night);
-  }
-  vec4 projected=czm_projection*vec4(czm_viewRotation*rd,0.);
-  vec2 uv=.5+.5*projected.xy/max(.0001,projected.w);
-  vec2 edge=min(uv,1.-uv);
-  float valid=step(.001,projected.w)*smoothstep(0.,.055,min(edge.x,edge.y));
-  vec4 cloud=textureLod(vapor,clamp(uv,.001,.999),0.)*valid;
-  return sky*(1.-cloud.a)+cloud.rgb;
-}
-// Incoming sunlight and moonlight bend toward the surface normal. Sample
-// the wave pattern along each ray, limited by the nearest solid surface.
-vec3 seaBeam(vec3 ray,vec3 up,vec3 axis,vec3 hue,float reach,float t){
-  float height=dot(axis,up);
-  if(height<=0.||reach<.02||diveDepth>160.)return vec3(0.);
-  vec3 light=-refract(-axis,up,.75);
-  vec3 d=ray-light*(dot(ray,up)/max(.6,dot(light,up)));
-  vec3 start=light*(diveDepth/max(.6,dot(light,up)));
-  float rays=0.;
-  for(int i=0;i<4;i++){
-    vec3 p=start+d*(min(reach,26.)*(float(i)+.5)*.25);
-    float a=field3(p*1.37+vec3(.28*t,-.23*t,.11*t));
-    rays+=smoothstep(.35,.82,a);
-  }
-  float focus=pow(sat(dot(light,ray)),9.);
-  return hue*(.06+.94*focus)*(.22+.32*rays)*smoothstep(0.,.17,height)
-         *exp(-.032*diveDepth)*(1.-exp(-.21*reach));
-}
+${diveFunctions}
 void main(){
   vec3 ray=viewingRay(),o=skyEye*scaleEarth,up=normalize(o);
   float alt=length(o)-radius,sun=dot(up,solarDisk.xyz);
   float space=smoothstep(10.,100.,alt);
-  if(diveDepth>.001){
-    float t=clockInfo.x;
-    vec2 uv=v_textureCoordinates;
-    vec2 bend=vec2(sin(uv.y*33.+t*1.73)+.48*cos(uv.x*38.-t),cos(uv.x*25.+t*1.25)+.45*sin(uv.y*47.+t));
-    uv=clamp(uv+.0026*bend*smoothstep(.0,.55,diveDepth),.001,.999);
-    vec3 raw=texture(colorTexture,uv).rgb;
-    float z=texture(depthTexture,uv).r;
-    vec4 q=czm_windowToEyeCoordinates(uv*czm_viewport.zw,z);
-    float distanceEye=z>=.9999999||z<=0.?1.e6:length(q.xyz/q.w);
-    float metres=min(400.,distanceEye*mix(1.,.00125,deepView));
-    float incidence=dot(ray,up);
-    float daylight=.43+.57*smoothstep(-.16,.3,sun);
-    float energy=daylight*(.34+.66*exp(-diveDepth*.011))+.26*deepView;
-    vec3 fog=mix(vec3(.018,.105,.213),vec3(.035,.49,.59),smoothstep(-.6,.85,incidence))*energy;
-    vec3 transmission=exp(-metres*vec3(.039,.022,.017));
-    // Dissolve the finite seafloor into the same scattering colour as
-    // open water before its shortest edge can enter the view.
-    transmission*=1.-smoothstep(42.,62.,metres);
-    float deep=smoothstep(32.,98.,diveDepth);
-    float beam=1.-smoothstep(.19,.72,length(uv-vec2(.5,.47)));
-    float nearLight=(.45+.34*deep+.45*beam)*(1.-smoothstep(5.,38.,metres));
-    vec3 c=raw*vec3(.91,1.,1.)*(.6+.76*energy+.57*nearLight)*transmission+fog*(1.-transmission);
-    // Lift shadow detail around the swimmer without whitening open water.
-    c+=nearLight*transmission*(vec3(.31,.52,.57)*sqrt(max(raw,vec3(0.))))*max(vec3(0.),1.-c);
-    vec3 direction=normalize(ray+.012*vec3(bend,0.));
-    float rim=smoothstep(.65,.99,incidence)*exp(-.036*diveDepth);
-    float glints=field3(direction*31.+t*.51);
-    c+=rim*energy*vec3(.10,.20,.23)*(.78+.22*glints)*smoothstep(3.,24.,metres);
-    float phase=sat(.5-.5*dot(lunarDisk.xyz,solarDisk.xyz));
-    float nightPower=phase*(1.-smoothstep(-.14,.12,sun));
-    float reach=min(metres,diveDepth/max(.001,incidence));
-    if(incidence>.36&&diveDepth<incidence*distanceEye+.025&&diveDepth<165.){
-      float path=diveDepth/incidence;
-      vec3 east=normalize(vec3(-up.y,up.x,0.)),north=cross(up,east);
-      vec2 st=vec2(dot(ray,east),dot(ray,north))*path;
-      vec2 ripple=vec2(sin(dot(st,vec2(5.,8.))+1.7*t),cos(dot(st,vec2(9.,-5.))-2.3*t));
-      vec2 slope=.016*ripple+.42*clamp(waterSlope,vec2(-.4),vec2(.4))*exp(-path*.1);
-      vec3 normal=normalize(up-east*slope.x-north*slope.y);
-      vec3 rd=refract(ray,-normal,1.333);
-      float weight=smoothstep(.36,.64,incidence);
-      vec3 through=fog*(.62+.15*glints);
-      if(dot(rd,rd)>.5&&dot(rd,up)>0.){
-        float fresnel=.02+.98*pow(1.-sat(dot(rd,normal)),5.);
-        through=mix(through,outsideSea(rd,up,sun,phase),1.-fresnel);
-      }
-      vec3 atten=exp(-path*vec3(.067,.033,.024));
-      c=mix(c,through*atten+fog*(1.-atten),weight);
-    }
-    float direct=weather.x>0.?transmittance(vec2(0.)):1.;
-    c+=direct*seaBeam(ray,up,solarDisk.xyz,vec3(.38,.48,.4),reach,t);
-    if(nightPower>.001)c+=direct*nightPower*seaBeam(ray,up,lunarDisk.xyz,vec3(.09,.18,.34),reach,t);
-    // Suspended particles drift at different rates in the local current.
-    vec2 drift=uv*vec2(53.,35.)+vec2(.16,.53)*t;
-    vec2 cell=floor(drift);
-    float rnd=fract(52.982*fract(dot(cell,vec2(.06711,.00584))));
-    float fleck=1.-smoothstep(.008,.055,length(fract(drift)-vec2(rnd,fract(rnd*13.))));
-    c+=vec3(.21,.41,.42)*fleck*smoothstep(.81,.96,rnd)*energy;
-    out_FragColor=vec4(c,1.);return;
-  }
+${divePass}
   float distanceKm=pathLimit();
   vec4 layer=texture(colorTexture,v_textureCoordinates);
   vec3 col=layer.rgb;

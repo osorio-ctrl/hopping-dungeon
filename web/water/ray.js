@@ -25,9 +25,9 @@ float marchWater(vec2 p,vec2 ray,float mu,float dist,vec3 phase,vec3 rate,vec3 w
   float t=min(extent,max(0.,dist-.015));
   float gap=t*mu-strength*waveSample(p+ray*t,phase+rate*t,weights);
   if(gap<=0.)return t;
-  float stepMin=(t+extent)*.1;
+  float stepMin=(t+extent)/6.;
   float bound=mu+strength*(dot(abs(rate),weights)+.035);
-  for(int j=0;j<10;j++){
+  for(int j=0;j<6;j++){
     float safe=bound;
     if(awLive==2.&&length(p+ray*t)<17.)safe+=.6*strength;
     float nextT=max(-extent,t-max(stepMin,gap/max(.0001,safe)));
@@ -46,7 +46,7 @@ float marchWater(vec2 p,vec2 ray,float mu,float dist,vec3 phase,vec3 rate,vec3 w
   }
   return t;
 }
-vec3 waveColor(vec3 V,vec3 sunDir,vec2 base,vec2 ray,vec2 wind,float lake,vec3 breaker,float dist){
+vec3 waveColor(vec3 V,vec3 sunDir,vec2 base,vec2 ray,vec2 wind,float lake,vec3 breaker,float dist,float opticalDepth,vec3 bottom){
   float speed=length(liveSwell.xy);
   vec2 k=liveSwell.xy/max(.001,speed),crosswind=vec2(-k.y,k.x);
   vec2 k1=.523598776*k,k2=1.121997376*(.94*k+.342*crosswind);
@@ -88,15 +88,7 @@ vec3 waveColor(vec3 V,vec3 sunDir,vec2 base,vec2 ray,vec2 wind,float lake,vec3 b
   grad+=fine*.38*(1.-smoothstep(14.,65.,dist));
   vec3 N=normalize(vec3(-grad.x,1.,grad.y));
   if(V.y<0.)N=-N;
-  vec3 ambient,beam;float nl;
-  float variance=.009+min(.075,.24*dot(fwidth(N),fwidth(N)));
-  vec3 rgb=waterRadiance(V,N,sunDir,vec3(0.,z,0.),variance,ambient,beam,nl);
-  float crestLight=clamp(.55*z+.58*dot(grad,k),-.4,.5);
-  rgb*=1.+.74*crestLight;
-  rgb+=vec3(.008,.107,.129)*max(0.,crestLight);
+
   float cap=clamp(parcel.b+smoothstep(.45,1.15,length(grad))*max(.0,sign(z))+.4*smoothstep(.38,.82,z),0.,1.);
-  vec2 q=p+liveOrigin;
-  float lace=(sin(q.x*8.4+q.y*3.-uTime*1.6)*cos(q.y*9.7+uTime)+sin(q.y*15.+q.x*13.))*(1.-smoothstep(22.,86.,dist));
-  rgb=mix(rgb,vec3(1.55,2.2,2.32)*(.62+.38*max(0.,nl)),smoothstep(.06,.96,cap*(1.+.3*lace)));
-  return pow(max(vec3(0.),rgb/(rgb+.63)),vec3(.54));
+  return coastSurface(p+liveOrigin,uTime,N,V,sunDir,opticalDepth,bottom,cap,1.-smoothstep(28.,150.,dist));
 }`;

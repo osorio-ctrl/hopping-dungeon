@@ -120,9 +120,9 @@ export function waveField(){
       foam[bank]=Math.max(foam[bank],Math.min(1,push*.19));
     }
   }
-  function step(elapsed,q,windAt,lake,coast,wind){
+  function step(elapsed,q,windAt,lake,coast,wind,maxSteps=Infinity){
     if(!anchor)return;
-    carry+=Math.min(elapsed,.16);windAge+=elapsed;
+    carry+=Math.min(elapsed,.16,maxSteps*dt);windAge+=elapsed;
     const [ax,ay]=offset(q,anchor);
     sea.advance(elapsed,anchor,wind??windAt(0,0),lake);
     if(windAge>.12){

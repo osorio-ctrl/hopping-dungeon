@@ -153,15 +153,13 @@ czm_material czm_getMaterial(czm_materialInput inputData){
       breaker.xy+=vec2(impact.x,-impact.y)/max(.15,radius)*sin(front*6.)*power*.5;
       sprayCover=clamp(power*(.52+.42*cos(front*6.)),0.,.85);
     }
-    vec3 sea=anyWater(eyeWorld,up,east,north,lake,breaker);
-    // Transmitted sand in the shallows follows the shore, independent of
-    // the simulation window. Absorb it with path length at grazing angles.
-    if(awLive>1.5&&guard>0.&&bank.r<55.){
-      float mu=clamp(dot(eyeWorld,up)/max(.01,dist),.01,1.);
-      float passThrough=.17*mu*exp(-(.18+.39*bank.r)*.19/mu)*guard*(1.-smoothstep(36.,55.,bank.r));
-      vec3 bottom=vec3(.49,.52,.37)*(.8+.32*hdNoise(pos*1.3));
-      sea=mix(sea,bottom,passThrough);
-    }
+
+    float mu=clamp(dot(eyeWorld,up)/max(.01,dist),.18,1.);
+    float depth=mix(19.,3.2,lake);
+    if(guard>.001&&bank.r<55.)depth=mix(depth,max(.13,bank.r*.31),guard);
+    if(strip>.0)depth=mix(depth,.055+fluid.r*2.,strip);
+    vec3 bottom=mix(vec3(.69,.673,.576),vec3(.37,.52,.46),lake);
+    vec3 sea=anyWater(eyeWorld,up,east,north,lake,breaker,depth/mu,bottom);
     sea=mix(sea,vec3(.67,.94,.99),sprayCover);
     color=mix(color,sea,cover);
   }

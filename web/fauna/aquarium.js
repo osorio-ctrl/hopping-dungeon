@@ -1,10 +1,15 @@
+import {galleryAir} from '../water/galleryAir.js';
+import {underwater} from '../water/underwater.js';
+import {waterFlags,optics} from '../water/coast.js';
 import {ghostLight} from './ghostLight.js';
 import {bones} from './rig.js';
 // Orthographic inspection pass. Uses the same rest vertices, UVs and joint
 // palette as the globe. The camera orbits the swimmer, not the surface.
 const water=`#version 300 es
 precision highp float;
-uniform float surfaceView;
+${optics}
+${underwater}
+uniform float surfaceView,swimMotion;
 out vec4 frag;
 uniform vec2 size;
 uniform float time,yaw,land,ground,habitat;
@@ -21,32 +26,15 @@ void main(){
  vec2 uv=gl_FragCoord.xy/size;
  vec2 p=(uv-.5)*vec2(size.x/size.y,1.);
  float t=time*.062;
- float ray=p.x+.4-p.y*.44+yaw*.14;
- float curtain=noise(vec2(ray*13.,t))*.63+noise(vec2(ray*43.,t*.55))*.25+noise(vec2(ray*118.,t))*.12;
+ float metres=habitat==3.?86.:5.5;
+ vec3 c=blueScatter(metres,uv.y-.32,1.);
  float light=exp(-2.2*distance(p,vec2(.34,.54)));
- vec3 c=mix(vec3(.009,.041,.119),vec3(.019,.387,.475),pow(uv.y,1.62));
- c+=vec3(.26,.63,.68)*light*(.15+1.34*curtain*curtain);
- float sea=1./max(.13,uv.y-.66);
- vec2 surf=vec2((p.x+.14)*sea*5.,sea*9.);
- float w=noise(surf+vec2(t,2.*t))*.6+noise(2.2*surf-t)*.4;
- c+=vec3(.4,.82,.85)*pow(smoothstep(.28,.88,w),3.)*smoothstep(.78,1.,uv.y)*(.42+light);
- for(int i=0;i<3;i++){
-   float f=float(i);
-   vec2 point=p+vec2(yaw*.045+t*(.27+.18*f),t*.08);
-   vec2 cell=point*(34.+f*7.);
-   float id=hash(floor(cell));
-   vec2 st=fract(cell)-.5;
-   if(id>.87)c+=vec3(.46,.91,1.)*(.1+.25*light)*(1.-smoothstep(.0,.028+.039*id,length(st)))*(.6+.4*sin(id*345.+time));
-   float x=floor((p.x+yaw*.17)*140.)/140.;
-   float h=.047+.18*noise(vec2(x*4.,17.*f))+.028*noise(vec2(x*43.,f))-.06*f+.10*abs(p.x);
-   h=floor(h*92.)/92.;
-   if(uv.y<h)c=mix(c,vec3(.008,.067,.122),.47+.21*f);
+ if(uv.y>.73){
+   vec2 ceiling=vec2(p.x,.7)/max(.08,uv.y-.66)+vec2(yaw,time*.15);
+   float lens=coastLens(ceiling,time);
+   c+=exp(-.055*metres)*smoothstep(.73,1.,uv.y)*(.43*lens+.23)*vec3(.61,.93,1.);
  }
- if(habitat==3.){
-   // Midwater: dim blue scattering and slowly drifting marine snow.
-   float stars=hash(floor((p+vec2(.011*t,.037*t))*vec2(121.,92.)));
-   c=c*.16+vec3(.004,.026,.063)*uv.y+vec3(.29,.62,.72)*smoothstep(.997,1.,stars);
- }
+ c=${waterFlags().immersion?'galleryBlue(c,uv,time,metres,0.)':'vec3(.15,.25,.33)'};
  if(land>.0){
    vec3 ice=mix(vec3(.23,.47,.62),vec3(.045,.149,.29),uv.y);
    ice+=vec3(.52,.68,.73)*light;
@@ -75,8 +63,11 @@ void main(){
      if(uv.y<h+.017*roll){
        float z=1./max(.04,h-uv.y+.05);
        vec2 tile=vec2(p.x*z+yaw*3.+t*6.,z+t*8.);
-       float swell=noise(tile*vec2(1.4,4.))+.23*noise(tile*vec2(8.,9.));
-       ice=mix(vec3(.024,.116,.188),vec3(.19,.52,.64),swell)+.45*smoothstep(.97,1.12,swell);
+       vec2 r=coastBend(tile*.16,time);
+       float radius=length(vec2(p.x,(h-uv.y)*1.6));
+       float wake=swimMotion*exp(-3.*radius)*sin(55.*radius-6.*time);
+       vec3 N=normalize(vec3(.2*r.x,1.,.2*r.y+.21*wake));
+       ice=coastSurface(tile*.14,time,N,normalize(vec3(0.,.42,1.)),normalize(vec3(-.3,.8,-.54)),3.5+z*.17,vec3(.42,.61,.59),.16*abs(wake),1.);
      }
    }
    c=mix(c,ice,land);
@@ -95,7 +86,8 @@ layout(location=2)in vec2 uv;
 layout(location=3)in vec3 skin;
 uniform vec4 bones[${bones*3}];
 uniform vec3 shift;
-uniform float zoom,aspect,scale,yaw,pitch,bank,localYaw;
+uniform float zoom,aspect,scale,yaw,pitch,bank,localYaw,dive,time;
+${underwater}
 out vec2 tex;
 out vec3 light,world;
 vec3 transform(int i,vec4 p){
@@ -113,6 +105,7 @@ void main(){
  world=p;
  p.xz=rotate(p.xz,-pitch);n.xz=rotate(n.xz,-pitch);
  gl_Position=vec4(p.y*zoom/aspect,p.z*zoom+.044,-p.x*zoom*.052,1.);
+ if(dive>0.)gl_Position.xy+=2.*(diveWarp(gl_Position.xy*.5+.5,time,dive)-(gl_Position.xy*.5+.5))*step(max(abs(gl_Position.x),abs(gl_Position.y)),.99);
  gl_PointSize=8.;
  light=n;tex=uv;
 }`;
@@ -122,7 +115,9 @@ uniform sampler2D coat;
 uniform float time,opacity,scale;
 ${ghostLight}
 uniform vec2 page;
-uniform float waterline;
+uniform float waterline,dive;
+${optics}
+${underwater}
 in vec2 tex;
 in vec3 light,world;
 out vec4 color;
@@ -150,7 +145,8 @@ void main(){
  rgb*=vec3(.43,.54,.67)+vec3(.73,.71,.65)*key;
  rgb+=vec3(.04,.17,.21)*rim+vec3(.14,.25,.245)*smoothstep(1.4,2.,c)*max(0.,n.z)*step(1.1,scale);
  if(tex.y<0.)rgb+=vec3(.32,.48,.53)*(.73+.27*sin(time*3.+world.y*1.7));
- if(world.z<waterline+.003*sin(12.*world.y+time*2.))rgb=mix(rgb,vec3(.08,.29,.37),.8);
+ if(world.z<waterline+.004*sin(12.*world.y+time*2.))rgb=coastTint(rgb,1.6,0.,.03,.08,coastLens(p*.21,time));
+ if(dive>.0)rgb=galleryBlue(rgb,clamp(vec2(.5)+world.yz/max(scale,.01),.01,.99),time,dive,0.);
  color=vec4(rgb,opacity);
 }`;
 export function aquarium(canvas){
@@ -166,10 +162,11 @@ export function aquarium(canvas){
    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
    return p;
  }
+ const air=galleryAir(gl,program),flags=waterFlags();
  const bg=program(screen,water),body=program(vert,frag);
  const attr=(i,n,o)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,44,o*4)};
  const locate=(p,keys)=>Object.fromEntries(keys.split(' ').map(k=>[k,gl.getUniformLocation(p,k)]));
- const b=locate(bg,'time yaw size land ground habitat surfaceView'),u=locate(body,'time scale shift zoom aspect bones yaw pitch opacity bank page localYaw waterline');
+ const b=locate(bg,'time yaw size land ground habitat surfaceView swimMotion'),u=locate(body,'time scale shift zoom aspect bones yaw pitch opacity bank page localYaw waterline dive');
  function mesh({vertices,indices},image){
    const vao=gl.createVertexArray(),v=gl.createBuffer(),e=gl.createBuffer(),texture=gl.createTexture();
    gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,v);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
@@ -190,10 +187,10 @@ export function aquarium(canvas){
    gl.viewport(0,0,canvas.width,canvas.height);
    gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
    gl.useProgram(bg);gl.uniform2f(b.size,canvas.width,canvas.height);
-   gl.uniform1f(b.surfaceView,Number(o.surface!=null));
+   gl.uniform1f(b.swimMotion,Math.min(1,o.speed||0));gl.uniform1f(b.surfaceView,Number(o.surface!=null));
    gl.uniform1f(b.habitat,o.habitat||0);gl.uniform1f(b.time,time);gl.uniform1f(b.yaw,yaw);gl.uniform1f(b.land,land);gl.uniform1f(b.ground,ground);
    gl.drawArrays(gl.TRIANGLES,0,3);
-   gl.useProgram(body);gl.uniform1f(u.waterline,o.surface??-1e6);gl.enable(gl.DEPTH_TEST);
+   gl.useProgram(body);gl.uniform1f(u.dive,flags.immersion&&land<.5?(o.habitat===3?86:5.5):0);gl.uniform1f(u.waterline,o.surface??-1e6);gl.enable(gl.DEPTH_TEST);
    for(const [k,v] of Object.entries({time,yaw,pitch,zoom,aspect}))gl.uniform1f(u[k],v);
    function paint(m,pose,scale,shift,bank=0,rig=null,variant=0,count=1,localYaw=0,spectral=false){
      gl.uniform1f(u.localYaw,localYaw);
@@ -221,6 +218,7 @@ export function aquarium(canvas){
      }
      gl.bindVertexArray(null);
    }
+   paint.finish=()=>air(time,land<.5||o.surface!=null,o.speed||0,canvas.height,-.13,-.05);
    return paint;
  }
  return {mesh,draw};

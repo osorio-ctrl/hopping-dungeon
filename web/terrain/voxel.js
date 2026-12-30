@@ -1,5 +1,6 @@
 // The terrain provider retains its continuous heightmap for upsampling, DEM
 // queries and modelling. Only the mesh returned to the globe is terraced.
+import {offshore} from '../water/offshore.js';
 const N=64,W=N+1;
 export function terraceMesh(C,source,level){
   if(level<15||source.vertexCountWithoutSkirts!==W*W||source.maximumHeight<.3)return source;
@@ -80,11 +81,11 @@ export function installTerraces(C,provider){
   const request=provider.requestTileGeometry;
   provider.requestTileGeometry=function(x,y,z,req){
     const task=request.call(this,x,y,z,req);
-    if(!task||z<15)return task;
+    if(!task||z<10)return task;
     return task.then(data=>{
       const create=data.createMesh;
       data.createMesh=function(options){
-        return create.call(this,options)?.then(mesh=>terraceMesh(C,mesh,z));
+        return create.call(this,options)?.then(mesh=>offshore(terraceMesh(C,mesh,z),z));
       };
       return data;
     });
