@@ -1,4 +1,4 @@
-import {projectSurvey,localTerraces,terraceHeight,terraceStep} from '../terrain/terraces.js';
+import {projectSurvey,localTerraces,distantTerraces,terraceHeight,terraceStep} from '../terrain/terraces.js';
 import {seed} from '../world.js';
 import {planHomes} from './homes.js';
 import {lanes} from './lanes.js';
@@ -165,7 +165,9 @@ export function boroughs(g,parts,landOnly=false){
      }
    }
  }
- g.land.surface('TERRAIN',4300,-1,localTerraces(grid,tops,colors),1300);
+ const surface=localTerraces(grid,tops,colors);
+ surface.distant=distantTerraces(grid,tops,colors,null,4);
+ g.land.surface('TERRAIN',4300,-1,surface,1300);
  function meadow(x,z){
    if(x<3000||x>=5600||z< -1300||z>=1300)return;
    const i=floor((x-3000)/step)+n*floor((z+1300)/step);

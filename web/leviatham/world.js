@@ -377,7 +377,7 @@ export function worldBoss(C,scene,water,env){
      C.Cartesian4.fromElements(centre.x*.001,centre.y*.001,centre.z*.001,0,origin);
      // Reuse the light-space depths between updates. Keep their world
      // origin moving with the spine, even during a high-speed dive.
-     if(!rider||!shadowTexture||Math.abs(utc-shadowTime)>=125){
+     if(!shadowTexture||Math.abs(utc-shadowTime)>=(rider?125:65)){
        shadowTexture=cmd.shadow.draw(inverse,u,v,l);shadowTime=utc;
      }
      return shadowTexture;

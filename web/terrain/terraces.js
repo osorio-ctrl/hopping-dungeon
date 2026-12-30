@@ -96,3 +96,27 @@ export function localTerraces({x0,z0,n,m,step},top,rgb,base,kind=3){
  }
  return {tiles,points,indices:indices.subarray(0,used)};
 }
+
+// Keep the surveyed footprint, rim and lower envelope for long shots.
+// Pick the occupied sample closest to the block centre, including along
+// narrow shorelines where sampling only the centre would leave holes.
+export function distantTerraces(grid,top,rgb,base,factor){
+ const {n,m,step}=grid,w=n/factor,h=m/factor;
+ if(!Number.isInteger(w)||!Number.isInteger(h))throw Error('Uneven terrace grid');
+ const heights=new Float32Array(w*h),colors=new Float32Array(3*w*h);
+ const lower=base&&new Float32Array(w*h),mid=(factor-1)*.5;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   const k=j*w+i;
+   let best=Infinity;
+   for(let v=0;v<factor;v++)for(let u=0;u<factor;u++){
+     const a=(j*factor+v)*n+i*factor+u;
+     if(!top[a])continue;
+     const d=(u-mid)**2+(v-mid)**2;
+     if(d>=best)continue;
+     best=d;heights[k]=top[a];
+     if(lower)lower[k]=base[a];
+     for(let c=0;c<3;c++)colors[3*k+c]=rgb[3*a+c];
+   }
+ }
+ return localTerraces({...grid,n:w,m:h,step:step*factor},heights,colors,lower);
+}

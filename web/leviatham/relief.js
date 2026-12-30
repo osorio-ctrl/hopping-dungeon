@@ -1,4 +1,4 @@
-import {terraceStep,terraceHeight,projectSurvey,localTerraces} from '../terrain/terraces.js';
+import {terraceStep,terraceHeight,projectSurvey,localTerraces,distantTerraces} from '../terrain/terraces.js';
 import {seed} from '../world.js';
 
 // Work in the whale's rest coordinates, before the common spine transform.
@@ -37,6 +37,7 @@ export function relief(parts){
    bottom[k]=Math.min(top[k]-vertical,terraceHeight(bottom[k]||top[k]-step,vertical));
  }
  const mesh=localTerraces(grid,top,rgb,bottom);
+ mesh.distant=distantTerraces(grid,top,rgb,bottom,2);
  function populate(g,roots){
    let trees=0;
    const occupied=new Set();

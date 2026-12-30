@@ -55,3 +55,12 @@ await writeFile(site+'/polilla.html',prey.replace(preyEntry,
   '<script type="module" src="'+imports['./moth/viewer.js']+'"></script>'));
 await cp('node_modules/cesium/Build/Cesium',site+'/cesium',{recursive:true});
 await cp('node_modules/cesium/LICENSE.md',site+'/cesium/LICENSE.md');
+
+// Keep the low-memory viewer in step with the walkable London district.
+const {gzipSync}=await import('node:zlib');
+const {build}=await import('../web/leviatham/geometry.js');
+const {loadDorsal}=await import('../web/leviatham/dorsal.js');
+const {islandView}=await import('../web/leviatham/islandView.js');
+const readChart=async name=>new Blob([await readFile(site+'/'+name)]).stream();
+const district=islandView(build(await loadDorsal(readChart,true)));
+await writeFile(site+'/leviatham/district.bin',gzipSync(district));

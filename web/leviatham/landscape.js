@@ -73,3 +73,12 @@ export function withinPatch(patch,station,distance){
  const d=Math.hypot(distance,Math.max(0,Math.abs(patch.x-station)-patch.reach));
  return d>=(patch.from??0)&&d<(patch.until??Infinity);
 }
+
+// Only the draw list gets a distant representation. The street sampler,
+// collisions, visits and destruction always use the original survey.
+export function terrainViews(patches){
+ return patches.flatMap(p=>p.mesh.distant?[
+   {...p,nearTerrain:true,until:4200},
+   {...p,farTerrain:true,mesh:p.mesh.distant,from:4200}
+ ]:[p]);
+}

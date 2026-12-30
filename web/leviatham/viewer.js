@@ -1,3 +1,5 @@
+import {lightModel} from './islandView.js';
+import {software} from './software.js';
 import {arsenal} from './battle.js';
 import {preview} from '../audio/bank.js';
 import {animal as playSpecies,attackSound} from '../audio/fauna.js';
@@ -229,15 +231,36 @@ if(parent!==window)$('switchMoth').onclick=e=>{e.preventDefault();parent.postMes
 if(parent!==window)$('exit').onclick=e=>{e.preventDefault();parent.postMessage({closeMage:true},'*')};
 if(location.protocol==='file:'&&parent===window)$('exit').hidden=true;
 new ResizeObserver(()=>dirty=true).observe(canvas);
+const options=new URLSearchParams(location.search);
+const soft=options.get('cpu')==='1'||!canvas.getContext('webgl2',{alpha:false,antialias:false});
+let restarting=false;
+function recover(){
+ if(restarting)return;
+ restarting=true;
+ const u=new URL(location.href);
+ u.searchParams.set('cpu','1');
+ location.replace(u.href);
+}
+if(!soft&&location.protocol.startsWith('http'))canvas.addEventListener('webglcontextlost',recover,{once:true});
 async function start(){
  try{
- const model=build(await loadDorsal());
- const streets=streetMap(model);
- for(const a of sim.escort)if(a.resident)patrol(a,streets,0,0);
- floor=model.floor;obstacle=model.city.obstacle;
- const draw=renderer(canvas,model);traffic=model.traffic;
+ let model,draw,streets;
+ if(soft){
+   model=await lightModel();
+   sim.escort=[];shoal.remove();
+   for(const opt of [...$('place').options])if(+opt.value>=0)opt.remove();
+   floor=deck;traffic={cars:[]};
+   draw=software(canvas,model);
+ }else{
+   model=build(await loadDorsal());
+   streets=streetMap(model);
+   for(const a of sim.escort)if(a.resident)patrol(a,streets,0,0);
+   floor=model.floor;obstacle=model.city.obstacle;
+   draw=renderer(canvas,model);traffic=model.traffic;
+ }
  let last=0,active;
  function frame(t){
+   if(soft&&playing&&!dirty&&t-last<40){requestAnimationFrame(frame);return}
    const dt=last?Math.min(.105,(t-last)/1000):0;last=t;
    if(playing){
      const h=dt*Number($('speed').value);sim.step(h);
@@ -248,7 +271,7 @@ async function start(){
    }
    if(playing||dirty){
      for(const a of sim.escort)if(a.resident&&playing)patrol(a,streets,sim.time,dt*Number($('speed').value));
-     model.advance(playing?dt*Number($('speed').value):0,sim.spine);
+     model.advance?.(playing?dt*Number($('speed').value):0,sim.spine);
      for(const a of sim.escort)if(!a.hp&&playing)lifeCycle(a,dt*Number($('speed').value),{});
      if(spirit){
        $('disperse').disabled=!spirit.hp;
@@ -259,7 +282,7 @@ async function start(){
      const car=targetCar();
      const detail=spirit?(spirit.resident?'Londres · Guardia fantasmal':'Escolta fantasmal'):car?(car.state==='road'?Math.round(Math.max(0,car.speed)*3.6/worldScale)+' km/h':car.state==='fall'?'En caída':'Flotando'):
        followType!=null?'Esperando vía libre':$('place').value==='26'?traffic.cars.filter(c=>c.state==='road').length+' en circulación':'';
-     $('stage').textContent=[names[sim.stage||sim.mode],detail].filter(Boolean).join(' · ');
+     $('stage').textContent=[names[sim.stage||sim.mode],detail,soft?'Vista ligera':''].filter(Boolean).join(' · ');
      if(active!==sim.mode){
        active=sim.mode;
        const leap=buttons.find(b=>b.dataset.mode==='Breach');
@@ -273,6 +296,10 @@ async function start(){
  if(view&&[...$('place').options].some(o=>o.value===view)&&view!=='-3')focus(Number(view));
  if(new URLSearchParams(location.search).has('dive'))maneuver('Dive');
  frame(0);$('error').hidden=true;
-}catch(e){$('error').textContent=e.message;console.error(e)}
+ }catch(e){
+   if(!soft&&location.protocol.startsWith('http')){console.warn(e);recover();return}
+   $('error').textContent=e.message||'No se pudo preparar la ballena.';
+   console.error(e);
+ }
 }
 start();

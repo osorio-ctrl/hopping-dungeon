@@ -8,7 +8,7 @@ import {hydraulics} from './hydraulics.js';
 import {foliageStencil} from '../mage/visibility.js';
 import {waves} from './waves.js';
 import {attributes,landVertex,landFragment} from './landMaterial.js';
-import {withinPatch} from './landscape.js';
+import {withinPatch,terrainViews} from './landscape.js';
 
 // [position, tint/material, normal or leaf card] plus [root/scale, yaw/pin].
 // Non-vehicle draws alias the unused axes to the root to keep attribute
@@ -32,7 +32,10 @@ export function gardenViewer(gl,model,program,camera,bones){
    gl.bufferData(type,data,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return buf;
  }
  const meshes=new Map(),instances=new Map();
- const batches=model.landscape.map(p=>{
+ // The bestiary opens on the whole whale. Avoid uploading the street
+ // meshes and close vegetation while the camera is kilometres away.
+ const batches=terrainViews(model.landscape).map(p=>({p,vao:null}));
+ function prepare(p){
    const {mesh,roots}=p;
    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
    if(!meshes.has(mesh))meshes.set(mesh,buffer(mesh.points,gl.ARRAY_BUFFER,p.dynamic));
@@ -46,15 +49,17 @@ export function gardenViewer(gl,model,program,camera,bones){
    });
    if(mesh.indices)buffer(mesh.indices,gl.ELEMENT_ARRAY_BUFFER);
    gl.bindVertexArray(null);
-   return {p,vao};
- });
+   return vao;
+ }
  return (use,station,range,actor,cut)=>{
 
    if(cut)return;
    use(shader);gl.disable(gl.CULL_FACE);
    const blend=gl.isEnabled(gl.BLEND);
-   for(const {p,vao} of batches){
+   for(const batch of batches){
+     const {p}=batch;
      if(!withinPatch(p,station,range)||p.count===0||p.instances===0)continue;
+     const vao=batch.vao??=prepare(p);
      if(p.motor){
        gl.bindBuffer(gl.ARRAY_BUFFER,instances.get(p.roots));
        gl.bufferSubData(gl.ARRAY_BUFFER,0,p.roots,0,p.instances*motorStride);
@@ -103,7 +108,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    return buffers.get(data);
  }
  const vegetation=garden(model);
- const batches=model.landscape.concat(vegetation.patches).filter(p=>p.mesh.points[6]!==5&&!p.name.startsWith('WATER')&&!["jet","falls"].includes(p.name)).map(p=>{
+ const batches=terrainViews(model.landscape).concat(vegetation.patches).filter(p=>p.mesh.points[6]!==5&&!p.name.startsWith('WATER')&&!["jet","falls"].includes(p.name)).map(p=>{
    const {mesh,roots}=p;
    const tiles=mesh.tiles||(p.name.startsWith('Barrios')?districts(mesh):null);
    const plant=['trees','grass','understory'].includes(p.name);
@@ -111,14 +116,16 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    // instance buffers when showing both levels at street height.
    const instances=plant&&!p.local?roots.slice():roots;
    const flex=plant&&!p.from&&(p.local||p.name!=='grass')?new Float32Array(roots.length):null;
-   const indexBuffer=mesh.indices?C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
-     typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;
-   const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor).map(([n,offset],index)=>({
-     index,vertexBuffer:buffer(index>4&&flex?flex:index>2?instances:mesh.points,index>2?p.motor||plant:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
-     componentsPerAttribute:n,offsetInBytes:index===6&&flex?12:offset*4,strideInBytes:index>2?(p.motor?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
-   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees',plantFlex:()=>!!flex},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
-     pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:roots.length/6});
-   const b={p,cmd,tiles,runs:[],plants:plant?instances:null,x:Infinity,z:Infinity,flex,used:0};
+   function upload(){
+     const indexBuffer=mesh.indices?C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
+       typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;
+     return new C.VertexArray({context,indexBuffer,attributes:layout(p.motor).map(([n,offset],index)=>({
+       index,vertexBuffer:buffer(index>4&&flex?flex:index>2?instances:mesh.points,index>2?p.motor||plant:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
+       componentsPerAttribute:n,offsetInBytes:index===6&&flex?12:offset*4,strideInBytes:index>2?(p.motor?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
+   }
+   const cmd=new C.DrawCommand({vertexArray:p.nearTerrain?undefined:upload(),shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees',plantFlex:()=>!!flex},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
+     pass:C.Pass.OPAQUE,count:mesh.indices?.length??mesh.points.length/11,instanceCount:roots.length/6});
+   const b={p,cmd,upload,tiles,runs:[],plants:plant?instances:null,x:Infinity,z:Infinity,flex,used:0};
    if(p.local)p.batch=b;
    if(flex&&mesh.blocks){
      b.blocks=mesh.blocks.map(v=>{const t=v.slice();t[1]*=-1;return t});
@@ -127,7 +134,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    return b;
  });
  return {
-   island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>castsIsland(p)).map(b=>b.cmd)},
+   island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>!p.nearTerrain&&castsIsland(p)).map(b=>b.cmd)},
    flow,cars,stats:vegetation.stats,
    wind(u,v,dt){
      const f=1-Math.exp(-2.4*dt);
@@ -140,6 +147,11 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
      const moved=q&&vegetation.select(q);
      for(const batch of batches){
        const {p,cmd,plants,tiles,runs}=batch;
+       if(p.farTerrain&&q)continue;
+       if(p.nearTerrain){
+         if(!q&&!withinPatch(p,station,distance))continue;
+         cmd.vertexArray??=batch.upload();
+       }
        // Calm surveyed water is only the passenger's local skin. The
        // dynamic ocean and SPH remain available to exterior cameras.
        if(p.mesh.points[6]===4){
@@ -205,7 +217,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
      if(q)vegetation.animate(q,batches,q.plantDt||0,(buf,data)=>buffers.get(buf).copyFromArrayView(data));
    },
    destroy(){
-     for(const {cmd} of batches)cmd.vertexArray.destroy();
+     for(const {cmd} of batches)cmd.vertexArray?.destroy();
      shaderProgram.destroy();tile.destroy();
    }
  };

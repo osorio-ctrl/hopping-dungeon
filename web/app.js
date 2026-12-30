@@ -1,3 +1,4 @@
+import {lightWorld} from './leviatham/lightWorld.js';
 import {restoreMenu} from './combat/restore.js';
 import {contactPaths,movePebbles} from './flora/motion.js';
 import {sandContacts} from './magic/sand.js';
@@ -20,6 +21,7 @@ import {frameBudget} from './water/budget.js';
 import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
 import {mountainPass,passDisplay} from './leviatham/pass.js';
+import {repairTransparency,previewErrors} from './leviatham/graphics.js';
 import {worldBoss,followPose} from './leviatham/world.js';
 import {depthAt,buoyancy} from './anywater/depth.js';
 import {seabed} from './anywater/bed.js';
@@ -76,13 +78,22 @@ const number=(key,def,min,max)=>query.has(key)&&Number.isFinite(+query.get(key))
 function picture(name){
   const img=new Image();img.src=asset('maps/'+name+'.png');return img.decode().then(()=>img);
 }
-function failure(e){
+function failure(e,offerExit=false){
   document.body.classList.remove('loading');
   console.error(String(e),e.stack);
   $('message').hidden=false;
   $('message').textContent='Error del visor 3D. '+e.message;
+  if(offerExit){
+    const exit=document.createElement('a');
+    exit.href='./?magia=1';exit.textContent='Volver al juego';
+    $('message').append(document.createElement('br'),exit);
+  }
   if(!globalThis.HD_FILES){
     const link=document.createElement('a');
+    for(const [href,label] of [['./leviatham.html','Bestiario'],['./?leviatham=1&cpu=1','Seguir a Leviatham · vista ligera']]){
+      const a=document.createElement('a');a.href=href;a.textContent=label;
+      $('message').append(document.createElement('br'),a);
+    }
     link.href='./maga.html';link.textContent='Abrir solo al Errante';
     $('message').append(document.createElement('br'),link);
   }
@@ -103,12 +114,14 @@ async function boot(){
   const genshin=(query.get('terreno')==='genshin'||query.get('paredes')==='1')&&!query.has('original');
   const rocks=genshin?{fields,lake:lakeIndex(lakePolygons(geometry)),walls:query.get('paredes')==='1'}:null;
   const terrain=terrainProvider(C,data,mobile,rocks);
+  repairTransparency(C);
   let widget;
   try{
     widget=new C.CesiumWidget('globe',{
       creditContainer:$('credits'),creditViewport:document.body,
       terrainProvider:terrain.provider,baseLayer:false,skyBox:false,scene3DOnly:true,
       useDefaultRenderLoop:false,showRenderLoopErrors:false,msaaSamples:1,
+      orderIndependentTranslucency:query.get('compat')!=='1',
       contextOptions:{webgl:{antialias:false,powerPreference:'high-performance'}}
     });
   }catch(error){
@@ -1155,7 +1168,12 @@ async function boot(){
   scene.preRender.addEventListener(()=>{
     if(state.deck)placeWindow(C,scene,mat.uniforms,state,state.walkZ,!!state.deck.focus&&!state.dead);
   });
-  scene.renderError.addEventListener((_,e)=>failure(e));
+  const graphicsFailure=previewErrors({widget,boss,attack:$('attackChoice'),zone,
+    fail:failure,href:()=>location.href,navigate:url=>location.replace(url)});
+  scene.renderError.addEventListener((_,e)=>graphicsFailure(e,scene.context._gl?.isContextLost?.()));
+  canvas.addEventListener('webglcontextlost',()=>{
+    if(boss.previewing||boss.tracking||follow)graphicsFailure(new Error('WebGL context lost'),true);
+  });
   if(query.has('debug'))window.hopping={field,caves,equipment,wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   if(query.get('fps')==='1'){
     const meter=frameBudget(),counter=document.createElement('output');
@@ -1177,4 +1195,9 @@ async function boot(){
   }
   widget.useDefaultRenderLoop=true;
 }
-boot().catch(failure);
+const follow=query.get('leviatham')==='1'&&!query.has('ataque');
+if(follow&&query.get('cpu')==='1')lightWorld(picture).catch(failure);
+else boot().catch(error=>{
+  if(follow&&/WebGL|Cesium/i.test(error.message))return lightWorld(picture).catch(failure);
+  failure(error);
+});
