@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path').posix;
 const root='web/';
 const read=p=>fs.readFileSync(root+p,'utf8');
 const assets={};
-for(const p of ['leviatham/valley.bin','leviatham/tq3280.bin',...fs.readdirSync(root+'fauna/models').map(n=>'fauna/models/'+n)]){
+for(const p of ['leviatham/valley.bin','terrain/regions/aconcagua/metadata.json','terrain/regions/aconcagua/elevation.bin',...fs.readdirSync(root+'fauna/models').map(n=>'fauna/models/'+n)]){
  assets[p]='data:application/octet-stream;base64,'+fs.readFileSync(root+p).toString('base64');
 }
 function page(name,entry){

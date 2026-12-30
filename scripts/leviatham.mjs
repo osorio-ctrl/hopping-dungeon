@@ -7,8 +7,7 @@ for(const animal of catalog.filter(s=>!s.procedural)){
  const path='fauna/models/'+animal.id+'.bin';
  charts[path]='data:application/octet-stream;base64,'+(await readFile('web/'+path)).toString('base64');
 }
-for(const file of ['valley']){
- const path='leviatham/'+file+'.bin';
+for(const path of ['leviatham/valley.bin','terrain/regions/aconcagua/metadata.json','terrain/regions/aconcagua/elevation.bin']){
  charts[path]='data:application/octet-stream;base64,'+(await readFile('web/'+path)).toString('base64');
 }
 const result=await build({entryPoints:['web/leviatham/viewer.js'],bundle:true,write:false,format:'iife',target:'es2022'});

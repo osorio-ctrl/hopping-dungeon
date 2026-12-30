@@ -14,8 +14,8 @@ const model=build(await loadDorsal(path=>{
  requested.push(path);
  return new Response(readFileSync('web/'+path)).body;
 }));
-test('both live cameras use the uninhabited bed and load only the valley survey',()=>{
- assert.deepEqual(requested,['leviatham/valley.bin']);
+test('both live cameras use the uninhabited bed and load the valley and the Earth elevation data',()=>{
+ assert.deepEqual(requested,['leviatham/valley.bin','terrain/regions/aconcagua/metadata.json','terrain/regions/aconcagua/elevation.bin']);
  for(const f of ['viewer','world'])assert.match(readFileSync('web/leviatham/'+f+'.js','utf8'),/from '.\/wild.js'/);
  assert.equal(model.trees,0);
  assert.equal(model.count,28086);
@@ -48,4 +48,35 @@ test('the existing particle solver accepts the new bed through a dive and emersi
    sim.update(1/60,pose(1,0),{z,pitch:0},[0,0],()=>{});
    assert.ok(sim.pack({x:0,y:1},[]).every(Number.isFinite));
  }
+});
+
+test('the central lattice meets the remaining survey on every edge',()=>{
+ const {points:p,indices:idx}=model.landscape.find(part=>part.name.startsWith('Valle')).mesh;
+ const edges=new Map();
+ for(let i=0;i<idx.length;i+=3)for(let k=0;k<3;k++){
+   const a=idx[i+k],b=idx[i+(k+1)%3];
+   if(p[a*11]<2900||p[a*11]>5700||Math.abs(p[a*11+2])>1390||
+      p[b*11]<2900||p[b*11]>5700||Math.abs(p[b*11+2])>1390)continue;
+   const key=Math.min(a,b)*p.length+Math.max(a,b);
+   edges.set(key,(edges.get(key)??0)+1);
+ }
+ assert.ok(edges.size>50000);
+ assert.equal([...edges.values()].filter(v=>v!==2).length,0);
+ for(const x of [2939,2940,2941,5659,5660,5661]){
+   for(let z=-1360;z<=1360;z+=2)assert.ok(Number.isFinite(model.floor(x,z)));
+ }
+});
+
+test('the same Earth terrain model follows its measured guide, independently of the camera',async()=>{
+ const {earthBed}=await import('../web/leviatham/earthBed.js');
+ const read=name=>new Response(readFileSync('web/'+name)).body;
+ const sample=await earthBed(read);
+ // At this distance from the channel, only the regional relief controls height.
+ for(const x of [3300,4100,4900,5400]){
+   const z=1060;
+   assert.ok(Math.abs(model.floor(x,z)-(1128+470*sample(x,z)))<.001);
+ }
+ const flat=await earthBed(name=>name.endsWith('.bin')
+   ?new Response(new Uint8Array(readFileSync('web/'+name).length)).body:read(name));
+ assert.ok(Math.abs(flat(4100,1060)-sample(4100,1060))>.01);
 });
