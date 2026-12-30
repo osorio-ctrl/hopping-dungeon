@@ -20,6 +20,15 @@ uniform vec4 shadeEye,shadeTree,shadeSlope;
 // Only terrain, grass, rock and tunnel materials call this function. A
 // screen-space multiply would also darken the actor standing in front.
 export const shadeSource=`
+// Tent filter on each region of the shared atlas. Keep all taps inside
+// the corresponding mask so the actor and canopy never sample each other.
+float penumbra(vec2 uv,vec2 delta){
+  vec2 a=vec2(delta.x,delta.y),b=vec2(delta.x,-delta.y);
+  float center=textureLod(shadeSheet,uv,0.).a;
+  float ring=textureLod(shadeSheet,uv+a,0.).a+textureLod(shadeSheet,uv-a,0.).a+
+             textureLod(shadeSheet,uv+b,0.).a+textureLod(shadeSheet,uv-b,0.).a;
+  return .36*center+.16*ring;
+}
 float groundShadow(vec3 fromEye){
   if(shadeEye.w+shadeTree.w<=0.)return 1.;
   vec3 p=shadeEye.xyz+vec3(dot(fromEye,shadeEast),dot(fromEye,shadeNorth),dot(fromEye,cross(shadeEast,shadeNorth)));
@@ -29,16 +38,17 @@ float groundShadow(vec3 fromEye){
   float dim=0.;
   if(shadeTree.w>0.&&max(abs(forest.x),abs(forest.y))<.5){
     float edge=1.-smoothstep(.40,.5,max(abs(forest.x),abs(forest.y)));
-    dim=textureLod(shadeSheet,(.5+forest)*dims.x/dims,0.).a*edge*shadeTree.w;
+    dim=penumbra(clamp(.5+forest,.004,.996)*dims.x/dims,1.16/dims)*edge*shadeTree.w;
   }
   if(shadeEye.w>0.&&abs(p.z)<4.){
     vec2 uv=.5+(p.xy-p.z*shadeSlope.zw)/20.;
     if(all(lessThan(abs(uv-.5),vec2(.498)))){
-      float a=textureLod(shadeSheet,(vec2(0.,dims.x)+uv*256.)/dims,0.).a;
+      float softness=.42+.81*smoothstep(.12,1.85,length(p.xy));
+      float a=penumbra((vec2(0.,dims.x)+clamp(uv,.007,.993)*256.)/dims,softness/dims);
       dim+=a*(1.-dim*.82)*shadeEye.w;
     }
   }
-  return 1.-min(.83,dim);
+  return 1.-min(.68,dim*.89);
 }`;
 
 export function characterShadow(C,scene,u,forest){

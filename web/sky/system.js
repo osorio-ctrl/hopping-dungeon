@@ -1,3 +1,4 @@
+import {lensSource,focusSettings} from './lens.js';
 import {whaleLighting} from '../leviatham/shadow.js';
 import {wakePath} from '../leviatham/migration.js';
 import {localLights} from '../magic/radiance.js';
@@ -32,15 +33,29 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const transmission=new C.PostProcessStage({name:'HDTransmission',fragmentShader:transmissionSource,
     textureScale:mobile?.24:.29,uniforms:{...link(shared),...link(cloud)}});
   scene.localLights=localLights(C,scene);
-  const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:lightSource,
+  const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:(mobile?'#define HD_LIGHT_MOBILE\n':'')+lightSource,
     uniforms:{...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
     stages:[volume,transmission,composite],inputPreviousStageTexture:false}));
+  const focalPlane=new D();
+  let nightStrength=0;
+  const lens=new C.PostProcessStage({name:'HDLens',
+    fragmentShader:'#define HD_LENS_SAMPLES '+(mobile?7:13)+'\n'+lensSource,
+    sampleMode:C.PostProcessStageSampleMode.LINEAR,
+    uniforms:{
+      focalPlane:()=>focusSettings(focalPlane,mat.uniforms.mageWindow,
+        scene.drawingBufferWidth,scene.drawingBufferHeight,state.range,
+        !state.free&&!state.map&&!state.scout&&!state.tool?.first&&!scene.boss?.tracking),
+      lensStrength:()=>scene.diveDepth||mat.uniforms.airOverlay||state.map||state.range>600?0:1,
+      nightStrength:()=>nightStrength
+    }});
+  lens.enabled=!query.has('nolens');
+  scene.postProcessStages.add(lens);
   for(const element of [scene.sun,scene.moon,scene.skyAtmosphere])if(element)element.show=false;
   scene.sunBloom=false;
 
   const model=climate.info.model,transport=cloudTransport(model);
-  const info={cloud,light,shared,transport};
+  const info={cloud,light,shared,transport,focalPlane};
   let last,dt,bias,nextRead=0;
   function start(t){
     dt=last===undefined?0:Math.min(1,(t-last)/1000);last=t;
@@ -53,6 +68,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     // Approximate the diurnal heating anomaly at constant dew point.
     // Water and heavy cloud cover damp surface temperature swings.
     const elevation=V.dot(V.normalize(scene.camera.positionWC,new V()),V.fromArray(apparent[0].direction));
+    nightStrength=clamp(.5-elevation*3,0,1);
     const heating=(clamp(elevation,-.4,1)-.15)*(air[0].z<=1?1.3:5)*(1-air[0].cloud*.006);
     // Only the user-controlled thermal bias has memory. Never carry a
     // previous location's height, weather or accumulated wind to a new place.

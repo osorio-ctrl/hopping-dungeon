@@ -236,7 +236,14 @@ void main(){
   }else{
     vec3 here=normalize(o+ray*distanceKm*scaleEarth);
     float elevation=dot(here,solarDisk.xyz);
-    if(weather.w<.5)col*=ambientVisibility(distanceKm,ray);
+    float ao=weather.w<.5?ambientVisibility(distanceKm,ray):1.;
+    float metres=distanceKm*1000.;
+    vec3 n=plane/max(length(plane),1.e-14);
+    if(dot(n,ray)>0.)n=-n;
+    float facing=max(0.,dot(n,beam.xyz));
+    float occlusionSun=sunContact(hit*1000.,metres,facing);
+    float nearField=(1.-smoothstep(160.,1700.,metres))*(1.-space);
+    float skyAccess=clamp(.5+.5*dot(n,here),0.,1.);
     col=forestHills(col,(skyEye+ray*distanceKm)*1000.,distanceKm*1000.,abs(dot(plane,here))/max(1.e-14,length(plane)));
     // The global ocean follows the WGS84 zero-height surface. Apply
     // before haze and cloud composition, never to the sky or the falls.
@@ -250,13 +257,35 @@ void main(){
     float day=smoothstep(-.16,.14,elevation);
     float gold=exp(-abs(elevation-.044)*8.)*day;
     float moon=max(0.,dot(here,lunarDisk.xyz))*(.5-.5*dot(lunarDisk.xyz,solarDisk.xyz));
-    vec3 night=vec3(.105,.155,.29)+moon*vec3(.16,.21,.28);
-    col*=mix(night,vec3(1.),day)*mix(vec3(1.),vec3(1.18,.80,.61),gold);
+    // Separate diffuse sky, warm low-angle sun and floor bounce. Materials
+    // keep their own directional shading. Ambient light fills unlit faces.
+    vec3 night=vec3(.215,.275,.455)+moon*vec3(.245,.285,.38);
+    vec3 warm=mix(vec3(1.09,1.025,.925),vec3(1.34,.89,.60),gold);
+    vec3 cool=vec3(.78,.855,1.06);
+    float key=smoothstep(.03,.87,facing)*(1.-occlusionSun);
+    vec3 sunlight=mix(cool,warm,.28+.72*key);
+    vec3 moonlight=night*mix(vec3(.91,.94,1.06),vec3(1.23,1.24,1.32),key);
+    vec3 tint=mix(moonlight,sunlight,day);
+    vec3 reflectedSky=mix(vec3(.098,.125,.235),vec3(.125,.155,.203),day);
+    vec3 bounce=mix(vec3(.092,.083,.16),vec3(.194,.113,.061),day);
+    vec3 fill=mix(bounce,reflectedSky,skyAccess);
+    vec3 local=col*tint+sqrt(max(col,vec3(0.)))*fill*(1.-.66*key);
+    local+=vec3(.014,.021,.052)*(1.-day)*skyAccess;
+    local*=mix(vec3(1.),vec3(.60,.685,.81),occlusionSun);
+    local*=mix(vec3(ao),vec3(ao*ao,ao,1.-.69*(1.-ao)),.48);
+    vec3 distant=col*mix(night,vec3(1.),day)*mix(vec3(1.),vec3(1.18,.80,.61),gold);
+    col=mix(distant,local,nearField);
+    // Keep signs, warm lanterns and spell cores luminous after night grading.
+    float ember=smoothstep(.72,1.,baseColor.r)*smoothstep(.17,.53,baseColor.r-baseColor.b);
+    col=max(col,baseColor*(1.-day)*ember*.87);
     if(localCount>.5&&distanceKm<.30){
       vec3 incident=nearbyLight(hit*1000.,plane);
       vec3 reflected=(.12+baseColor*.87)*incident;
       col+=(1.-clamp(col,0.,1.))*(1.-exp(-reflected));
     }
+    float mist=(1.-exp(-max(0.,metres-18.)*.0021))*(1.-space)*(1.-deepView);
+    vec3 veil=mix(vec3(.103,.142,.278),mix(vec3(.67,.765,.88),vec3(1.,.787,.59),gold),day);
+    col=mix(col,veil,mist*.34*(1.-smoothstep(1.4,7.,distanceKm)));
     float haze=(1.-exp(-distanceKm*.054))*(1.-space);
     col=mix(col,atmosphere(ray,up,sun),haze*mix(.72,.28,deepView));
   }
@@ -276,5 +305,7 @@ void main(){
   col=shafts(col,ray,distanceKm*1000.,sun,direct);
   float d=float((int(gl_FragCoord.x)%2)*2+(int(gl_FragCoord.y)%2)-1)*.10;
   col=max(col,incandescent*.96);
-  out_FragColor=vec4(floor(clamp(col,0.,1.)*31.+.5+d)/31.,1.);
+  // Preserve gradients in the blue end of the night palette.
+  float levels=mix(83.,31.,smoothstep(-.1,.16,sun));
+  out_FragColor=vec4(floor(clamp(col,0.,1.)*levels+.5+d)/levels,1.);
 }`;
