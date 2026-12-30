@@ -8,7 +8,7 @@ export function rockFloor(field,p,z){
   return z;
 }
 export function stoneBody(p,r,angle,z){
-  return {lon:p.lon,lat:p.lat,r,angle,z,u:0,v:0,w:0,sleep:0};
+  return {lon:p.lon,lat:p.lat,r,angle,z,u:0,v:0,w:0,sleep:0,grounded:false,travelled:0,hitSpeed:0,hitAge:Infinity};
 }
 export function shove(b,x,y,z=0){
   const gain=1/(1+5*b.r**3);
@@ -16,6 +16,8 @@ export function shove(b,x,y,z=0){
   b.sleep=0;b.moved=true;
 }
 export function moveStone(b,dt,ground,player,wind){
+  b.hitAge=(b.hitAge??Infinity)+dt;
+  b.grounded=false;
   const [x,y]=offset(player,b),d=Math.hypot(x,y),speed=player.body?.speed||0;
   const reach=b.r+.45;
   if(b.r<.87&&d<reach&&speed>.05&&Math.abs(b.z-player.walkZ-(player.body.lift||0))<b.r+.75){
@@ -40,16 +42,21 @@ export function moveStone(b,dt,ground,player,wind){
     const p=point(b,b.u*t,b.v*t),next=ground(p);
     if(!Number.isFinite(next))break;
     if(next-h>Math.max(.12,b.r*.4)&&next>b.z+b.r*.45){
+      const speed=Math.hypot(b.u,b.v);
+      if(speed>1.6){b.hitSpeed=speed;b.hitAge=0;}
       b.u*=-.3;b.v*=-.3;
     }else{Object.assign(b,p);h=next;}
     b.z+=b.w*t;
     const floor=h-.19*b.r;
-    if(b.z<=floor){
+    b.grounded=b.z<=floor;
+    if(b.grounded){
+      if(b.w< -1.6){b.hitSpeed=-b.w;b.hitAge=0;}
       b.z=floor;
       b.w=b.w< -1.6?-b.w*.24:0;
       const v=Math.hypot(b.u,b.v),f=Math.max(0,1-5.8*t/Math.max(v,.001));
       b.u*=f;b.v*=f;
     }
+    if(b.grounded)b.travelled=(b.travelled||0)+Math.hypot(b.u,b.v)*t;
     b.angle+=(b.u+.48*b.v)*t/Math.max(.12,b.r);
   }
   b.sleep=Math.abs(b.w)+Math.abs(b.u)+Math.abs(b.v)<.025?b.sleep+dt:0;

@@ -27,7 +27,10 @@ bennstir · CC BY 3.0 · doors_door_close
 02   0 A.D. · © 2009 Wildfire Games · http://www.wildfiregames.com/
 CC BY-SA 3.0 · http://creativecommons.org/licenses/by-sa/3.0/
 https://github.com/0ad/0ad/tree/master/binaries/data/mods/public/audio
-attack/weapon · bow_attack_01, bow_attack_02
+attack/weapon · bow_attack_01, bow_attack_02 (fragmentos de tensión y suelta)
+attack/destruction · building_collapse_large_01 (fragmentos de cascotes)
+resource/mining · mine_stone_03
+attack/impact · sling_stone_05, sling_stone_07
 attack/impact · arrow_stone_01, arrow_wood_01, fleshimp_10, fleshstab_01, shield_metal_01, shield_wood_01
 ambient/weather · windgust_11, windleaves_10
 actor/human/death · male_death_07, 31, 36, 45, 56. Los gestos de voz son fragmentos reinterpretados. La alegría se construye con dos exhalaciones recortadas.
@@ -52,4 +55,4 @@ Elkien3/cars · varios autores · CC0 · shortengine, tyresound, wind, horn, cra
 https://github.com/Elkien3/cars/blob/master/license.txt
 
 05   Diseño del juego
-La flauta, Giyerno, las criaturas gigantes, la espada en movimiento y las llamadas recreadas se sintetizan con Web Audio. El banco identifica las muestras de referencia compartidas. La fauna pequeña utiliza desplazamientos de agua o contactos amplificados para hacer audible su presencia.
+La flauta, Giyerno, las criaturas gigantes, la espada en movimiento y las llamadas recreadas se sintetizan con Web Audio. El banco identifica las muestras de referencia compartidas. La fauna marina sin llamada propia comparte las burbujas del pulpo. Los ataques de fauna usan burbujas en agua y ruido filtrado de aire en tierra.

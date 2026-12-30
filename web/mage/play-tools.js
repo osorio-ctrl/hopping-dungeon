@@ -6,6 +6,17 @@ import {splinters} from '../combat/harvest.js';
 import {hasArm} from '../combat/injury.js';
 
 const {min,max,hypot}=Math;
+// The tip is in the player's local frame, in metres. Keep hit detection
+// independent of this audio threshold so a quiet cut still works.
+export function swingStrength(previous,next,dt,pointerSpeed){
+ if(!previous||!(dt>0)||dt>.15||pointerSpeed<1.5)return 0;
+ const v=hypot(next.tip[0]-previous.tip[0],next.tip[1]-previous.tip[1],next.tip[2]-previous.tip[2])/dt;
+ return v<6.5?0:min(1,.23+(v-6.5)*.047);
+}
+export function drawStage(tool){
+ if(tool.id!=='bow'||!tool.down||tool.block||tool.held<.075)return 0;
+ return tool.pull<.54?1:tool.pull<.74?2:tool.pull<.91?3:4;
+}
 export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field){
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
  const pet=giyerno(C,scene,state,tool,ground);
@@ -33,7 +44,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    flash.lastChild.textContent=state.parry?'BLOQUEO':urgent?'¡ESQUIVA!':p.move;
    flash.classList.toggle('now',!!urgent);
  }
- let active=false,blade,prior,delay=0,serial=0,origin,frame,lastDeck;
+ let active=false,blade,prior,draw=0,delay=0,serial=0,origin,frame,lastDeck;
  belt.bar.hidden=true;
  const allowed=()=>tool.id!=='none'&&active;
  function down(e){
@@ -60,12 +71,13 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(belt.unguard(e))return true;
    if(tool.pointer!==e.pointerId)return false;
    if(tool.id==='bow'&&active){
+     draw=0;
      tool.fire={draw:max(.24,tool.pull),axis:tool.lastAxis};
    }
    tool.down=false;tool.held=0;tool.pointer=null;
    return true;
  }
- function cancel(){belt.cancel();blade=prior=null}
+ function cancel(){draw=0;belt.cancel();blade=prior=null}
  function begin(dt,playing){
    active=!!playing&&!state.dead&&state.body.action!=='Sit';
    if(state.deck!==lastDeck){arrows.length=0;cancel();lastDeck=state.deck}
@@ -83,6 +95,9 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    tool.flip=max(0,(tool.flip||0)-dt);
    if(tool.down&&tool.id==='bow'&&tool.held<.24)tool.aimBearing=state.bearing??state.travel??state.heading;
    belt.tick(dt);delay=max(0,delay-dt);
+   const stage=drawStage(tool);
+   if(stage&&stage!==draw)scene.foley?.('draw',stage/4);
+   draw=stage;
    state.tool=tool;
  }
  function geographic(p){
@@ -148,7 +163,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      if(tool.block||tool.guardMix>.01)blade=prior=null;
      const speed=prior?hypot(tool.x-prior.x,tool.y-prior.y)/max(.001,dt):0;
      if(blade&&!tool.flip&&speed>.87&&!delay){
-       scene.foley?.('swing',min(1,.28+speed*.17));
+       const volumeOfSwing=swingStrength(blade,next,dt,speed);
+       if(volumeOfSwing)scene.foley?.('swing',volumeOfSwing);
        const impulse=add(next.tip,blade.tip,-1).map(x=>x/max(.03,dt));
        const near=volume([0,0,0],.26+max(...[blade,next].flatMap(g=>[g.hand,g.tip]).map(p=>hypot(p[0],p[1]))));
        if(sweep(blade,next,(p,r)=>contact(p,r,true,impulse,near)))delay=.19;

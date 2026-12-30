@@ -1,6 +1,6 @@
 import {arsenal} from './battle.js';
 import {preview} from '../audio/bank.js';
-import {animal as playSpecies} from '../audio/fauna.js';
+import {animal as playSpecies,attackSound} from '../audio/fauna.js';
 import {beginAttack,attackStep,techniques} from '../fauna/attacks.js';
 import {patrol} from './residents.js';
 import {streetMap} from './footing.js';
@@ -96,7 +96,7 @@ strikes.onchange=()=>{
    else location.assign('./?leviatham=1&ataque='+id);
    return;
  }
- beginAttack(spirit,species[spirit.kind],strikes.selectedIndex-1);hear.click();
+ beginAttack(spirit,species[spirit.kind],strikes.selectedIndex-1);listenCreature();
  strikes.selectedIndex=0;play(true);
 };
 let lift, tissueY=95,playing=true,yaw=-.56,elev=.47,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;
@@ -239,7 +239,13 @@ async function start(){
  let last=0,active;
  function frame(t){
    const dt=last?Math.min(.105,(t-last)/1000):0;last=t;
-   if(playing){const h=dt*Number($('speed').value);sim.step(h);if(spirit)attackStep(spirit,h)}
+   if(playing){
+     const h=dt*Number($('speed').value);sim.step(h);
+     if(spirit&&attackStep(spirit,h)){
+       const wet=!spirit.resident&&sim.height+orbit(spirit,sim.spine,sim.time).pos[1]<0;
+       attackSound(listenCreature(),species[spirit.kind],wet);
+     }
+   }
    if(playing||dirty){
      for(const a of sim.escort)if(a.resident&&playing)patrol(a,streets,sim.time,dt*Number($('speed').value));
      model.advance(playing?dt*Number($('speed').value):0,sim.spine);

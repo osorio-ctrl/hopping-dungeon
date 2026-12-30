@@ -1,6 +1,6 @@
 import {catalog} from '../fauna/species.js';
 import {foley} from './world.js';
-import {animal,profile} from './fauna.js';
+import {animal,attackSound,profile} from './fauna.js';
 const $=id=>document.getElementById(id);
 let ctx,master,noise,session;
 function silence(){
@@ -40,9 +40,10 @@ for(const name of ['play','ghost'])$(name).onclick=()=>{
  const s=selected();animal(start(s.name,$(name)).bank,s,1,0,name==='ghost');
 };
 const groups=[
+ ['Ataques del animal seleccionado',{wet:'Ataque en agua',dry:'Ataque en tierra'}],
  ['Compañeros y gigantes',{flute:'Flauta',pet:'Giyerno',wings:'Despegue',leviatham:'Leviatham','giant-moth':'Polilla gigante','giant-rabbit':'Conejo gigante'}],
  ['El Errante',{anger:'Rabia',pain:'Dolor',joy:'Alegría',sad:'Tristeza'}],
- ['Armas y materiales',{bow:'Disparar flecha',arrowWood:'Flecha en madera',arrowRock:'Flecha en roca',swing:'Espada',shield:'Bloqueo',stone:'Picar piedra',skin:'Cortar piel',chop:'Cortar tronco',leaf:'Cortar hojas',fallWood:'Árbol al caer',grit:'Roca rodando',timber:'Tronco rodando'}],
+ ['Armas y materiales',{drawDemo:'Tensar arco',bow:'Disparar flecha',arrowWood:'Flecha en madera',arrowRock:'Flecha en roca',swing:'Espada',shield:'Bloqueo',stone:'Picar piedra',skin:'Cortar piel',chop:'Cortar tronco',leaf:'Cortar hojas',fallWood:'Árbol al caer',rollDemo:'Roca rodando',dropDemo:'Caída de roca',timber:'Tronco rodando'}],
  ['Pasos y agua',{grass:'Césped',sand:'Arena',hard:'Roca',wood:'Madera',snow:'Nieve',water:'Agua',splash:'Salpicadura',swim:'Nadar'}],
  ['Londres y ambiente',{open:'Abrir puerta',close:'Cerrar puerta',engine:'Motor',tyres:'Neumáticos',crash:'Choque',horn:'Bocina',gust:'Ráfaga',leaves:'Viento en hojas',crickets:'Grillos',window:'Alta velocidad'}]
 ];
@@ -53,13 +54,14 @@ for(const [title,sounds] of groups){
    const b=document.createElement('button');b.textContent=label;grid.append(b);
    b.onclick=()=>{
      const {cue,bank}=start(label,b);
-     if(['leviatham','giant-rabbit','giant-moth'].includes(key))animal(bank,{id:key,size:300});
+     if(key==='wet'||key==='dry')attackSound(bank,selected(),key==='wet');
+     else if(['leviatham','giant-rabbit','giant-moth'].includes(key))animal(bank,{id:key,size:300});
      else if(key==='engine'||key==='window'){
        for(let i=0;i<24;i++)bank.clip(key,.67,.83+i*.02,0,i*.07,0,.15);
-     }else if(['grit','timber','swim'].includes(key)){
+     }else if(['timber','swim'].includes(key)){
        for(let i=0;i<5;i++){
          const t=i*(key==='swim'?.52:.18);
-         bank.clip(key==='swim'?'water':key==='timber'?'wood':'grit',.78,.68+Math.random()*.16,0,t,0,.64);
+         bank.clip(key==='swim'?'water':'wood',.78,.68+Math.random()*.16,0,t,0,.64);
          if(key==='timber')bank.tone(148,48,.22,.17,0,t);
        }
      }else cue(key);

@@ -5,6 +5,7 @@ export const samples={
  engine:['shortengine'],tyres:['tyresound'],window:['wind'],horn:['horn'],crash:['crash1'],
  grass:pair('grass_footstep'),sand:pair('sand_footstep'),hard:pair('hard_footstep'),
  snow:pair('snow_footstep'),water:pair('water_footstep'),wood:pair('wood_footstep'),
+ rubble:['building_collapse_large_01'],pebble:['sling_stone_05','sling_stone_07','mine_stone_03'],
  stone:pair('dig_cracky'),chop:pair('dig_choppy'),grit:pair('gravel_dig'),
  leaf:['default_dig_snappy'],skin:['fleshstab_01','fleshimp_10'],
  bow:['bow_attack_01','bow_attack_02'],arrowWood:['arrow_wood_01'],arrowRock:['arrow_stone_01'],
@@ -51,16 +52,16 @@ export function sampler(ctx,bus,noise,embedded){
    voices++;s.onended=()=>voices--;
    s.stop(end+.005);
  }
- async function clip(key,power=1,rate=1,pan=0,wait=0,offset=0,length=Infinity){
+ async function clip(key,power=1,rate=1,pan=0,wait=0,offset=0,length=Infinity,attack=.005,maxDelay=.65){
    if(!samples[key]||voices>=34||power<.001)return false;
    const list=samples[key],i=last[key]=((last[key]??-1)+1)%list.length;
    const t=ctx.currentTime,buffer=await read(list[i]);
-   if(!buffer||ctx.currentTime-t>.65||voices>=34||buffer.duration<=offset)return false;
+   if(!buffer||ctx.currentTime-t>maxDelay||voices>=34||buffer.duration<=offset)return false;
    const s=ctx.createBufferSource(),start=Math.max(ctx.currentTime,t+wait);
    s.buffer=buffer;s.playbackRate.value=rate;
    const d=Math.min(length,(buffer.duration-offset)/rate);
    s.start(start,offset);
-   voice(s,s,power*(level[key]||1),pan,start,d,.005,.055);
+   voice(s,s,power*(level[key]||1),pan,start,d,attack,.055);
    return true;
  }
  // One node per continuous bed. Fade before retiring it and avoid duplicate

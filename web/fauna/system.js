@@ -19,7 +19,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
   const ledger=archive(info),view=renderer(C,scene,mobile,info);
   const active=new Map(),point=new C.Cartographic(),visual=new Map();
   const journal=document.getElementById('wildlife'),log=document.getElementById('wildlifeLog');
-  let anchor,waiting,sequence=0,loadTime=0,last=0,lastSaved=0,nextList=0,actors=[],cells=[],utc;
+  let anchor,waiting,sequence=0,loadTime=0,last=0,lastSaved=0,nextList=0,actors=[],visible=[],cells=[],utc;
   field.hitAnimal=(q,b,dt)=>field.hitSpirit?.(q,b,dt)||hitAnimal(actors,q,b,dt,utc,ground)||!!scene.boss?.hit?.({...q,z:b.z},b.radius,b.rock?.9:.45,[b.u*dt,b.v*dt,b.w*dt]);
   field.blast=(q,r,power,dir,source)=>{
     if(!Number.isFinite(q.z))return;
@@ -161,7 +161,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       C.Cartesian4.fromElements(q.dx,q.dy,player.walkZ+(player.body?.lift||0)+.44,1.32,walker);
     }
     if(observer.range>740||!Number.isFinite(floor)){
-      view.hide();actors=[];
+      view.hide();actors=[];visible=[];
       if(anchor){save();active.clear();cells=[];sequence++;anchor=waiting=null;visual.clear();}
       if(journal.open)describe(observer);
       return true;
@@ -264,11 +264,12 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
       C.Cartesian4.fromElements(q.dx,q.dy,z,Math.min(3.3,radius)*Math.min(1,(36-d)/6),tracks[i]);
     }
     if(journal.open&&t>nextList){describe(observer);nextList=t+1700;}
+    visible=render;
     const ready=view.tick(observer,floor,render,t,utc,beam,v=>v.g);
     // Close groups and their models must be present before fading in.
     if(!first)return ready;
     if(!loadedAt||waiting&&cells.length<9)return t-loadTime>12000;
     return ready||!actors.length||t-loadedAt>9000;
   }
-  return {tick,info,save,get cells(){return cells;},get actors(){return actors;}};
+  return {tick,info,save,get cells(){return cells;},get actors(){return actors;},get visible(){return visible;}};
 }

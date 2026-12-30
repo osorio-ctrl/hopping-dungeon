@@ -1,5 +1,5 @@
 import {preview} from '../audio/bank.js';
-import {animal} from '../audio/fauna.js';
+import {animal,attackSound} from '../audio/fauna.js';
 import {beginAttack,attackStep,motion} from '../fauna/attacks.js';
 import {moth,varieties,buildMoth,boxes,dressLeg} from './model.js';
 import {habits,clean,idleUniforms} from './habits.js';
@@ -31,8 +31,8 @@ function viewer(){
  const listen=preview(),sound=document.createElement('button');
  sound.textContent='Sonido';sound.setAttribute('aria-pressed','false');$('pause').before(sound);
  let bank,nextCall=0;
- function call(alert=false){
-   if(bank?.ready('giant',.39))animal(bank,{id:rabbit?'giant-rabbit':'giant-moth',size:300},alert?1:.58,0,false,alert);
+ function call(){
+   if(bank?.ready('giant',.39))animal(bank,{id:rabbit?'giant-rabbit':'giant-moth',size:300},.58);
  }
  sound.onclick=()=>{
    bank=bank?null:listen();sound.setAttribute('aria-pressed',String(!!bank));
@@ -79,7 +79,7 @@ function viewer(){
    const index=moves.selectedIndex-1;moves.selectedIndex=0;
    if(mode!==5)action(rabbit?0:4);
    demo.travel=0;
-   beginAttack(demo,{size:6},index);call(true);
+   beginAttack(demo,{size:6},index);
    if(paused)$('pause').click();
  };
  function action(k){
@@ -148,8 +148,8 @@ function viewer(){
  function frame(now){
    const dt=paused?0:Math.min(.1,(now-last)*.001*Number($('rate').value));
    last=now;clock+=dt;
-   attackStep(demo,dt);
-   if(bank&&dt>0&&clock>=nextCall){
+   if(attackStep(demo,dt)&&bank)attackSound(bank,{id:rabbit?'giant-rabbit':'giant-moth',size:300},false);
+   if(bank&&!demo.attack&&dt>0&&clock>=nextCall){
      call();nextCall=clock+([1,2,5].includes(mode)?rabbit?1.04:.91:5.4);
    }
    const strike=motion(demo.attack);

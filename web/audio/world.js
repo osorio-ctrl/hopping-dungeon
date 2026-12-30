@@ -1,5 +1,5 @@
 import {sampler,clamp} from './bank.js';
-import {animal,profile} from './fauna.js';
+import {animal,profile,attackSound,inWater as animalInWater} from './fauna.js';
 import {species} from '../fauna/species.js';
 import {offset} from '../magic/coordinates.js';
 import {front,index,N,X,Z} from '../leviatham/homes.js';
@@ -31,10 +31,38 @@ export function nearestDoor(homes,q){
  return best;
 }
 
+// Mix short, different sections of loose masonry with individual stone
+// contacts. Larger bodies resonate lower. Only the impact has a bass thud.
+export function stoneSound({clip,tone},radius,speed,gain,pan,impact,wait=0){
+ const rate=clamp(.84/Math.sqrt(radius+.21),.43,1.4)*random();
+ const crunch=impact?1.67+Math.random()*.55:3.12+Math.random()*1.44;
+ const length=impact?.39:.245+Math.random()*.11;
+ clip('rubble',gain*(impact?.77:.83),rate,pan,wait,crunch,length,.028,.21);
+ clip('pebble',gain*(impact?1.25:.49),rate*(.72+Math.random()*.27),pan,wait+.011,0,.34,.003,.21);
+ if(!impact){
+   tone(175*rate,84*rate,.25,.22*gain,pan,wait,'noise',.065,.92);
+   tone(102*rate,63*rate,.093,.066*gain,pan,wait,'sine',.018);
+ }
+ if(impact){
+   const power=gain*clamp(speed/7,.23,1);
+   tone(148*rate,49*rate,.19,.19*power,pan,wait,'sine',.005);
+   tone(395*rate,87*rate,.28,.44*power,pan,wait,'noise',.009,.83);
+   if(speed>4)clip('pebble',.63*gain,rate*1.15,pan*.8,wait+.084+Math.random()*.064,0,.23);
+ }
+}
+
+// Both takes have a creak, a release and a later metallic clack.
+// Slice in source time so that changing the pitch never includes the clack.
+export function bowSlice(drawing,power){
+ const rate=drawing?.33+.16*power:.88+.18*power;
+ const offset=drawing?1.113:1.248;
+ return {rate,offset,length:(drawing?.069:.31)/rate};
+}
+
 export function foley(ctx,bus,noise,embedded){
  const bank=sampler(ctx,bus,noise,embedded),{ready,clip,tone,bed}=bank;
- const recent=new WeakMap();
- let last=-1,travel=0,inWater=false,airborne=false,nearDoor=false,parry=false,low=false,joy=false,angry=false;
+ const played=new WeakSet(),recent=new WeakMap(),rockSteps=new WeakMap();
+ let last=-1,travel=0,inWater=false,airborne=false,nearDoor=false,parry=false,low=false,joy=false;
  let prev,oldCar,rev=0,voiceTime=0,nextAnimal=0,drift=0;
  function voice(key){
    if(ctx.currentTime<voiceTime&&key!=='pain'||!ready(key,key==='pain'?.46:4))return;
@@ -47,6 +75,13 @@ export function foley(ctx,bus,noise,embedded){
      clip(key,.38,1.12,0,0,.535,.15);clip(key,.31,1.01,0,.165,.535,.205);
      tone(1220,515,.42,.071,0,.19,'noise',.06);
    }
+ }
+ function drawString(pull,pan,wait=0){
+   const {rate,offset,length}=bowSlice(true,pull);
+   clip('bow',1.55+pull*1.05,rate,pan,wait,offset,length,.038,.11);
+   tone(275+205*pull,350+200*pull,.174,.19,pan,wait,'noise',.045,2.4);
+   tone(1330+870*pull,1840+540*pull,.165,.079,pan,wait,'noise',.054,1.3);
+   tone(182+83*pull,211+91*pull,.149,.078,pan,wait,'noise',.029,14);
  }
  function cue(key,strength=1,pan=0){
    if(!Number.isFinite(strength+pan)||strength<=0)return;
@@ -71,45 +106,82 @@ export function foley(ctx,bus,noise,embedded){
      clip('leaf',.73*strength,.72,pan,.14);
    }else if(key==='shield'){
      clip('block',.59,.87,pan);clip('shield',1.21,random(),pan,.025);
+   }else if(key==='draw'){
+     drawString(strength,pan);
+   }else if(key==='drawDemo'){
+     for(let i=1;i<=4;i++)drawString(i/4,pan,(i-1)*.123);
    }else if(key==='bow'){
-     clip(key,.54+.34*strength,.88+.18*strength,pan);
-     tone(1220,4580,.19,.15*strength,pan,.045,'noise');
+     const {rate,offset,length}=bowSlice(false,strength);
+     clip('bow',.69+.32*strength,rate,pan,0,offset,length,.007,.18);
+     tone(1250,3880,.19,.11*strength,pan,.027,'noise');
+   }else if(key==='arrowRock'){
+     clip('arrowRock',strength*.54,.74*random(),pan);
+     tone(590,156,.14,.26*strength,pan,0,'noise',.006);
+   }else if(key==='rollDemo'){
+     stoneSound(bank,.72,5,1,-.55,true);
+     for(let i=1;i<=9;i++)stoneSound(bank,.72,5-i*.44,.8-i*.062,-.55+i*.11,false,i*.109+i*i*.01);
+   }else if(key==='dropDemo'){
+     stoneSound(bank,.94,9,1,pan,true);
+     stoneSound(bank,.94,3,.56,pan,true,.39);
+     stoneSound(bank,.94,1.8,.25,pan,true,.54);
    }else clip(key,strength,random(),pan);
  }
  function faunaTick(now,ctxWorld,day,sub){
    const {fauna,field,boss,observer:q,state}=ctxWorld;
-   if(now<nextAnimal||state.deck||q.range>280)return;
-   nextAnimal=now+.21;
-   let choice,weight=0;
-   const check=(list,ghost)=>{
+   if(q.range>280)return;
+   const deck=state.deck,ambient=!deck&&now>=nextAnimal,h=q.follow?.heading??q.heading??0;
+   if(ambient)nextAnimal=now+.21;
+   let choice,weight=0,first,second;
+   // Sample the same terrain, pose and depth used to draw each nearby animal.
+   // Never gate the strike on the less frequent ambient call scheduler.
+   function check(list,ghost){
      for(const a of list||[]){
-       if(a.dead||a.hp===0||!Number.isFinite(a.lon+a.lat)||abs(a.lat-q.lat)>.005)continue;
+       const p=a.attack;
+       if(a.dead||a.hp===0||(!ambient&&!p))continue;
+       if(p&&(played.has(p)||p.time<p.wind-.04||p.time>p.wind+.31))continue;
+       if(!p&&((recent.get(a)||0)>now||ghost&&a.mode!=='chase'&&!(boss.visible&&a.mode==='orbit')))continue;
        const s=species[a.kind];
        if(!s||s.body==='fungus')continue;
-       const p=profile(s),alert=!!a.attack,memo=recent.get(a);
-       if(memo&&memo.until>now&&(!alert||memo.attack===a.attack))continue;
-       if(!alert&&p.movement&&!(a.speed>.0001||a.alt&&s.body==='jelly'))continue;
-       if(!alert&&s.body==='bird'&&(s.nocturnal?day>0:day<-.05)&&Math.random()<.95)continue;
-       const [x,y]=offset(q,a),z=ghost?a.z:(a.g?.h??0)+(a.alt||0);
-       const d=hypot(x,y,z-(q.altitude??q.walkZ??0)),r=ghost?max(50,p.range):p.range;
-       if(!(d<r))continue;
-       const wet=!!a.g?.water&&a.alt<-.4;
-       const gain=(1-d/r)**1.4*(wet!==sub&&!ghost?.21:1);
-       const score=gain*(alert?4:.48+Math.random());
-       if(score>weight){
-         const h=q.follow?.heading??q.heading??0;
-         choice={s,a,ghost,alert,gain,pan:(x*cos(h)-y*sin(h))/max(2,d)};
-         weight=score;
+       let x,y,d;
+       if(deck){
+         if(!a.resident||!a.street||!p)continue;
+         x=a.street.x-deck.x;y=deck.z-a.street.z;
+         d=hypot(x,y,a.street.y-deck.y);
+       }else{
+         if(!Number.isFinite(a.lon+a.lat)||abs(a.lat-q.lat)>.005)continue;
+         [x,y]=offset(q,a);
+         const z=ghost?a.z:(a.g?.h??0)+(a.alt||0);
+         d=hypot(x,y,z-(q.altitude??q.walkZ??0));
        }
+       const r=p?clamp(30+(a.size||s.size)*3,30,150):max(ghost?50:0,profile(s).range);
+       if(!(d<r))continue;
+       const wet=ghost?!a.resident&&a.z<0:animalInWater(a,s);
+       const gain=(1-d/r)**1.4*(wet!==sub?(p?.55:.32):1);
+       const pan=(x*cos(h)-y*sin(h))/max(2,d);
+       if(p){
+         played.add(p);
+         recent.set(a,now+1.4);
+         const hit={s,wet,gain,pan};
+         if(!first||gain>first.gain){second=first;first=hit}
+         else if(!second||gain>second.gain)second=hit;
+         continue;
+       }
+       if(s.body==='bird'&&(s.nocturnal?day>0:day<-.05)&&Math.random()<.95)continue;
+       const score=gain*(.48+Math.random());
+       if(score>weight){choice={s,a,ghost,gain,pan};weight=score}
      }
-   };
-   check(fauna.actors,false);
-   if(!boss.dead)check(field.spirits?.filter(a=>a.mode==='chase'||boss.visible&&a.mode==='orbit'),true);
-   if(choice&&weight>.018){
-     const {s,a,ghost,alert,gain,pan}=choice;
-     recent.set(a,{until:now+(alert?2:5+8*Math.random()),attack:a.attack});
-     animal(bank,s,gain*(ghost?.68:.84),pan,ghost,alert);
-     nextAnimal=now+(alert?.41:1.1+1.7*Math.random());
+   }
+   if(!deck)check(fauna.visible??fauna.actors,false);
+   if(!boss.dead)check(field.spirits,true);
+   if(first){
+     attackSound(bank,first.s,first.wet,first.gain,first.pan);
+     if(second)attackSound(bank,second.s,second.wet,.72*second.gain,second.pan);
+     nextAnimal=max(nextAnimal,now+.55);
+   }else if(choice&&weight>.018){
+     const {s,a,ghost,gain,pan}=choice;
+     recent.set(a,now+5+8*Math.random());
+     animal(bank,s,gain*(ghost?.68:.94),pan,ghost);
+     nextAnimal=now+1.1+1.7*Math.random();
    }
  }
  function street(q,boss,h){
@@ -149,13 +221,30 @@ export function foley(ctx,bus,noise,embedded){
      const gain=(1-d/32)*min(1,.23+v*.16);
      clip('wood',gain,.57*random());tone(148,48,.22,gain*.23);
    }
+   // Keep the loudest collision and the nearest audible roll in a crowd.
+   let hit,roll;
+   const h=q.follow?.heading??q.heading??0;
    for(const b of scree.bodies){
-     if(!b.moved||b.sleep>.4||abs(b.w)>.84)continue;
-     const d=hypot(...offset(q,b)),v=hypot(b.u,b.v);
-     if(d>25||v<.15||!ready('rocks',max(.098,.38/(1+v))))continue;
-     const gain=(1-d/25)*min(.88,.14+v*.13);
-     clip('grit',gain,random()*.78);tone(270,58,.23,gain*.3,0,0,'noise');
+     if(!b.moved||b.sleep>.4||!b.r)continue;
+     const [x,y]=offset(q,b),d=hypot(x,y,(b.z??0)-(q.walkZ??0));
+     if(d>35)continue;
+     const pan=clamp((x*cos(h)-y*sin(h))/max(1,d),-.87,.87);
+     const attenuation=(1-d/35)**2*clamp(.47+.65*b.r,.46,1.25);
+     const v=hypot(b.u,b.v);
+     if(b.hitAge<.18&&b.hitSpeed>1.6){
+       const gain=attenuation*clamp(.21+b.hitSpeed*.108);
+       if(!hit||gain>hit.gain)hit={r:b.r,v:b.hitSpeed,gain,pan};
+       b.hitSpeed=0;
+     }
+     if(!b.grounded||v<.18)continue;
+     const path=b.travelled||0;
+     if(path<(rockSteps.get(b)??.04))continue;
+     rockSteps.set(b,path+clamp(b.r*(.49+.52*Math.random()),.12,.91));
+     const gain=attenuation*clamp(.06+v*.13,0,.87);
+     if(!roll||gain>roll.gain)roll={r:b.r,v,gain,pan};
    }
+   if(hit)stoneSound(bank,hit.r,hit.v,hit.gain,hit.pan,true);
+   if(roll&&!hit)stoneSound(bank,roll.r,roll.v,roll.gain,roll.pan,false);
  }
  function tick(world,wind,day,sub){
    const now=ctx.currentTime;
@@ -182,7 +271,7 @@ export function foley(ctx,bus,noise,embedded){
      tone(1980,730,.2,jet*.27,sin(now*4)*.48,0,'noise',.05,.81);
    }
    if(local&&deck)street(deck,boss,state.follow?.heading??state.heading??0);else nearDoor=false;
-   if(!deck&&!state.map)faunaTick(now,world,day,sub);
+   if(!state.map)faunaTick(now,world,day,sub);
    if(local&&!deck&&ready('rolling',.09))rolling(q,scree,flora);
    if(!local||state.dead){travel=0;airborne=inWater=false;return}
    if(!!body.swimming!==inWater){
@@ -207,9 +296,7 @@ export function foley(ctx,bus,noise,embedded){
    if(state.parry&&!parry)cue('shield');
    parry=!!state.parry;
    if(face){
-     if(face.anger>.72&&!angry)voice('anger');
      if(face.joy>.65&&!joy)voice('joy');
-     if(face.anger>.72||face.anger<.31)angry=face.anger>.72;
      if(face.joy>.65||face.joy<.3)joy=face.joy>.65;
    }
    if(state.hp<.44&&!low&&now>voiceTime){voice('sad');low=true}

@@ -8,7 +8,7 @@ import {reefNames} from './soft.js';
 import {bytes} from '../assets.js';
 import {tusk,mageHeight} from './marine.js';
 import {preview} from '../audio/bank.js';
-import {animal,profile as audioProfile} from '../audio/fauna.js';
+import {animal,attackSound,inWater,profile as audioProfile} from '../audio/fauna.js';
 import {catalog,species,hasGhost} from './species.js';
 import {decode,pose,bones} from './rig.js';
 import {decode as readMage} from '../mage/skin.js';
@@ -56,7 +56,7 @@ const strikes=[0,1].map(index=>{
  const b=document.createElement('button');
  b.onclick=()=>{
    if(!actor)return;
-   beginAttack(actor,s,index);dirty=true;
+   listen();beginAttack(actor,s,index);dirty=true;
    if(!playing)$('play').click();
  };
  const box=document.querySelector('.tools');
@@ -269,7 +269,7 @@ function tick(now){
    // Only the bird's turn drives the tail. Dragging the camera is independent.
    if(model.rig.tail)actor.heading=-actor.turn*.84;
    if(s.body==='crab')actor.legScale=s.size;
-   attackStep(actor,dt);
+   if(attackStep(actor,dt))attackSound(listen(),s,inWater(actor,s));
    strikes.forEach((b,i)=>b.setAttribute('aria-pressed',String(actor.attack?.index===i)));
    pose(s,model.rig,actor,time,matrices,0,dt);
    const aspect=canvas.width/canvas.height,L=spectral?ghostSize(s):s.size,extra=s.id==='narwhal'?tusk:0;
