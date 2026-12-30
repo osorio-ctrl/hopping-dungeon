@@ -77,7 +77,8 @@ uniform vec3 driftHigh;
 uniform sampler2D cloudField;
 uniform float detail;
 uniform float immersionDepth;
-uniform float wakeOn;
+uniform float wakeOn,arcPower;
+uniform vec3 arcStart,arcEnd;
 uniform vec3 wake0,wake1,wake2,wake3,wake4;
 void nearestWake(vec3 p,vec3 a,vec3 b,float fromAge,float toAge,inout vec4 best){
   vec3 axis=b-a;
@@ -106,6 +107,15 @@ float density(vec3 p,float h,float k,float cover){
     lip=smoothstep(.69,1.,r)*(1.-smoothstep(1.,1.53,r))*fade;
     vec3 swirl=cross(normalize(wake0-wake1),trail.xyz);
     p-=trail.xyz*(.36*cavity+.12*lip)+swirl*lip*.22;
+  }
+  if(arcPower>.01){
+    vec4 radialArc=vec4(60.,0.,0.,1.);
+    nearestWake(p,arcStart,arcEnd,0.,1.,radialArc);
+    float dArc=length(radialArc.xyz);
+    float swept=arcPower*(1.-smoothstep(.14,1.28,dArc));
+    cavity=max(cavity,swept);
+    lip=max(lip,swept*smoothstep(.25,.72,dArc));
+    p-=radialArc.xyz*swept*.63;
   }
   p-=adv;
   // Rotate the noise lattice so there is no privileged geographic axis.

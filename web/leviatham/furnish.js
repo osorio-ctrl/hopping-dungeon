@@ -177,6 +177,11 @@ export function furniture(b,kind,id,theme,near,entrance=false){
    if(counter)b(0,y/2,1.62,3.8,y,1.2,accent);
    else legs(1.67,y,1.65);
    b(0,y,1.65,4.06,.22,1.43,workshop?steel:oak);
+   if(counter){
+     // Water and glass use separate materials so the surface catches the pulse.
+     b(-.57,y+.39,1.41,.38,.54,.39,glass,4);
+     b(-.57,y+.58,1.41,.32,.04,.33,water,2);
+   }
    if(kind==='desk'||counter){
      b(.54,y+.53,1.96,.19,.91,.23,iron);
      b(.54,y+1.15,1.99,1.87,1.19,.18,iron);

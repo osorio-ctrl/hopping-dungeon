@@ -77,7 +77,7 @@ export function spectral(emit,gpu){
      },emit);
      capture(a,s,m.rig,frame);
      // Detached voxels still use the exact per-triangle wound mask.
-     if(gpu&&!a.wound?.holes.size)return gpu.put(m,a,p,R,F,U,d,fade,palette);
+     if(gpu&&!a.summoned&&!a.wound?.holes.size)return gpu.put(m,a,p,R,F,U,d,fade,palette);
    }
    for(const [layer,mesh] of [[0,m.inside],[1,m.skin]]){
      // Below about twenty pixels the internal skeleton is subpixel.

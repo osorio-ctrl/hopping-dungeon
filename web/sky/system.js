@@ -1,3 +1,4 @@
+import {geo} from '../leviatham/battle.js';
 import {lensSource,focusSettings} from './lens.js';
 import {whaleLighting} from '../leviatham/shadow.js';
 import {wakePath} from '../leviatham/migration.js';
@@ -20,7 +21,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     upperTint:new V(),horizonTint:new V(),towardTint:new V(),awayTint:new V(),
     litTint:new V(),shadeTint:new V(),rimTint:new V()};
   const wake=Array.from({length:5},()=>new V());
-  const cloud={immersionDepth:0,wakeOn:0,wake0:wake[0],wake1:wake[1],wake2:wake[2],wake3:wake[3],wake4:wake[4],band:shared.band,weather:shared.weather,driftLow:new V(),driftMiddle:new V(),driftHigh:new V(),
+  const cloud={arcStart:new V(),arcEnd:new V(),arcPower:0,immersionDepth:0,wakeOn:0,wake0:wake[0],wake1:wake[1],wake2:wake[2],wake3:wake[3],wake4:wake[4],band:shared.band,weather:shared.weather,driftLow:new V(),driftMiddle:new V(),driftHigh:new V(),
     detail:22,cloudField:mat.uniforms.airMap};
   const light={moonMap:texture(new Uint8Array(moon),512,256),moonAxis:new V(),sunAxis:new V(),
     selectedBody:new D(),selectedLight:new V(),clockInfo:new D()};
@@ -78,8 +79,24 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     const flow={offset:transport.sample(lon,lat),bottom:band.bottom,thickness:band.depth};
     info.profile=band;
     cloud.wakeOn=scene.boss?.visible?(scene.boss.tracking?2:1):0;
+    const battle=scene.boss?.battle,arena=scene.boss?.arena;
+    const plume=arena?.entities.find(b=>b.power>.1&&(b.kind==='funnel'||b.kind==='spire'));
+    const ray=battle?.beam;
+    cloud.arcPower=ray?battle.strength:plume?.power||0;
+    if(cloud.arcPower){
+      const fixed=(q,v)=>{
+        V.fromDegrees(q.lon,q.lat,q.z,C.Ellipsoid.WGS84,v);
+        V.multiplyByScalar(v,.001,v);v.z*=1.00336409;
+      };
+      fixed(ray?battle.mouth:plume.at,cloud.arcStart);
+      fixed(ray?geo(scene.boss.pose,ray.to):{...plume.at,z:plume.top||8400},cloud.arcEnd);
+    }
     if(cloud.wakeOn){
       const trace=wakePath(scene.boss.utc);
+      if(battle?.mouth){
+        trace[0]=battle.mouth;
+        trace[1]=geo(scene.boss.pose,[-6600*Math.sin(scene.boss.pose.heading),-6600*Math.cos(scene.boss.pose.heading),0]);
+      }
       for(let i=0;i<trace.length;i++){
         const q=trace[i],v=wake[i];
         V.fromDegrees(q.lon,q.lat,q.z,C.Ellipsoid.WGS84,v);
@@ -115,6 +132,13 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     D.fromElements(flow.bottom,flow.thickness,band.cover,band.kind,cloud.band);
     D.fromElements(cloud.immersionDepth<165&&p.amount>0&&!mat.uniforms.airOverlay?1:0,
       p.mode?0:clamp((range-40000)/150000,0,1),p.amount,query.has('noao')?1:0,cloud.weather);
+    const gathering=Math.max(battle?.charge||0,cloud.arcPower);
+    if(gathering>0){
+      cloud.band.z=Math.min(1,cloud.band.z+.22*gathering);
+      shared.rimTint.z+=.42*gathering;
+      shared.shadeTint.x*=1-.45*gathering;
+      shared.shadeTint.y*=1-.3*gathering;
+    }
     V.fromArray(flow.offset[0],0,cloud.driftLow);
     V.fromArray(flow.offset[1],0,cloud.driftMiddle);
     V.fromArray(flow.offset[2],0,cloud.driftHigh);

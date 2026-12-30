@@ -39,7 +39,7 @@ export function migratingSpine(){
  const path=Array.from({length:count},(_,i)=>[spacing*i-7000,0,0]);
  const rolls=new Float64Array(count),steer=new Float64Array(count),incline=new Float64Array(count);
  const spine=new Float32Array(count*16);
- return (beat,pitch,pose,charge=0)=>{
+ return (beat,pitch,pose,charge=0,attack)=>{
    const moving=Number.isFinite(pose?.flightTime);
    // Reconstruct the steering wave at UTC without a frame-dependent
    // simulation history. Each link trails the previous one as in advance().
@@ -47,7 +47,8 @@ export function migratingSpine(){
    const routeWeight=1-charge;
    for(let i=0;i<count;i++){
      const a=moving?attitude(pose.flightTime-i/propagation):null;
-     rolls[i]=(a?.bank??0)*routeWeight;
+     rolls[i]=(a?.bank??0)*routeWeight+(attack?.roll||0);
+     if(attack?.id==='ram')rolls[i]+=.22*attack.strength*sin(beat-i*.13);
      steer[i]=(a?.angular??0)*routeWeight;
      incline[i]=pitch+((a?.pitch??pitch)-pitch)*routeWeight;
      if(!i)continue;

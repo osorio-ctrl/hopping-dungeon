@@ -166,6 +166,7 @@ export function guard(hurt){
    }
    let count=0;const claims=new Map();
    for(const a of group){
+     if(a.summoned)continue;
      if(!spine&&!a.mode.match(/^(chase|burst|lost)$/))continue;
      if(a.resident&&spine&&streets)patrol(a,streets,clock,dt,player?.dead?null:player?.deck);
      const anchor=spine?home(a,spine,clock,p):null;

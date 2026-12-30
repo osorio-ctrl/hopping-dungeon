@@ -86,7 +86,8 @@ export function spiritWorld(C,scene,field){
      const axis=M.multiplyByPointAsVector(toEye,V.fromArray(courseVector(p,v)),new V());
      return [axis.x,axis.y,axis.z];
    };
-   for(const a of group){
+   const extra=boss.arena.entities.filter(b=>b.kind==='spirit'&&!b.borrow&&b.age>=0).map(b=>b.spirit);
+   for(const a of extra.length?group.concat(extra):group){
      if(a.mode==='lost'||!spine&&a.mode!=='chase'&&a.mode!=='burst'||!Number.isFinite(a.lon))continue;
      const fixed=!boss.frozen&&spine&&toEye&&['orbit','forming'].includes(a.mode)?orbit(a,spine,realm.clock):null;
      if(fixed){

@@ -1,4 +1,4 @@
-import {arsenal,start,steer,resolve} from './battle.js';
+import {arsenal,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,seaMove,geo} from './battle.js';
 import {phenomena} from './phenomena.js';
 import {scarShader} from './scars.js';
 import {deckAperture,foliageStencil} from '../mage/visibility.js';
@@ -40,6 +40,7 @@ uniform vec3 centres[${count}];
 uniform vec3 tangents[${count}],dorsals[${count}];
 uniform float beat,clock;
 uniform vec2 combatGlow;
+uniform float mantle;
 uniform vec3 visitor;
 ${glazing}
 out vec4 paint;
@@ -91,11 +92,19 @@ void main(){
    float pulse=pow(.5+.5*cos(.003*x-clock*7.),6.);
    light+=vec3(.09,.88,1.24)*combatGlow.y*(.08+.68*fres+.44*pulse+combatGlow.x*(1.-smoothstep(0.,1770.,x)));
  }
+ if(mantle>0.){
+   float ribbon=sin(.003*x+clock*9.+2.*sin(center.z*.009+clock*4.)+.01*center.y);
+   light+=mantle*vec3(.07,.58,1.4)*(.12+1.45*fres+smoothstep(.58,.99,ribbon));
+ }
  if(layer==4)light*=1.+contraction*.39;
  if(layer==1)light+=vec3(.015,.136,.159)*fres;
  edges=corner*(1.-abs(faceNormal));
  float alpha=layer==1?.46:1.;
  ${surfaceLight}
+ if(layer==6||layer>=14){
+   float ripple=.5+.5*sin(.004*x+clock*5.+p.z*.003);
+   light+=vec3(.025,.41,.96)*combatGlow.y*(.13+.5*ripple)*(layer==16||layer==18?1.6:.52);
+ }
  cityPoint=p;
  if(layer==22)light=pigment.rgb*1.38+vec3(.14);
  paint=vec4(light,alpha);
@@ -111,8 +120,16 @@ in vec3 cityPoint;
 ${scarShader}
 flat in int deckLayer;
 uniform bool furniture;
+uniform float dissolve;
 ${deckAperture}
 void main(){
+ if(dissolve>0.){
+   vec3 cell=floor(cityPoint/65.);
+   float fleck=fract(sin(dot(cell,vec3(9.14,78.65,28.17)))*1148.17);
+   float mask=.53*clamp(cityPoint.x/14400.,0.,1.)+.19*fleck+.14+.13*sin(dot(cell,vec3(.18,.22,.13)));
+   if(mask<dissolve)discard;
+   if(mask-dissolve<.048){out_FragColor=vec4(.14,.84,1.,1.);return;}
+ }
  bool cityLayer=deckLayer==6||(deckLayer>=14&&deckLayer<=20);
  if(!furniture&&deckLayer<21&&cutDeck(cityLayer?deckHeight:1e6))discard;
  if(cityLayer&&missingCity(cityPoint))discard;
@@ -248,14 +265,20 @@ function buffers(C,scene,model,uniformMap){
 export function followPose(p,aspect){
  const heading=p.viewHeading??(p.heading-(p.yaw||0)*.72+2.13);
  const r=Math.min(47000,Math.max(16900,16500/aspect,7800*aspect));
- const [lon,lat]=destination(p.lon,p.lat,heading+Math.PI,r);
+ const look=p.focus||p;
+ const [lon,lat]=destination(look.lon,look.lat,heading+Math.PI,r);
  const altitude=p.z+Math.min(r*.24,960+Math.max(0,p.z+1950)*.63);
- const aim=p.z-110;
+ const aim=look.z-110;
  return {lon,lat,heading,altitude,pitch:Math.atan2(aim-altitude,r)};
 }
-export function worldBoss(C,scene,water){
+export function worldBoss(C,scene,water,env){
  const effects=phenomena(C,scene),glow=new C.Cartesian2();
- let active,pending,cooldown=0;
+ let active,pending,cooldown=0,sequence=0,previewing=false;
+ const arena=encounter();
+ function reset(){
+   clearArena(arena);active=pending=null;previewing=false;cooldown=0;
+   if(env.squall)env.squall.strength=0;
+ }
  const centre=new C.Cartesian3(),course=new C.Cartesian4();
  const solve=migratingSpine(),gaze=new C.Cartesian4(),offsets=new Float32Array(4);
  const target=new C.Cartesian3(),inverse=new C.Matrix4();
@@ -274,11 +297,11 @@ export function worldBoss(C,scene,water){
    },scene.fragment);
  }
 
- const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
+ const boss={pose:null,tracking:false,arena,get previewing(){return previewing},get visible(){return visible&&!(active?.dissolve>.97)},get utc(){return utc},
    get battle(){return active},get frozen(){return !!active?.stun},
    get slowdown(){return active?.shock>.05?.45:1},
-   preview(id){if(id===arsenal[0][0]){active=null;pending=id}},
-   cancelPreview(){if(active?.preview)active=null;pending=null},
+   preview(id){if(arsenal.some(row=>row[0]===id)){reset();previewing=true;pending=id}},
+   cancelPreview(){if(previewing)reset()},
    castShadow(u,v,l,origin){
      C.Cartesian4.fromElements(centre.x*.001,centre.y*.001,centre.z*.001,0,origin);
      // Reuse the light-space depths between updates. Keep their world
@@ -306,22 +329,29 @@ export function worldBoss(C,scene,water){
    },
    locate(ms,player,dt=0,watch=false){
      effects.clear();
-     if(boss.dead){active=null;return}
+     if(boss.dead){reset();return}
      const elapsed=ms-lastMs;
      if(elapsed>0&&elapsed<2000)lag+=elapsed*(1-mobility(boss));
      lastMs=ms;utc=ms-lag;boss.pose=migration(utc);
      const p=boss.pose;
      cooldown=Math.max(0,cooldown-dt);
      const live=player&&!watch&&!player.deck&&!player.dead&&Number.isFinite(player.walkZ);
-     if(!watch)pending=null;
-     if(active&&(active.preview?!watch:!live))active=null;
+     if(previewing?!watch:!live&&(active||arena.entities.length))reset();
+     stepArena(arena,dt);
      if(cmd&&pending&&watch){
-       active=start(pending,p,null,true);pending=null;
+       active=start(pending,p,null,true,arena);pending=null;
      }else if(cmd&&!active&&!cooldown&&live&&Math.hypot(...offset(p,player),p.z-player.walkZ)<13500){
-       active=start('cry',p,{lon:player.lon,lat:player.lat});
+       let id;
+       do{id=arsenal[sequence++%arsenal.length][0]}while(seaMove(id)&&!env.surface(p).wet);
+       active=start(id,p,{lon:player.lon,lat:player.lat,z:player.walkZ},false,arena);
      }
-     if(active&&!steer(active,p,player,dt)){active=null;cooldown=2.8}
-     if(active?.preview)p.viewHeading=active.baseHeading+2.13;
+     if(active&&!steer(active,p,player,dt)){active=null;cooldown=1.15}
+     travel(arena,p,active,dt);
+     if(active?.preview){
+       const a=active,k=['beam','legion','dragons','meteors'].includes(a.id)?.43:0;
+       p.viewHeading=a.baseHeading+(a.id==='beam'?1.34:2.13);
+       if(k)p.focus=geo(p,[...offset(p,a.target).map(x=>x*k),(a.target.z-p.z)*k]);
+     }
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },
    drawWater(){ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,true)},
@@ -359,14 +389,23 @@ export function worldBoss(C,scene,water){
          ...model.damage.mask.uniforms,
          deckWindow:()=>scene.globe.material.uniforms.mageWindow,
          deckFloor:()=>rider&&scene.globe.material.uniforms.mageFloor.y>=0?rider.y+.06:-1e5,
-         combatGlow:()=>glow,whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
+         combatGlow:()=>glow,dissolve:()=>active?.dissolve||0,mantle:()=>active?.id==='ram'?active.charge:0,whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
      }
      if(boss.wound)sheet.sync(boss.wound);
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      beat=p.beat;
      clock=(utc%86400000)*.001;
-     const wave=solve(beat,p.pitch,p,active?.charge);
-     if(active)resolve(active,p,wave,player);
+     const wave=solve(beat,p.pitch,p,active?.id==='ram'?active.charge:0,active);
+     env.air=player?.air;env.spirits=env.field.spirits;
+     if(active)resolve(active,p,wave,player,dt,env);
+     const funnel=advance(arena,previewing?null:player,dt,env);
+     const storm=env.squall;
+     const source=funnel?.at||p;
+     const power=funnel?.power??(active?.id==='veil'?0:active?.charge||0);
+     Object.assign(storm,{lon:source.lon,lat:source.lat,strength:previewing?0:power,vortex:!!funnel,
+       column:funnel?{x:0,y:0,spin:funnel.spin,lift:18,core:funnel.core}:null});
+     cmd.gardens.flow.force=funnel&&Math.hypot(...offset(p,funnel.at))<4200?
+       {id:'vortex',f:power,beam:[],heading:p.heading,z:p.z,beat}:null;
      attach(wave,p);
      // Rebuild even when the passenger's city coordinates have not changed.
      // The next camera, traffic, residents and draw calls share this frame.
@@ -386,8 +425,8 @@ export function worldBoss(C,scene,water){
      }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
      boss.chart=cmd.modelMatrix;
-     effects.draw(active,p,boss.chart);
-     if(!rider&&range<56000)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
+     effects.draw(active,p,boss.chart,arena,wave,env.cinema);
+     if(!rider&&range<56000&&!(active?.dissolve>.56))ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
@@ -407,7 +446,7 @@ export function worldBoss(C,scene,water){
      C.Cartesian4.fromArray(offsets,0,gaze);
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};
- scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render){
+ scene.primitives.add({update(frame){if(boss.visible&&cmd&&frame.passes.render){
      boss.streets.damage.mask.sync(C,scene.context);
      const [inside,depth,skin]=cmd.commands;
      if(rider){
@@ -425,7 +464,7 @@ export function worldBoss(C,scene,water){
      const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
      if(cityRange<5800)frame.commandList.push(cmd.props[0]);
      if(cityRange<2100)frame.commandList.push(cmd.props[1]);
-     cmd.gardens.draw(frame.commandList,station,distance);
+     if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance);
      frame.commandList.push(depth,skin);
      if(cityRange<2100&&cmd.props[2])frame.commandList.push(cmd.props[2]);
    }},

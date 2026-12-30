@@ -56,6 +56,9 @@
    <select id="bossStrike" aria-label="Ataque de Leviathan" style="background:#152c46;color:#edf7ff;border:1px solid #47647d"></select>
    <button id="seeStrike">Ver ataque</button>
   </div>
+  <div class="options"><label><input id="impacts" type="checkbox"> Impactos y cámara</label>
+   <label><input type="checkbox" id="seaSound" checked> Sonido</label></div>
+  <label>Orquesta local <input id="scoreFile" type="file" accept="audio/*" style="max-width:160px"></label>
   <button id="boardCity">Caminar por Londres</button>
   <button id="visitHomes">Visitar interiores</button>
   <button id="visitEscort">Interceptar a la escolta</button>
@@ -73,6 +76,9 @@
 <button id="inspect">Errante 3D</button><button id="leaves">Follaje 3D</button>
 <select id="action" aria-label="Animación en el terreno"><option value="">Auto</option></select>
 </div>
+<aside id="showcase" hidden aria-label="Prueba de ataques">
+  <strong id="moveName"></strong><button id="replayAttack">Repetir</button><button id="nextAttack">Siguiente</button><button id="stopAttack">Salir</button>
+</aside>
 <section hidden id="mageView"><iframe title="Errante"></iframe><button id="closeMage">Volver al mapa</button></section>
 <div class="tools">
 <button id="meadow" title="Mostrar u ocultar el pasto" aria-label="Pasto" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 20h18M6 20q0-6-4-11 6 1 8 8Q11 7 8 3q7 3 7 13 3-8 7-9-4 7-4 13"/></svg><span>Pasto</span></button>

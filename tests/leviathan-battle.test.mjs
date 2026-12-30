@@ -48,9 +48,9 @@ test('A moving anchor changes the tentacle pose at the same time and current',()
  }
 });
 
-test('Only the cry is selectable, including through old preview IDs',()=>{
- assert.deepEqual(arsenal,[['cry','Grito de ruptura',1.62,2.2]]);
- for(const id of ['ram','whip','vortex','vortexWater','surge','jet','swarm','hunt','veil','swallow','ambush','vents','storm','rocks']){
+test('Only the cry and the eight new techniques are selectable',()=>{
+ assert.deepEqual(arsenal.map(v=>v[0]),['beam','ram','pillars','legion','veil','dragons','meteors','vortex','cry']);
+ for(const id of ['whip','vortexWater','surge','jet','swarm','hunt','swallow','ambush','vents','storm','rocks']){
    assert.equal(start(id,{},null,true),null,id);
    assert.equal(start(id,{},null,false),null,id);
  }

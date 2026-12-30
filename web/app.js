@@ -6,6 +6,7 @@ import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
 import {mobility} from './combat/injury.js';
+import {battleWorld} from './leviatham/encounter.js';
 import {arsenal} from './leviatham/battle.js';
 import {spiritWorld} from './leviatham/spiritWorld.js';
 import {frameBudget} from './water/budget.js';
@@ -221,7 +222,8 @@ async function boot(){
   const water=liveOcean(C,scene,mat,ground,lakes,shore,runoff,mobile);
   field.disturb=water.disturb;
   field.waveHeight=water.height;
-  const boss=scene.boss=worldBoss(C,scene,water);
+  const battle=battleWorld(scene,field,state,ground,data,lakes,water,flora,scree);
+  const boss=scene.boss=worldBoss(C,scene,water,battle);
   // A volume transfer belongs to a single local sea solver.
   field.toShore=(q,m,u=0,v=0)=>{
     if(!boss.receive(q,m,u,v))shore.receive(q,m,u,v);
@@ -437,12 +439,20 @@ async function boot(){
   for(const [id,name] of arsenal)$('bossStrike').add(new Option(name,id));
   function watchStrike(id){
     if(!arsenal.some(([k])=>k===id))return trackBoss();
-    trackBoss();
+    trackBoss('Dive');
     if(!watching?.boss)return;
+    watching.offset+=clockLag+ (id==='vortex'?19000:13000);
+    $('replayAttack').hidden=false;
     $('bossStrike').value=id;
     boss.preview(id);
     if(menu.open)menu.toggle();
   }
+  $('replayAttack').onclick=()=>watchStrike($('bossStrike').value);
+  $('nextAttack').onclick=()=>{
+    const i=arsenal.findIndex(v=>v[0]===$('bossStrike').value);
+    watchStrike(arsenal[(i+1)%arsenal.length][0]);
+  };
+  $('stopAttack').onclick=()=>{recenter();$('showcase').hidden=true};
   $('seeStrike').onclick=()=>watchStrike($('bossStrike').value);
   window.addEventListener('message',e=>{
     if(e.origin!==location.origin||!e.data?.leviathanPreview)return;
@@ -719,6 +729,11 @@ async function boot(){
       deckCamera(C,camera,boss,state,state.tilt*rad);
     }
     observe();
+    $('showcase').hidden=!boss.tracking||!boss.previewing;
+    if(!$('showcase').hidden){
+      const a=boss.battle;
+      $('moveName').textContent=a?a.name+" · "+(a.age<0?'Carga':a.age<a.duration?'Activo':'Disipación'):$('bossStrike').selectedOptions[0]?.text||'Leviathan';
+    }
     const status=$('bossStatus'),p=boss.pose;
     if((menu.open||boss.tracking)&&frames%12===0){
       status.textContent=(watching?.offset?'Vista previa · ':'')+p.stage+' · '+p.lat.toFixed(3)+'°, '+p.lon.toFixed(3)+'° · hacia '+p.next;
@@ -798,6 +813,7 @@ async function boot(){
     }
     equipment.firstPerson();
     if(!state.deck)boss.draw(playing?state:null,dt);
+    battle.camera(boss,camera);
     let eyeDepth=0,inPool=false;
     const geo=camera.positionCartographic;
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
@@ -858,6 +874,7 @@ async function boot(){
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!state.tool?.first&&!character.debug?.swimming&&!eyeDepth);
     terrainState.render(observer,floor);
+    battle.render(boss,observer,dt,dome.info.shared.solarDisk,fauna);
     const count=cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
     if(frames++%3===0){
       $('gems').value=String(count);

@@ -1,51 +1,345 @@
 import {offset,point} from '../magic/coordinates.js';
 import {courseVector} from './footing.js';
+import {evade,guarded} from '../fauna/attacks.js';
+import {add,unit,forward} from '../mage/weapons.js';
 
-export const arsenal=[['cry','Grito de ruptura',1.62,2.2]];
-const {sin,cos,atan2,min,max}=Math;
-const sat=x=>max(0,min(1,x)),smooth=x=>sat(x)**2*(3-2*sat(x));
-const angle=x=>atan2(sin(x),cos(x));
+export const arsenal=[
+ ['beam','Rayo del abismo',3,5],['ram','Embestida celestial',2.6,3.4],
+ ['pillars','Columnas del juicio',2.3,4.2],['legion','Legión de los ahogados',1.8,4],
+ ['veil','Desvanecimiento espectral',1.65,4.5],['dragons','Dragones del océano',2.5,4],
+ ['meteors','Lluvia del firmamento',2.8,4.5],['vortex','Torbellino del Leviathan',2.4,5],
+ ['cry','Grito de ruptura',1.62,2.2]
+];
+export const seaMove=id=>['pillars','dragons','vortex'].includes(id);
+const {sin,cos,atan2,min,max,hypot,abs,PI,exp}=Math;
+export const sat=x=>max(0,min(1,x)),smooth=x=>sat(x)**2*(3-2*sat(x));
+const angle=x=>atan2(sin(x),cos(x)),clamp=(x,r)=>max(-r,min(r,x));
 export const local=(p,q)=>[...offset(p,q),q.z-p.z];
 export const geo=(p,[x,y,z])=>({...point(p,x,y),z:p.z+z});
-
-export function start(id,p,target,preview=false){
- const [key,name,wind,duration]=arsenal[0];
- if(id!==key)return null;
- return {id,name,wind,duration,baseHeading:p.heading,target,preview,time:0,age:-wind,shock:0};
+const actor=p=>({lon:p.lon,lat:p.lat,z:p.walkZ+(p.body?.lift||0)+1.35});
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+export function distance(q,a,b){
+ const v=add(b,a,-1),u=add(q,a,-1);
+ return hypot(...add(u,v,-sat(dot(u,v)/(dot(v,v)||1))));
 }
-
-// Layer the cry over the travelling pose. Commit the aim 380 ms before release.
+export function encounter(){
+ return {entities:[],time:0,shake:0,flash:0,cool:0,nextHit:0,events:[],offset:[0,0,0]};
+}
+export function start(id,p,target,preview=false,arena=encounter(),random=Math.random){
+ const entry=arsenal.find(v=>v[0]===id);
+ if(!entry)return null;
+ const [,name,wind,duration]=entry,dir=forward(p.heading);
+ const aim=add(dir.map(v=>v*14300),[cos(p.heading)*2500,-sin(p.heading)*2500,-p.z]);
+ const mark=geo(p,aim);
+ return {id,name,wind,duration,baseHeading:p.heading,target:target?{...target,z:target.z??0}:mark,
+   preview,time:0,age:-wind,shock:0,arena,random,heading:p.heading,pitch:p.pitch,seed:random()*2*PI};
+}
+function pulse(e,at,power,sound){
+ if(e.cool<=0){
+   e.flash=power;e.flashAt=at;e.cool=.46;
+ }
+ e.shake=max(e.shake,power);
+ e.events.push({sound,at,power});
+}
+export function stepArena(e,dt){
+ e.time+=dt;e.events.length=0;e.cool-=dt;
+ e.flash=max(0,e.flash-dt*12);e.shake*=exp(-dt*4.1);
+}
 export function steer(a,p,player,dt){
  a.time+=dt;a.age=a.time-a.wind;
- const {time:t,age:u,duration:d}=a;
+ const {id,time:t,age:u,duration:d}=a;
  const prep=sat(t/a.wind),fade=1-smooth((u-d)/2.1);
- if(a.preview)a.aim=a.baseHeading;
- else if(a.aim==null||u<-.38){
-   const [dx,dy]=offset(p,player||a.target);
-   a.aim=atan2(dx,dy);
- }
+ const tracking=id==='beam'?u<d:id==='ram'?u<-.31:u<-.38;
+ if(!a.preview&&player&&tracking)a.target=actor(player);
+ const [dx,dy,dz]=local(geo(p,a.arena.offset),a.target),r=hypot(dx,dy);
  const turn=smooth(prep*1.35)*fade;
- p.heading+=angle(a.aim-p.heading)*turn;
+ const aiming=id==='beam'||id==='ram';
+ if(aiming||id==='cry'){
+   if(tracking){
+     const rate=id==='beam'&&u>=0?.33:2.35;
+     a.heading+=clamp(angle(atan2(dx,dy)-a.heading),rate*dt);
+     a.pitch+=clamp(atan2(dz+225,r)-a.pitch,rate*dt);
+   }
+   p.heading+=angle(a.heading-p.heading)*turn;
+   p.pitch+=((aiming?a.pitch:.34)-p.pitch)*turn;
+ }
  a.charge=smooth(prep)*fade;
- p.pitch=p.pitch*(1-turn)+.34*a.charge*fade;
- p.stage=a.name;
- a.strength=smooth((u+.36)/.55)*(1-smooth((u-d+.67)/.67));
- a.jaw=smooth((prep-.33)*1.7)*(1-smooth((u-d+.7)/.72));
- a.stun=u>=0&&u<d;
+ a.strength=smooth((u+(id==='cry'?.36:0))/(id==='cry'?.55:.16))*(1-smooth((u-d+.67)/.67));
+ a.jaw=['beam','cry','legion'].includes(id)?smooth((prep-.33)*1.7)*(1-smooth((u-d+.7)/.72)):0;
+ a.stun=id==='cry'&&u>=0&&u<d;
  a.shock=max(0,a.shock-dt/(a.shock>.05?.45:1));
+ if(id==='veil')a.dissolve=smooth(prep)*(1-smooth((u-d+1.42)/1.42));
+ if(id==='vortex')a.roll=4*PI*smooth((t-.35)/(a.wind+d-.35));
+ p.stage=a.name;
  return u<d+2.1;
 }
 
-export function resolve(a,p,s,player){
- const head=courseVector(p,[s[12],s[13],s[14]]);
- const jaw=courseVector(p,[s[4],s[5],s[6]]);
- a.mouth=geo(p,head.map((v,i)=>v-jaw[i]*218));
- const left=-a.age;
- if(!a.preview&&player&&!player.dead&&!player.deck&&left>0&&(!player.danger||left<player.danger.left)){
-   const [dx,dy]=offset(player,p);
-   player.danger={left,wind:a.wind,bearing:atan2(dx+head[0],dy+head[1]),move:a.name};
+// The migration clock never stops. Integrate a separate displacement and
+// smoothly rejoin the moving route instead of snapping to a stored pose.
+export function travel(e,p,a,dt){
+ const thrust=a?.id==='ram'&&a.age<a.duration;
+ if(a?.id==='beam'&&a.age<a.duration){
+   const gap=local(geo(p,e.offset),a.target);
+   const shortage=max(0,9600-hypot(...gap));
+   if(shortage>0)e.offset=add(e.offset,unit(gap),-min(dt*3200,shortage*(1-exp(-dt*2))));
+   Object.assign(p,geo(p,e.offset));return;
  }
- if(a.age>=0&&!a.flashAt){
-   a.shock=.082;a.flashAt=a.mouth;
+ if(thrust){
+   const k=a.age<0?-410*sin(PI*a.time/a.wind):5250*a.strength;
+   const v=forward(p.heading,p.pitch);
+   e.offset=add(e.offset,v,k*dt);
+ }else e.offset=e.offset.map(v=>v*exp(-dt*.31));
+ Object.assign(p,geo(p,e.offset));
+}
+function bone(p,s,n){
+ const i=n*16+12;
+ return courseVector(p,[s[i],s[i+1],s[i+2]]);
+}
+function warn(player,left,wind,at,move){
+ if(!player||left<=0||player.danger&&player.danger.left<=left)return;
+ const [x,y]=offset(player,at);
+ player.danger={left,wind,bearing:atan2(x,y),move};
+}
+function hit(e,player,at,power,env){
+ if(!player||player.dead||player.deck||e.nextHit>e.time||evade(player))return;
+ const [x,y]=offset(player,at),h=atan2(x,y);
+ if(guarded(player,h)){player.parry=.21;return}
+ e.nextHit=e.time+.53;
+ env.hurt?.(power,[-sin(h)*9,-cos(h)*9,4]);
+}
+function surface(env,q){
+ const h=env.surface?.(q);
+ return Number.isFinite(h?.z)?h:{z:0,wet:true,depth:1200};
+}
+function strike(e,q,kind,power,preview,env){
+ const bed=surface(env,q);
+ const at={...q,z:bed.z};
+ if(!preview)env.impact?.(at,kind,bed.wet,power);
+ if(e.entities.length<68)e.entities.push({kind:'blast',at,age:0,life:1.4,wet:bed.wet,power});
+ pulse(e,at,power,'crash');
+}
+export function resolve(a,p,s,player,dt=.016,env={}){
+ const {id,age:u,arena:e,preview}=a,live=preview?null:player;
+ const head=bone(p,s,0),jaw=courseVector(p,[s[4],s[5],s[6]]);
+ const mouth=add(head,jaw,-218-120*a.jaw);
+ a.mouth=geo(p,mouth);
+ if(id!=='veil')warn(live,-u,a.wind,a.mouth,a.name);
+ if(!a.charging){a.charging=true;e.events.push({sound:'charge',at:a.mouth,power:1})}
+ if(u>=0&&!a.flashAt){
+   a.flashAt=a.mouth;
+   const power=id==='veil'?.25:['legion','dragons'].includes(id)?.56:1;
+   a.shock=.082*power;pulse(e,a.mouth,power,id);
+   summon(a,p,env);
  }
+ if(id==='beam'&&a.strength>0){
+   const desired=unit(local(a.mouth,a.target)),front=forward(p.heading,p.pitch);
+   // A finite steering speed gives a lateral dodge time to clear the core.
+   const aim=dot(desired,front)>.47?desired:front;
+   const prev=a.direction||front;
+   const diff=add(aim,prev,-1);
+   a.direction=unit(add(prev,diff,min(1,dt*.48/(hypot(...diff)||1))));
+   let range=min(32000,u*27500);
+   const at=d=>geo(a.mouth,a.direction.map(v=>v*d));
+   const below=d=>{const q=at(d);return q.z<=surface(env,q).z};
+   let end=false;
+   if(!below(0)){
+     for(let d=0;d<range;d+=550){
+       let hi=min(d+550,range);
+       if(!below(hi))continue;
+       let lo=d;
+       for(let j=0;j<8;j++){const m=(hi+lo)/2;if(below(m))hi=m;else lo=m}
+       range=hi;end=true;break;
+     }
+   }else if(a.direction[2]<0){
+     const h=surface(env,a.mouth);
+     const depth=max(0,a.mouth.z-h.z+(h.depth||0));
+     if(range*-a.direction[2]>=depth){range=depth/-a.direction[2];end=true}
+   }
+   const q=at(range),last=local(p,q);
+   a.beam={from:mouth,to:last,end};
+   if(live){
+     const v=local(p,actor(live));
+     if(distance(v,mouth,last)<112*a.strength||a.lastBeam&&distance(v,local(p,a.lastBeam),last)<95)
+       hit(e,live,a.mouth,.36,env);
+   }
+   a.lastBeam=q;
+   if(end&&u>=(a.nextImpact||0)){
+     a.nextImpact=u+.18;
+     strike(e,q,id,a.impacted?.32:.86,preview,env);a.impacted=true;
+     if(!preview)env.divide?.(a.mouth,q,a.strength);
+   }
+ }else a.beam=null;
+ if(id==='ram'){
+   const chain=Array.from({length:13},(_,i)=>bone(p,s,i*6));
+   if(a.strength>.05){
+     const v=live&&local(p,actor(live));
+     for(let i=0;i<chain.length;i++){
+       const b=chain[i],old=a.previous?local(p,a.previous[i]):b;
+       if(v&&!a.hit&&min(distance(v,old,b),distance(v,chain[i-1]||b,b))<1250-i*72){
+         hit(e,live,geo(p,old),.72,env);a.hit=true;
+       }
+     }
+     if(u>=(a.nextImpact||0)){
+       a.nextImpact=u+.16;
+       const q=geo(p,head);
+       if(q.z<surface(env,q).z+800)strike(e,q,id,.67,preview,env);
+       e.entities.push({kind:'wake',at:geo(p,chain[11]),life:2,age:0,axis:forward(p.heading,p.pitch)});
+     }
+   }
+   a.previous=chain.map(v=>geo(p,v));
+ }
+}
+
+// Everything released into the sea/sky keeps its own geographic frame.
+// Preview actors are ephemeral and cannot write to the live world.
+function summon(a,p,env){
+ const {arena:e,id,random:r,preview,target}=a;
+ const spawn=(kind,at,life,delay=0,props={})=>e.entities.push({
+   kind,at,life,age:-delay,preview,target,seed:r()*PI*2,...props});
+ const around=(q,radius,t)=>geo(q,[sin(t)*radius,cos(t)*radius,0]);
+ if(id==='pillars'){
+   const count=8+Math.floor(r()*13);
+   for(let i=0;i<count;i++){
+     const bearing=a.seed+i*2.4;
+     let at=around(p,2800+r()*7500,bearing);
+     if(i%4===0)at=around(target,i?150+900*r():0,bearing);
+     const bed=surface(env,at);
+     if(!bed.wet)continue;
+     at.z=bed.z;
+     spawn('spire',at,4.6,r()*2.5,{depth:min(10500,max(10,bed.depth||1800)),radius:95+r()*150,height:4400+r()*6100});
+   }
+ }
+ if(id==='meteors')for(let i=0;i<11;i++){
+   const at=around(target,i? (preview?6000:120)*(.12+.9*r()):0,r()*PI*2);
+   at.z=surface(env,at).z;
+   const fall=2.2+r()*1.45,wind=env.air||{},v=[800+r()*1400+(wind.u||0),r()*1400-700+(wind.v||0),-2800-r()*1200];
+   const origin=geo(at,[-v[0]*fall,-v[1]*fall,-v[2]*fall+4.905*fall*fall]);
+   spawn('rock',origin,fall+.35,i*.45,{mark:at,fall,v,radius:preview?135+r()*180:8+r()*18});
+ }
+ if(id==='vortex'){
+   const at={...p,z:surface(env,p).z};
+   spawn('funnel',at,13,0,{spin:0,phase:0,hand:sin(a.seed)>0?1:-1,core:480});
+ }
+ if(id==='dragons')for(let i=0;i<3;i++){
+   let at=around(p,2200+r()*1450,p.heading+(i-1)*1.8);
+   if(!surface(env,at).wet)at={...p};
+   at.z=surface(env,at).z-420;
+   const nodes=Array.from({length:39},(_,j)=>geo(at,[0,0,-110*j]));
+   spawn('wyrm',at,16,i*.8,{nodes,velocity:[0,0,960],link:110,side:i-1});
+ }
+ if(id==='legion'){
+   const pool=(env.spirits||[]).filter(v=>!v.resident&&v.hp>0&&v.mode==='orbit'&&Number.isFinite(v.lon+v.lat+v.z));
+   for(let i=0;i<min(9,pool.length);i++){
+     const v=pool[(i+Math.floor(a.seed*5))%pool.length];
+     const borrow=!preview&&i%2===0;
+     const spirit=borrow?v:{kind:v.kind,index:v.index,phase:v.phase,variation:v.variation,
+       id:'summon-'+e.time+'-'+i,size:preview?max(v.size,330):min(42,max(9,v.size)),hp:1,
+       speed:v.speed,heading:p.heading,pitch:p.pitch,age:0,cool:0,turn:0,action:'caza',flight:v.flight,
+       ...(i%2?a.mouth:v.lon!=null?{lon:v.lon,lat:v.lat,z:v.z}:a.mouth)};
+     Object.assign(spirit,{mode:'chase',summoned:true,attack:null,target:null});
+     spawn('spirit',spirit,17,i*.14,{borrow,spirit});
+   }
+ }
+}
+function release(v){
+ if(v.kind!=='spirit')return;
+ const a=v.spirit;
+ delete a.summoned;
+ a.target=null;a.attack=null;a.biting=false;
+ if(v.borrow&&a.hp>0){a.mode='return';a.age=0}
+}
+export function clearArena(e){
+ e.entities.forEach(release);Object.assign(e,encounter());
+}
+function pursue(b,goal,dt){
+ const [dx,dy,dz]=local(b.at,goal),r=hypot(dx,dy,dz)||1;
+ const h=hypot(dx,dy)||1,wobble=sin(b.age*2.8+b.seed)*min(r*.38,1200);
+ const dir=unit([dx+wobble*dy/h,dy-wobble*dx/h,dz+min(1,r/2000)*550*cos(b.age*2.3)+max(0,1.6-b.age)*3300]);
+ const speed=min(3100,260+r*.68),k=1-exp(-dt*3.7);
+ b.velocity=b.velocity.map((v,i)=>v+(dir[i]*speed-v)*k);
+ b.at=geo(b.at,b.velocity.map(v=>v*dt));b.nodes[0]=b.at;
+ for(let i=1;i<b.nodes.length;i++){
+   const prev=b.nodes[i-1],d=local(prev,b.nodes[i]);
+   b.nodes[i]=geo(prev,unit(d).map(v=>v*b.link));
+ }
+}
+export function advance(e,player,dt,env={}){
+ let vortex=null;
+ const additions=[];
+ const keep=[];
+ for(const b of e.entities.slice()){
+   b.age+=dt;
+   if(b.age<0){keep.push(b);continue}
+   const h=min(dt,b.age),live=!b.preview&&player&&!player.dead&&!player.deck?player:null;
+   const goal=live?actor(live):b.target;
+   const near=q=>live?hypot(...local(q,goal)):Infinity;
+   if(b.kind==='rock'){
+     const old=b.at;b.v[2]-=9.81*h;
+     b.at=geo(old,[h*b.v[0],h*b.v[1],h*(b.v[2]+4.905*h)]);
+     const left=b.fall-b.age;
+     if(near(b.mark)<120)warn(live,left,b.fall,b.mark,'Lluvia del firmamento');
+     if(live&&distance(local(old,goal),[0,0,0],local(old,b.at))<b.radius)hit(e,live,old,.57,env);
+     if(left<=0||b.at.z<=surface(env,b.at).z){
+       const at=left<=0?b.mark:b.at;
+       if(near(at)<b.radius*2.2)hit(e,live,at,.5,env);
+       additions.push([at,'meteors',.86,b.preview]);continue;
+     }
+   }
+   if(b.kind==='spire'){
+     const t=b.age-1.42;
+     b.power=smooth(t/.19)*smooth((b.life-b.age)/.85);
+     b.top=min(b.height,max(0,t*11000-b.depth));
+     if(live&&hypot(...offset(b.at,goal))<b.radius+18){
+       warn(live,-t,1.42,b.at,'Columnas del juicio');
+       if(b.power>.1&&goal.z<b.top+b.at.z&&goal.z>=b.at.z-b.depth)hit(e,live,b.at,.38,env);
+     }
+     if(b.top>0&&!b.open){b.open=true;additions.push([b.at,'pillars',.54,b.preview])}
+     if(!b.preview&&b.age>=(b.next||0)){b.next=b.age+.21;env.splash?.(b.at,b.power*9+.6)}
+   }
+   if(b.kind==='wyrm'){
+     const old=b.at;
+     pursue(b,goal,h);
+     const level=surface(env,b.at);
+     if((b.at.z-level.z)*(old.z-level.z)<0&&!b.preview)env.splash?.(b.at,12);
+     if(near(b.at)<1400)warn(live,near(b.at)/1950,.8,b.at,'Dragón de agua');
+     const caught=distance(local(old,goal),[0,0,0],local(old,b.at))<110;
+     if(caught||!level.wet&&b.at.z<level.z||b.age>=b.life){
+       if(caught)hit(e,live,old,.37,env);
+       if(!b.preview)env.splash?.(b.at,14);
+       additions.push([b.at,'wyrm',.72,b.preview]);continue;
+     }
+   }
+   if(b.kind==='spirit'){
+     const v=b.spirit;
+     if(!v.hp){release(b);continue}
+     if(b.age>b.life-1&&!b.borrow)v.size*=exp(-h*4);
+     v.age+=h;v.cool=max(0,v.cool-h);
+     if(live)env.hunt?.(v,live,h);
+     else{
+       const [x,y,z]=local(v,goal),r=hypot(x,y,z)||1;
+       const angle=b.seed+e.time*.95,arc=min(1450,750+r*.1);
+       Object.assign(v,geo(v,[x+arc*sin(angle),y+arc*cos(angle),z+620+arc*sin(angle*2)].map(f=>f*min(h*1.6,2800*h/r))));
+       v.heading=atan2(x,y);v.pitch=atan2(z,hypot(x,y));v.phase+=3*h;
+     }
+   }
+   if(b.kind==='funnel'){
+     vortex=b;
+     const air=env.air||{},k=1-exp(-h*2.4);
+     b.power=smooth(b.age/2.2)*smooth((b.life-b.age)/3);
+     b.spin+=k*(b.hand*(49+.16*hypot(air.u||0,air.v||0))*b.power-b.spin);
+     b.phase+=b.spin*h*.048;
+     b.at=geo(b.at,[(air.u||0)*h,(air.v||0)*h,0]);
+     if(!b.preview&&b.age>=(b.next||0)){b.next=b.age+.12;env.splash?.(b.at,b.power*13)}
+     if(live){
+       const [x,y]=offset(b.at,live),r=hypot(x,y)||1;
+       const speed=h*b.power*max(0,1-r/5400)*28/r;
+       Object.assign(live,point(live,(-x-y*b.hand)*speed,(-y+x*b.hand)*speed));
+       if(r<b.core)hit(e,live,b.at,.19,env);
+     }
+   }
+   if(b.age<b.life)keep.push(b);else release(b);
+ }
+ e.entities=keep;
+ for(const [at,kind,power,preview] of additions)strike(e,at,kind,power,preview,env);
+ return vortex;
 }

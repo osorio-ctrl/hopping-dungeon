@@ -392,3 +392,9 @@ body:has(#guardLife:not([hidden])) #injuries{top:calc(85px + env(safe-area-inset
 .giyerno-bar button:hover{color:#8ffff5}
 #frameMeter{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;pointer-events:none;background:#061321d9;color:#d9ffed;padding:6px 10px;font:600 13px monospace;border-radius:6px}
 .in-menu #frameMeter{display:none}
+
+#showcase:not([hidden]){position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px;background:#041628eb;color:#cef8ff;border:1px solid #60ddf790;border-radius:12px;z-index:6;max-width:94vw;width:max-content;font:13px system-ui;flex-wrap:wrap}
+#showcase strong{padding:0 8px;letter-spacing:.03em}
+#showcase button{background:#16405d;border:1px solid #3982a3;color:white;padding:8px 12px;border-radius:7px;cursor:pointer}
+#showcase button:hover{background:#236992}
+@media(max-width:580px){#showcase strong{flex-basis:100%;text-align:center}}
