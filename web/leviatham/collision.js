@@ -55,13 +55,16 @@ export function collideHull(actor,p,env,dt){
  else damage(actor,{cell,frame},power,[0,0,Math.min(40,step)]);
  const fatal=actor.wound?.heart===false;
  actor.probeIn=.42;
- return {...response,turn,fatal,overlap,q};
+ return {...response,turn,fatal,overlap,q,z};
 }
 // Steering is fed through the same helm history that flexes the spine.
 export function deflect(arena,p,impact){
  const run=arena.run??={at:{lon:p.lon,lat:p.lat,z:p.z},heading:p.heading,pitch:p.pitch};
  run.aligned=false;run.elapsed=0;
  const prior=run.impact;
- run.impact={turn:prior?.turn||impact.turn,brake:Math.max(prior?.brake||0,impact.brake),
+ // Keep one escape side while the rest of the body crosses the ridge.
+ if(impact.blocked&&!run.escape)run.escape={side:impact.turn,yaw:0};
+ if(run.escape)run.escape.hold=4;
+ run.impact={turn:run.escape?.side||impact.turn,brake:Math.max(prior?.brake||0,impact.brake),
    left:impact.blocked?1.65:Math.max(prior?.left||0,.6)};
 }

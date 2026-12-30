@@ -1,5 +1,5 @@
 import {offset,point} from '../magic/coordinates.js';
-import {bodyFrame,worldCell,lining} from './injury.js';
+import {bodyFrame,worldCell,lining,reconstruct} from './injury.js';
 
 export function integrate(p,dt,probe){
   const count=Math.ceil(dt*90);
@@ -96,6 +96,9 @@ export function fragments(C,scene,mobile,probe){
       const f=bodyFrame(a);
       if(!f||Math.hypot(...offset(eye,f.anchor))>Math.max(350,f.scale*f.grid.step*360))continue;
       const size=f.scale*f.grid.step;
+      reconstruct(f,a.wound,(cell,growth)=>{
+        add(worldCell(f,cell),size*growth,cell.color,0);
+      });
       for(const cell of lining(f.grid,a.wound)){
         if(n*8>=data.length)break;
         const core=cell.part==='body'||cell.part==='chest';

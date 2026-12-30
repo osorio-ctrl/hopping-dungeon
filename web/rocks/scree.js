@@ -58,7 +58,7 @@ void main(){
   if(spellEye.z>.5){
     vec2 sp=spellEye.xy+vec2(dot(rock,spellEast),dot(rock,spellNorth));
     if(max(abs(sp.x),abs(sp.y))<126.){
-      float wet=textureLod(spellMap,(sp+128.5)/256.,0.).b;
+      float wet=textureLod(spellMap,(sp+128.5)/vec2(256.,512.),0.).b;
       float glint=pow(max(dot(reflect(normalize(rock),n),sunWorld),0.),36.);
       c=mix(c,c*vec3(.47,.61,.72)+glint*.57,wet);
       c+=fireLight(sp)*(.28+c*.43+wet*.16);

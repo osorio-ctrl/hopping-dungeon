@@ -23,7 +23,7 @@ export const groundColor=`
   if(spellEye.z>0.){
     vec2 sp=spellEye.xy-vec2(dot(eyeWorld,spellEast),dot(eyeWorld,spellNorth));
     if(max(abs(sp.x),abs(sp.y))<126.){
-      vec4 cells=textureLod(spellMap,(sp+128.5)/256.,0.);
+      vec4 cells=textureLod(spellMap,(sp+128.5)/vec2(256.,512.),0.);
       float ash=cells.g, water=cells.b;
       float ember=max(0.,cells.a*2.-1.02), ice=max(0.,1.-2.*cells.a);
       float stone=abs(cells.r*255.-96.);
@@ -50,12 +50,11 @@ export const groundColor=`
   }`;
 export const plants=`
  ${fireUniforms}
- uniform sampler2D spellMap;
  uniform vec3 spellFocus;
  vec4 traceSpell(vec2 p){
    vec2 sp=p+spellFocus.xy;
    if(spellFocus.z<.5||max(abs(sp.x),abs(sp.y))>126.)return vec4(0.);
-   vec4 s=textureLod(spellMap,(sp+128.5)/256.,0.);
+   vec4 s=textureLod(spellMap,(sp+128.5)/vec2(256.,512.),0.);
    return vec4((s.r*255.-96.)*.125,s.gba);
  }`;
 export const plantUniforms=u=>({...lightUniforms(u),spellMap:()=>u.spellMap,spellFocus:()=>u.spellFocus});
@@ -74,7 +73,7 @@ export function terrainEffects(C,scene,mat,field,height){
       vec3 rel=czm_inverseViewRotation*(u_modifiedModelView*vec4(position,1.)).xyz;
       vec2 xy=${eye}.xy+vec2(dot(rel,${east}),dot(rel,${north}));
       if(max(abs(xy.x),abs(xy.y))<126.){
-        float dh=(textureLod(${map},(xy+128.5)/256.,0.).r*255.-96.)*.125;
+        float dh=(textureLod(${map},(xy+128.5)/vec2(256.,512.),0.).r*255.-96.)*.125;
         position+=ellipsoidNormal*dh;
         position3DWC+=ellipsoidNormal*dh;
         height+=dh;
@@ -83,7 +82,8 @@ export function terrainEffects(C,scene,mat,field,height){
     ${basin.body}
     ${marker}`);
  const source={arrayBufferView:field.pixels,width:N,height:N};
- u.spellMap=new C.Texture({context:scene.context,source,flipY:false});
+ u.spellMap=new C.Texture({context:scene.context,width:N,height:2*N,flipY:false});
+ u.spellMap.copyFrom({source});
  u.spellFocus=new V();
  let version=-1,frame;
  const lights=[u.fireOne,u.fireTwo,u.fireThree];

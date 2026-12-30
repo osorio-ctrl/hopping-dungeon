@@ -10,7 +10,7 @@ export function shell(net){
     const grain=rand(i,j,12);
     function quad(x,y,z,a,b,u,v,material,shade=1,fall=0){
       const k=vertices.length/6;
-      const corner=(x,y,z)=>vertices.push(x,y,z,material,fall?Math.max(0,ceiling-floor-.74):light*shade,fall||(.2+grain*.7)*shade);
+      const corner=(x,y,z)=>vertices.push(x,y,z,material,fall?Math.max(0,ceiling-floor-.74):(material===8?1:light)*shade,fall||(.2+grain*.7)*shade);
       corner(x,y,z);corner(x+a,y+b,z);corner(x+a,y+b+u,z+v);corner(x,y+u,z+v);
       indices.push(k,k+1,k+2,k,k+2,k+3);
     }
@@ -24,11 +24,20 @@ export function shell(net){
       }
     }
     const material=c.sediment==='sand'?1:c.sediment==='silt'?2:3;
-    const pool=!marine&&!c.open&&!c.core&&c.water>.76&&c.sediment==='silt';
+    const pool=Number.isFinite(c.pool)&&c.pool>floor;
     if(pool)pools++;
-    quad(x-half,y-half,floor,step,0,step,0,pool?6:material);
+    quad(x-half,y-half,floor,step,0,step,0,material);
+    if(pool)quad(x-half,y-half,c.pool,step,0,step,0,6);
+    if(c.shelf){
+      const {bottom,top}=c.shelf;
+      quad(x-half,y-half,top,step,0,step,0,0);
+      quad(x-half,y-half,bottom,step,0,step,0,0,.39);
+      for(const [dx,dy,d] of axes)if(!net.neighbour(c,d)?.shelf)
+        quad(x+(dx-dy)*half,y+(dy-dx)*half,bottom,dy*step,dx*step,0,top-bottom,0,.77);
+    }
+    if(c.cap)quad(x-half,y-half,ground,step,0,step,0,8);
     if(!c.open)quad(x-half,y-half,ceiling,step,0,step,0,0,.69);
-    const top=c.open?Math.max(ground+.32,floor+.04):ceiling;
+    const top=c.open?Math.max(ground+.08,floor+.04):ceiling;
     let edge=false;
     for(const [dx,dy,d] of axes){
       const near=net.neighbour(c,d);
@@ -36,12 +45,24 @@ export function shell(net){
         if(hi<=lo)return;
         quad(x+(dx-dy)*half,y+(dy-dx)*half,lo,dy*step,dx*step,0,hi-lo,0,shade);
       };
-      if(!near){edge=true;wall(floor,top);continue}
+      if(c.cap){
+        const lower=near?.open?ceiling:Math.max(ceiling,(near?.ground??c.land)-(near?.cap?0:.45));
+        if(ground>lower)quad(x+(dx-dy)*half,y+(dy-dx)*half,lower,dy*step,dx*step,0,ground-lower,8,.82);
+      }
+      if(!near){edge=true;wall(floor,c.open?top+.48:top);continue}
       if(near.floor>floor)wall(floor,Math.min(top,near.floor),.85);
-      if(near.ceiling<top)wall(Math.max(floor,near.ceiling),top,.93);
+      if(c.open){
+        // Raised lips own their full facade. Original terrain needs a
+        // skirt up to the higher of the two samples at each cut edge.
+        if(!near.open&&!near.cap)wall(Math.max(floor,near.ceiling),Math.max(top,near.land)+.48,.93);
+      }else if(near.ceiling<top)wall(Math.max(floor,near.ceiling),top,.93);
     }
     c.spire=c.pendant=c.radius=0;
-    if(c.core)continue;
+    if(c.pier){
+      c.radius=step*.48;c.spire=c.shelf.bottom-floor;
+      box(x,y,floor,2*c.radius,c.spire,0);
+    }
+    if(c.core||c.shelf)continue;
     if(c.broken){
       breakdown++;
       for(let n=0;n<5;n++){
@@ -55,7 +76,7 @@ export function shell(net){
     // cone. Flooded examples are relics from an earlier dry phase.
     if(c.open||c.broken||c.water<.32||rand(i,j,67)>(edge?.39:.095))continue;
     drips++;
-    const span=ceiling-floor,h=Math.min(span*.57,(.66+2.55*grain)*(step>3?2.8:1));
+    const span=ceiling-floor,h=Math.min(span*.57,(.66+2.55*grain)*(step>3?c.cap?5:2.8:1));
     const joined=span<10&&rand(i,j,31)<.115;
     if(joined)columns++;
     const w=Math.min(step*.73,.34+.17*h),rise=joined?span-h:Math.min(span-h-.2,h*(.18+rand(i,j,32)*.63));
@@ -90,7 +111,11 @@ export const fragment=`
 in vec3 stone,eye;
 flat in vec3 layer;
 uniform float caveTime,caveSun,subsea;
-float noiseStone(vec3 p){return fract(52.982*fract(dot(floor(p),vec3(.06711,.00584,.0341))));}
+float noiseStone(vec3 p){
+  p=fract(floor(p)*vec3(.1031,.1030,.0973));
+  p+=dot(p,p.yzx+33.33);
+  return fract((p.x+p.y)*p.z);
+}
 void main(){
   vec3 n=normalize(cross(dFdx(stone),dFdy(stone)));
   int id=int(layer.x+.5);
@@ -99,17 +124,25 @@ void main(){
   float grit=noiseStone(stone*3.);
   float wet=.5+.5*sin(stone.x*.67+stone.y*.3);
   vec3 rock=mix(vec3(.27,.245,.296),vec3(.61,.466,.38),strata*.63+.29*grit);
-  if(id==1)rock=vec3(.65,.48,.315);
-  if(id==2)rock=vec3(.31,.258,.24);
-  if(id==3||id==7)rock=vec3(.39,.34,.32)*(.72+.43*grit);
-  if(id==4||id==5)rock=mix(vec3(.76,.602,.44),vec3(.98,.93,.78),strata);
-  if(id==6)rock=vec3(.075,.36,.39)*(.94+.12*sin(caveTime*2.+stone.x*4.+stone.y*5.));
+  float bed=.5+.23*sin(stone.x*.32+stone.y*.14)+.18*sin(stone.y*.62-grit)+.12*grit;
+  if(id>=1&&id<=3){
+    rock=mix(vec3(.24,.24,.26),vec3(.46,.382,.304),bed*.71+grit*.21+(id==1?.12:id==2?-.1:0.));
+  }
+  if(id==7)rock=vec3(.39,.34,.32)*(.72+.43*grit);
+  if(id==4||id==5)rock=mix(vec3(.46,.40,.34),vec3(.78,.73,.61),strata);
+  if(id==6)rock=mix(vec3(.04,.24,.29),vec3(.32,.78,.82),.38+.2*sin(caveTime*1.7+stone.x*2.+stone.y*2.4)+.14*grit);
+  if(id==8||id==0){
+    float moss=smoothstep(.63,.88,bed+.19*grit+.12*n.z)*layer.y;
+    rock=mix(rock,vec3(.184,.286,.18)*(.62+.58*grit),moss);
+  }
   float d=length(eye);
   float direct=layer.y*(.24+.93*caveSun)*(.82+.23*n.z+.16*n.x-.11*n.y);
-  float lamp=1.22/(1.+.011*d*d);
+  float lamp=.76/(1.+.008*d*d);
   vec3 col=rock*(.82+.13*grit+.17*max(0.,layer.z));
-  col*=vec3(.05,.081,.137)+direct*vec3(.84,.94,1.)+lamp*vec3(1.,.81,.55);
+  col*=vec3(.115,.173,.265)+direct*vec3(.84,.94,1.)+lamp*vec3(1.,.81,.55);
   col+=vec3(.028,.075,.085)*wet*lamp;
   if(subsea>.5)col=mix(col,col.bgr*vec3(.65,1.,1.27),.63);
+  col+=vec3(.056,.109,.157)*smoothstep(14.,100.,d)*(.28+.72*layer.y);
+  if(id==6)col+=vec3(.01,.10,.125)*(.4+.6*layer.y);
   out_FragColor=vec4(col,1.);
 }`;

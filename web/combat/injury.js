@@ -13,7 +13,7 @@ export function bodyFrame(a){
   const frame=frames.get(a);
   if(frame){
     // A culled actor still moves while its previous pose is out of view.
-    if(a.kind&&Number.isFinite(a.lon)){
+    if(a.kind&&Number.isFinite(a.lon)&&!(frame.renderedUntil>performance.now())){
       const [x,y]=offset(frame.anchor,a);
       if(Math.abs(x)+Math.abs(y)>.25*frame.scale){
         frame.anchor.lon=a.lon;frame.anchor.lat=a.lat;
@@ -134,7 +134,7 @@ export function damage(a,hit,power=1,impulse=[0,0,0]){
     const c=candidates[i];
     emit(worldCell(frame,c),step*scale,c.color,impulse,false);
   }
-  if(w.heart&&g.counts.chest){
+  if(w.heart){
     const distance=id=>{
       const p=g.cells.get(id);
       return (p.x-heart.x)**2+(p.y-heart.y)**2+(p.z-heart.z)**2;
@@ -142,7 +142,7 @@ export function damage(a,hit,power=1,impulse=[0,0,0]){
     w.queue.sort((a,b)=>distance(b)-distance(a));
   }
   w.peak=Math.max(w.peak||0,w.queue.length);
-  w.delay=3;w.credit=0;
+  w.delay=3;w.credit=0;w.rebuilding=false;
   refresh(a,g);
   return !w.heart;
 }
@@ -168,6 +168,18 @@ export function lining(grid,w){
  linings.set(w,{grid,version:w.version,cells});
  return cells;
 }
+// The same IDs move from absent to growing to solid. Position is resolved
+// from the current skeleton on every frame, including while swimming.
+export function reconstruct(frame,w,draw){
+  if(!w?.heart||!w.rebuilding||w.delay>0)return;
+  const span=w.rate*.24;
+  for(let i=w.queue.length-1;i>=0;i--){
+    const t=1+(w.credit-(w.queue.length-i))/span;
+    if(t<=0)break;
+    const cell=frame.grid.cells.get(w.queue[i]);
+    if(cell)draw(cell,t*t*(3-2*t));
+  }
+}
 export function mend(a,dt){
   const w=a.wound;
   if(!w?.heart||a.dead||dt<=0)return;
@@ -175,7 +187,9 @@ export function mend(a,dt){
   if(dt<=0)return;
   const f=bodyFrame(a);
   if(!f)return;
-  w.credit+=dt*Math.max(8,Math.min(f.grid.cells.size*.046,w.peak*.65),w.peak*.15);
+  w.rate=Math.max(8,Math.min(f.grid.cells.size*.046,w.peak*.65),w.peak*.15);
+  if(!w.rebuilding){w.credit=1-w.rate*.24;w.rebuilding=true}
+  w.credit+=dt*w.rate;
   if(w.credit<1)return;
   while(w.credit>=1&&w.queue.length){
     w.holes.delete(w.queue.pop());w.credit--;

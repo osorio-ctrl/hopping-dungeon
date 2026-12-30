@@ -1,3 +1,4 @@
+import {footprint} from './portal.js';
 import {nearby,network,fracture,profiles,stops} from './network.js';
 import {shell,vertex,fragment} from './mesh.js';
 import {point} from '../magic/coordinates.js';
@@ -10,12 +11,20 @@ export function destination(kind){
 
 export function roomAt(net,x,y,z,r=0){
   const c=net.sample(x,y);
-  if(!c||!c.open&&(!Number.isFinite(z)||z>=c.ceiling))return;
+  if(!c)return;
+  if(!c.open&&(!Number.isFinite(z)||z>=c.ceiling)){
+    if(c.cap)return {height:c.ground,ceiling:Infinity,terrain:true,water:false,cell:c,roof:true};
+    return;
+  }
   let floor=c.floor,ceiling=c.ceiling;
+  if(c.shelf){
+    if(z>=c.shelf.bottom||!Number.isFinite(z))return {height:c.shelf.top,ceiling,terrain:true,water:net.marine,cell:c,upper:true};
+    ceiling=c.shelf.bottom;
+  }
   if(c.radius&&Math.max(Math.abs(x-c.x),Math.abs(y-c.y))<c.radius+r){
     floor+=c.spire;ceiling-=c.pendant;
   }
-  return {height:floor,ceiling,terrain:true,water:net.marine,cell:c};
+  return {height:floor,ceiling,terrain:true,water:net.marine,cell:c,pool:c.pool};
 }
 
 export function caveWorld(C,scene,u,ground,depth){
@@ -28,7 +37,7 @@ export function caveWorld(C,scene,u,ground,depth){
   }
   function build(){
     const {vertices,indices,drips,columns,pools,breakdown}=shell(net);
-    stats={kind:net.kind,cells:net.cells.size,columns,drips,pools,breakdown,triangles:indices.length/3};
+    stats={kind:net.kind,rooms:net.chambers.length,branches:net.routes.length,shafts:net.shafts.length,shelves:net.shelves.length,cells:net.cells.size,columns,drips,pools,breakdown,triangles:indices.length/3};
     const usage=C.BufferUsage.STATIC_DRAW;
     const vertexBuffer=C.Buffer.createVertexBuffer({context,usage,typedArray:vertices});
     const indexBuffer=C.Buffer.createIndexBuffer({context,usage,typedArray:indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT});
@@ -47,13 +56,27 @@ export function caveWorld(C,scene,u,ground,depth){
     isDestroyed:()=>destroyed,destroy(){destroyed=true;release();shader?.destroy()}});
   function load(site){
     const sea=site.kind==='marina';
+    const {step,rows,run}=profiles[site.kind];
+    // Look for a real uphill face. The same rotation is used for sampling,
+    // locating the avatar and cutting the globe, including at high latitudes.
+    let angle=0,best=-Infinity;
+    if(!site.featured)for(let k=0;k<12;k++){
+      const a=k*Math.PI/6;
+      const at=d=>{
+        const p=point(site,-Math.sin(a)*d,Math.cos(a)*d);
+        return sea?-depth(p):ground(p.lon,p.lat);
+      };
+      const score=at(run*step)*.68+at(run*step*1.35)*.32-at(0);
+      if(score>best){best=score;angle=a}
+    }
+    const cos=Math.cos(angle),sin=Math.sin(angle);
     const measure=(x,y)=>{
-      const p=point(site,x,y);
+      const p=point(site,x*cos-y*sin,y*cos+x*sin);
       return sea?-depth(p):ground(p.lon,p.lat);
     };
     const surface=ground(site.lon,site.lat);
     if(!Number.isFinite(surface)||sea!==(surface<.2))return;
-    const {step,rows}=profiles[site.kind],spacing=step*4,cache=new Map();
+    const spacing=step*4,cache=new Map();
     function height(x,y){
       // Keep the surface seam exact. Interpolate buried rock between probes.
       if(y<=(profiles[site.kind].run+1)*step||Math.abs(x)<3*step)return measure(x,y);
@@ -67,7 +90,7 @@ export function caveWorld(C,scene,u,ground,depth){
     }
     if(!site.featured)for(let j=0;j<=8;j++){
       const z=measure(0,rows*step*j/8);
-      if(!Number.isFinite(z)||(sea?z> -6||z< -65:z<4)||Math.abs(z-(sea?-depth(site):surface))>8+j*rows*.08)return;
+      if(!Number.isFinite(z)||(sea?z> -6||z< -65:z<4))return;
     }
     const model=network(site,height);
     if(!model?.cells.size||!model.sample(0,.1))return;
@@ -80,10 +103,12 @@ export function caveWorld(C,scene,u,ground,depth){
       if(fracture(cell,20))cell.broken=.001;
     }
     frame=C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(site.lon,site.lat,0));
+    if(angle)M.multiplyByMatrix3(frame,C.Matrix3.fromRotationZ(angle),frame);
     M.inverseTransformation(frame,inverse);
     V.fromElements(frame[0],frame[1],frame[2],u.caveSide);
     V.fromElements(frame[4],frame[5],frame[6],u.caveAlong);
-    D.fromArray(net.mouth,0,u.caveMouth);D.fromArray(net.sky??[0,0,0,0],0,u.caveShaft);
+    u.caveStep=net.step;
+    u.spellMap.copyFrom({source:{arrayBufferView:footprint(net),width:256,height:256},yOffset:256});
     build();
   }
   function tick(state,t,ready,beam){
@@ -101,13 +126,15 @@ export function caveWorld(C,scene,u,ground,depth){
         rejected=net?null:{id:site.id,retry:clock+6};
       }
     }
+    sun=beam.w;
+  }
+  function updateEye(){
     if(!net)return;
     M.multiplyByPoint(inverse,scene.camera.positionWC,eye);
     const room=net.sample(eye.x,eye.y);
     const shade=room&&eye.z<room.ceiling?1-room.light:0;
     dark+=(shade-dark)*.19;
-    D.fromElements(eye.x,eye.y,eye.z,net.marine?-1:net.kind==='barranco'?2:1,u.caveEye);
-    sun=beam.w;
+    D.fromElements(eye.x,eye.y,eye.z-net.datum,net.marine?-1:net.kind==='barranco'?2:1,u.caveEye);
   }
   function locate(p,z,r=0){
     if(!net)return;
@@ -131,5 +158,5 @@ export function caveWorld(C,scene,u,ground,depth){
     }
     if(count)build();
   }
-  return {tick,locate,disturb,get dark(){return dark},get stats(){return stats},get net(){return net}};
+  return {tick,updateEye,locate,disturb,get dark(){return dark},get stats(){return stats},get net(){return net}};
 }

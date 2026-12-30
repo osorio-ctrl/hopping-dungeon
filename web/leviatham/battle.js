@@ -122,7 +122,9 @@ function coast(e,p,a,dt,heading,pitch,env){
    const impact=run.impact;
    impact.left-=dt;
    const blend=Math.min(1,Math.max(0,impact.left*2.5));
-   run.heading+=impact.turn*.34*dt*blend;
+   const yaw=Math.min(.34*dt*blend,Math.max(0,1.02-(run.escape?.yaw||0)));
+   run.heading+=impact.turn*yaw;
+   if(run.escape)run.escape.yaw+=yaw;
    if(impact.turn)run.pitch+=clamp(.43-run.pitch,.28*dt*blend);
    v*=1-impact.brake*blend;
    p.heading=run.heading;p.pitch=run.pitch;
@@ -132,6 +134,7 @@ function coast(e,p,a,dt,heading,pitch,env){
    run.pitch+=clamp(p.pitch-run.pitch,dt*1.25);
    v+=5250*a.strength;
  }else{
+   if(run.escape&&(run.escape.hold-=dt)<=0)delete run.escape;
    run.elapsed+=dt;
    const delta=local(run.at,p),gap=hypot(...delta);
    // Once abreast, follow the exact route increments again, including

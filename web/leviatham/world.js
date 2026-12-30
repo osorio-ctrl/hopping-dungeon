@@ -313,11 +313,20 @@ export function worldBoss(C,scene,water,env){
    },scene.fragment);
  }
 
- const boss={pose:null,tracking:false,arena,get previewing(){return previewing},get visible(){return visible&&!(active?.dissolve>.97)},get utc(){return utc},
+ const boss={pose:null,tracking:false,arena,get previewing(){return previewing},get visible(){return visible&&!boss.pass?.inspect&&!(active?.dissolve>.97)},get utc(){return utc},
    get battle(){return active},get frozen(){return !!active?.stun},
    get slowdown(){return active?.shock>.05?.45:1},
    preview(id){if(arsenal.some(row=>row[0]===id)){reset();previewing=true;pending=id}},
-   cancelPreview(){if(previewing)reset()},
+   startPass(pass){
+     reset();boss.pass=pass;pass.restore=env.field.earth.sandbox();
+     pass.saved=boss.wound;delete boss.wound;boss.probeIn=0;
+   },
+   cancelPreview(){
+     if(boss.pass){
+       boss.pass.restore();boss.wound=boss.pass.saved;boss.pass=null;boss.probeIn=0;reset();
+     }
+     if(previewing)reset();
+   },
    castShadow(u,v,l,origin){
      C.Cartesian4.fromElements(centre.x*.001,centre.y*.001,centre.z*.001,0,origin);
      // Reuse the light-space depths between updates. Keep their world
@@ -345,11 +354,14 @@ export function worldBoss(C,scene,water,env){
    },
    locate(ms,player,dt=0,watch=false){
      effects.clear();
+     if(boss.pass&&!watch)boss.cancelPreview();
      if(boss.dead){reset();return}
+     if(boss.pass?.inspect){lastMs=ms;return}
      const elapsed=ms-lastMs;
      if(elapsed>0&&elapsed<2000)lag+=elapsed*(1-mobility(boss));
      lastMs=ms;utc=ms-lag;boss.pose=migration(utc);
      const p=boss.pose;
+     boss.pass?.approach(p,dt,!!cmd);
      cooldown=Math.max(0,cooldown-dt);
      const live=player&&!watch&&!player.deck&&!player.dead&&Number.isFinite(player.walkZ);
      if(previewing?!watch:!live&&(active||arena.entities.length))reset(!previewing&&!watch);
@@ -391,7 +403,7 @@ export function worldBoss(C,scene,water,env){
      rider=player?.deck;
      drawFluid=false;ink.hide();boss.spine=null;
      boss.crest=0;
-     if(boss.dead)return;
+     if(boss.dead||boss.pass?.inspect)return;
      mend(boss,dt);
      const p=boss.pose;
      C.Cartesian3.fromDegrees(p.lon,p.lat,p.z,C.Ellipsoid.WGS84,centre);
@@ -437,11 +449,12 @@ export function worldBoss(C,scene,water,env){
      cmd.gardens.flow.force=funnel&&Math.hypot(...offset(p,funnel.at))<4200?
        {id:'vortex',f:power,beam:[],heading:p.heading,z:p.z,beat}:null;
      attach(wave,p);
-     if(!previewing&&wasVisible&&dt>0){
+     if(!previewing&&wasVisible&&dt>0&&(!boss.pass||boss.pass.age>2)){
        const hit=collideHull(boss,p,env,dt);
        if(hit){
          if(hit.fatal){boss.dead=true;visible=false;ink.hide();boss.crest=0;return}
          deflect(arena,p,hit);
+         boss.pass?.report(hit,env.field.earth.delta(hit.q));
          sheet.sync(boss.wound);
        }
      }

@@ -5,7 +5,7 @@ import {harvestLog,splinters} from '../combat/harvest.js';
 import {meshBuffers,viewPlanes} from '../instances.js';
 import {foliageStencil,apertureMap} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
-import {closest,carve,notch,journal,localHit,section,splitWood} from '../combat/carve.js';
+import {chop,closest,carve,notch,journal,localHit,section,splitWood} from '../combat/carve.js';
 import {offset} from '../magic/coordinates.js';
 import {foliage,groveMesh,plantGeometry,plantSolids} from './particles.js';
 import {point as pointAt} from '../magic/coordinates.js';
@@ -128,10 +128,10 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     if(prev?.b===b&&prev.part.draw.modelMatrix===current.frame){a.boxes=prev.boxes;return}
     let boxes=plantSolids(b.vertices,a.tree,b.roots[a.i+6]>.5);
     for(const cut of mark.cuts)boxes=carve(boxes,cut);
-    if(mark.stump)boxes=splitWood(boxes,mark.stump).stump;
+    if(mark.stump!=null)boxes=splitWood(boxes,mark.stump).stump;
     replace(a,boxes);
   }
-  function strike(q,r,damage=false,near,velocity){
+  function strike(q,r,damage=false,near,velocity,origin){
     if(!enabled||!current)return;
     if(wood.logs.length){
       const log=wood.hit(q,r,damage,velocity);
@@ -142,18 +142,24 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       if(b.gone.has(a.i)||q.z<a.z-r-.25||q.z>a.z+a.height*1.45+r)continue;
       const [dx,dy]=offset(a,q);
       if(Math.hypot(dx,dy)>a.reach+r)continue;
-      const p=localHit(a,q,dx,dy);
+      const p=localHit(a,q,dx,dy),fallen=b.roots[a.i+6]>1.5;
+      if(fallen){
+        const u=p[0];p[0]=.05+u*b.roots[a.i+7]-p[2];p[2]=u;
+      }
       const original=b.roots[a.i+6]>.5?(b.dryBoxes??=plantSolids(b.vertices,a.tree,true)):(b.liveBoxes??=plantSolids(b.vertices,a.tree));
       const boxes=a.boxes||original;
       const hit=closest(boxes,p,r/a.height);
       if(!hit)continue;
       if(damage){
-        const cut=notch(hit.at,a.height,damage,!a.tree||hit.box[6]>0);
-        let rest=carve(boxes,cut);
         const mark=edits.get(a.id)||{cuts:[]};
+        const from=origin&&!fallen?localHit(a,origin,...offset(a,origin)):p;
+        const bite=damage==='sword'&&a.tree&&mark.stump==null&&!fallen&&!hit.box[6]&&chop(boxes,hit,a.height,from,mark.band);
+        if(bite)mark.band=bite.z;
+        const cut=bite?.cut||notch(hit.at,a.height,damage,!a.tree||hit.box[6]>0);
+        let rest=carve(boxes,cut);
         mark.cuts.push(cut);
-        const z=Math.max(.015,hit.at[2]);
-        if(!mark.stump&&hit.box[9]&&section(rest,z)<.24*section(original,z)){
+        const z=bite?.z??hit.at[2];
+        if(!fallen&&mark.stump==null&&(bite||hit.box[9])&&section(rest,z)<.24*section(original,z)){
           const split=splitWood(rest,z);
           mark.stump=z;rest=split.stump;
           if(split.trunk.some(t=>t[9]))wood.fell({...a,z:a.z+z*a.height},velocity,split.trunk);
@@ -219,7 +225,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
             if(tree)a.canopy=b.canopy;
             if(roots[i+5]>=.902)a.flower=b.flower;
           }
-          if(tree&&!mark?.stump&&roots[i+6]<1.5)trunks.push(a);
+          if(tree&&mark?.stump==null&&roots[i+6]<1.5)trunks.push(a);
           plants.push(a);
           for(const key of region(a,a.radius*1.02)){
             if(!bins.has(key))bins.set(key,[]);

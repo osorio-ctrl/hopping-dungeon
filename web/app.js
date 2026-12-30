@@ -16,6 +16,7 @@ import {spiritWorld} from './leviatham/spiritWorld.js';
 import {frameBudget} from './water/budget.js';
 import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
+import {mountainPass,passDisplay} from './leviatham/pass.js';
 import {worldBoss,followPose} from './leviatham/world.js';
 import {depthAt,buoyancy} from './anywater/depth.js';
 import {seabed} from './anywater/bed.js';
@@ -288,6 +289,7 @@ async function boot(){
   }
   function support(lon,lat,check=true,base=ground(lon,lat)){
     const room=cavern(lon,lat);
+    if(room?.pool>room?.height)return {...room,...footing(room.pool,room.pool-room.height,state.body.swimming),pond:true};
     if(room)return room;
     const pos={lon,lat},pond=terrainState.simulation.water.at(pos);
     const stone=scree?.top(lon,lat,base)??base;
@@ -503,6 +505,7 @@ async function boot(){
   for(const [button,d] of [['lowerFloor',-1],['higherFloor',1]])$(button).onclick=()=>{
     const q=state.deck,r=boss.streets.homes.room(q.x,q.z,q.y);if(r)visit(r.p.id,r.j+d);
   };
+  let passHUD;
   function trackBoss(action){
     boss.cancelPreview();
     unboard();
@@ -559,7 +562,7 @@ async function boot(){
       watching=null;flight.toggle(false);return;
     }
     if(watching.boss){
-      watching.pose=followPose(boss.pose,camera.frustum.aspectRatio);
+      watching.pose=boss.pass?.camera(boss.pose,camera.frustum.aspectRatio)??followPose(boss.pose,camera.frustum.aspectRatio);
       Object.assign(p,watching.pose);boss.tracking=true;
       return;
     }
@@ -875,6 +878,7 @@ async function boot(){
       }
     }
     observe();
+    if(passHUD){passHUD(boss);if(!boss.pass)passHUD=null}
     $('showcase').hidden=!boss.tracking||!boss.previewing;
     if(!$('showcase').hidden){
       const a=boss.battle;
@@ -909,7 +913,7 @@ async function boot(){
     const floor=observer.floor??surface,range=observer.range;
     scene.backgroundColor=C.Color.lerp(sky,space,clamp(Math.log(range/35000)/Math.log(8),0,1),background);
     // A fixed threshold while running avoids alternating two levels at every turn.
-    const landError=(mobile?10:9)-(mobile?6:5.5)*clamp((range-30000)/120000,0,1);
+    const landError=boss.pass?3.5:(mobile?10:9)-(mobile?6:5.5)*clamp((range-30000)/120000,0,1);
     // The zoom is relative to the moving bridge, not the Earth below it.
     const earthRange=state.deck?Math.max(900,Math.abs(camera.positionCartographic.height-floor)):range;
     const blueWater=(state.body.swimming||state.body.onBed)&&!state.deck&&!state.map&&!state.free&&!state.scout&&h<.2&&range<130&&shore.shoreDistance(observer)>225;
@@ -980,6 +984,7 @@ async function boot(){
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck)boss.draw(playing?state:null,dt);
     battle.camera(boss,camera);
+    caves.updateEye();
     let eyeDepth=0,inPool=false,probe;
     const geo=camera.positionCartographic;
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
@@ -990,12 +995,13 @@ async function boot(){
       const top=ground(sampleEye.lon,sampleEye.lat);
       const lake=lakes.contains(sampleEye.lon,sampleEye.lat);
       const wet=Number.isFinite(top)&&(top<.2||lake)&&!(field.cell(sampleEye).heat<-.1);
-      const level=pool?pool.ice<.02&&pool.depth>.04?pool.level:NaN:
+      const cavePool=cavern(sampleEye.lon,sampleEye.lat,geo.height)?.pool;
+      const level=Number.isFinite(cavePool)?cavePool:pool?pool.ice<.02&&pool.depth>.04?pool.level:NaN:
         wet?(lake?top:boss.crest)+water.height(sampleEye):NaN;
       eyeDepth=immersion(geo.height,level,scene.diveDepth);
       if(wet&&!pool)probe={...sampleEye,eye:geo.height,lake:!!lake,
         base:lake?0:boss.crest,previous:scene.diveDepth};
-      inPool=!!pool&&eyeDepth>0;
+      inPool=(!!pool||Number.isFinite(cavePool))&&eyeDepth>0;
     }
     // Decide the waterline once, after advancing this frame's waves and
     // before drawing the ocean, seabed, whale, sky or underwater filter.
@@ -1075,7 +1081,10 @@ async function boot(){
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
         if(relocating){relocating=false;return;}
-        if(query.get('leviatham')==='ciudad')requestAnimationFrame(()=>{
+        if(query.get('colision')==='montana')requestAnimationFrame(()=>{
+          trackBoss();boss.startPass(mountainPass());passHUD=passDisplay();
+        });
+        else if(query.get('leviatham')==='ciudad')requestAnimationFrame(()=>{
           boardCity(query.get('maniobra'));
           if(query.has('edificio'))visit(Number(query.get('edificio')));
         });

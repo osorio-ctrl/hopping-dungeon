@@ -104,7 +104,7 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
       if(notice.textContent!==msg)notice.textContent=msg;
     }
     cache.clear();
-    debris.tick(dt,eye,[state,boss,...fauna.actors,...(boss.dead?[]:field.spirits||[])]);
+    debris.tick(dt,eye,[state,...(boss.visible?[boss]:[]),...fauna.actors,...(boss.dead?[]:field.spirits||[])]);
   }
   // Narrow phase uses the same per-voxel contacts as the injury system.
   // One conservative broad phase per blade sweep or arrow subtrajectory.

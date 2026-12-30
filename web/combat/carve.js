@@ -75,3 +75,26 @@ export function splitWood(boxes,z){
   }
   return {stump,trunk};
 }
+
+// Consolidate nearby sword passes in the same horizontal kerf. Measure
+// the next bite from the remaining face, even if the bark is already gone.
+export function chop(boxes,hit,scale,from,band){
+ const at=hit.at;
+ const z=Number.isFinite(band)&&Math.abs(at[2]-band)*scale<.46?band:at[2];
+ const wood=boxes.filter(b=>b[9]&&Math.abs(b[2]-z)<=b[5]/2);
+ if(!wood.length)return;
+ const axis=Math.abs(from[0])>Math.abs(from[1])?0:1;
+ const side=from[axis]<0?-1:1;
+ const across=1-axis;
+ const front=Math.max(...wood.map(b=>side*b[axis]+b[axis+3]*.5));
+ const centre=at[across];
+ const span=1.48/scale;
+ const reach=Math.max(.025,.32/scale);
+ // A remote branch or a separate root cannot sever the trunk.
+ if(!wood.some(b=>[0,1].every(i=>Math.abs(at[i]-b[i])<=b[i+3]/2+.45/scale)))return;
+ const cut=[0,0,z-.158/scale,0,0,z+.158/scale];
+ cut[axis]=side>0?front-reach:-front-.48/scale;
+ cut[axis+3]=side>0?front+.48/scale:-front+reach;
+ cut[across]=centre-span;cut[across+3]=centre+span;
+ return {cut,z};
+}

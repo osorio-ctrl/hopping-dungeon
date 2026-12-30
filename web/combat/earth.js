@@ -74,5 +74,10 @@ export function excavations(storage){
    }
    return 0-depth-(holes.length?find(q)?.depth||0:0);
  }
- return {holes,pits,dig,crush,delta,select,get version(){return version},clear(){archive.length=holes.length=pits.length=0;save()}};
+ return {holes,pits,dig,crush,delta,select,
+   sandbox(){
+     const previous={holes:holes.slice(),pits:pits.slice(),archive:archive.slice(),storage};
+     storage=undefined;this.clear();
+     return ()=>{this.clear();holes.push(...previous.holes);pits.push(...previous.pits);archive.push(...previous.archive);storage=previous.storage};
+   },get version(){return version},clear(){archive.length=holes.length=pits.length=0;save()}};
 }
