@@ -176,19 +176,45 @@ export function pose(C,actor,rig,hair=hairDynamics()){
  // Preserve the last *solved* arm pose, including IK, when changing guard.
  const stanceJoints=[1,3,4,7,8,9,11,12,13,14,19,20,21,23,24,25,26];
  const solved=stanceJoints.map(i=>m[i].slice()),startPose=solved.map(a=>a.slice());
- let previousMode,elapsed=1;
- function transitionStance(tool,dt,swimDraw){
+ let previousMode,elapsed=1,landing;
+ // Start from the displayed bones, after contact IK and weapon handling.
+ // A larger change (e.g. bringing up the bow) needs a softer initial drive.
+ function landPose(tool){
+   let delta=0;
+   for(let j=0;j<stanceJoints.length;j++){
+     const a=solved[j],b=m[stanceJoints[j]];
+     let trace=0;
+     for(let c=0;c<12;c++)if(c%4!==3)trace+=a[c]*b[c];
+     delta=Math.max(delta,Math.acos(clamp((trace-1)/2,-1,1)));
+   }
+   return {k:21/(1+.47*delta),time:0,weapon:tool?.id};
+ }
+ function transitionStance(tool,dt,swimDraw,touchdown){
    const mode=tool?.block?'guard':tool?.perch?'perch':swimDraw?'swimBow':'free';
-   if(previousMode&&mode!==previousMode){
+   // Equipment is restored on the tick after ragdoll physics releases.
+   if(touchdown||landing&&landing.weapon!==tool?.id){
+     landing=landPose(tool);elapsed=1;
+   }
+   if(!landing&&previousMode&&mode!==previousMode){
      elapsed=0;
      for(let j=0;j<stanceJoints.length;j++)startPose[j].set(solved[j]);
    }
    previousMode=mode;
    elapsed=Math.min(1,elapsed+dt/.24);
-   const w=1-elapsed*elapsed*(3-2*elapsed);
+   let w=1-elapsed*elapsed*(3-2*elapsed);
+   if(landing){
+     // Exact decay of a critically damped displacement. Follow the live
+     // moving goal, releasing the filter gradually as the error dies out.
+     const {k,time}=landing,age=time+dt;
+     const decay=(1+k*age)*Math.exp(-k*dt)/(1+k*time);
+     const tail=clamp((age*k-3)/5,0,1);
+     w=decay*(1-tail*tail*(3-2*tail));
+     landing.time=age;
+     if(!w)landing=null;
+   }
    for(let j=0;j<stanceJoints.length;j++){
      const joint=m[stanceJoints[j]];
-     if(w>0)blend(joint,startPose[j],w);
+     if(w>0)blend(joint,landing?solved[j]:startPose[j],w);
      solved[j].set(joint);
    }
  }
@@ -222,13 +248,16 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    }
    const controlled=cloth&&(body?.ledge||body?.ragdoll);
    const state=body?.ledge?'ledge':body?.ragdoll?'tumble':cloth&&body&&(action==='Jump'||action==='Fall')?'air':cast?'magic':action==='Charge'?'Charge':body?.action||action;
+   const touchdown=cloth&&(prior==='air'||prior==='tumble')&&!controlled&&
+     (state==='Idle'||state==='Walk'||state==='Run');
+   if(controlled||state==='air'||state==='Swim')landing=null;
    if(prior==='ledge'&&!controlled&&!body?.lift){
      // The anchored pelvis offset now lives in the world position.
      // Do not apply it a second time during the release blend.
      last[1][14]=solved[0][14]=0;
    }
    if(state!==prior){
-     if(prior&&(cloth||cast||prior==='magic'||prior==='Charge'||state==='Charge')){
+     if(prior&&!touchdown&&!landing&&(cloth||cast||prior==='magic'||prior==='Charge'||state==='Charge')){
        transition=true;changeTime=0;
        transitionTime=state==='air'?.115:state==='Swim'||prior==='Swim'?.38:.19;
        last.forEach((p,i)=>from[i].set(p));
@@ -364,7 +393,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    }
    if(cloth){
      if(!controlled)hold(m,world,focus.tool,swimDraw);
-     if(!controlled)transitionStance(focus.tool,dt,swimDraw);
+     if(!controlled)transitionStance(focus.tool,dt,swimDraw,touchdown);
      else{previousMode='grip';stanceJoints.forEach((i,j)=>solved[j].set(m[i]))}
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
        swimming:action==='Swim',vy:action==='Fall'?-8:0};

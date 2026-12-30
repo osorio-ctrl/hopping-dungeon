@@ -45,13 +45,20 @@ function environment(sample,p){
     return cache.get(key);
   };
 }
-function clearance(r,at,x,y,base,lean,hip,normal){
+function clearance(r,at,x,y,base,lean,hip,normal,contacts){
   const rise=cos(lean),reach=sin(lean);
   let gap=Infinity;
   function check(along,side,low,high){
     const u=r.ex*along+r.ny*side,v=r.ny*along-r.ex*side;
     const q=at(x+u,y+v);
-    if(!Number.isFinite(q.height)||q.height>base+low+.015){
+    // The floor can change under an already extended limb while falling.
+    // Track each penetration separately when comparing two recovery poses.
+    const depth=Number.isFinite(q.height)?max(0,q.height-base-low-.015):Infinity;
+    if(contacts){
+      contacts.push(depth,max(0,base+high-(q.ceiling??Infinity)));
+      return true;
+    }
+    if(depth>0){
       if(normal){const d=hypot(u,v)||1;normal.x=-u/d;normal.y=-v/d}
       return false;
     }
@@ -63,17 +70,29 @@ function clearance(r,at,x,y,base,lean,hip,normal){
   for(const side of [-1,1]){
     // Clearance for the resting hands is relative to the facing, which
     // can be perpendicular to the impulse when the hit comes from a flank.
-    const palm=side*.79;
+    const palm=side*(r.tucked?.43:.79);
+    // The knees and soles conform to the slope independently. Sweeping a
+    // flat plate under both at ankle height pushes a resting body downhill.
     if(!check(-sin(r.tilt)*palm,cos(r.tilt)*palm,hip-.08,hip+.35)||
-       !check(0,side*.38,.14,hip+.37)||
-       !check(.82*reach,side*.68,max(.02,chest-.49),chest+.49)||
+       !check(0,side*.38,hip-.16,hip+.37)||
+       !check(.82*reach,side*(r.tucked?.47:.68),max(.02,chest-.49),chest+.49)||
        !check(tip,side*.39,max(.02,head-skull),head+skull))return -Infinity;
   }
-  if(!check(-.42,0,.14,hip+.36)||!check(0,0,.14,head+skull)||
+  if(!check(-.42,0,hip-.16,hip+.36)||!check(0,0,.14,head+skull)||
      !check(.8*reach,0,max(.02,chest-.43),chest+.43)||
      !check(tip,0,max(.02,head-skull),head+skull)||
      !check(tip+.49,0,max(.02,head-skull),head+skull))return -Infinity;
   return gap;
+}
+
+// If already embedded in a step, allow the body to retract towards the
+// verified standing pose only when no other contact gets worse.
+function retracting(r,at,x,y,base,lean,hip){
+  const before=[],after=[];
+  clearance(r,at,x,y,base,lean,hip,null,before);
+  clearance(r,at,x,y,base,r.lean,r.hip,null,after);
+  return after.every((v,i)=>v<=before[i]+1e-7)&&
+    (after.some((v,i)=>v<before[i])||r.lean<lean&&r.hip>=hip);
 }
 
 // Find a reachable patch to get up under a low overhang. Never warp
@@ -97,7 +116,11 @@ export function tumble(b,p,dt,sample,floor,input={}){
     const next=at(x+dx,y+dy),base=floor.height+b.lift;
     if(!Number.isFinite(next.height)||next.height>base+.14||
        clearance(r,at,x+dx,y+dy,max(base,next.height),r.lean,r.hip)<0)return false;
-    x+=dx;y+=dy;b.lift=max(0,base-next.height);floor=next;
+    // Follow a continuous downhill contact. Treating every millimetre of
+    // descent as free fall resets friction and the get-up solver forever.
+    const drop=base-next.height;
+    const grounded=!b.lift&&b.vy<=0&&drop<=hypot(dx,dy)*1.1+.0001;
+    x+=dx;y+=dy;b.lift=grounded?0:max(0,drop);floor=next;
     return true;
   }
   for(let n=0;n<steps;n++){
@@ -113,7 +136,9 @@ export function tumble(b,p,dt,sample,floor,input={}){
     if(room===-Infinity&&clearance(r,at,x,y,floor.height+b.lift,r.lean,r.hip)<0){
       const dx=normal.x*h*1.8,dy=normal.y*h*1.8,next=at(x+dx,y+dy);
       if(Number.isFinite(next.height)&&abs(next.height-floor.height)<.16){
-        x+=dx;y+=dy;b.lift=max(0,b.lift+floor.height-next.height);floor=next;
+        // Small corrections of an existing overlap are not new falls.
+        if(b.lift>0||b.vy>0)b.lift=max(0,b.lift+floor.height-next.height);
+        x+=dx;y+=dy;floor=next;
         room=clearance(r,at,x,y,floor.height,r.lean,r.hip);
       }
     }
@@ -137,7 +162,13 @@ export function tumble(b,p,dt,sample,floor,input={}){
       r.vx*=drag;r.vy*=drag;
     }else r.contact=0;
     const settled=r.contact>.29&&hypot(r.vx,r.vy)<.6;
-    const clear=settled&&clearance(r,at,x,y,base,0,standingHip)>=0;
+    let clear=settled&&clearance(r,at,x,y,base,0,standingHip)>=0;
+    if(settled&&!clear&&!r.tucked&&r.contact>.5){
+      // Elbows can fold against the chest in a confined landing. Keep
+      // testing shoulders, skull, the floor and the full standing height.
+      r.tucked=true;
+      clear=clearance(r,at,x,y,base,0,standingHip)>=0;
+    }
     if(settled&&!clear&&n===0&&r.contact>=(r.searchAt||0)){
       // In an enclosed passage keep low and let the player crawl out.
       if(input.strength>.1&&Number.isFinite(input.direction)){
@@ -156,10 +187,14 @@ export function tumble(b,p,dt,sample,floor,input={}){
     drive(r,'hip',bent+(crouch-bent)*r.plant,18,h);
     const gap=clearance(r,at,x,y,base+b.lift,r.lean,r.hip);
     // Under an existing overhang allow motion that reduces penetration.
-    if(gap<0&&gap<=room-b.lift){
+    if(gap<0&&gap<=room-b.lift&&!(clear&&room===-Infinity&&r.lean<=lean&&
+       retracting(r,at,x,y,base,lean,hip))){
       // A wall stops the tilt. The hips can still sink against it.
       r.lean=lean;r.leanRate=0;
-      if(clearance(r,at,x,y,base+b.lift,lean,r.hip)<0){r.hip=hip;r.hipRate=0}
+      if(clearance(r,at,x,y,base+b.lift,lean,r.hip)<0&&
+         !(clear&&room===-Infinity&&r.hip>hip&&retracting(r,at,x,y,base,lean,hip))){
+        r.hip=hip;r.hipRate=0;
+      }
     }
     r.recovery=min(r.extension,clamp((r.hip-.57)/(standingHip-.57),0,1),1-r.lean/1.51);
     if(clear&&r.recovery>.992){

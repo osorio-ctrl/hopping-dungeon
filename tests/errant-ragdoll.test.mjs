@@ -120,3 +120,56 @@ test('a ledge changes support during the fall and water takes over immediately a
    assert.equal(b.lift,0);
  }
 });
+
+test('steep ground, terraces and narrow landings release locomotion after a real fall',()=>{
+ const cases=[
+   [Math.PI,(_,y)=>.55*y],
+   [Math.PI/2,(_,y)=>.75*y],
+   [0,(_,y)=>.95*Math.floor(y/.69)],
+   [0,x=>Math.abs(x)>.61?Infinity:0],
+   [2.1,(x,y)=>1.5*(Math.sin(1.5*x)+Math.sin(1.8*y))],
+   [82*.77,(x,y)=>Math.round((.57*Math.cos(x*1.5+82)+.7*Math.sin(1.8*y+82))*3.4)/2]
+ ];
+ for(const fps of [15,30,60,120])for(const [dir,height] of cases){
+   const b={...locomotion(),lift:14,vy:-5},p={...origin,bearing:dir};
+   const sample=scene((x,y)=>({height:height(x,y),terrain:true}));
+   let hit=false;
+   for(let i=0;i<fps*6;i++){
+     advance(b,p,{strength:0,direction:dir},1/fps,sample);
+     if(b.ragdoll)hit=true;
+     else if(hit)break;
+   }
+   assert.ok(hit&&!b.ragdoll&&b.action==='Idle'&&!b.lift,'blocked at '+fps+' Hz on '+height);
+   advance(b,p,{strength:0,direction:dir,jump:true},1/fps,sample);
+   assert.ok(b.vy>0&&b.lift>0);
+ }
+});
+
+test('the last physical pose feeds the equipped, moving pose without a knee or wrist snap',()=>{
+ for(const [height,id,walk,slot] of [[3,'bow',false,false],[3,'sword',true,false],
+   [12,'none',false,true],[12,'bow',true,false],[12,'sword',false,false]]){
+   const p={...origin,bearing:0},b={...locomotion(),lift:height,vy:-1};
+   const step=pose({Matrix4:{fromArray:v=>v}},{getNode:()=>({})},decode(bytes));
+   const sample=scene(x=>({height:slot&&Math.abs(x)>.61?Infinity:0}));
+   const tool={id,x:.18,y:-.06,force:0,guardMix:0,guardAngle:0,pull:0};
+   const dt=1/60;
+   let last,landed;
+   for(let i=0;i<360;i++){
+     // In play, equipment is restored one frame after control returns.
+     p.tool=b.ragdoll?null:tool;
+     advance(b,p,{direction:0,strength:walk?1:0},dt,sample);
+     if(b.action!=='Fall')landed??=i;
+     const joints=step(b.action,0,dt,p,Math.PI/2,b.lift,()=>0,{},null,b).joints;
+     if(last&&(landed!=null||b.ragdoll?.recovery>.5)){
+       for(const [k,v] of Object.entries(joints)){
+         const delta=Math.hypot(...v.map((x,j)=>x-last[k][j]));
+         assert.ok(delta<.13,id+' joint '+k+' moved '+delta+' on frame '+i);
+       }
+     }
+     last=joints;
+     if(i-landed>45)break;
+   }
+   assert.ok(landed>0);
+   assert.equal(b.action,walk?'Walk':'Idle');
+ }
+});

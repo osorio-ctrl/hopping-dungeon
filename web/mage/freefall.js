@@ -76,7 +76,7 @@ export function loosePose(m,world,twist,b,dt,leg,initial,flatten){
  const r=b.ragdoll,space=contactSpace.get(r)??(()=>({lo:-b.lift,hi:Infinity}));
  const upright=smooth((r.recovery-.68)/.31);
  const ids=[11,12,13,23,24,25];
- const neutral=upright?ids.map(i=>m[i].slice()):null;
+ const neutral=upright&&!r.tucked?ids.map(i=>m[i].slice()):null;
  // Swing about the horizontal axis perpendicular to the impact, with
  // zero twist about the body's long axis, even for a diagonal impact.
  twist(m[1],1,r.tilt);twist(m[1],0,r.lean);twist(m[1],1,-r.tilt);
@@ -109,7 +109,7 @@ export function loosePose(m,world,twist,b,dt,leg,initial,flatten){
      }
    }else link.anchor=null;
    if(arm){
-     const rest=add(root,[side*.42,-.71,.02]);
+     const rest=add(root,r.tucked?[-side*.08,-.77,.24]:[side*.42,-.71,.02]);
      const release=target?smooth((root[1]-pad-len+.12)/.44):1;
      target=mix(target??rest,rest,release*r.plant);
    }else{
@@ -132,11 +132,15 @@ export function loosePose(m,world,twist,b,dt,leg,initial,flatten){
    // The end may fit while the bent knee or elbow hits the wall.
    // Re-solve around the same two anchors with the bend tucked inward.
    const solve=pole=>arm?limb(m,world,i,goal,pole,up):leg(i,goal,pole);
-   solve(arm?[side,.62,-.8]:[side*.58,.8,1]);
+   // Once a wall changes the bend plane, keep it until the leg unloads.
+   // Flipping back when the knee just clears the wall jerks the whole leg.
+   const pole=arm?[r.tucked?0:side,.62,-.8]:[side*.58,.8,1];
+   solve(link.fold??pole);
    const [x,y,z]=metres(world(i+1)),q=space(x,z);
    if(y<q.lo+.08||y>q.hi-.08){
      const vertical=y>q.hi-.08?-1:1;
-     solve([-x,vertical*.65,-z]);
+     link.fold=arm?[-x,vertical*.65,-z]:[-side*.52,vertical*.65,1];
+     solve(link.fold);
    }
    if(!arm){
      flatten(i);
@@ -146,5 +150,5 @@ export function loosePose(m,world,twist,b,dt,leg,initial,flatten){
  // Transfer weight once a sole is planted. At an edge a single leg
  // suffices. A missing floor probe must not strand an unloaded actor.
  r.support=!feet||error<.115||r.extension>.28?1:0;
- if(upright)ids.forEach((i,j)=>blend(m[i],neutral[j],upright));
+ if(neutral)ids.forEach((i,j)=>blend(m[i],neutral[j],upright));
 }
