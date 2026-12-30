@@ -14,6 +14,16 @@ import {withinPatch} from './landscape.js';
 // Non-vehicle draws alias the unused axes to the root to keep attribute
 // locations consistent on WebGL and Cesium without padding the plant data.
 const isWater=p=>[4,5,30,32].includes(p.mesh.points[6])||p.name==='displacement'||p.name==='overflow';
+// SPH suppresses its seed surfaces. Draw the three continuous, unpinned
+// water meshes as well, without changing the solver's draw counts or buffers.
+export function deckLayers(model){
+ return model.landscape.flatMap(p=>{
+   const kind=p.mesh.points[6];
+   if(kind===4)return p.roots[5]<0&&p.mesh.indices?[{...p,count:p.mesh.indices.length}]:[];
+   if(kind===5||p.name==='jet'||p.name==='falls')return [];
+   return [p];
+ });
+}
 const layout=motor=>[[3,0],[4,3],[4,7],[4,0],[motor?4:2,4],[3,motor?8:0],[3,motor?11:0]];
 
 export function gardenViewer(gl,model,program,camera,bones){
@@ -39,7 +49,7 @@ export function gardenViewer(gl,model,program,camera,bones){
    gl.bufferData(type,data,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return buf;
  }
  const meshes=new Map(),instances=new Map();
- const batches=model.landscape.map(p=>{
+ const batches=deckLayers(model).map(p=>{
    const {mesh,roots}=p;
    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
    if(!meshes.has(mesh))meshes.set(mesh,buffer(mesh.points,gl.ARRAY_BUFFER,p.dynamic));
@@ -111,7 +121,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
       usage:dynamic?C.BufferUsage.DYNAMIC_DRAW:C.BufferUsage.STATIC_DRAW,typedArray:data}));
    return buffers.get(data);
  }
- const batches=model.landscape.filter(p=>![4,5].includes(p.mesh.points[6])&&!["jet","falls"].includes(p.name)).map(p=>{
+ const batches=deckLayers(model).map(p=>{
    const {mesh,roots}=p;
    const tiles=p.name.startsWith('Barrios')?districts(mesh):null;
    const plant=['trees','grass','understory'].includes(p.name);

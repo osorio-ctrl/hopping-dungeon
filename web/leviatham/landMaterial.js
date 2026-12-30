@@ -4,12 +4,19 @@ import {scarShader} from './scars.js';
 import {foamVolume} from '../water/aeration.js';
 import {openings,glazing} from './glazing.js';
 import {brickwork} from './brickwork.js';
-import {optics} from '../water/coast.js';
+import {bands,optics} from '../water/coast.js';
 // Same surface and botanical materials in WebGL and Cesium. Only the
 // projection and the packing of the articulated spine differ.
 import {count} from './motion.js';
 
 export const attributes={site:0,tone:1,spray:2,base:3,placement:4,carForward:5,carUp:6};
+// Same metre-scale displacement as the ocean's local mesh, in the
+// moving chart. Use its band data directly, without another wave field.
+const swell=bands.map(([u,v,k,omega,a])=>`{
+   vec2 dir=vec2(${u},${v});
+   float phase=dot(dir,site.xz)*${k}-clock*${omega};
+   delta+=vec3(dir*(.1875/${k})*cos(phase),${a}*sin(phase));
+ }`).join('\n');
 export function landVertex(globe){
  return `
  in vec3 site;
@@ -21,7 +28,7 @@ export function landVertex(globe){
  ${globe?`out vec3 deckFromEye;
  uniform vec4 course;
  uniform vec3 centres[${count}],tangents[${count}],dorsals[${count}];
- uniform float clock;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
+ uniform float clock,deckAltitude;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
  uniform sampler2D waterTile;
  out vec3 tint,chart,surfaceView;
  out vec4 detail;
@@ -83,6 +90,19 @@ export function landVertex(globe){
    mat3 frame=mat3(dir,cross(lateral,dir),lateral);
    vec3 origin=bone[3].xyz,cam=eye;`}
    vec3 world=kind>=30?p:origin+frame*vec3(p.x-x,p.yz);
+   if(kind==4){
+     vec3 eyeOffset=transpose(frame)*(cam-world);
+     float d=length(eyeOffset.xz);
+     if(d<58.&&abs(eyeOffset.y)<110.){
+       vec3 delta=vec3(0.);
+       ${swell}
+       vec3 shift=delta.xzy*(1.-smoothstep(15.,58.,d))*(1.-smoothstep(55.,110.,abs(eyeOffset.y)));
+       chart+=shift;
+       world+=frame*shift;
+     }
+     // Clip per fragment so a pitching whale can be partly submerged.
+     detail.z=${globe?'deckAltitude+(basis*world).z':'world.y'};
+   }
    if(kind==31){
      offset=spray.yz;
      detail.yz=sign(offset);
@@ -147,7 +167,7 @@ export function landFragment(globe){
      }
      ${globe?openings:''}
    }else if(kind==4){
-     if(detail.z<.02)discard;
+     if(detail.z<0.)discard;
      col=coastSurface(chart.xz*.013,clock,vec3(0,1,0),V,sun,2.8,vec3(.52,.67,.6),.31*(1.-smoothstep(.02,.65,detail.w)),1.);
    }else if(kind==5){
      vec2 uv=vec2(detail.x*1.3,detail.y*1.5-clock*.64);

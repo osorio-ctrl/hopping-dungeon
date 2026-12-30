@@ -296,7 +296,7 @@ export function worldBoss(C,scene,water,env){
  const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
  const centres=vectors(),tangents=vectors(),dorsals=vectors();
  const localSpine=new Float32Array(count*16);
- let drawFluid=false;
+ let drawFluid=false,deckOpacity=1,boardingPoint;
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
  let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
@@ -398,7 +398,7 @@ export function worldBoss(C,scene,water,env){
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },
    // Both spectator and rider need the final camera after combat shake.
-   drawWater(){if(drawFluid)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,!!rider)},
+   drawWater(){if(drawFluid)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,!!rider,deckOpacity)},
    draw(player,dt){
      rider=player?.deck;
      drawFluid=false;ink.hide();boss.spine=null;
@@ -431,7 +431,7 @@ export function worldBoss(C,scene,water,env){
        });
        cmd=buffers(C,scene,model,{
          ...model.damage.mask.uniforms,
-         combatGlow:()=>glow,dissolve:()=>active?.dissolve||0,mantle:()=>active?.id==='ram'?active.charge:0,whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
+         combatGlow:()=>glow,dissolve:()=>active?.dissolve||0,mantle:()=>active?.id==='ram'?active.charge:0,whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,deckAltitude:()=>boss.pose.z,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
      }
      if(boss.wound)sheet.sync(boss.wound);
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
@@ -474,7 +474,9 @@ export function worldBoss(C,scene,water,env){
        boss.traffic=cmd.gardens.cars?.stats;
        boss.cars=cmd.gardens.cars?.cars;
        boss.hydraulics=cmd.gardens.flow.stats;
-       boss.hydraulics.street=cmd.gardens.flow.deck.visit(rider,boss.streets,dt);
+       // The same river stays visible while travelling on the whale.
+       // Keep bulk physics for impacts, but skip the passenger SPH refinement.
+       boss.hydraulics.surfaceParticles=0;
      }
      for(let i=0;i<count;i++){
        C.Cartesian3.fromArray(spine,i*16,tangents[i]);
@@ -484,7 +486,6 @@ export function worldBoss(C,scene,water,env){
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
      boss.chart=cmd.modelMatrix;
      effects.draw(active,p,boss.chart,arena,wave,env.cinema);
-     drawFluid=!!rider||range<56000&&!(active?.dissolve>.56);
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
@@ -505,7 +506,20 @@ export function worldBoss(C,scene,water,env){
      if(player)C.Cartesian3.fromDegrees(player.lon,player.lat,(player.walkZ??0)+1.4,C.Ellipsoid.WGS84,target);
      else C.Cartesian3.clone(scene.camera.positionWC,target);
      C.Matrix4.multiplyByPoint(inverse,target,target);
-     gazeAt(wave,toWhaleFrame(target,course),offsets,wasVisible?dt:Infinity);
+     const observer=toWhaleFrame(target,course);
+     gazeAt(wave,observer,offsets,wasVisible?dt:Infinity);
+     // Only boarding switches off deck drops. Keep them off until the
+     // player clears the local SPH region, regardless of the camera zoom.
+     if(rider)boardingPoint=rider;
+     else if(boardingPoint){
+       const {x,y,z}=boardingPoint;
+       const [a,b,d]=streetFrame(spine,x,y,z).pos;
+       if(!player||Math.hypot(observer[0]-a,observer[1]-b,observer[2]-d)>=128)boardingPoint=null;
+     }
+     deckOpacity=wasVisible?Math.max(0,Math.min(1,deckOpacity+(boardingPoint?-1:1)*dt*3)):Number(!boardingPoint);
+     if(boss.hydraulics)boss.hydraulics.deckOpacity=deckOpacity;
+     drawFluid=(!!rider||range<56000&&!(active?.dissolve>.56))&&
+       (deckOpacity>0||cmd.gardens.flow.parts.length>0);
      C.Cartesian4.fromArray(offsets,0,gaze);
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};

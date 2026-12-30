@@ -9,6 +9,9 @@ import {escort} from '../web/leviatham/escort.js';
 import {deckSPH} from '../web/leviatham/deckSPH.js';
 import {migratingSpine} from '../web/leviatham/motion.js';
 
+import {deckLayers} from '../web/leviatham/landRenderer.js';
+import {deckDrops} from '../web/leviatham/inkSurface.js';
+
 const requested=[];
 const model=build(await loadDorsal(path=>{
  requested.push(path);
@@ -79,4 +82,33 @@ test('the same Earth terrain model follows its measured guide, independently of 
  const flat=await earthBed(name=>name.endsWith('.bin')
    ?new Response(new Uint8Array(readFileSync('web/'+name).length)).body:read(name));
  assert.ok(Math.abs(flat(4100,1060)-sample(4100,1060))>.01);
+});
+
+test('the two cameras reuse the actual wet meshes while SPH keeps its original seeds',()=>{
+ const sim=deckSPH(model);
+ const sheets=deckLayers(model).filter(p=>p.mesh.points[6]===4);
+ assert.equal(sheets.length,3);
+ for(const p of sheets){
+   assert.match(p.name,/^(Manantial|Lago|WATER)/);
+   const seed=model.landscape.find(q=>q.mesh===p.mesh);
+   assert.equal(seed.count,0);
+   assert.equal(p.count,seed.mesh.indices.length);
+   assert.ok(p.count>0);
+ }
+ assert.ok(sim.water.initial>1000);
+});
+test('boarding hides only the deck draw packet, not sea spray, pressure jets or physics',()=>{
+ const sim=deckSPH(model);
+ sim.update(1/60,migratingSpine()(1,0),{z:6800,pitch:0},[0,0],()=>{});
+ const course={x:0,y:1};
+ const spray=['pressure','tidal'].map(stream=>({stream,x:1,y:500,z:1,u:0,v:0,w:0,m3:10}));
+ const pack=()=>sim.pack(course,spray);
+ const original=pack().slice(),end=sim.end;
+ assert.ok(end>0);
+ assert.equal(original.length,end+10);
+ const half=deckDrops(pack(),end,.5);
+ assert.equal(half[3],original[3]*.5);
+ assert.deepEqual(half.subarray(end),original.subarray(end));
+ assert.deepEqual(deckDrops(pack(),end,0),original.subarray(end));
+ assert.deepEqual(deckDrops(pack(),end,1),original);
 });

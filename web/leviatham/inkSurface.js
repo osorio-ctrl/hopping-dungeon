@@ -4,6 +4,11 @@ const lens=compose(`
 float readSceneDepth(highp sampler2D source,vec2 uv){return texture(source,uv).r;}
 vec4 sceneEye(vec2 uv,float depth){return czm_windowToEyeCoordinates(uv*czm_viewport.zw,depth);}
 `);
+export function deckDrops(data,end,amount){
+ if(amount<=0)return data.subarray(end);
+ if(amount<1)for(let i=3;i<end;i+=5)data[i]*=amount;
+ return data;
+}
 export function inkSurface(C,scene){
  const {context,camera}=scene;
  const localEye=new C.Matrix4(),projection=new C.Matrix4(),texelSize=new C.Cartesian2();
@@ -44,10 +49,13 @@ export function inkSurface(C,scene){
    }
  }
  function hide(){if(stage)stage.enabled=false}
- function draw(flow,course,matrix,onDeck=false){
+ function draw(flow,course,matrix,onDeck=false,deckOpacity=1){
    if(scene.diveDepth){hide();return}
    street=onDeck?1:0;
    let data=flow.deck.pack(course,flow.parts,flow.remainder);
+   // pack() returns transient draw data. Leave the displaced ocean and
+   // pressure jets after deck.end intact, even when the passenger boards.
+   data=deckDrops(data,flow.deck.end,deckOpacity);
    C.Matrix4.multiply(camera.viewMatrix,matrix,localEye);
    C.Matrix4.clone(camera.frustum.projectionMatrix,projection);
 
