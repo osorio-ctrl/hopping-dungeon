@@ -1,6 +1,6 @@
 import {restraint} from './fauna/contact.js';
 import {playTools} from './mage/play-tools.js';
-import {chase,cameraTravel} from './mage/camera.js';
+import {chase,cameraTravel,minTilt,orbitCamera,swimPitch} from './mage/camera.js';
 import {floorMap} from './leviatham/floorMap.js';
 import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
@@ -15,7 +15,6 @@ import {migration,nextPassage} from './leviatham/migration.js';
 import {worldBoss,followPose} from './leviatham/world.js';
 import {depthAt,buoyancy} from './anywater/depth.js';
 import {seabed} from './anywater/bed.js';
-import {orbitCamera} from './mage/camera.js';
 import {species,worldScale} from './fauna/species.js';
 import {shift} from './fauna/ecology.js';
 import {wildlife} from './fauna/system.js';
@@ -309,7 +308,7 @@ async function boot(){
     }
     state.heading-=dx*.006;
     if((dx||dy)&&dome.ui.rotate(dy))return;
-    state.tilt=state.map||state.range>playRange?clamp(state.tilt+dy*.23,-89.95,89.95):clamp(state.tilt+dy*.14,5,38);
+    state.tilt=state.map||state.range>playRange?clamp(state.tilt+dy*.23,-89.95,89.95):clamp(state.tilt+dy*.14,minTilt,38);
   }
   function unboard(){
     if(!state.deck)return;
@@ -380,7 +379,7 @@ async function boot(){
     const surfaceAim=state.body.swimming?clamp(1-(state.body.depth||0)/2,0,1):0;
     const pitch=state.tilt*rad*(1-aim)+aim*clamp(.084-(tool?.pitch||0),-.53+.50*surfaceAim,.55);
     const distance=state.range+(6.45-state.range)*aim;
-    const view=chase(followRig,dt,yaw,pitch,distance,blocked,aim>0);
+    const view=chase(followRig,dt,yaw,pitch,distance,blocked,aim>0,state.body.swimming?state.body.depth:0);
     // Test the shoulder offset as well as the centre ray near door frames.
     if(aim){
       const s=Math.sin(view.heading),c=Math.cos(view.heading);
@@ -695,7 +694,7 @@ async function boot(){
   window.addEventListener('blur',pauseInput);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseInput()});
   function move(dt){
-    rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowup','arrowdown')*dt*140);
+    rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowdown','arrowup')*dt*140);
     const input=pad.read(),x=axis('d','a')+input.x,y=axis('w','s')+input.y;
     if(!state.map&&state.range<=playRange){
       if(state.dead)return false;
@@ -790,6 +789,10 @@ async function boot(){
       }
       if(state.deck.visit)directory();
       deckCamera(C,camera,boss,state,state.tilt*rad);
+      if(state.follow&&state.follow.lookPitch<state.follow.pitch){
+        camera.lookUp(state.follow.pitch-state.follow.lookPitch);
+        state.aimView.pitch=state.follow.lookPitch;
+      }
     }
     observe();
     $('showcase').hidden=!boss.tracking||!boss.previewing;
@@ -861,13 +864,13 @@ async function boot(){
       if(range<=3000){
         C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,0),C.Ellipsoid.WGS84,frame);
         const inside=!state.map&&passage(field.cuts,state,surface,state.walkZ);
-        const immersed=!state.map&&state.body.swimming&&(state.body.depth||0)>0;
+        const depth=!state.map&&state.body.swimming?state.body.depth||0:0;
         const zoomRange=state.follow?.range??range;
-        const span=immersed?zoomRange+(Math.min(zoomRange,8)-zoomRange)*clamp(state.body.depth*.45,0,1):zoomRange;
-        const divePitch=immersed?pitch+(Math.min(pitch,Math.max(.03,(state.body.depth-1.85)/span))-pitch)*clamp(state.body.depth*.65,0,1):pitch;
+        const divePitch=swimPitch(pitch,zoomRange,depth);
+        const lookPitch=Math.min(divePitch,state.follow?.lookPitch??divePitch);
         // A terrain tile can replace a provisional height by hundreds of metres.
         if(Math.abs(target-rig.pivot)>7)rig={map:state.map};
-        const shot=orbitCamera(rig,dt,target,span,divePitch,eyeProbe,!!inside);
+        const shot=orbitCamera(rig,dt,target,zoomRange,divePitch,eyeProbe,!!inside,depth,lookPitch);
         camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,shot.pivot),
           new C.HeadingPitchRange(heading,-shot.angle,shot.range));
         if(shot.look)camera.lookUp(shot.look);

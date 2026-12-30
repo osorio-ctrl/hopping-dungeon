@@ -10,12 +10,25 @@ function follow(s,key,goal,dt,w){
   return s[key]=goal+(x+b*dt)*decay;
 }
 
-export function orbitCamera(s,dt,height,range,pitch,probe,inside=false){
+export const minTilt=-85
+const minPitch=minTilt*Math.PI/180
+
+// Depth constrains the eye's rise toward the surface, never the wheel radius.
+export function swimPitch(pitch,range,depth){
+  if(!(depth>0)||pitch<=0)return pitch
+  const limit=Math.max(.03,(depth-1.85)/range)
+  return pitch+(Math.min(pitch,limit)-pitch)*clamp(depth*.65,0,1)
+}
+
+export function orbitCamera(s,dt,height,range,pitch,probe,inside=false,depth=0,lookPitch=pitch){
   const pivot=follow(s,'pivot',height,dt,9);
   // Approach the shoulder when looking up. Preserve the requested view angle
   // even when the eye cannot orbit below the ground.
-  const up=Math.max(0,-Math.sin(pitch));
-  const shoulder=up*up;
+  const up=Math.max(0,-Math.sin(lookPitch));
+  // Below the surface the camera can orbit under the swimmer. Blend out
+  // the land shoulder offset while descending, keeping the full zoom arc.
+  const submerged=clamp(depth/2,0,1);
+  const shoulder=up*up*(1-submerged);
   let span=range*Math.cos(pitch)/(1+6*shoulder)+3.25*shoulder;
   const requested=span;
   let room=probe(span,pivot);
@@ -32,7 +45,8 @@ export function orbitCamera(s,dt,height,range,pitch,probe,inside=false){
   if(boom>span/requested){s.boom=span/requested;s.boomVelocity=0}
   if(s.boom<1||room.solid){span=requested*s.boom;room=probe(span,pivot)}
   const bottom=room.height+.38,top=Math.max(bottom,(room.ceiling??Infinity)-.28);
-  const ideal=pivot+span*Math.max(-1,Math.tan(pitch));
+  const tangent=Math.tan(pitch);
+  const ideal=pivot+span*(tangent+(1-submerged)*Math.max(0,-1-tangent));
   // Start lifting before hard contact. Let the correction decay separately so
   // a receding ridge or a refined tile cannot drop the camera in one frame.
   const cushion=follow(s,'floor',bottom+.32,dt,11);
@@ -48,13 +62,19 @@ export function orbitCamera(s,dt,height,range,pitch,probe,inside=false){
   // Blend in the extra look rotation, avoiding a discontinuity at horizontal
   // when there is a hillside behind the player.
   const t=clamp(up/.16,0,1);
-  return {pivot,range:Math.hypot(eye-pivot,span),angle,look:t*t*(3-2*t)*Math.max(0,angle-pitch)};
+  return {pivot,range:Math.hypot(eye-pivot,span),angle,look:t*t*(3-2*t)*Math.max(0,angle-lookPitch)};
 }
 
 // Stay on the requested orbit. A passing occluder must not start an
 // orbit search or forcibly zoom the player in and out every few frames.
-export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false){
- const pitch=clamp(tilt,aiming?-.56:.085,.76);
+export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false,depth=0){
+ // Keep the view direction independent from the collision-corrected arm.
+ // On land an upward drag puts the eye near the ground, then tilts the
+ // lens. In water the arm can follow the full requested angle.
+ const wanted=clamp(tilt,minPitch,.76);
+ const gaze=follow(rig,'gaze',wanted,dt,19);
+ const floorAngle=aiming?-.56:-.06;
+ const pitch=Math.max(wanted,floorAngle+(minPitch-floorAngle)*clamp(depth/2,0,1));
  const length=Math.min(20,distance),step=rig.city ? .42 : .51;
  function trace(yaw,angle,radius){
    const s=-Math.sin(yaw)*Math.cos(angle),c=-Math.cos(yaw)*Math.cos(angle),z=Math.sin(angle);
@@ -119,7 +139,7 @@ export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false){
  if(Math.abs(rig.side)<.001&&!rig.detour){rig.side=rig.sideVelocity=0}
  follow(rig,'lift',rig.liftGoal||0,dt,rig.liftGoal>rig.lift?10:5);
  if(!rig.liftGoal&&rig.lift<.0002)rig.lift=rig.liftVelocity=0;
- const angle=clamp(follow(rig,'pitch',pitch,dt,19)+rig.lift,-.56,.83);
+ const angle=clamp(follow(rig,'pitch',pitch,dt,19)+rig.lift,minPitch,.83);
  // A short traversal through a tree uses the existing silhouette. Walls
  // at the actual eye still take priority over damping.
  const direct=rig.contact;
@@ -137,7 +157,8 @@ export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false){
      rig.arm=Math.min(rig.arm,direct);
  }
  rig.retracted=rig.arm<distance-.06;
- return {heading:heading+rig.side,pitch:angle,range:rig.arm};
+ return {heading:heading+rig.side,pitch:angle,range:rig.arm,
+   lookPitch:gaze<0&&!aiming?Math.min(gaze,angle):angle};
 }
 
 // Keep both travel endpoints in world coordinates. The scout and the player
