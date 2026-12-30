@@ -3,6 +3,7 @@ import {courseVector} from './footing.js';
 import {evade,guarded} from '../fauna/attacks.js';
 import {add,unit,forward} from '../mage/weapons.js';
 import {escort} from './escort.js';
+import {aperture,apertureX} from './jaw.js';
 
 export const arsenal=[
  ['beam','Rayo del abismo',3,5],['ram','Embestida celestial',2.6,3.4],
@@ -192,6 +193,17 @@ export function travel(e,p,a,dt,env){
  const at=geo(e.run?.at||p,e.recoil);
  e.offset=local(p,at);
  Object.assign(p,at);
+ if(a?.id==='beam'&&env?.surface){
+   // Leave room for the open lower lip. Water can be crossed, only
+   // solid ground (or the seabed) should make the head tilt upwards.
+   const reach=7000-apertureX;
+   const ahead=geo(p,a.opening?.center||forward(p.heading,p.pitch).map(v=>v*reach));
+   const floor=bottom(surface(env,ahead));
+   const safe=Math.asin(clamp((floor+1340-p.z)/reach,.94));
+   const lift=max(0,safe-p.pitch)*smooth(a.time/1.2)*(1-smooth((a.age-a.duration)/1.5));
+   a.clearance=(a.clearance||0)+clamp(lift-(a.clearance||0),dt*.8);
+   p.pitch=min(1.4,p.pitch+a.clearance);
+ }
  recordHelm(e,p,a,dt,heading,pitch);
 }
 function bone(p,s,n){
@@ -226,8 +238,9 @@ function strike(e,q,kind,power,preview,env){
 }
 export function resolve(a,p,s,player,dt=.016,env={}){
  const {id,age:u,arena:e,preview}=a,live=preview?null:player;
- const head=bone(p,s,0),jaw=courseVector(p,[s[4],s[5],s[6]]);
- const mouth=add(head,jaw,-218-120*a.jaw);
+ const head=bone(p,s,0);
+ const opening=a.opening=aperture(p,s,a.jaw);
+ const mouth=opening.center;
  a.mouth=geo(p,mouth);
  if(id!=='veil')warn(live,-u,a.wind,a.mouth,a.name);
  if(!a.charging){a.charging=true;e.events.push({sound:'charge',at:a.mouth,power:1})}
@@ -238,7 +251,7 @@ export function resolve(a,p,s,player,dt=.016,env={}){
    summon(a,p,env);
  }
  if(id==='beam'&&a.strength>0){
-   const desired=unit(local(a.mouth,a.target)),front=forward(p.heading,p.pitch);
+   const desired=unit(local(a.mouth,a.target)),front=opening.direction;
    // A finite steering speed gives a lateral dodge time to clear the core.
    const aim=dot(desired,front)>.47?desired:front;
    const prev=a.direction||front;
@@ -260,10 +273,11 @@ export function resolve(a,p,s,player,dt=.016,env={}){
      range=hi;end=true;break;
    }
    const q=at(range),last=local(p,q);
-   a.beam={from:mouth,to:last,end};
+   const radius=opening.radius;
+   a.beam={from:mouth,to:last,end,radius};
    if(live){
      const v=local(p,actor(live));
-     if(distance(v,mouth,last)<112*a.strength||a.lastBeam&&distance(v,local(p,a.lastBeam),last)<95)
+     if(distance(v,mouth,last)<radius||a.lastBeam&&distance(v,local(p,a.lastBeam),last)<radius)
        hit(e,live,a.mouth,.36,env);
    }
    a.lastBeam=q;

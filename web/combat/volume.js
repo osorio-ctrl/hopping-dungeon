@@ -1,4 +1,5 @@
 import {anatomy} from '../fauna/anatomy.js';
+import {lipHeight} from '../leviatham/body.js';
 // Rest-space lattice. The CPU and the three renderers use the same bit address.
 // One RGBA8 texel stores a column of 32 cells. Only wounds go into saved games.
 const clamp=(v,n)=>Math.max(0,Math.min(n-1,Math.floor(v)));
@@ -16,7 +17,7 @@ export function volume(step,origin,width=32,depth=32){
     counts[part]=(counts[part]||0)+1;
   }
   // Fill between opposing surfaces of the same body part, never across limbs.
-  function fill(axis,maxGap){
+  function fill(axis,maxGap,jointAt){
     const bins=new Map(),stride=[1,width,width*depth][axis],name='xyz'[axis];
     for(const c of cells.values()){
       const k=c.id-stride*Math.floor((c[name]-origin[axis])/step);
@@ -30,7 +31,7 @@ export function volume(step,origin,width=32,depth=32){
       const p=[a.x,a.y,a.z];
       for(let j=a.id+stride;j<b.id;j+=stride){
         p[axis]+=step;
-        put(...p,a.joint,a.part,a.color);
+        put(...p,jointAt?jointAt(a,b,p):a.joint,a.part,a.color);
       }
     }
   }
@@ -107,9 +108,11 @@ export function leviathamGrid(model){
     for(let i=0;i<v.length;i+=18){
       if(Math.abs(v[i+17])>1.5)continue;
       const x=v[i],z=v[i+1],y=v[i+2];
-      grid.put(x,y,z,0,x>10700?'tail':Math.abs(y)>1520?'fin':'body',layer===4?0xec3054:0x41728b);
+      grid.put(x,y,z,v[i+16]===-2?-2:0,x>10700?'tail':Math.abs(y)>1520?'fin':'body',layer===4?0xec3054:0x41728b);
     }
   }
-  grid.fill(2,2500);
+  // Interior cells above the seam belong to the skull, even when the
+  // ventral surface at the bottom of their column is a moving mandible.
+  grid.fill(2,2500,(a,b,p)=>a.joint===-2&&p[2]>=lipHeight(p[0])?0:a.joint);
   return grid.finish([4320,64,-390]);
 }

@@ -22,6 +22,11 @@ export function random(seed){
  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
 }
 const {abs,sin,cos,PI,round,sqrt}=Math;
+const lip=x=>-.06-.20*sin(Math.min(PI,x/920))+.12*Math.max(0,(x-2340)/650);
+export function lipHeight(x){
+ const [,h,c]=section(x);
+ return c+h*lip(x);
+}
 export function whale(g){
  const {box,beam}=g,r=random(3701);
  const bone=[0xabbfbb,0xd6e1cd,0x859eab,0xdaf2df,0xb3d0c9],ink=0x101a32;
@@ -32,7 +37,6 @@ export function whale(g){
  g.layer=1;
  // Interlocking hollow courses. Each course reaches the inner edge
  // of its neighbours, including the steep drop at the throat.
- const lip=x=>-.06-.20*sin(Math.min(PI,x/920))+.12*Math.max(0,(x-2340)/650);
  for(let x=36;x<13590;x+=72){
    const [w,h,c]=section(x),n=Math.ceil(h/54),step=h/n;
    for(let i=-n;i<=n;i++){
@@ -42,6 +46,7 @@ export function whale(g){
         surface(x-72,y),surface(x+72,y)));
      let col=v<-.42?pick([0x81aabd,0x84adbc,0xa9cdda]):v>.49?pick(skin):pick([0x3c7495,0x437997,0x41728b,0x34617c]);
      if(x<2970&&abs(v-lip(x))<.045)col=ink;
+     g.lower=x<3180&&v<lip(x);
      for(const s of [-1,1]){
        box(x,y,s*(z+inner)*.5,74,step+2,z-inner+5,col);
        if(r()<.085&&v>.04)box(x,y,s*(z+7),25+r()*36,15+r()*30,23,0x95d7e1,.32);
@@ -54,10 +59,12 @@ export function whale(g){
    for(let i=0;i<=86;i++){
      const t=i/86,x=107+t*(6210-abs(j)*123),[w,h,c]=section(x);
      const a=j*.082*(1-.32*t),p=[x,c-(h+17)*cos(a),(w+17)*sin(a)];
+     g.lower=x<3250;
      if(prev)beam(prev,p,18+22*sin(t*PI),29,j%3===0?0xb8eeee:0xb0ccd7,.33);
      prev=p;
    }
  }
+ g.lower=false;
  for(let i=0;i<15;i++){
    const x=9890+36*i,h=36+i*13;
    box(x,deck(x)-12+h/2,-section(x)[0]*.49,52,h,72,0x315e77);

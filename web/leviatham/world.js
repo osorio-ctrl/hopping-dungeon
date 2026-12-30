@@ -17,6 +17,7 @@ import {gardenGlobe} from './landRenderer.js';
 import {gazeAt,moveIris,toWhaleFrame} from './gaze.js';
 import {migratingSpine,count} from './motion.js';
 import {organs,fins,lighting} from './appearance.js';
+import {jawShader,jawPoint} from './jaw.js';
 import {shadeHeader,shadeSource,shadeMap} from '../mage/shadows.js';
 import {loadDorsal} from './dorsal.js';
 import {build} from './geometry.js';
@@ -66,10 +67,7 @@ void main(){
  vec3 p=center+.5*basis*corner;
  ${moveIris}
  ${organs}
- if(layer<14&&layer!=6){
-   float gape=combatGlow.x*(1.-smoothstep(0.,2350.,center.x))*smoothstep(30.,190.,-center.y);
-   p.y-=920.*gape;p.x+=164.*gape;
- }
+ ${jawShader}
  float x=clamp(attach.x<0.?p.x:attach.x,0.,14400.);
  int n=min(${count-2},int(x*.005));
  float f=x*.005-float(n);
@@ -271,10 +269,13 @@ function buffers(C,scene,model,uniformMap){
 }
 export function followPose(p,aspect){
  const heading=p.viewHeading??(p.heading-(p.yaw||0)*.72+2.13);
- const r=Math.min(47000,Math.max(16900,16500/aspect,7800*aspect));
+ const zoom=p.beamView||0;
+ const r=Math.min(47000,Math.max(16900,16500/aspect,7800*aspect))*(1-.45*zoom);
  const look=p.focus||p;
  const [lon,lat]=destination(look.lon,look.lat,heading+Math.PI,r);
- const altitude=p.z+Math.min(r*.24,960+Math.max(0,p.z+1950)*.63);
+ const wide=p.z+Math.min(r*.24,960+Math.max(0,p.z+1950)*.63);
+ const elevation=Math.min(980,Math.max(0,look.z)*.8)+Math.min(310,Math.max(0,-look.z)*.3);
+ const altitude=wide+zoom*(look.z+elevation-wide);
  const aim=look.z-110;
  return {lon,lat,heading,altitude,pitch:Math.atan2(aim-altitude,r)};
 }
@@ -300,6 +301,10 @@ export function worldBoss(C,scene,water,env){
  let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
  function attach(spine,p){
    bindBody(boss,grid,p,1,cell=>{
+     if(cell.joint===-2&&glow.x>0){
+       const [x,y]=jawPoint(cell.x,cell.z,glow.x);
+       return courseVector(p,streetFrame(spine,x,y,cell.y).pos);
+     }
      const index=Math.max(0,Math.min(72,Math.round(cell.x/200))),i=index*16;
      const column=k=>spine[i+12+k]+spine[i+k]*(cell.x-index*200)+spine[i+4+k]*cell.z+spine[i+8+k]*cell.y;
      const x=column(0),y=column(1),z=column(2),back=x*course.w+y*course.z;
@@ -367,6 +372,15 @@ export function worldBoss(C,scene,water,env){
        p.viewHeading=a.baseHeading+(a.id==='beam'?1.34:2.13);
        if(arena.run)arena.run.viewHeading=p.viewHeading;
        if(k)p.focus=geo(p,[...offset(p,a.target).map(x=>x*k),(a.target.z-p.z)*k]);
+       if(a.id==='beam'&&a.mouth){
+         // Frame the moving muzzle and the first stretch of the shot.
+         // Blend back to the migration camera as the charge fades.
+         const dir=a.direction||a.opening.direction;
+         const focus=geo(a.mouth,dir.map(v=>v*1800));
+         p.beamView=a.charge;
+         const delta=[...offset(p.focus,focus),focus.z-p.focus.z];
+         p.focus=geo(p.focus,delta.map(v=>v*a.charge));
+       }
      }
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },

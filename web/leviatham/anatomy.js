@@ -1,4 +1,4 @@
-import {section} from './body.js';
+import {section,lipHeight,surface} from './body.js';
 
 // Voxel lobes and tapered ducts. All dimensions are in the resting spine frame.
 // Layers 2–5 allow the camera to look through the near half of the rib cage.
@@ -19,7 +19,11 @@ export function anatomy(g){
  g.group('02 · Cráneo y mandíbulas');
  for(const s of sides){
    duct([[140,-100,0],[830,40,s*320],[2200,294,s*630],[2670,435,s*660],[3180,503,s*280]],167,ivory);
-   duct([[142,-192,0],[380,-220,s*640],[850,-300,s*880],[1740,-337,s*1110],[2610,-171,s*1200],[2900,48,s*1010]],124,ivory);
+   duct([[2690,315,s*1110],[2900,48,s*1010]],145,ivory);
+   box(2900,48,s*1010,212,184,188,joint);
+   g.lower=true;
+   duct([[142,-226,0],[380,-257,s*640],[850,-334,s*880],[1740,-384,s*1110],[2610,-196,s*1200],[2900,48,s*1010]],124,ivory);
+   g.lower=false;
    duct([[2420,320,s*620],[2690,315,s*1110],[3090,104,s*750],[3220,450,0]],140,ivory);
    duct([[2940,221,s*540],[3170,453,s*410],[3430,590,0]],220,ivory);
  }
@@ -60,10 +64,24 @@ export function anatomy(g){
  }
  g.layer=3;
  g.group('03 · Lengua y barbas');
- lobe(1630,-340,0,1210,209,655,0xab607f);
+ // Both oral surfaces close along the same seam as the mantle. The
+ // tongue and floor rotate together, the palate and baleen stay above.
+ g.lower=true;
+ lobe(1630,-474,0,1180,197,655,0xab607f);
+ for(let x=36;x<2860;x+=72){
+   const y=lipHeight(x),w=surface(x,y);
+   const span=h=>1.99*Math.min(surface(x-38,y),surface(x-38,y+h),surface(x+38,y),surface(x+38,y+h));
+   g.lower=true;
+   box(x,y-34,0,76,68,span(-68),0x673a58);
+   g.lower=false;
+   box(x,y+34,0,76,68,span(68),0x4c3753);
+   if(x>=324)for(const s of sides)box(x,y+13,s*w*.718,78,82,128,0x925b71);
+ }
  for(const s of sides)for(let k=0;k<57;k++){
-   const x=430+36*k;
-   box(x,-113,s*(section(x)[0]*.697),21,171+78*sin(k/18),78,0xd9c7a0);
+   const x=430+36*k,y=lipHeight(x),z=s*surface(x,y)*.718;
+   const h=145+96*sin(k/18);
+   box(x,y+14-h*.5,z,23,h,76,0xd9c7a0);
+   box(x,y+17-h,z-s*7,15,34,48,ivory);
  }
  g.group('03 · Encéfalo, médula y oído interno');
  for(const s of sides){

@@ -50,20 +50,34 @@ export function paint(a,e,p,wave,tube,segment){
    tube(series(37,u=>radial(q,x,y,2*PI*u,r)),width,mode,gain,5,phase);
  }
  function jet(from,to,r,f){
-   const d=add(to,from,-1),[x,y]=axes(unit(d));
-   const mid=series(18,u=>add(from,d,u));
-   tube(mid,r*.49,0,f,12);tube(mid,r*1.23,1,f,16);tube(mid,r*2.8,4,f,12);
-   for(let j=0;j<4;j++){
-     const path=series(37,(u,i)=>radial(add(from,d,u),x,y,j*1.57+u*16-t*6+sin(i*2+t*11)*.27,r*(1.28+.35*sin(i*43-j+t*9))));
-     tube(path,r*(j%2?.062:.1),0,.8*f,4);
+   const d=add(to,from,-1),length=Math.hypot(...d);
+   if(length<1||r<1||f<.005)return;
+   const axis=unit(d),[x,y]=axes(axis);
+   // Reserve the first vertices for a depth-writing, capped cylinder.
+   // A player looking straight into the attack must see a solid disc.
+   const mid=series(25,u=>add(from,d,u));
+   const cap=min(.5,length*.002);
+   tube([add(from,axis,-cap),...mid,add(to,axis,cap)],[0,...mid.map(()=>r),0],6,f,32);
+   const throat=a.opening.throat;
+   if(throat){
+     const base=[...throat.map(s=>s.center),from];
+     const widths=[...throat.map((s,i)=>s.radius*(i===0?0:.88)),r];
+     tube(base,widths,6,f,32);
+     tube(base,widths.map(w=>w*1.13),1,f,24);
    }
-   for(let j=0;j<5;j++)ring(add(from,d,(j*.2+t*.94)%1),r*2.35,14,unit(d),1,f);
+   tube(mid,r*1.025,1,.58*f,32);tube(mid,r*1.24,4,f,24);
+   for(let j=0;j<4;j++){
+     const path=series(55,(u,i)=>radial(add(from,d,u),x,y,j*1.57+u*length*.0011-t*6+sin(i*2+t*11)*.13,r*(1.08+.055*sin(i*43-j+t*9))));
+     tube(path,r*(j%2?.024:.044),0,.8*f,5);
+   }
+   for(let j=0;j<5;j++)ring(add(from,d,(j*.2+t*.94)%1),r*1.16,r*.034,axis,1,f);
  }
  if(a?.mouth){
-   const q=local(p,a.mouth),k=a.charge,f=a.strength;
-   const dir=courseVector(p,[-1,0,0]),[x,y]=axes(dir);
+   const q=a.opening.center,k=a.charge,f=a.strength;
+   const dir=a.opening.direction,[x,y]=axes(dir);
+   if(a.beam)jet(a.beam.from,a.beam.to,a.beam.radius,f);
    if(a.id==='beam'||a.id==='legion'||a.id==='cry'){
-     const r=k*(450+40*sin(t*17))*(1-.48*f);
+     const r=k*(450+40*sin(t*17))*(1-(a.id==='beam'?.94:.48)*f);
      if(r>1){
        const ball=series(21,u=>add(q,dir,r*(2*u-1)));
        const radii=series(21,u=>max(1,r*Math.sqrt(4*u*(1-u))));
@@ -81,7 +95,6 @@ export function paint(a,e,p,wave,tube,segment){
      }
      if(a.id==='cry')for(let i=0;i<3;i++)ring(q,7500*((i/3+t*.57)%1),35,dir,0,f);
    }
-   if(a.beam)jet(a.beam.from,a.beam.to,148,f);
    if(a.id==='ram'||a.id==='veil'){
      const points=series(37,(_,i)=>courseVector(p,[wave[i*32+12],wave[i*32+13],wave[i*32+14]]));
      const veil=a.id==='veil';

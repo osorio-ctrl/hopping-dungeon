@@ -10,7 +10,7 @@ export const cross=([x,y,z],[i,j,k])=>[y*k-z*j,z*i-x*k,x*j-y*i];
 export function build(populate=london){
  const groups=[],batches=new Map();
  let group,base=0,roof=0;
- const g={land:landscape(),layer:0,fin:0,pin:-1,detail:0,
+ const g={land:landscape(),layer:0,fin:0,pin:-1,lower:false,detail:0,
   group(name,x=-1){
    group={name,start:base,end:base};groups.push(group);g.pin=x;
   },
@@ -27,7 +27,9 @@ export function build(populate=london){
    const slice=Math.floor(p[0]/520),key=g.layer*1000+g.detail*100+slice;
    if(!batches.has(key))batches.set(key,{layer:g.layer,slice,lod:g.detail,values:[],indices:[]});
    const b=batches.get(key);
-   b.values.push(...p,...x,...y,...z,(c>>16)/255,((c>>8)&255)/255,(c&255)/255,e,g.pin,g.fin);
+   // Negative pins follow the spine per vertex. -2 additionally belongs
+   // to the lower jaw. Keep the 18-float bestiary and globe layout.
+   b.values.push(...p,...x,...y,...z,(c>>16)/255,((c>>8)&255)/255,(c&255)/255,e,g.lower?-2:g.pin,g.fin);
    b.indices.push(base++);group.end=base;
    if(p[1]>roof)roof=p[1];
  }
