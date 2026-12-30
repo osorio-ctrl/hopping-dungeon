@@ -342,6 +342,7 @@ async function boot(){
     $('meadow').setAttribute('aria-pressed',String(!!mat.uniforms.meadows));
   };
   function rotate(dx,dy){
+    if(state.tool?.tracking&&!state.free&&!state.scout)return;
     if(dx||dy)setSpin(false);
     if(watching){recenter();return}
     if(state.free){
@@ -387,7 +388,7 @@ async function boot(){
     menu.toggle();
   },ground);
   const wounds=combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,lakes,stepHeight,()=>{if(state.deck){Object.assign(state.deck,passenger(state.deck.offset));state.body=locomotion()}else go(state.lon,state.lat)});
-  equipment=playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakes.contains);
+  equipment=playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakes.contains,rotate);
   flightViewer(widget);
   const {belt}=equipment;
   const cameraButton=$('freeCamera');
@@ -425,7 +426,7 @@ async function boot(){
     }
     const tool=state.tool,aim=tool?.aim||0;
     const {yaw,pitch}=bowView(tool,state.heading,state.tilt*rad);
-    const distance=state.range+(6.45-state.range)*aim;
+    const distance=state.range;
     const view=chase(followRig,dt,yaw,pitch,distance,blocked,aim>0,state.body.swimming?state.body.depth:0);
     // Test the shoulder offset as well as the centre ray near door frames.
     if(aim){
@@ -669,6 +670,7 @@ async function boot(){
   for(const target of [canvas,belt.bar,equipment.pet.belt.bar])target.addEventListener('wheel',e=>{
     e.preventDefault();
     if(watching){recenter();return}
+    if(inGame()&&equipment.cycle(e))return;
     if((inGame()||state.scout)&&e.shiftKey){(state.scout?equipment.pet.belt:belt).wheel(e);return}
     const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
     if(state.scout)equipment.pet.zoom(delta);
@@ -745,7 +747,13 @@ async function boot(){
     }
     if(menu.open)return;
     if(e.key==='Home'&&!help.open){e.preventDefault();$('near').click();return}
-    if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
+    if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.metaKey)return;
+    if(e.key==='Control'&&inGame()){
+      e.preventDefault();
+      if(!e.repeat){walking=null;setSpin(false);equipment.toggleFocus()}
+      return;
+    }
+    if(e.ctrlKey)return;
     if(state.scout&&e.code==='Space'){
       e.preventDefault();
       if(!boss.frozen&&!e.repeat)pad.request('jump');
@@ -793,7 +801,7 @@ async function boot(){
         if(input.rise||input.dive)walking=null;
       }
       const pace=1-.62*(state.tool?.aim||0);
-      const aiming=state.tool?.id==='bow'&&state.tool.aim>0&&(state.tool.down||state.tool.fire);
+      const aiming=state.tool?.focused;
       if(strength)walking=null;
       if(walking){
         const east=state.deck?walking.x-state.deck.x:wrap(walking.lon-state.lon)*Math.cos(state.lat*rad)*111195;
@@ -1011,12 +1019,15 @@ async function boot(){
     if(state.follow&&state.tool?.aim){
       const tool=state.tool,view=state.follow;
       camera.moveRight(view.offset);
-      // Reframe after a high obstruction lifts the eye. Preserve the arrow's
-      // actual flight direction and enough space for the reticle at full draw.
-      camera.lookRight(-tool.aim*view.offset/29);
-      const pitch=state.deck?view.pitch:state.aimView.pitch;
-      const look=(pitch-(tool.orbitPitch||0)*tool.aim)*.75;
-      camera.lookUp(tool.aim*(state.body.swimming?clamp(look,-.22,.22):look));
+      // Converge the shoulder on the target even after zoom or a collision.
+      const track=tool.tracking;
+      const distance=view.range+(track?.distance??24);
+      camera.lookRight(-Math.atan2(view.offset,distance));
+      if(track){
+        const pitch=state.deck?view.pitch:state.aimView.pitch;
+        const look=(pitch-track.pitch)*view.range/distance+.046;
+        camera.lookUp(tool.aim*clamp(look,-.24,.24));
+      }
     }
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck)boss.draw(playing?state:null,dt);

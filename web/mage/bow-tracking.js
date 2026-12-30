@@ -29,16 +29,14 @@ export function trackView(r,yaw,pitch,dt){
 export function followTarget(tool,state,row,dt){
  const r=tool.tracking;
  const [x,y,z]=row.point,d=hypot(x,y);
- if(d<.24)return;
- const yaw=atan2(x,y);
+ // Avoid spinning the camera when a flying animal passes directly overhead.
+ const yaw=d<.24?r.facing:atan2(x,y);
  steer(r,'facing',yaw,dt,20,4.3,20,.006);
  tool.aimBearing=r.facing;
  const eye=state.deck?2.06:1.86-.59*(state.body?.immersionBlend||0);
- const side=state.follow?.offset??0;
- const parallax=clamp(atan2(side,d)-side/29,-.14,.14);
- const pitch=clamp(atan2(eye-z,max(2.8,d))+.063,-.73,.69);
- trackView(r,yaw-parallax,pitch,dt);
- tool.orbitPitch=r.pitch-.084;
+ r.distance=d;
+ const pitch=clamp(atan2(eye-z,max(2.8,d))+.063,-.73,.65);
+ trackView(r,yaw,pitch,dt);
 }
 
 // Predict the intercept from the actual hand, with the same drag, speed and

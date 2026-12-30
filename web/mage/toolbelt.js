@@ -49,6 +49,13 @@ export function toolbelt(host=document.body,onReturn=null){
  .hd-danger strong{position:absolute;bottom:10%;left:50%;transform:translateX(-50%);font:bold 16px monospace;
  letter-spacing:1px;white-space:nowrap;text-shadow:0 2px 3px #000,0 0 6px #000}
  body:has(>.hd-sight:not([hidden])) #globe canvas{cursor:none}
+ .hd-focus-bars{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+ .hd-focus-bars:before,.hd-focus-bars:after{content:'';position:absolute;left:0;width:100%;height:5.5%;background:#000;transition:transform .42s cubic-bezier(.4,0,.2,1)}
+ .hd-focus-bars:before{top:0;transform:translateY(-100%)}
+ .hd-focus-bars:after{bottom:0;transform:translateY(100%)}
+ .hd-focus-bars.active:before,.hd-focus-bars.active:after{transform:translateY(0)}
+ body:has(>.hd-focus-bars.active):has(>.hd-assist.locked:not([hidden])) #globe canvas{cursor:none}
+ @media(prefers-reduced-motion:reduce){.hd-focus-bars:before,.hd-focus-bars:after{transition:none}}
  .hd-assist{position:fixed;pointer-events:none;z-index:8;width:12px;height:12px;transform:translate(-50%,-50%) rotate(45deg);border:1.5px solid;box-shadow:0 0 4px #10182e}
  .hd-assist.locked{width:22px;height:22px;border-radius:50%;box-shadow:0 0 0 1px #10182ea0,inset 0 0 0 1px #10182e90}
  .hd-assist.locked:after{content:'';position:absolute;inset:8px;background:currentColor;box-shadow:0 0 3px #182033}
@@ -171,7 +178,7 @@ export function toolbelt(host=document.body,onReturn=null){
    tool.force+=(Math.min(1,Math.hypot(dx,dy)*5)-tool.force)*k;
    const follow=1-Math.exp(-dt*23);
    tool.x+=dx*follow;tool.y+=(tool.ty-tool.y)*follow;
-   for(const [key,on] of [['aim',tool.down&&tool.id==='bow'&&!tool.block&&tool.held>=.24],['guardMix',tool.block]]){
+   for(const [key,on] of [['aim',tool.focused],['guardMix',tool.block]]){
      const step=dt/(key==='aim'?.48:.24);
      tool[key+'Time']=clamp((tool[key+'Time']||0)+(on?step:-step),0,1);
      const t=tool[key+'Time'];

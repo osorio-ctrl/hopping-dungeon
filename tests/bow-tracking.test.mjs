@@ -5,7 +5,7 @@ import Cartesian3 from '@cesium/engine/Source/Core/Cartesian3.js';
 import Matrix4 from '@cesium/engine/Source/Core/Matrix4.js';
 import Transforms from '@cesium/engine/Source/Core/Transforms.js';
 import {weaponAssist} from '../web/mage/assist.js';
-import {bowView,bowAxis,bowReachable,orbitBow} from '../web/mage/bow-aim.js';
+import {bowView,bowAxis,bowReachable} from '../web/mage/bow-aim.js';
 import {swivel} from '../web/mage/attention.js';
 import {swimBearing} from '../web/mage/aquatic.js';
 import {add,arrowRest,fly,shot} from '../web/mage/weapons.js';
@@ -78,7 +78,8 @@ function setup(t,hz=60,z=240){
 test('a crossing animal cannot steal the focused hostile, including when the cursor is left still',t=>{
  for(const hz of [30,60,120])for(const z of [-35,240]){
    const {tick,tool,state,scene,manager,dt}=setup(t,hz,z);
-   const foe={x:.3,summoned:true},animal={x:0};
+   const foe={x:.3,summoned:true},animal={x:0,y:21};
+   manager.focus(true);
    for(let i=0;i<hz*.22;i++)tick(animal,foe);
    assert.equal(scene.bowFocus,foe);
    for(let i=0;i<hz*2;i++){
@@ -92,6 +93,8 @@ test('a crossing animal cannot steal the focused hostile, including when the cur
    assert.ok(aim.locked&&aim.point[0]>11);
    assert.ok(abs(aim.velocity[0]-6)<.05);
    tool.down=false;
+   assert.equal(scene.bowFocus,foe);
+   manager.focus(false);
    for(let i=0;i<=20;i++){
      tool.aim=1-i/20;
      assert.ok(abs(wrap(bowView(tool,state.heading,.2).yaw-before))<1e-6);
@@ -102,6 +105,7 @@ test('a crossing animal cannot steal the focused hostile, including when the cur
 
 test('brief cover reserves the target without shooting through it, sustained cover and death clear it',t=>{
  const {tick,tool,scene,manager}=setup(t),a={x:0},b={x:0,huntPlayer:true};
+ manager.focus(true);
  for(let i=0;i<12;i++)tick(a);
  assert.ok(tool.assist.locked);
  scene.pickPosition=()=>scene.camera.positionWC;
@@ -115,39 +119,76 @@ test('brief cover reserves the target without shooting through it, sustained cov
  scene.pickPosition=()=>scene.camera.positionWC;
  assert.equal(manager.release(tool.cursor),undefined);
  scene.pickPosition=()=>undefined;
- for(let i=0;i<12;i++)tick(b);
+ for(let i=0;i<36;i++)tick(b);
  assert.equal(scene.bowFocus,b);
  b.dead=true;tick(b);
  assert.equal(scene.bowFocus,undefined);
- for(let i=0;i<40;i++)tick({x:3});
+ for(let i=0;i<40;i++)tick();
  a.x=0;for(let i=0;i<15;i++)tick(a);
  for(let i=0;i<30;i++)tick();
  assert.equal(scene.bowFocus,undefined);
 });
 
-test('hover and fast passes leave the camera free, deliberate drags and orbit unlock smoothly',t=>{
- const {tick,tool,scene,manager,state}=setup(t),a={x:0};
- tool.down=false;tool.aim=0;
- for(let i=0;i<30;i++)tick(a);
+test('drawing never locks, Ctrl works without a cursor, survives a weapon swap and a guard',t=>{
+ const {tick,tool,scene,manager,state}=setup(t),a={x:0,y:11};
+ tool.aim=0;
+ for(let i=0;i<100;i++)tick(a);
  assert.equal(scene.bowFocus,undefined);
- tool.down=true;tool.aim=1;
- for(let i=0;i<4;i++)tick(a);
- assert.equal(scene.bowFocus,undefined);
- for(let i=0;i<15;i++)tick(a);
+ assert.equal(state.follow.heading,0);
+ tool.down=false;tool.cursor=null;tool.id='sword';manager.focus(true);
+ tick(a);
  assert.equal(scene.bowFocus,a);
- tool.cursor.x+=130;tick(a);
- assert.equal(scene.bowFocus,undefined);
- tool.cursor.x=600;
- for(let i=0;i<35;i++)tick(a);
+ tool.cursor={x:4,y:1};a.x=8;
+ for(let i=0;i<110;i++)tick(a);
+ assert.ok(abs(state.bearing-atan2(8,11))<.03);
+ assert.ok(abs(state.follow.heading-atan2(8,11))<.03);
+ tool.id='bow';tool.serial=1;tool.block=true;tool.guardMix=1;
+ tick(a);manager.manual();
  assert.equal(scene.bowFocus,a);
- a.x=10;
- for(let i=0;i<55;i++)tick(a);
+ tool.block=false;tool.guardMix=0;tool.down=true;tick(a);
+ assert.equal(manager.release(tool.cursor).locked,true);
+ assert.equal(scene.bowFocus,a);
  const old=state.follow.heading;
- manager.manual();
+ manager.focus(false);
  assert.equal(scene.bowFocus,undefined);
- assert.ok(orbitBow(tool,6,2));
- assert.ok(abs(bowView(tool,state.heading,.2).yaw-old+.03)<1e-5);
+ assert.equal(state.heading,old);
  manager.reset();assert.equal(tool.assist,undefined);
+});
+
+test('wheel cycles a stable list both ways, zoom and tool changes do not steal the lock',t=>{
+ const {tick,scene,manager}=setup(t);
+ const a={x:2,y:5},b={x:0,y:12,huntPlayer:true},c={x:1,y:19},dead={x:0,y:1,dead:true};
+ manager.focus(true);tick(dead,b,c,a);assert.equal(scene.bowFocus,a);
+ const wheel=(timeStamp,deltaY=100,props={})=>manager.cycle({deltaY,timeStamp,...props});
+ assert.equal(wheel(10,100,{altKey:true}),false);
+ assert.equal(wheel(40,100,{shiftKey:true}),false);
+ assert.equal(wheel(50),true);tick(c,a,b);assert.equal(scene.bowFocus,b);
+ c.y=3;
+ wheel(65);tick(c,a,b);assert.equal(scene.bowFocus,b);
+ wheel(180);tick(c,b,a);assert.equal(scene.bowFocus,c);
+ wheel(300);tick(c,a,b);assert.equal(scene.bowFocus,a);
+ wheel(430,-100);tick(b,c,a);assert.equal(scene.bowFocus,c);
+ c.dead=true;tick(c,b,a);assert.equal(scene.bowFocus,a);
+ a.y=59;for(let i=0;i<35;i++)tick(a,b);
+ assert.equal(scene.bowFocus,b);
+});
+
+test('an unseen animal behind the player can start a smooth turn, then use the animated heart',t=>{
+ const {tick,scene,state,manager,tool}=setup(t);
+ tool.id='sword';tool.down=false;tool.cursor=null;manager.focus(true);
+ const behind={x:1,y:-9};
+ const frame=Transforms.eastNorthUpToFixedFrame(Cartesian3.fromDegrees(0,0,240));
+ const p=Matrix4.multiplyByPoint(frame,new Cartesian3(1,-9,1),new Cartesian3());
+ manager.begin(1/60);scene.focusCandidate(behind,p,1);manager.update(frame);
+ assert.equal(scene.bowFocus,behind);
+ assert.equal(tool.assist,undefined);
+ assert.ok(Math.abs(tool.tracking.yaw)<.01);
+ for(let i=0;i<180;i++)tick(behind);
+ assert.ok(abs(state.follow.heading-atan2(1,-9))<.04);
+ assert.ok(abs(state.bearing-atan2(1,-9))<.04);
+ scene.camera.directionWC=Cartesian3.negate(Cartesian3.UNIT_Z,new Cartesian3());
+ tick(behind);
+ assert.equal(tool.assist.locked,true);
 });
 
 test('launch leads lateral travel with drag and gravity from the physical grip, without homing',()=>{

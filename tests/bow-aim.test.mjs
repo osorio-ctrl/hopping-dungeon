@@ -6,7 +6,7 @@ import Cartesian2 from '@cesium/engine/Source/Core/Cartesian2.js';
 import Cartesian3 from '@cesium/engine/Source/Core/Cartesian3.js';
 import Matrix4 from '@cesium/engine/Source/Core/Matrix4.js';
 import Transforms from '@cesium/engine/Source/Core/Transforms.js';
-import {bowPose,bowTarget,bowAxis,cursorDepth,cursorPixel,bowView,orbitBow,bowReachable} from '../web/mage/bow-aim.js';
+import {bowPose,bowTarget,bowAxis,cursorDepth,cursorPixel,bowView,edgePan,bowReachable} from '../web/mage/bow-aim.js';
 import {add,arrowRest,fly,shot,unit,heldBow,forward} from '../web/mage/weapons.js';
 import {pose} from '../web/mage/procedural.js';
 import {decode} from '../web/mage/skin.js';
@@ -52,7 +52,7 @@ test('The bow ray reprojects onto the exact CSS cursor with zoom, orbit, tilt an
 });
 
 test('Changing the pointer only aims the bow, never the player bearing, movement or camera',()=>{
- const {scene,frame}=view(),tool={id:'bow',aim:1,down:true,aimBearing:0};
+ const {scene,frame}=view(),tool={id:'bow',focused:true,aim:1,down:true,aimBearing:0};
  const state={tool,heading:1.7,bearing:0,travel:0,body:{}};
  const before=Cartesian3.clone(scene.camera.directionWC);
  for(const x of [107,880,490]){
@@ -155,17 +155,38 @@ test('Full camera orbit stays continuous, including the face-on seam and underwa
  assert.ok(!bowReachable([0,-5,0],0));
  assert.ok(bowReachable([0,5,1],0));
 });
-test('The focused shoulder can orbit and tilt independently of the archer and movement',()=>{
- const tool={id:'bow',down:true,aim:0,aimBearing:1.5,cursorDepth:34};
- const state={body:{},heading:-1.1,travel:1.5,tool};
- assert.ok(!orbitBow(tool,100,80));
- tool.aim=1;
- assert.ok(orbitBow(tool,100,80));
- const {yaw,pitch}=bowView(tool,state.heading,.33);
- assert.ok(Math.abs(yaw-1)<1e-6&&Math.abs(pitch-.324)<1e-6);
- assert.equal(tool.cursorDepth,undefined);
- assert.equal(movementBearing(state,0,1),1.5);
- assert.equal(tool.aimBearing,1.5);
- tool.down=false;tool.aim=0;
- assert.deepEqual(bowView(tool,state.heading,.33),{yaw:-1.1,pitch:.33});
+test('focus ignores the archer in the depth buffer but still sees cover beyond the bow',()=>{
+ const {scene,frame}=view(14);
+ const inv=Matrix4.inverseTransformation(frame,new Matrix4());
+ const hit=y=>Matrix4.multiplyByPoint(frame,vec([.33,y,2.15]),new Cartesian3());
+ const pixel={x:600,y:340};
+ scene.pickPosition=()=>hit(.15);
+ assert.ok(cursorDepth(C,scene,pixel)>13);
+ assert.equal(cursorDepth(C,scene,pixel,inv),undefined);
+ scene.pickPosition=()=>hit(3);
+ assert.ok(cursorDepth(C,scene,pixel,inv)>16);
+});
+test('focused sword strafes and backs away relative to the target, including in water',()=>{
+ for(const swimming of [true,false]){
+   const tool={id:'sword',focused:true,aimBearing:1.32};
+   const state={body:{swimming},tool,heading:-.85};
+   assert.equal(movementBearing(state,1,0),1.32+Math.PI/2);
+   assert.equal(movementBearing(state,0,-1),1.32+Math.PI);
+   assert.equal(tool.aimBearing,1.32);
+   tool.focused=false;
+   assert.equal(movementBearing(state,0,1),-.85);
+ }
+});
+test('edge steering only turns in free focus and leaves the locked view alone',()=>{
+ const tool={id:'bow',down:true,cursor:{x:9999,y:300}};
+ assert.equal(edgePan(canvas,tool,.016),undefined);
+ tool.focused=true;
+ assert.ok(edgePan(canvas,tool,.016)[0]<0);
+ tool.cursor.x=-20;
+ assert.ok(edgePan(canvas,tool,.016)[0]>0);
+ tool.tracking={yaw:1.5,pitch:.2};
+ assert.equal(edgePan(canvas,tool,.016),undefined);
+ assert.deepEqual(bowView(tool,0,0),{yaw:1.5,pitch:.2});
+ tool.focused=false;
+ assert.deepEqual(bowView(tool,-1.1,.33),{yaw:-1.1,pitch:.33});
 });

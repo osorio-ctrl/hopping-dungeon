@@ -3,7 +3,7 @@ import {giyerno} from './giyerno.js';
 import {airObstacles} from './giyerno-air.js';
 import {toolbelt} from './toolbelt.js';
 import {add,heldSword,heldBow,sweep,shot,fly,weaponRenderer,arrowRest} from './weapons.js';
-import {bowAxis,bowTarget,cursorPixel,cursorDepth,orbitBow} from './bow-aim.js';
+import {bowAxis,bowTarget,cursorPixel,cursorDepth,edgePan} from './bow-aim.js';
 import {offset,point} from '../magic/coordinates.js';
 import {splinters} from '../combat/harvest.js';
 import {hasArm} from '../combat/injury.js';
@@ -44,7 +44,7 @@ export function weaponTerrain(q,r,weapon,scene,field,ground,lakeAt){
  // several metres above the point of impact.
  return {material:'stone',soil:top-q.z<=r+.15?top:undefined};
 }
-export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakeAt){
+export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakeAt,rotate){
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
  const assist=weaponAssist(C,scene,state,tool);
  const pet=giyerno(C,scene,state,tool,ground,airObstacles(flora,scree,boss,fauna));
@@ -80,7 +80,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  function track(e){
    tool.orbiting=!!(e.buttons&2)&&!(tool.id==='bow'&&tool.down);
-   tool.cursor={x:e.clientX,y:e.clientY};
+   tool.cursor={x:e.clientX,y:e.clientY};tool.touchCursor=e.pointerType==='touch';
    if(!sight.hidden){
      const pixel=cursorPixel(canvas,tool.cursor);
      if(pixel)placeSight(pixel);
@@ -91,7 +91,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  let nextDepth=0,panTouch;
  scene.postRender.addEventListener(()=>{
    if(active)assist.update(frame);
-   if(!active||tool.id!=='bow'||!tool.down||tool.block)return;
+   if(!active||tool.id!=='bow'||!tool.down||tool.block||tool.tracking)return;
    const now=performance.now();
    if(now<nextDepth)return;
    nextDepth=now+83;
@@ -102,7 +102,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      panTouch={id:e.pointerId,x:e.clientX,y:e.clientY};
      canvas.setPointerCapture(e.pointerId);e.preventDefault();return true;
    }
-   if(e.button===2){tool.orbiting=true;assist.reset()}
+   if(e.button===2){tool.orbiting=true;assist.manual()}
    if(pet.clicked(e))return true;
    if(state.scout)return false;
    if(e.button===0&&active&&(!allowed()||e.pointerType==='touch')&&hitBox&&Math.abs(e.clientX-hitBox.x)<hitBox.r&&e.clientY>hitBox.top&&e.clientY<hitBox.bottom){
@@ -114,9 +114,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(!allowed()||e.button!==0)return false;
    if(tool.down)return true;
    if(tool.id==='bow'){
-     if(!tool.aim)tool.orbitYaw=tool.orbitPitch=0;
      track(e);nextDepth=0;tool.cursorDepth=undefined;
-     tool.aimBearing=state.bearing??state.travel??state.heading;
+     if(!tool.focused)tool.aimBearing=state.bearing??state.travel??state.heading;
    }
    canvas.setPointerCapture(e.pointerId);tool.down=true;tool.pointer=e.pointerId;tool.held=0;
    belt.point(e,canvas.getBoundingClientRect());e.preventDefault();return true;
@@ -124,7 +123,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function move(e){
    if(panTouch&&e.pointerId===panTouch.id){
      assist.manual();
-     orbitBow(tool,e.clientX-panTouch.x,e.clientY-panTouch.y);
+     rotate(e.clientX-panTouch.x,e.clientY-panTouch.y);tool.cursorDepth=undefined;
      panTouch.x=e.clientX;panTouch.y=e.clientY;return true;
    }
    if(e.pointerType==='mouse'&&tool.id==='bow'&&tool.down&&e.pointerId===tool.pointer){
@@ -132,9 +131,10 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      // when the left button is released while the right is still held.
      if(e.button===0&&!(e.buttons&1))return release(e);
      const last=tool.cursor;
-     if(last&&(e.buttons&2||e.shiftKey)&&tool.aim>0){
+     if(last&&(e.buttons&2||e.shiftKey)){
        assist.manual();
-       if(orbitBow(tool,e.clientX-last.x,e.clientY-last.y)){track(e);return true}
+       rotate(e.clientX-last.x,e.clientY-last.y);tool.cursorDepth=undefined;
+       track(e);return true;
      }
    }
    if(e.pointerType==='mouse'||tool.down&&e.pointerId===tool.pointer)track(e);
@@ -149,8 +149,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(tool.pointer!==e.pointerId)return false;
    if(tool.id==='bow'&&active){
      draw=0;
-     // Use the last displayed camera and hand position. The shoulder
-     // camera starts easing out before the next simulation tick.
+     // Sample the last displayed hand and target before resetting the draw.
      track(e);
      const pixel=cursorPixel(canvas,tool.cursor);
      const target=bowTarget(C,scene,frame,pixel,cursorDepth(C,scene,pixel),state.bearing??state.heading);
@@ -177,9 +176,9 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      tool.flip=.23;
    }
    tool.flip=max(0,(tool.flip||0)-dt);
-   if(tool.down&&tool.id==='bow'&&!tool.tracking&&tool.held<.24)tool.aimBearing=state.bearing??state.travel??state.heading;
+   const pan=edgePan(canvas,tool,dt);
+   if(pan)rotate(...pan);
    belt.tick(dt);delay=max(0,delay-dt);
-   if(!tool.aim)tool.orbitYaw=tool.orbitPitch=0;
    const stage=drawStage(tool);
    if(stage&&stage!==draw)scene.foley?.('draw',stage/4);
    draw=stage;
@@ -259,7 +258,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    setFrame(frame);warning(dt);
    const head=M.multiplyByPoint(frame,new V(0,0,3.62),new V());
    const pt=C.SceneTransforms.worldToWindowCoordinates(scene,head);
-   belt.show(tool.aim<.25,pt?.x,pt?pt.y-40:58);
+   belt.show(true,pt?.x,pt?pt.y-40:58);
    const feet=C.SceneTransforms.worldToWindowCoordinates(scene,M.multiplyByPoint(frame,new V(0,0,0),new V()));
    if(pt&&feet)hitBox={x:(pt.x+feet.x)*.5,r:max(19,Math.abs(feet.y-pt.y)*.225),top:min(pt.y,feet.y),bottom:max(pt.y,feet.y)};
    const hands=character.debug.joints;
@@ -288,7 +287,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      const string=ready?add(grip,axis,-hypot(...add(nock,grip,-1))):nock;
      mesh.bow(grip,string,axis,!tool.fire&&ready,-.14+.68*(body.immersionBlend||0));
      const pixel=cursorPixel(canvas,tool.cursor);
-     if(pixel&&ready){
+     if(pixel&&ready&&!tool.tracking){
        sight.hidden=false;
        placeSight(pixel);
      }
@@ -315,5 +314,9 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      mesh.arrow(a.p,a.axis);
    }
  }
- return {pet,begin,finish,belt,down,move,release,cancel,arrows};
+ function toggleFocus(){
+   if(!active||state.scout)return;
+   assist.focus(!tool.focused);
+ }
+ return {pet,begin,finish,belt,down,move,release,cancel,arrows,toggleFocus,cycle:assist.cycle};
 }

@@ -146,7 +146,7 @@ export function mage(C,scene,query,widget,inLake){
     else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;
-    const target=tool?.id==='bow'&&tool.aim>0&&(tool.down||tool.fire)?tool.aimBearing:state.steering??travel??bearing;
+    const target=tool?.focused?tool.aimBearing:state.steering??travel??bearing;
     const aim=Number.isFinite(target)?target:heading;
     if(body&&water)bearing=swimBearing(bearing,aim,body,dt);
     else{

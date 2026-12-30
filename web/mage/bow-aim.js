@@ -16,12 +16,19 @@ export function cursorPixel(canvas,cursor){
 // Read the last rendered frame, never an in-progress camera update.
 // Only take the distance from the depth buffer: the direction always
 // comes from the exact cursor, not the centre of a depth texel.
-export function cursorDepth(C,scene,pixel){
+export function cursorDepth(C,scene,pixel,playerInverse){
  if(!pixel||!scene.pickPositionSupported||!scene.useDepthPicking)return;
  const p=new C.Cartesian2(clamp(pixel.x,.5,scene.canvas.clientWidth-.5),
    clamp(pixel.y,.5,scene.canvas.clientHeight-.5));
  const hit=scene.pickPosition(p);
- if(hit)return C.Cartesian3.distance(scene.camera.positionWC,hit);
+ if(!hit)return;
+ // A close target can project onto the Errant's own head or bow. These
+ // foreground pixels must not break the lock as the shoulder settles.
+ if(playerInverse){
+   const v=C.Matrix4.multiplyByPoint(playerInverse,hit,new C.Cartesian3());
+   if(Math.hypot(v.x,v.y)<1.05&&v.z>0&&v.z<3.65)return;
+ }
+ return C.Cartesian3.distance(scene.camera.positionWC,hit);
 }
 
 const maxYaw=1.33,maxPitch=1.02;
@@ -38,26 +45,24 @@ function constrain(axis,bearing,limit=maxYaw){
  return forward(bearing+yaw,clamp(elevation(axis),-maxPitch,maxPitch));
 }
 
-// Orbit belongs to this draw only. Movement and the hips still read
-// aimBearing. Keep the entry arc continuous even across the ±pi seam.
-export function orbitBow(tool,dx,dy){
- if(tool?.id!=='bow'||!tool.down||tool.block||!(tool.aim>0))return false;
- tool.orbitYaw=(tool.orbitYaw||0)-dx*.005;
- tool.orbitPitch=clamp((tool.orbitPitch||0)+dy*.003,-.86,.63);
- tool.cursorDepth=undefined;
- return true;
-}
+// Control owns the camera independently of the weapon and the draw.
 export function bowView(tool,heading,tilt){
- const aim=tool?.aim||0;
- if(!aim)return {yaw:heading,pitch:tilt};
- if(tool.tracking)return {yaw:tool.tracking.yaw,pitch:tilt*(1-aim)+aim*tool.tracking.pitch};
- const start=wrap((tool.aimBearing??heading)-heading);
- let arc=start+(tool.orbitYaw||0);
- if(aim>=1){
-   arc=wrap(arc);
-   tool.orbitYaw=arc-start;
- }
- return {yaw:heading+aim*arc,pitch:tilt*(1-aim)+aim*(.084+(tool.orbitPitch||0))};
+ const view=tool?.focused&&tool.tracking;
+ return view?{yaw:view.yaw,pitch:view.pitch}:{yaw:heading,pitch:tilt};
+}
+
+// The pointer can turn the free focus view without a drag. The edge
+// speed ramps up over the last 7% and is independent of frame rate.
+export function edgePan(canvas,tool,dt){
+ if(!tool.focused||tool.tracking||!tool.cursor||tool.orbiting||tool.touchCursor)return;
+ const pixel=cursorPixel(canvas,tool.cursor);
+ if(!pixel)return;
+ const rate=u=>{
+   const t=clamp((Math.abs(u-.5)-.43)/.07,0,1);
+   return Math.sign(u-.5)*t*t*(3-2*t);
+ };
+ const x=rate(pixel.x/canvas.clientWidth),y=rate(pixel.y/canvas.clientHeight);
+ if(x||y)return [-x*222*Math.min(.06,dt),y*280*Math.min(.06,dt)];
 }
 
 export function bowTarget(C,scene,frame,pixel,depth,bearing){

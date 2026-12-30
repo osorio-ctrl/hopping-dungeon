@@ -16,8 +16,14 @@ test('Orbiting with a held stick leaves the course alone until a new gesture',()
    assert.equal(movementBearing(s,1,1),.3+Math.PI/4);
    assert.equal(movementBearing(s,0,0),.3);
    assert.equal(movementBearing(s,0,1),4);
-   s.tool={id:'bow',aim:1,down:true,aimBearing:1};
+   s.tool={id:'bow',focused:false,down:true,aimBearing:1};
+   assert.equal(movementBearing(s,0,1),4,'drawing must not redirect the swimmer');
+   s.tool.focused=true;
    assert.equal(movementBearing(s,0,1),1);
+   s.tool.down=false;
+   assert.equal(movementBearing(s,0,1),1,'the lock survives release');
+   s.tool.focused=false;
+   assert.equal(movementBearing(s,0,1),4);
  }
  const dry={heading:.5,body:locomotion()};
  assert.equal(movementBearing(dry,0,1),.5);

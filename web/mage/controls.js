@@ -10,7 +10,7 @@ export function steering(dx,dy,r,elapsed,wasFast){
 export function movementBearing(state,x,y){
  const {body,heading,tool}=state;
  const wet=body.swimming||body.onBed;
- const aim=tool?.id==='bow'&&tool.aim>0&&tool.down;
+ const aim=tool?.focused;
  if(!wet||aim||(!x&&!y))body.swimFrame=undefined;
  else body.swimFrame??=heading;
  if(wet&&!x&&!y)return state.travel??body.direction;

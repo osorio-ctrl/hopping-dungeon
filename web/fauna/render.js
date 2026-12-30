@@ -208,7 +208,10 @@ export function renderer(C,scene,mobile,info){
       const facing=ex*dir.x+ey*dir.y+ez*dir.z;
       // Keep one focused skeleton live as it crosses the edge of the view.
       const tracked=!!a.actor&&a.actor===scene.bowFocus;
-      if(!tracked&&!a.attack&&facing+size*1.55<length*cutoff)continue;
+      if(!tracked&&!a.attack&&facing+size*1.55<length*cutoff){
+        if(d<47&&s.body!=='fungus'&&(a.fade??1)>.2)scene.focusCandidate?.(a.actor,pos,size);
+        continue;
+      }
       const depthFade=scene.diveDepth?smooth((waterLimit-length)/24):1;
       const fade=smooth((max-d)/(max*.29))*depthFade*(a.fade??1);
       if(fade<=0)continue;
