@@ -9,8 +9,6 @@ import {playTools} from './mage/play-tools.js';
 import {bowView} from './mage/bow-aim.js';
 import {flightViewer} from './mage/giyerno-viewer.js';
 import {chase,cameraTravel,minTilt,orbitCamera,swimPitch} from './mage/camera.js';
-import {floorMap} from './leviatham/floorMap.js';
-import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
 import {mobility,hasArm} from './combat/injury.js';
@@ -358,10 +356,10 @@ async function boot(){
   }
   function unboard(){
     if(!state.deck)return;
-    const old=state.deck.home;$('addresses').hidden=true;
+    const old=state.deck.home;
     delete state.deck;Object.assign(state,old);
     state.body=locomotion();rig={};walking=null;goal=Math.log(state.range);
-    $('boardCity').textContent='Caminar por Londres';
+    $('boardCity').textContent='Caminar sobre Leviatham';
     camera.lookAtTransform(C.Matrix4.IDENTITY);
   }
   function go(lon,lat){
@@ -454,63 +452,13 @@ async function boot(){
     const offset=action?nextPassage(Date.now(),action):watching?.offset||0;
     endScout();watching=null;flight.toggle(false);stopControls();dome.ui.reset();delete state.map;
     const {lon,lat,range,heading,tilt,walkZ,travel}=state;
-    state.deck={...passenger(offset),home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
+    state.deck={...passenger(offset),x:5100,z:655,home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
     state.travel=state.heading=.188;state.tilt=16;state.range=11;zoom(Math.log(11));
     state.body=locomotion();diveStart=false;$('action').value='';
     $('boardCity').textContent='Volver a tierra';
     if(menu.open)menu.toggle();
   }
   $('boardCity').onclick=()=>boardCity();
-  const panel=$('addresses'),address=$('addressId'),category=$('addressType');
-  const showPlan=floorMap($('floorNo'),$('roomMap'));
-  function visit(id=7,level=0){
-    if(!state.deck)boardCity();
-    if(!state.deck)return;
-    if(menu.open)menu.toggle();
-    state.deck.visit={id,level};
-  }
-  $('visitHomes').onclick=()=>visit();
-  $('hideAddresses').onclick=()=>{panel.hidden=true};
-  $('addressJump').onsubmit=e=>{e.preventDefault();address.blur();visit(+address.value)};
-  category.onchange=()=>{category.blur();visit(+category.value)};
-  function directory(){
-    const q=state.deck,homes=boss.streets.homes;
-    if(!homes||!q.visit&&panel.hidden)return;
-    if(!category.options.length){
-      address.max=homes.plots.length-1;
-      const seen=new Set();
-      for(const p of homes.plots.slice(1)){
-        if(seen.has(p.name)||p.cells.length<35||!p.stair)continue;
-        category.add(new Option(p.name,p.id));seen.add(p.name);
-      }
-    }
-    if(q.visit){
-      const p=homes.plots[q.visit.id]||homes.plots[3332]||homes.plots[1];
-      const level=clamp(q.visit.level,0,floorCount(p)-1);
-      Object.assign(q,front(p));
-      if(level){
-        const k=p.cells.find(i=>homes.room(X(i),Z(i),p.base+level*H)?.j===level);
-        if(k!=null){q.x=X(k);q.z=Z(k);q.y=p.base+level*H}
-      }
-      state.body=locomotion();state.travel=state.heading=q.travel;
-      state.range=10.5;zoom(Math.log(state.range));state.tilt=18;walking=null;
-      delete q.visit;panel.hidden=false;panel.dataset.current='';
-    }
-    const room=homes.room(q.x,q.z,q.y);
-    const number=room?.j??0,building=room?.p;
-    if(document.activeElement!==address&&building&&panel.dataset.current!==String(building.id)){
-      panel.dataset.current=address.value=building.id;
-      category.selectedIndex=Array.from(category.options).findIndex(o=>o.text===building.name);
-    }
-    showPlan(homes,room,q,boss.streets.damage);
-    const name=building?'P'+(number+1)+' · '+(homes.plan(building,number).cells.get(room.i)?.room.name??'Escalera'):'Calle';
-    if($('floorNo').textContent!==name)$('floorNo').textContent=name;
-    $('lowerFloor').disabled=!number;
-    $('higherFloor').disabled=!building||number+1>=floorCount(building);
-  }
-  for(const [button,d] of [['lowerFloor',-1],['higherFloor',1]])$(button).onclick=()=>{
-    const q=state.deck,r=boss.streets.homes.room(q.x,q.z,q.y);if(r)visit(r.p.id,r.j+d);
-  };
   let passHUD;
   function trackBoss(action){
     boss.cancelPreview();
@@ -882,14 +830,16 @@ async function boot(){
     boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0),playing&&!first?state:null,dt,!!watching?.boss);boss.tracking=false;
     state.follow=playing&&!first?follow(dt):null;
     if(state.deck){
-      if(boss.streets)directory();
       boss.draw(state,dt);
       if(!boss.spine){
         const p=boss.pose;
         camera.lookAt(C.Cartesian3.fromDegrees(p.lon,p.lat,p.z),new C.HeadingPitchRange(p.heading,-.45,15000));
         return;
       }
-      if(state.deck.visit)directory();
+      if(!state.deck.placed){
+        state.deck.y=boss.streets.sample(state.deck.x,state.deck.z).height;
+        state.deck.placed=true;
+      }
       deckCamera(C,camera,boss,state,state.tilt*rad,dt);
       if(state.follow&&state.follow.lookPitch<state.follow.pitch){
         camera.lookUp(state.follow.pitch-state.follow.lookPitch);
@@ -1046,7 +996,7 @@ async function boot(){
     boss.drawWater();
     mat.uniforms.submerged=eyeDepth;
     const lakeHere=lakes.contains(lon,lat);
-    // In London the camera follows the bridge at a few metres, even when
+    // On the whale the camera follows the valley at a few metres, even when
     // the seabed is kilometres away. Only build a reef within visual range.
     // Underwater transmission reaches zero at 62 m. Keep a margin for
     // relief and hysteresis, including on the return from the abyss.
@@ -1123,10 +1073,7 @@ async function boot(){
         if(query.get('colision')==='montana')requestAnimationFrame(()=>{
           trackBoss();boss.startPass(mountainPass());passHUD=passDisplay();
         });
-        else if(query.get('leviatham')==='ciudad')requestAnimationFrame(()=>{
-          boardCity(query.get('maniobra'));
-          if(query.has('edificio'))visit(Number(query.get('edificio')));
-        });
+        else if(['ciudad','lomo'].includes(query.get('leviatham')))requestAnimationFrame(()=>boardCity(query.get('maniobra')));
         else if(query.get('leviatham')==='1')requestAnimationFrame(()=>query.has("ataque")?watchStrike(query.get("ataque")):trackBoss(query.get("maniobra")));
       }
     }

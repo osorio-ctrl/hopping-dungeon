@@ -12,7 +12,7 @@ const streamCaster={attributes:{motePosition:0,moteColor:1,moteSize:2},fragment:
  vertex:spectralIn+'void main(){gl_Position=projectLocal(motePosition);tint=moteColor;}'};
 
 export function spiritWorld(C,scene,field){
- const {context}=scene,V=C.Cartesian3,M=C.Matrix4,realm=guard((...args)=>field.hurtPlayer?.(...args));
+ const {context}=scene,V=C.Cartesian3,M=C.Matrix4,realm=guard((...args)=>field.hurtPlayer?.(...args),false);
  const {group}=realm;
  field.spirits=group;
  field.blastSpirit=(q,r,power)=>{

@@ -10,7 +10,7 @@ import {section} from './body.js';
 
 const {min,max,cos,sin,hypot,abs,atan2,exp,PI}=Math;
 const clamp=(x,a,b)=>max(a,min(x,b));
-export const escort=()=>ghostCatalog.map((s,i)=>({
+export const escort=(residents=true)=>ghostCatalog.filter(s=>residents||!onStreet(s)).map((s,i)=>({
  kind:s.id,resident:onStreet(s),id:'spirit-'+s.id,index:i,variation:(i*.61803399+.317)%1,
  size:ghostSize(s)*worldScale,hp:1,phase:i*2.39996,turn:0,pitch:0,age:0,
  mode:'orbit',cool:0,speed:s.pace||min(4,s.size*1.26),action:'explorar',flight:'flap'
@@ -149,8 +149,8 @@ export function hunt(a,target,dt,utc){
     }
  }
 }
-export function guard(hurt){
- const group=escort();
+export function guard(hurt,residents=true){
+ const group=escort(residents);
  let clock=0,next=0;
  function update(p,spine,animals,player,ground,dt,utc,streets){
    clock+=dt;

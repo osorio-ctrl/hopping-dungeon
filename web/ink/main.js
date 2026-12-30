@@ -1,5 +1,5 @@
 import {build} from '../leviatham/geometry.js';
-import {loadDorsal} from '../leviatham/dorsal.js';
+import {loadDorsal} from '../leviatham/wild.js';
 import {Ink,chart} from './fluid.js';
 import {SPH} from './sph.js';
 import {initGPU} from './gpu.js';

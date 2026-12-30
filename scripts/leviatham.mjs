@@ -7,7 +7,7 @@ for(const animal of catalog.filter(s=>!s.procedural)){
  const path='fauna/models/'+animal.id+'.bin';
  charts[path]='data:application/octet-stream;base64,'+(await readFile('web/'+path)).toString('base64');
 }
-for(const file of ['valley','tq3280']){
+for(const file of ['valley']){
  const path='leviatham/'+file+'.bin';
  charts[path]='data:application/octet-stream;base64,'+(await readFile('web/'+path)).toString('base64');
 }

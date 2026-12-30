@@ -20,7 +20,7 @@ import {migratingSpine,count} from './motion.js';
 import {organs,fins,lighting} from './appearance.js';
 import {jawShader,jawPoint} from './jaw.js';
 import {shadeHeader,shadeSource,shadeMap} from '../mage/shadows.js';
-import {loadDorsal} from './dorsal.js';
+import {loadDorsal} from './wild.js';
 import {build} from './geometry.js';
 import {migration} from './migration.js';
 import {destination} from '../terrain/terrain-stream.js';
@@ -190,11 +190,11 @@ function buffers(C,scene,model,uniformMap){
  // As in the bestiary, write the nearest skin depth before blending it.
  // Keep these commands together so overlapping voxels never stack opacity.
  const solid=mesh(inside),shell=mesh(skin);
- const props=[street,trim].map(data=>pass(mesh(data),data.length/19));
+ const props=[street,trim].map(data=>data.length?pass(mesh(data),data.length/19):null);
  if(panes.length)props.push(pass(mesh(panes),panes.length/19,{depthMask:false,blending:C.BlendingState.ALPHA_BLEND}));
  // Keep the exterior buffers intact for free flight. Only refresh nearby
  // street furniture after the player crosses a neighbourhood boundary.
- const nearby=[street,trim].map((data,i)=>{
+ const nearby=[street,trim].filter(data=>data.length).map((data,i)=>{
    const select=streetBlocks(new Float32Array(data),i?225:495);
    const gpu=C.Buffer.createVertexBuffer({context,sizeInBytes:data.length*4,usage:C.BufferUsage.DYNAMIC_DRAW});
    const cmd=pass(mesh(null,gpu),0);
@@ -266,7 +266,7 @@ function buffers(C,scene,model,uniformMap){
  }
  const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume);
  const shadow=shadowPass(C,context,{source:vertex,attributes,draws:commands.slice(0,2)},gardens.island);
- return {commands,props,nearby,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
+ return {commands,props,nearby,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p?.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
  const heading=p.viewHeading??(p.heading-(p.yaw||0)*.72+2.13);
@@ -413,7 +413,7 @@ export function worldBoss(C,scene,water,env){
      if(!visible)return;
      if(!cmd&&!populate){
        if(!loading)loading=loadDorsal().then(make=>{populate=make}).catch(error=>{
-         console.error('Leviatham · No se pudo cargar Londres',error);
+         console.error('Leviatham · No se pudo cargar el valle',error);
          setTimeout(()=>{loading=null},10000);
        });
        return;
@@ -525,8 +525,8 @@ export function worldBoss(C,scene,water,env){
      }
      frame.commandList.push(inside);
      const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
-     if(cityRange<5800)frame.commandList.push(cmd.props[0]);
-     if(cityRange<2100)frame.commandList.push(cmd.props[1]);
+     if(cityRange<5800&&cmd.props[0])frame.commandList.push(cmd.props[0]);
+     if(cityRange<2100&&cmd.props[1])frame.commandList.push(cmd.props[1]);
      if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance);
      frame.commandList.push(depth,skin);
      if(cityRange<2100&&cmd.props[2])frame.commandList.push(cmd.props[2]);

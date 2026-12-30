@@ -70,6 +70,7 @@ export function streetMap(model){
    }
  }
  function sample(x,z,feet=1150,radius=.43,clearance=3.7){
+   if(model.wild)return {height:model.floor(x,z)??Infinity,ceiling:Infinity};
    if(x<3001||x>5599||abs(z)>1299)return {height:Infinity};
    const room=homes?.sample(x,z,feet,radius);
    if(room)return room;

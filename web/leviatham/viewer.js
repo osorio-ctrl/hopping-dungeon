@@ -2,77 +2,35 @@ import {arsenal} from './battle.js';
 import {preview} from '../audio/bank.js';
 import {animal as playSpecies,attackSound} from '../audio/fauna.js';
 import {beginAttack,attackStep,techniques} from '../fauna/attacks.js';
-import {patrol} from './residents.js';
-import {streetMap} from './footing.js';
 import {escort,orbit,wound,lifeCycle} from './escort.js';
 import {species} from '../fauna/species.js';
-import {fleet} from './vehicles.js';
-import {worldScale} from '../fauna/species.js';
 import {leviatham} from './motion.js';
 import {renderer} from './render.js';
 import {build,add,sub,unit,cross,mul} from './geometry.js';
 import {deck} from './body.js';
-import {loadDorsal} from './dorsal.js';
+import {loadDorsal} from './wild.js';
 // Station, transverse offset, radius, elevation, yaw and chart altitude.
 const landmarks=[
- ['Londres · AccuCities',4380,0,5290,.89,-.30,1160],
- ['The Shard',5350,970,1720,.42,-.57,1490],
- ['Tate Modern',3190,-35,1380,.56,.48,1190],
- ['London Bridge',5092,0,1020,.42,.93,1214],
- ['Támesis y lago',5790,-50,7630,.93,-.41,1120],
+ ['Valle del río',4380,0,5290,.89,-.30,1160],
+ ['Cumbres del oeste',3810,735,1580,.54,-.57,1340],
+ ['Río y lago',5790,-50,7630,.93,-.41,1120],
  ['Lago de los ecos',7370,-65,2980,.88,-.33,965],
- ['Bosque de luto',8850,420,1100,.59,.43,1025],
+ ['Laderas del este',8850,420,1100,.59,.43,1025],
  ['Cabecera del río',1440,-63,2020,.81,.14,1320],
  ['Cascada · salto',12340,0,570,.53,1.05,417],
  ['Cascada · desembocadura',12220,0,1140,.77,-.2,480],
- ['Fuente del lago',6910,-120,299,.34,-.77,991],
+ ['Surtidor del lago',6910,-120,299,.34,-.77,991],
  ['Orilla del lago',7240,855,283,.49,-.14,1038],
- ['Pradera alpina',9520,450,461,.33,-.34,950],
- ['Paseo del Támesis',5305,-274,147,.35,-.52,1149],
- ['Calle de las tiendas',5285,-280,57,.17,.28,1138],
- ['Reloj del puente',5062,156,172,.17,2.93,1228],
- ['Autobús de dos pisos',5095,42,60,.18,-.59,1157],
- ['Torre en espiral',4587,-983,590,.26,-.76,1390]
+ ['Cresta alpina',9520,450,461,.33,-.34,950],
 ];
-const trackTypes=[0,1,2,3,5,6,7,8];
-const vehicleViews=new Map([[16,4]]);
-for(const type of trackTypes){
- vehicleViews.set(landmarks.length,type);
- landmarks.push([fleet[type].name,5092,0,31,.26,-.72,1153]);
-}
-landmarks.push(['Tráfico · London Bridge',5092,0,151,.78,-.38,1154]);
-let floor,obstacle,traffic,tracked,followType;
-// Pivot toward the direction of travel if a facade or bridge portal would
-// occlude the vehicle. Return to the chosen orbit once the street opens up.
-function clearYaw(car,r){
- const length=r*cos(elev),h=car.y+car.spec.h*.53;
- for(let i=0;i<=12;i++){
-   const a=yaw-(yaw-Math.round(yaw/Math.PI)*Math.PI)*i/12;
-   const u=sin(car.yaw+a),v=cos(car.yaw+a);
-   let clear=true;
-   for(let t=2;t<=Math.min(240,length)+2;t+=2){
-     if(obstacle(car.x+t*u,h+t*Math.tan(elev),car.z+t*v)){clear=false;break}
-   }
-   if(clear)return a;
- }
- return yaw;
-}
-function targetCar(){
- if(followType==null)return;
- if(tracked&&traffic.cars.includes(tracked))return tracked;
- tracked=traffic.cars.filter(c=>c.type===followType&&c.state==='road').sort((a,b)=>{
-   const rank=c=>Math.hypot(c.x-5092,c.z);
-   return rank(a)-rank(b);
- })[0];
- return tracked;
-}
+let floor;
 const width=x=>Math.min(1930,Math.max(180,(13100-x)*.25));
 
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 if(parent!==window)$('live').onclick=e=>{e.preventDefault();parent.postMessage({trackLeviatham:true},'*')};
 else if(location.protocol==='file:')$('live').hidden=true;
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-sim.escort=escort();
+sim.escort=escort(false);
 let spirit;
 const listenCreature=preview(),hear=document.createElement('button');
  hear.textContent='Escuchar';$('speed').before(hear);
@@ -99,7 +57,7 @@ strikes.onchange=()=>{
  beginAttack(spirit,species[spirit.kind],strikes.selectedIndex-1);listenCreature();
  strikes.selectedIndex=0;play(true);
 };
-let lift, tissueY=95,playing=true,yaw=-.56,elev=.47,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;
+let lift, tissueY=95,playing=true,yaw=-.56,elev=.47,distance=1,station=6870,across=0,overland=false,eyeView=false,dirty=true;
 const names={runup:'Preparando el salto',takeoff:'Salto desde el agua',roll:'Giro dorsal',reentry:'Regreso al agua',splash:'Reinmersión',submerge:'Inmersión',surface:'Emergiendo',Dive:'Océano',Drift:'Vuelo libre',Left:'Viraje a la izquierda',Right:'Viraje a la derecha',Side:'De lado',Back:'Boca arriba',Space:'Ascenso orbital',Peaks:'Entre cumbres',dive:'Inmersión',rise:'Salto entre nubes',invert:'Giro dorsal',plunge:'Descenso invertido',right:'Recuperación'};
 function camera(){
  const aspect=canvas.width/canvas.height,zoom=.39;
@@ -111,29 +69,14 @@ function camera(){
    const aim=add(pos,Y,spirit.resident?spirit.size*.25:-radius*.035);
    return {eye:add(aim,dir,radius),aim,vertical:Y,zoom,station:x,opacity:.46,cut:0};
  }
- const car=targetCar();
- if(car){
-   station=car.x;across=car.z;
-   const free=car.state!=='road';
-   const vertical=free?[0,1,0]:car.up;
-   const right=unit(cross(vertical,car.forward)),forward=cross(right,vertical);
-   const r=distance*Math.max(1,1.1/aspect)*(free?1.55:1);
-   const aim=add(car.pos,vertical,car.spec.h*.53-r*.027);
-   const a=free?yaw:clearYaw(car,r);
-   const dir=add(mul(add(mul(right,sin(a)),forward,cos(a)),cos(elev)),vertical,sin(elev));
-   $('along').value=station;
-   return {eye:add(aim,dir,r),aim,vertical,zoom,station,opacity:Math.max(0,+$('skin').value),cut:0};
- }
+
  const {X,Y,Z,p}=sim.at(station);
  let vertical=[0,1,0],a=unit(sub(sim.at(14400).p,sim.at(0).p)),b=unit(cross(a,vertical));
  let aim=sim.at(6800).p;
  a=unit(cross(vertical,b));
  const scale=Math.min(2.12,Math.max(.96,1.12/aspect));
  let radius=distance*scale;
- if(followType!=null){
-   radius=340*scale;
-   aim=add(add(p,Y,1150),Z,across);vertical=Y;
- }else if(city||eyeView){
+ if(overland||eyeView){
    a=X;b=Z;vertical=Y;
    aim=add(add(p,Y,eyeView?tissueY:(lift??((floor(station,across)??deck(station))+Math.min(347,distance*.145)))),Z,across);
  }else radius=distance*Math.max(17600+Math.abs(sim.at(14400).p[1]-sim.at(0).p[1])*.77,20300/aspect);
@@ -146,14 +89,14 @@ function camera(){
 function focus(i){
  spirit=i<=-10?sim.escort[-10-i]:null;listAttacks();
  $('disperse').hidden=!spirit;$('skin').hidden=!!spirit;
- followType=vehicleViews.get(i);tracked=null;
- city=i>=0;eyeView=i===-2||i<=-4;
+
+ overland=i>=0;eyeView=i===-2||i<=-4;
  $('skin').value=(i===-4||i===-5)?'-1':eyeView?'.84':'.46';
  tissueY=95;lift=undefined;
  if(spirit){distance=spirit.size*1.98;yaw=.43;elev=.24;station=orbit(spirit,sim.spine,sim.time).x}
- else if(city){
+ else if(overland){
    [,station,across,distance,elev,yaw,lift]=landmarks[i];
-   if(followType!=null){distance=fleet[followType].l*1.91;yaw=-.73;elev=.24}
+
  }else if(i===-4){station=4560;tissueY=-36;distance=3640;across=0;yaw=-.23;elev=-.19}
  else if(i===-5){station=7670;tissueY=-36;distance=4130;across=0;yaw=.16;elev=-.27}
  else if(i===-6){station=2920;tissueY=-107;distance=7420;across=0;yaw=-.61;elev=-.72}
@@ -163,21 +106,21 @@ function focus(i){
 }
 $('skin').onchange=()=>{
  const value=$('skin').value;
- if(Number(value)<0&&(city||eyeView&&station===2580)){focus(-1);$('skin').value=value}
+ if(Number(value)<0&&(overland||eyeView&&station===2580)){focus(-1);$('skin').value=value}
  dirty=true;
 };
 landmarks.forEach(([name],i)=>$('place').add(new Option(name,i)));
-$('place').add(new Option('Recorrido por Londres',-3));
+$('place').add(new Option('Recorrido por el lomo',-3));
 const shoal=document.createElement('optgroup');shoal.label='Escolta fantasmal';
 for(const a of sim.escort)shoal.append(new Option('Ánima · '+species[a.kind].name,-10-a.index));
 $('place').append(shoal);
 $('place').onchange=()=>{const i=+$('place').value;if(i===-3)$('along').oninput();else focus(i)};
 $('along').oninput=()=>{
- spirit=null;listAttacks();$('disperse').hidden=true;$('skin').hidden=false;followType=tracked=null;
- if(!city){$('skin').value='.84';elev=.58;yaw=.32;distance=1500}
- lift=undefined;station=+$('along').value;across=0;city=true;eyeView=false;dirty=true;$('place').value=-3;
+ spirit=null;listAttacks();$('disperse').hidden=true;$('skin').hidden=false;
+ if(!overland){$('skin').value='.84';elev=.58;yaw=.32;distance=1500}
+ lift=undefined;station=+$('along').value;across=0;overland=true;eyeView=false;dirty=true;$('place').value=-3;
 };
-function zoom(k){distance=clamp(distance*k,spirit?spirit.size*.64:followType!=null?fleet[followType].l*.87:city||eyeView?12:.22,city||eyeView?9700:2.3);dirty=true}
+function zoom(k){distance=clamp(distance*k,spirit?spirit.size*.64:overland||eyeView?12:.22,overland||eyeView?9700:2.3);dirty=true}
 $('near').onclick=()=>zoom(.73);$('away').onclick=()=>zoom(1.37);
 function play(on){
  playing=on;
@@ -190,7 +133,7 @@ function hide(on){document.querySelector('header').hidden=document.querySelector
 $('hide').onclick=()=>hide(true);$('restore').onclick=()=>hide(false);
 const buttons=[...document.querySelectorAll('nav button')];
 function maneuver(mode){
- if(mode==='Dive'&&!city){
+ if(mode==='Dive'&&!overland){
    focus(-1);yaw=-.19;elev=.32;
  }
  sim.command(mode);play(true);
@@ -202,7 +145,7 @@ canvas.onlostpointercapture=e=>points.delete(e.pointerId);
 canvas.oncontextmenu=e=>e.preventDefault();
 const span=()=>{const [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y)};
 function pan(dx,dy){
- spirit=null;listAttacks();followType=tracked=null;
+ spirit=null;listAttacks();
  lift=undefined;const k=distance*.0015;
  station=clamp(station-k*(dx*cos(yaw)+dy*sin(yaw)),550,12350);
  across=clamp(across+k*(dx*sin(yaw)-dy*cos(yaw)),-width(station),width(station));
@@ -212,9 +155,9 @@ canvas.onpointermove=e=>{
  const prev=points.get(e.pointerId);if(!prev)return;
  const dx=e.x-prev.x,dy=e.y-prev.y,old=points.size>1?span():0;
  points.set(e.pointerId,e);
- if(old){zoom(old/Math.max(1,span()));if(city)pan(dx*.5,dy*.5)}
- else if(city&&(e.buttons===2||e.shiftKey))pan(dx,dy);
- else{yaw-=dx*.008;elev=clamp(elev+dy*.008,city?.04:-1.54,1.54)}
+ if(old){zoom(old/Math.max(1,span()));if(overland)pan(dx*.5,dy*.5)}
+ else if(overland&&(e.buttons===2||e.shiftKey))pan(dx,dy);
+ else{yaw-=dx*.008;elev=clamp(elev+dy*.008,overland?.04:-1.54,1.54)}
  dirty=true;
 };
 canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.0012))};
@@ -223,7 +166,7 @@ window.onkeydown=e=>{
  if(e.code==='Space'){e.preventDefault();play(!playing)}
  if(e.code==='KeyH')hide($('restore').hidden);
  if(e.key==='Escape'){hide(false);focus(-1)}
- if(city)pan((e.key==='a'?1:e.key==='d'?-1:0)*32,(e.key==='s'?1:e.key==='w'?-1:0)*32);
+ if(overland)pan((e.key==='a'?1:e.key==='d'?-1:0)*32,(e.key==='s'?1:e.key==='w'?-1:0)*32);
 };
 if(parent!==window)$('switchMoth').onclick=e=>{e.preventDefault();parent.postMessage({bossPage:'moth'},'*')};
 if(parent!==window)$('exit').onclick=e=>{e.preventDefault();parent.postMessage({closeMage:true},'*')};
@@ -232,10 +175,8 @@ new ResizeObserver(()=>dirty=true).observe(canvas);
 async function start(){
  try{
  const model=build(await loadDorsal());
- const streets=streetMap(model);
- for(const a of sim.escort)if(a.resident)patrol(a,streets,0,0);
- floor=model.floor;obstacle=model.city.obstacle;
- const draw=renderer(canvas,model);traffic=model.traffic;
+ floor=model.floor;
+ const draw=renderer(canvas,model);
  let last=0,active;
  function frame(t){
    const dt=last?Math.min(.105,(t-last)/1000):0;last=t;
@@ -247,7 +188,7 @@ async function start(){
      }
    }
    if(playing||dirty){
-     for(const a of sim.escort)if(a.resident&&playing)patrol(a,streets,sim.time,dt*Number($('speed').value));
+
      model.advance(playing?dt*Number($('speed').value):0,sim.spine);
      for(const a of sim.escort)if(!a.hp&&playing)lifeCycle(a,dt*Number($('speed').value),{});
      if(spirit){
@@ -256,9 +197,7 @@ async function start(){
      }
      draw(sim,camera());dirty=false;
      $('altura').textContent=(sim.height/1000).toFixed(1).replace('.',',')+' km';
-     const car=targetCar();
-     const detail=spirit?(spirit.resident?'Londres · Guardia fantasmal':'Escolta fantasmal'):car?(car.state==='road'?Math.round(Math.max(0,car.speed)*3.6/worldScale)+' km/h':car.state==='fall'?'En caída':'Flotando'):
-       followType!=null?'Esperando vía libre':$('place').value==='26'?traffic.cars.filter(c=>c.state==='road').length+' en circulación':'';
+     const detail=spirit?'Escolta fantasmal':'';
      $('stage').textContent=[names[sim.stage||sim.mode],detail].filter(Boolean).join(' · ');
      if(active!==sim.mode){
        active=sim.mode;

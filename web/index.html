@@ -71,8 +71,7 @@
    <label><input type="checkbox" id="seaSound" checked> Sonido</label></div>
   <a href="./sonidos.html" target="_blank" rel="noopener" style="color:#a5e4ff">Probar sonidos y ver créditos</a>
    <label>Orquesta local <input id="scoreFile" type="file" accept="audio/*" style="max-width:160px"></label>
-  <button id="boardCity">Caminar por Londres</button>
-  <button id="visitHomes">Visitar interiores</button>
+  <button id="boardCity">Caminar sobre Leviatham</button>
   <button id="visitEscort">Interceptar a la escolta</button>
   <p id="bossStatus"></p>
   <details id="wildlife">
@@ -139,15 +138,6 @@
 <button id="far" aria-label="Distancia máxima de seguimiento">Lejos</button>
 </div>
 <output id="guardLife" hidden></output>
-<div id="addresses" hidden aria-label="Edificios de Londres">
- <select id="addressType" aria-label="Visitar otro interior"></select>
- <form id="addressJump"><input type="number" min="1" id="addressId" aria-label="Número de edificio"><button>Ir</button></form>
- <button id="lowerFloor" aria-label="Bajar planta">−</button>
- <button id="floorNo" aria-label="Ver plano de planta" aria-expanded="false" title="Ver plano de planta"></button>
- <canvas id="roomMap" width="448" height="416" hidden aria-label="Plano de habitaciones, puertas y posición del Errante"></canvas>
- <button id="higherFloor" aria-label="Subir planta">+</button>
- <button id="hideAddresses" aria-label="Cerrar directorio">×</button>
-</div>
 <div id="stats"><output id="range"></output><small id="elevation"></small></div>
 <button id="weather" aria-controls="climate" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M2 8h11a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-3-3M4 16h9a3 3 0 1 1-3 3"/></svg>Clima</button>
 <section id="climate" hidden aria-label="Celdas de aire">

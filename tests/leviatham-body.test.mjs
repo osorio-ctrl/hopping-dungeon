@@ -5,7 +5,7 @@ import {build} from '../web/leviatham/geometry.js';
 import {loadDorsal} from '../web/leviatham/dorsal.js';
 import {arsenal} from '../web/leviatham/battle.js';
 
-test('both full viewers load the classic chart, living whale and nine attacks',async()=>{
+test('archived chart retains the detailed city, living whale and nine attacks',async()=>{
  const body=build(await loadDorsal(path=>new Response(readFileSync('web/'+path)).body));
  assert.equal(body.source,'AccuCities TQ3280');
  assert.ok(body.city.blocks.plots.length>0);
