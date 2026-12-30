@@ -33,10 +33,11 @@ function viewer(){
  let bank,nextCall=0;
  function call(){
    if(bank?.ready('giant',.39))animal(bank,{id:rabbit?'giant-rabbit':'giant-moth',size:300},.58);
+   nextCall=clock+([1,2,5].includes(mode)?4:7)+Math.random()*3;
  }
  sound.onclick=()=>{
    bank=bank?null:listen();sound.setAttribute('aria-pressed',String(!!bank));
-   sound.textContent=bank?'Silenciar':'Sonido';call();nextCall=clock+2;
+   sound.textContent=bank?'Silenciar':'Sonido';call();
  };
  const injury=wounds();
  let back=new MothBack();
@@ -149,9 +150,7 @@ function viewer(){
    const dt=paused?0:Math.min(.1,(now-last)*.001*Number($('rate').value));
    last=now;clock+=dt;
    if(attackStep(demo,dt)&&bank)attackSound(bank,{id:rabbit?'giant-rabbit':'giant-moth',size:300},false);
-   if(bank&&!demo.attack&&dt>0&&clock>=nextCall){
-     call();nextCall=clock+([1,2,5].includes(mode)?rabbit?1.04:.91:5.4);
-   }
+   if(bank&&!demo.attack&&dt>0&&clock>=nextCall)call();
    const strike=motion(demo.attack);
    flightDeck.advance(dt);
    const sim=flightDeck.pilot,manual=mode===5,F=sim?.air||0;

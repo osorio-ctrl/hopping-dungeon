@@ -76,6 +76,9 @@ export function swimSound({clip,tone},kind,power,wait=0){
 export function foley(ctx,bus,noise,embedded){
  const bank=sampler(ctx,bus,noise,embedded),{ready}=bank,bed=(...args)=>bank.bed(...args);
  const played=new WeakSet(),recent=new WeakMap(),rockSteps=new WeakMap();
+ // Nearby individuals and even different species can share a recording.
+ // Keep that voice quiet for a while, independently of the actor cooldown.
+ const nextVoice=new Map();
  const beats=new WeakMap();
  let scene,lastWake,doorAt;
  const at=(source={local:[0,0,1.4]},range,ref)=>project(bank,scene&&pathFor(scene,source,range,ref));
@@ -228,7 +231,8 @@ export function foley(ctx,bus,noise,embedded){
        if(!p&&wet&&state.body.swimming&&!resident(a.actor??a))continue;
        const source=deck?{street:a.street}:{actor:a,ghost};
        const size=a.size||s.size||1;
-       const r=p?clamp(30+size*3,30,150):max(ghost?50:0,profile(s).range);
+       const voice=profile(s);
+       const r=p?clamp(30+size*3,30,150):max(ghost?50:0,voice.range);
        const path=pathFor(world,source,r,r*.21);
        if(!path.gain)continue;
        if(wet!==sub)path.gain*=p?.55:.32;
@@ -239,13 +243,15 @@ export function foley(ctx,bus,noise,embedded){
        }
        if(p){
          if(played.has(p)||p.time<p.wind-.04||p.time>p.wind+.31)continue;
-         played.add(p);recent.set(a,now+1.4);
+         const actor=a.actor??a;
+         played.add(p);recent.set(actor,max(recent.get(actor)||0,now+2.5));
          const hit={s,wet,gain,path};
          if(!first||gain>first.gain){second=first;first=hit}
          else if(!second||gain>second.gain)second=hit;
          continue;
        }
-       if(!ambient||(recent.get(a)||0)>now||ghost&&a.mode!=='chase'&&!(boss.visible&&a.mode==='orbit'))continue;
+       if(!ambient||(recent.get(a.actor??a)||0)>now||(nextVoice.get(voice.kind)||0)>now)continue;
+       if(ghost&&a.mode!=='chase'&&!(boss.visible&&a.mode==='orbit'))continue;
        if(s.body==='bird'&&(s.nocturnal?day>0:day<-.05)&&Math.random()<.95)continue;
        const score=gain*(.48+Math.random())*(a.mode==='flee'||a.mode==='chase'?1.35:1);
        if(score>weight){choice={s,a,ghost,path};weight=score}
@@ -260,12 +266,13 @@ export function foley(ctx,bus,noise,embedded){
    if(first){
      attackSound(project(bank,first.path),first.s,first.wet);
      if(second)attackSound(project(bank,second.path),second.s,second.wet,.72);
-     nextAnimal=max(nextAnimal,now+.55);
+     nextAnimal=max(nextAnimal,now+1.5);
    }else if(choice&&weight>.018){
      const {s,a,ghost,path}=choice;
-     recent.set(a,now+5+8*Math.random());
+     recent.set(a.actor??a,now+13+10*Math.random());
+     nextVoice.set(profile(s).kind,now+8+6*Math.random());
      animal(project(bank,path),s,ghost?.68:.94,0,ghost);
-     nextAnimal=now+1.1+1.7*Math.random();
+     nextAnimal=now+3.5+3*Math.random();
    }
  }
  let engines=new Set();

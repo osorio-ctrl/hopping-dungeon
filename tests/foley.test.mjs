@@ -178,6 +178,32 @@ test('The same species can strike in water or on land',()=>{
  assert.ok(!inWater({alt:4,g:{water:true}},species.albatross));
  assert.ok(inWater({afloat:true},species.mallard));
 });
+test('Ambient calls leave space between birds, shared recordings and repeated actors',()=>{
+ const ctx={currentTime:1},audio=foley(ctx),state={body:{speed:0},lat:0,lon:0,walkZ:4,range:8};
+ const world={state,observer:state,fauna:{},field:{},flora:{info:{},trunks:[],logs:[]},scree:{bodies:[]},boss:{}};
+ const calls=[];
+ audio.bank.clip=key=>calls.push(key);
+ const tick=(t,kind,actor={})=>{
+   ctx.currentTime=t;
+   world.fauna.visible=[{kind,actor,lat:0,lon:0,g:{h:4},alt:0}];
+   audio.tick(world,0,1,false);
+ };
+ const pigeon={},duck=profile(species.mallard).kind,coo=profile(species['rock-pigeon']).kind;
+ tick(1,'mallard');
+ tick(4,'rock-pigeon',pigeon);
+ tick(8,'pekin'); // Same recording as the mallard, even on a different actor.
+ assert.deepEqual(calls,[duck]);
+ tick(8.5,'rock-pigeon',pigeon);
+ tick(16,'pekin');
+ assert.deepEqual(calls,[duck,coo,duck]);
+ for(let t=33;t<=129;t+=24){
+   const before=calls.length;
+   tick(t,'rock-pigeon',pigeon);
+   tick(t+12,'rock-pigeon',pigeon);
+   assert.equal(calls.length,before+1);
+   assert.equal(calls.at(-1),coo);
+ }
+});
 test('A strike bypasses the ambient cooldown and sounds once, even if blocked or missed',()=>{
  const ctx={currentTime:1},audio=foley(ctx),state={body:{speed:0,lift:0},lat:0,lon:0,walkZ:-6,range:8};
  const a={kind:'hammerhead-shark',lat:0,lon:0,g:{h:0,water:true},alt:-6};

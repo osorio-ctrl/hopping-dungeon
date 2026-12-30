@@ -65,7 +65,7 @@ highway_window · Alta velocidad, Jeep Patriot con la ventanilla abierta · feli
 La flauta, Giyerno, las criaturas gigantes, la espada en movimiento y las llamadas recreadas se sintetizan con Web Audio. El banco identifica las muestras de referencia compartidas. La fauna marina sin llamada propia comparte las burbujas del pulpo. Los ataques de fauna usan burbujas en agua y ruido filtrado de aire en tierra.
 
 06   Grabaciones de aves
-Fragmentos de campo o de aves en cautividad. Se recortaron, filtraron y nivelaron en mono con fundidos breves, en Ogg Vorbis a 24 kHz. Se conservan el tono y la velocidad. Cada fragmento conserva la licencia indicada. Los números de sonido identifican el archivo dentro de la observación en iNaturalist.
+Fragmentos de campo o de aves en cautividad. Se recortaron, filtraron y nivelaron en mono con fundidos breves, en Ogg Vorbis a 24 kHz. En las tomas con ruido se atenuaron el viento, el rumor de fondo y el siseo por bandas de frecuencia desde los archivos fuente. Se conservan el tono y la velocidad. Cada fragmento conserva la licencia indicada. Los números de sonido identifican el archivo dentro de la observación en iNaturalist.
 CC BY 2.5   https://creativecommons.org/licenses/by/2.5/
 CC BY-SA 4.0   https://creativecommons.org/licenses/by-sa/4.0/
 CC BY 4.0 y CC0 1.0 figuran al inicio. Public domain indica dominio público.
