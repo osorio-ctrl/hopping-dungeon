@@ -58,8 +58,8 @@ export function rollingTimberSound({clip,tone},radius,speed,gain,pan=0,wait=0){
 // Slice in source time so that changing the pitch never includes the clack.
 export function bowSlice(drawing,power){
  const rate=drawing?.33+.16*power:.88+.18*power;
- const offset=drawing?1.113:1.248;
- return {rate,offset,length:(drawing?.069:.31)/rate};
+ const offset=drawing?1.119:1.248;
+ return {rate,offset,length:(drawing?.073:.31)/rate};
 }
 
 export function foley(ctx,bus,noise,embedded){
@@ -84,10 +84,11 @@ export function foley(ctx,bus,noise,embedded){
  }
  function drawString({clip,tone},pull,pan,wait=0){
    const {rate,offset,length}=bowSlice(true,pull);
-   clip('bow',1.55+pull*1.05,rate,pan,wait,offset,length,.038,.11);
-   tone(275+205*pull,350+200*pull,.174,.19,pan,wait,'noise',.045,2.4);
-   tone(1330+870*pull,1840+540*pull,.165,.079,pan,wait,'noise',.054,1.3);
-   tone(182+83*pull,211+91*pull,.149,.078,pan,wait,'noise',.029,14);
+   // Bring the quiet creak forward independently of the release transient.
+   clip('bow',5.8+pull*3.4,rate,pan,wait,offset,length,.024,.11);
+   tone(275+205*pull,350+200*pull,.174,.37,pan,wait,'noise',.045,2.4);
+   tone(1330+870*pull,1840+540*pull,.165,.17,pan,wait,'noise',.054,1.3);
+   tone(182+83*pull,211+91*pull,.149,.15,pan,wait,'noise',.029,14);
  }
  function cue(key,strength=1,pan=0,source){
    const out=at(source,key==='flute'?200:85,key==='flute'?21:9),{clip,tone}=out;
@@ -122,8 +123,8 @@ export function foley(ctx,bus,noise,embedded){
      for(let i=1;i<=4;i++)drawString(out,i/4,pan,(i-1)*.123);
    }else if(key==='bow'){
      const {rate,offset,length}=bowSlice(false,strength);
-     clip('bow',.69+.32*strength,rate,pan,0,offset,length,.007,.18);
-     tone(1250,3880,.19,.11*strength,pan,.027,'noise');
+     clip('bow',1.65+.85*strength,rate,pan,0,offset,length,.007,.18);
+     tone(1250,3880,.19,.27*strength,pan,.027,'noise');
    }else if(key==='arrowRock'){
      clip('arrowRock',strength*.54,.74*random(),pan);
      tone(590,156,.14,.26*strength,pan,0,'noise',.006);
@@ -194,7 +195,7 @@ export function foley(ctx,bus,noise,embedded){
      const {a,path}=best,[u,v,w]=a.v,[x,y,z]=path.direction;
      const speed=hypot(u-(state.air?.u||0),v-(state.air?.v||0),w-(state.air?.w||0));
      const pitch=doppler(-(x*u+y*v+z*w)/max(.1,path.d),path.speed);
-     if(speed>13)project(bank,path).tone(1360*pitch,1080*pitch,.13,.21*clamp((speed-13)/30),0,0,'noise',.043,3);
+     if(speed>13)project(bank,path).tone(1360*pitch,1080*pitch,.13,1.1*clamp((speed-13)/30),0,0,'noise',.043,3);
    }
  }
  function faunaTick(now,world,day,sub){
