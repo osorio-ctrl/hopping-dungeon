@@ -1,3 +1,4 @@
+import {bendGrass,uploadTilts} from './contact.js';
 import {brushMap} from '../flora/contact.js';
 import {corners as boxCorners} from '../blocks.js';
 import {offset} from '../magic/coordinates.js';
@@ -16,7 +17,7 @@ import {vertexShaderSource,fragmentShaderSource} from './material.js';
 import {clamp} from '../world.js';
 
 const smooth=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
-const attributes={corner:0,grassRoot:1,grassSize:2,groundNormal:3,grassInfo:4};
+const attributes={corner:0,grassRoot:1,grassSize:2,groundNormal:3,grassInfo:4,stemTilt:5};
 const rad=Math.PI/180;
 export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   const {context,globe}=scene;
@@ -143,7 +144,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     info.instances+=count;
     c.roots=instances;
     if(old?.draw&&old.tier===c.tier&&old.buffer.sizeInBytes>=instances.byteLength){
-      c.buffer=old.buffer;
+      c.buffer=old.buffer;c.tiltBuffer=old.tiltBuffer;c.tiltDirty=true;
       const draw=old.draw;
       draw.instanceCount=count;
       draw.count=vertexCount;
@@ -160,6 +161,9 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
         offsetInBytes:offset,strideInBytes:44,instanceDivisor:1});
       offset+=4*size;
     }
+    c.tiltBuffer=C.Buffer.createVertexBuffer({context,sizeInBytes:count*2,usage:C.BufferUsage.DYNAMIC_DRAW});
+    attrs.push({index:5,vertexBuffer:c.tiltBuffer,componentsPerAttribute:2,componentDatatype:C.ComponentDatatype.BYTE,
+      normalize:true,strideInBytes:2,instanceDivisor:1});
     const vertexArray=new C.VertexArray({context,indexBuffer:indices,attributes:attrs});
     return new C.DrawCommand({vertexArray,instanceCount:count,count:vertexCount,offset:c.tier<2?60:0,
       modelMatrix:frame,primitiveType:C.PrimitiveType.TRIANGLES,
@@ -341,14 +345,16 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   const localPlanes=[],transpose=new C.Matrix4();
   const packed=new Float32Array(CELLS*CELLS*11);
   function compact(c){
-    if(reusable(c,player,localPlanes))return;
-    const length=visibleRoots(c.roots,player,reach,localPlanes,packed,3);
+    if(reusable(c,player,localPlanes)&&(!c.stems?.size||c.slots))return uploadTilts(c);
+    if(c.stems?.size){c.slots??=new Int32Array(c.roots.length/11);c.tiltDirty=true}
+    const length=visibleRoots(c.roots,player,reach,localPlanes,packed,3,c.slots);
     c.selection??=[];
     for(let i=0;i<localPlanes.length;i++)
       c.selection[i]=C.Cartesian4.clone(localPlanes[i],c.selection[i]);
     c.px=player.x;c.py=player.y;
     if(length)c.buffer.copyFromArrayView(packed.subarray(0,length));
     c.draw.instanceCount=length/11;
+    uploadTilts(c);
   }
   let destroyed=false;
   scene.primitives.add({
@@ -375,5 +381,8 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     },
     destroy(){destroyed=true;clear();worker?.terminate();corners?.destroy();indices?.destroy();current?.destroy();wind?.destroy();shader?.destroy();}
   });
-  return {tick,info,ready,strike};
+  function react(paths,dt){
+    info.bending=enabled?bendGrass(chunks,player,paths,dt):0;
+  }
+  return {tick,info,ready,strike,react};
 }

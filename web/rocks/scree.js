@@ -266,7 +266,7 @@ export function rubble(C,scene,inLake,field,ground){
   }
   // The jet checks hundreds of positions per step. Index the same rendered
   // triangles used by the feet in 4 m cells, including overlapping stones.
-  const nearby=new Map(),deposited=new Map(),motions=new Map(),bodies=[];
+  const nearby=new Map(),deposited=new Map(),motions=new Map(),bodies=[],loose=[];
   let dynamic=[],changedStones=false;
   const cuts=harvestLog('stone');
   const candidates=(q,r)=>dynamic.filter(({body:b})=>b.r&&Math.abs(b.lat-q.lat)*111195<=b.r*3.5+r&&distance(b,q)<=b.r*3.5+r);
@@ -313,11 +313,12 @@ export function rubble(C,scene,inLake,field,ground){
   }
   const surfaces=new WeakMap();
   function advanceStones(observer,player,dt,t){
-    bodies.length=0;
+    bodies.length=loose.length=0;
     for(const entry of dynamic){
       const {body:b,group,i}=entry;
       if(!b.r)continue;
       const d=distance(observer,b);
+      if(d<47&&b.r>0)loose.push(b);
       if(d<75&&b.r>.12){bodies.push(b);surfaces.set(b,group.mesh)}
       const active=d<b.r+1.6||b.moved&&b.sleep<=.45||d<14&&(field.sources.length||field.squall?.strength);
       if(!active&&entry.revision===field.revision&&entry.next>t)continue;
@@ -436,7 +437,7 @@ export function rubble(C,scene,inLake,field,ground){
       const r=edit.rock;
       const b=r.motion??=stoneBody(edit,r.radius,r.angle,NaN);
       moveStone(b,dt,floorAt,player,airAt(b));
-      if(distance(b,observer)<75)bodies.push(b);
+      if(distance(b,observer)<75){bodies.push(b);loose.push(b)}
       add(b,{...r,angle:b.angle},b.z,true);
     }
     for(const q of field.flying)add(q,q.rock,q.h,false);
@@ -446,7 +447,7 @@ export function rubble(C,scene,inLake,field,ground){
   function tick(observer,floor,t,player=observer,dt=.016){
     const {lon,lat,range}=observer;
     enabled=groups&&range<1500&&Math.abs(lat)<78&&!u.airOverlay;
-    if(!enabled){bodies.length=0;job=null;origin=null;info.count=0;return;}
+    if(!enabled){bodies.length=loose.length=0;job=null;origin=null;info.count=0;return;}
     if(job&&distance(job,observer)>30)job=null;
     if(!job&&(!origin||distance(origin,observer)>3||Math.abs(range-origin.range)>Math.max(2,range*.07)||
         (changed||Math.abs(floor-origin.floor)>.35)&&t-last>450)){
@@ -461,7 +462,7 @@ export function rubble(C,scene,inLake,field,ground){
     if(enabled&&field){
       advanceStones(observer,player,dt,t);
       magicalStones(observer,player,dt);
-    }else bodies.length=0;
+    }else bodies.length=loose.length=0;
   }
   scene.primitives.add({
     isDestroyed:()=>destroyed,
@@ -510,5 +511,5 @@ export function rubble(C,scene,inLake,field,ground){
     }
   }
   const profile=b=>surfaces.has(b)?outline(surfaces.get(b)):null;
-  return {tick,info,ready,top,bodies,hit,strike,candidates,profile};
+  return {tick,info,ready,top,bodies,loose,hit,strike,candidates,profile};
 }

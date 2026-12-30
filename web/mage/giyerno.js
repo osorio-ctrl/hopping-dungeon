@@ -307,6 +307,7 @@ export function giyerno(C,scene,state,tool,ground,blocked){
  const cinema=document.getElementById('impacts');
  belt.bar.hidden=true;
  let petRig,poseYaw,trail;
+ const contactPoints=[];
  function drawFlight(m,loc,rig,beat,fold,bank,pitch,walking=false,flow=forward(rig.yaw,pitch)){
    const tips=[];
    render.setFrame(m);
@@ -317,6 +318,10 @@ export function giyerno(C,scene,state,tool,ground,blocked){
      scene.foley?.('flap',(1-fold)**2*(1-(rig.glide||0)),0,{lon:q.longitude*180/PI,lat:q.latitude*180/PI,z:q.height});
    }
    rig.soundStroke=stroke;
+   for(const p of [loc,...tips]){
+     const g=C.Cartographic.fromCartesian(world(m,p));
+     contactPoints.push({lon:g.longitude*180/PI,lat:g.latitude*180/PI,z:g.height});
+   }
    scene.wingWind?.emit(rig,m,tips,flow,3.2,walking?0:1-fold);
  }
  let phase='away',age=0,beat=0,anchor,screen,release;
@@ -396,7 +401,7 @@ export function giyerno(C,scene,state,tool,ground,blocked){
    cam.lookUp(.078);
  }
  function draw(dt,frame,hands){
-   mesh.clear();screen=null;
+   mesh.clear();screen=null;contactPoints.length=0;
    if(phase==='away')return;
    age+=dt;beat+=dt*11;
    if(state.dead||state.free||state.map){release=null;leave();return}
@@ -450,5 +455,5 @@ export function giyerno(C,scene,state,tool,ground,blocked){
    screen={x:pt.x,y:pt.y,r:max(29,h*span*(a?1.15:.58))};
    if(a)belt.show(true,pt.x,pt.y-screen.r*.91-38);
  }
- return {belt,zoom,draw,clicked,call,camera,leave,steer,step,get phase(){return phase},get screen(){return screen}};
+ return {belt,zoom,draw,contactPoints,clicked,call,camera,leave,steer,step,get phase(){return phase},get screen(){return screen}};
 }

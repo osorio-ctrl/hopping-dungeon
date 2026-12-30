@@ -12,6 +12,8 @@ in vec4 pigment;
 in vec4 root;
 in vec4 traits;
 in vec4 spray;
+in vec4 touchPoint;
+in vec2 leafTilt;
 uniform sampler2D localMap;
 ${plants}
 uniform vec2 airShift;
@@ -44,28 +46,26 @@ void main(){
   if(fallen)p.xz=vec2(p.z,-p.x+.05+p.z*traits.w);
   mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
   p.xy=turn*p.xy;
-  float phase=angle*1.27+seconds*2.38;
+  float phase=angle*1.27+seconds*.78;
   if(!fallen&&!grove&&!detached){
     vec2 uv=.5+(root.xy-focus.xy+airShift)/${(side*spacing).toFixed(1)};
     vec2 wind=(textureLod(localMap,uv,0.).rg*255.-128.)/3.;
-    // Keep the roots still. A moving gust crosses neighbouring crowns.
-    // Use the unquantized observation for breezes below one texture step.
-    wind=mix(wind,airWind,.32*(1.-smoothstep(.15,.8,length(wind))));
+    // Continuous low frequency wind. Phase is fixed to the tree, never the camera.
+    wind=mix(airWind,wind,.12);
     float magnitude=length(wind);
     vec2 direction=wind/max(.06,magnitude);
     float speed=sqrt(min(1.,magnitude*.16));
-    phase-=dot(root.xy-focus.xy,direction)*.61;
     float gust=.54+.54*sin(phase+1.5*p.z)+.19*sin(phase*1.81+.9*p.z);
-    float flex=mix(.35,.109,smoothstep(1.,5.,size));
+    float flex=min(.13/size,mix(.085,.012,smoothstep(1.,5.,size)));
     vec2 side=vec2(-direction.y,direction.x);
     p.xy+=speed*flex*p.z*p.z*(direction*gust+side*(.28*cos(phase*.81)));
     if(part>.5){
-      float flutter=speed*sin(phase*2.34+dot(p.xy,vec2(10.,7.)));
-      p.xy+=side*flutter*.024*max(0.,p.z);
-      p.z+=flutter*.017*max(0.,p.z);
+      float flutter=speed*sin(phase*1.86+dot(p.xy,vec2(10.,7.)));
+      p.xy+=side*flutter*.0025*max(0.,p.z);
+      p.z+=flutter*.0016*max(0.,p.z);
       if(part>2.){
-        float age=fract(seconds*.195+part*.031+angle);
-        p.xy+=direction*age*5.*speed*min(10./size,1.)+vec2(sin(age*18.),cos(age*21.))*.025;
+        float age=fract(seconds*.115+part*.031+angle);
+        p.xy+=direction*age*3.*speed*min(10./size,1.)+vec2(sin(age*12.),cos(age*15.))*.012;
         p.z-=age*age*.82;
         if(speed<.095||age>.975){gl_Position=vec4(2.,2.,2.,1.);return;}
       }
@@ -82,16 +82,11 @@ void main(){
     else if(root.w>3.&&distance(root.xyz,eyeLocal)>45.)
       canopyUV=point*21.+vec3(0.,0.,30.);
   }
-  // Bend from the root on shrubs and at the touched leaves on trees.
-  // Skip the pressure calculation entirely outside the local interaction ring.
-  if(!grove&&!fallen&&!detached&&(size<2.5||part>.5)){
-    vec3 local=vec3(pos.xy-focus.xy,pos.z+baseAltitude);
-    if(dot(local.xy,local.xy)<(herd0.w>0.?1600.:2.)){
-      vec2 pressure=brushPressure(local);
-      float flex=smoothstep(.02,.54,p.z*size);
-      pos.xy+=pressure*flex*min(.37,.33*size);
-      pos.z-=dot(pressure,pressure)*flex*min(.18,.17*size);
-    }
+  if(touchPoint.w>0.&&!detached&&!fallen&&(part>.5||size<2.5)){
+    vec3 delta=p*size-touchPoint.xyz;
+    float w=(1.-smoothstep(.18,1.,length(delta)/touchPoint.w))*smoothstep(.0,.3,p.z*size);
+    pos.xy+=leafTilt*w;
+    pos.z-=dot(leafTilt,leafTilt)*w*.85;
   }
   vec4 ec=czm_modelView*vec4(pos,1.);
   woodPoint=pos;

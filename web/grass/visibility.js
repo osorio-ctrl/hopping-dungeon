@@ -2,7 +2,8 @@
 // 4.5 m covers the largest accent, full bend, push, sway and half-width.
 // Reserve another metre of motion before rebuilding the compact buffer.
 const margin=5.5;
-export function visibleRoots(values,player,reach,planes,out,scale=1){
+export function visibleRoots(values,player,reach,planes,out,scale=1,slots){
+  slots?.fill(-1);
   let count=0;
   outer:for(let i=0;i<values.length;i+=11){
     if(values[i+4]===0&&values[i+3]===0&&values[i+7]===-1)continue;
@@ -14,6 +15,7 @@ export function visibleRoots(values,player,reach,planes,out,scale=1){
       const p=planes[j];
       if(x*p.x+y*p.y+z*p.z+p.w < -margin)continue outer;
     }
+    if(slots)slots[i/11]=count/11;
     for(let j=0;j<11;j++)out[count++]=values[i+j];
   }
   return count;

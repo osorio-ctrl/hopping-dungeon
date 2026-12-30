@@ -1,3 +1,4 @@
+import {branchMotion} from './branches.js';
 import {forestCover} from './sight.js';
 import {brushMap} from './contact.js';
 import {felling} from './felling.js';
@@ -37,7 +38,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const focus=new C.Cartesian3(),eye=new C.Cartesian3(),point=new C.Cartesian3();
   const pos=new C.Cartographic(),uniforms=globe.material.uniforms;
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
-    attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4}});
+    attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4,touchPoint:5,leafTilt:6}});
   const renderState=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
   let forest=0;
   function updateCover(state,surface,dt){
@@ -49,18 +50,23 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     forest=covered?Math.min(1,forest+dt*6):0;
     info.treeCover=forest;
   }
+  const breeze=new C.Cartesian2(),branches=branchMotion();
+  let bends=new Map();
   const uniformMap={groveCover:()=>forest,...apertureMap(scene),...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
-    visibility:()=>visibility,airWind:()=>uniforms.airWind,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
+    visibility:()=>visibility,airWind:()=>breeze,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
   function batch(vertices,count,tree=true){
     const {vertex:buf,indexBuffer}=meshBuffers(C,context,vertices,11);
     const instances=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.DYNAMIC_DRAW,
       sizeInBytes:32*Math.max(32,2**Math.ceil(Math.log2(count)))});
+    const contacts=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.DYNAMIC_DRAW,
+      sizeInBytes:instances.sizeInBytes/32*24});
     const attr=(index,vertexBuffer,n,stride,offset,instanceDivisor=0)=>({index,vertexBuffer,
       componentsPerAttribute:n,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:stride,
       offsetInBytes:offset,instanceDivisor});
     const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[
-      attr(0,buf,3,44,0),attr(1,buf,4,44,12),attr(4,buf,4,44,28),attr(2,instances,4,32,0,1),attr(3,instances,4,32,16,1)]});
+      attr(0,buf,3,44,0),attr(1,buf,4,44,12),attr(4,buf,4,44,28),attr(2,instances,4,32,0,1),attr(3,instances,4,32,16,1),
+      attr(5,contacts,4,24,0,1),attr(6,contacts,2,24,16,1)]});
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,uniformMap:{...uniformMap,treeBatch:()=>tree},renderState,pass:C.Pass.OPAQUE,
       primitiveType:C.PrimitiveType.TRIANGLES,count:vertices.length/11});
     // Keep the largest projected lobes for moving shadows outside the
@@ -69,7 +75,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     const blocks=vertices.blocks;
     const lobes=blocks.slice().sort((a,b)=>area(b)-area(a));
     const highest=part=>blocks.filter(b=>b[6]===part).sort((a,b)=>b[2]+.5*b[5]-a[2]-.5*a[5])[0];
-    return {draw,instances,blocks,vertices,canopy:highest(1),flower:highest(2),crown:lobes.slice(0,16),tuft:lobes.slice(0,3)};
+    return {draw,instances,contacts,slots:new Map(),sent:[],blocks,vertices,canopy:highest(1),flower:highest(2),crown:lobes.slice(0,16),tuft:lobes.slice(0,3)};
   }
   function release(key){
     batches.get(key).draw.vertexArray.destroy();
@@ -77,7 +83,18 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   }
   // Cull whole plants against the four side planes before running leaf shaders.
   const view=viewPlanes(C),{planes}=view;
+  const zero=new Float32Array(6);
+  function upload(b,id){
+    for(const slot of b.sent)b.contacts.copyFromArrayView(zero,slot*24);
+    b.sent.length=0;
+    for(const [key,s] of bends){
+      const slot=id==null?b.slots.get(key):id===key?0:undefined;
+      if(slot==null)continue;
+      b.contacts.copyFromArrayView(s.data,slot*24);b.sent.push(slot);
+    }
+  }
   function compact(b){
+    b.slots.clear();
     let n=0;
     const src=b.roots,out=b.packed;
     next:for(let i=0;i<src.length;i+=8){
@@ -85,6 +102,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       const x=src[i],y=src[i+1],size=src[i+3],z=src[i+2]+.5*size;
       const radius=size*(src[i+6]===0?1.25:1.65)+2;
       for(const p of planes)if(x*p.x+y*p.y+z*p.z+p.w < -radius)continue next;
+      if(x*x+y*y<110*110&&b.ids)b.slots.set(b.ids[i/8],n/8);
       for(let j=0;j<8;j++)out[n++]=src[i+j];
     }
     if(n)b.instances.copyFromArrayView(out.subarray(0,n));
@@ -98,7 +116,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const trunks=[],plants=[],cuts=harvestLog('flora');
   // Index the same roots used for harvest and camera occlusion. A root is
   // registered in all bins overlapped by its full collision radius.
-  const bins=new Map();
+  const bins=new Map(),leafBins=new Map();
   let binOrigin;
   function region(a,r){
     if(!binOrigin)return [];
@@ -108,11 +126,11 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       for(let i=Math.floor((x-r)/4);i<=Math.floor((x+r)/4);i++)keys.push(j*65536+i);
     return keys;
   }
-  function nearbyPlants(q,r){
+  function nearbyPlants(q,r,index=bins){
     const keys=region(q,r*1.02);
-    if(keys.length===1)return bins.get(keys[0])||[];
+    if(keys.length===1)return index.get(keys[0])||[];
     const found=new Set();
-    for(const key of keys)for(const a of bins.get(key)||[])found.add(a);
+    for(const key of keys)for(const a of index.get(key)||[])found.add(a);
     return found;
   }
   const edits=journal('flora'),pieces=new Map(),pendingCuts=new Map();
@@ -222,7 +240,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     current.rootsReady=true;
     terrainRevision=field.revision;
     trunks.length=plants.length=0;
-    bins.clear();binOrigin=current;
+    bins.clear();leafBins.clear();binOrigin=current;
     const center={lon:current.lon,lat:current.lat};
     for(const [key,b] of batches){
       const roots=b.roots,old=b.gone,tree=key>=0&&key%10<5;
@@ -255,6 +273,10 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
           }
           if(tree&&mark?.stump==null&&roots[i+6]<1.5)trunks.push(a);
           plants.push(a);
+          for(const key of region(a,a.reach*1.02)){
+            if(!leafBins.has(key))leafBins.set(key,[]);
+            leafBins.get(key).push(a);
+          }
           for(const key of region(a,a.radius*1.02)){
             if(!bins.has(key))bins.set(key,[]);
             bins.get(key).push(a);
@@ -374,6 +396,8 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   // Reproject after new terrain tiles settle, even if the camera hasn't moved.
   const off=globe.tileLoadProgressEvent.addEventListener(()=>revision++);
   function tick(observer,floor,ms,beam,dt){
+    const f=1-Math.exp(-dt*2.4);
+    breeze.x+=(uniforms.airWind.x-breeze.x)*f;breeze.y+=(uniforms.airWind.y-breeze.y)*f;
     wood.tick(observer,dt,field.revision);
     const {lon,lat,range}=observer;
     seconds=ms*.001;
@@ -426,7 +450,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     if(range<345&&current.counts.trees+current.counts.understory){
       C.Cartesian3.clone(eye,light.uniforms.canopyEye);
       if(dirtyRoots)light.hide();
-      light.project(current,beam,batches,seconds,observer.windAt,focus);
+      light.project(current,beam,batches,seconds,observer.windAt,focus,breeze);
     }else light.hide();
   }
   scene.primitives.add({
@@ -438,10 +462,11 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       if(!enabled)return;
       // Wind is animated in the shader. Reuse uploaded roots for a stationary camera.
       wood.draw(state);
-      for(const e of pieces.values())state.commandList.push(e.part.draw);
+      for(const [id,e] of pieces){upload(e.part,id);state.commandList.push(e.part.draw)}
       const changed=view.update(current.frame,state.cullingVolume.planes);
       for(const b of batches.values()){
         if(changed||dirtyRoots)compact(b);
+        upload(b);
         const {draw}=b;
         if(!draw.instanceCount)continue;
         state.commandList.push(draw);
@@ -451,5 +476,9 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     },
     destroy(){destroyed=true;off();wood.destroy();for(const id of pieces.keys())freePart(id);light.destroy();woods.destroy();for(const key of batches.keys())release(key);shader.destroy();}
   });
-  return {ready,tick,updateCover,info,trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:(q,r)=>plants.filter(a=>Math.abs(a.lat-q.lat)*111195<=a.reach+r&&distance(a,q)<=a.reach+r),lighting:light.uniforms,get lookup(){return lookup;}};
+  function react(paths,dt){
+    bends=branches(enabled?paths:[],(q,r)=>nearbyPlants(q,r,leafBins),dt);
+    info.bending=bends.size;
+  }
+  return {ready,tick,react,updateCover,info,trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:(q,r)=>plants.filter(a=>Math.abs(a.lat-q.lat)*111195<=a.reach+r&&distance(a,q)<=a.reach+r),lighting:light.uniforms,get lookup(){return lookup;}};
 }

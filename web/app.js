@@ -1,4 +1,5 @@
 import {restoreMenu} from './combat/restore.js';
+import {contactPaths,movePebbles} from './flora/motion.js';
 import {sandContacts} from './magic/sand.js';
 import {footing,bedFooting,plantFeet,pushOff,swimOrigin,chest} from './mage/wading.js';
 import {caveWorld,destination as caveDestination} from './caves/world.js';
@@ -327,6 +328,7 @@ async function boot(){
     const z=surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
     return scree?.top(lon,lat,z)??z;
   },storage);
+  const pathsFor=contactPaths();
   const sand=sandContacts(scene,field,shore,flora,ground,scree,lakes,runoff);
   const flight=freeCamera(C,camera,state,axis,()=>{
     stopControls();if(!state.body.swimming&&!state.body.onBed)state.body=locomotion();
@@ -1053,6 +1055,15 @@ async function boot(){
     shadows(state,standing,hasModel?character.caster:null,dome.info,t);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,(!!state.scout||hasModel&&!character.debug?.swimming)&&!eyeDepth);
     flora.updateCover(state,standing,dt);
+    if(ready&&!state.deck&&!boss.frozen&&dt>0){
+      const close=range<130&&!state.map;
+      const paths=pathsFor(observer,state,close&&hasModel?character.debug:null,close?fauna.visible:[],
+        close?scree.loose:[],close?flora.logs:[],dt,close?equipment.pet.contactPoints:[],close?equipment.arrows:[]);
+      grass.info.contacts=paths.length;
+      grass.info.impulses=movePebbles(paths,observer,scree.loose);
+      grass.react(paths,dt);
+      flora.react(paths,dt);
+    }
     sand(state,observer,hasModel?character.debug:null,fauna.visible,dt,first||menu.open||help.open||boss.frozen);
     terrainState.render(observer,floor);
     let deckEye;

@@ -1,5 +1,4 @@
 import {portalHeader} from '../caves/portal.js';
-import {apertureHeader} from '../mage/visibility.js';
 import {brushingSource} from '../flora/contact.js';
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
 import {plants} from '../magic/surface.js';
@@ -30,6 +29,7 @@ uniform vec3 sunWorld;
 ${groundSource}
 
 in vec3 grassInfo;
+in vec2 stemTilt;
 uniform sampler2D grassNoise;
 uniform vec3 player;
 ${brushingSource}
@@ -77,11 +77,11 @@ void main(){
   float a=textureLod(grassNoise,drift*.071,0.).r;
   float b=textureLod(grassNoise,drift*.0568,0.).r;
   float wind=(clamp(a*b+.365,0.,1.)-.5)*1.3;
-  float phase=t*3.3-dot(offset,heading)*1.4+seed*1.22;
+  float phase=t*2.1-dot(root,vec2(.72,.38))+seed*1.22;
   float sway=sin(phase*1.25)*.11*breeze;
 
   vec2 bend=heading*breeze*(.28+.29*sin(phase)+.19*wind);
-  if(distanceXZ<(herd0.w>0.?40.:1.35))bend+=brushPressure(vec3(grassRoot.xy-player.xy,grassRoot.z+traceGround.x+.2))*vec2(1.,-1.);
+  bend+=stemTilt*vec2(1.,-1.);
   float soaked=0.;
   if(pool.z>0.&&distanceXZ<70.){
     vec2 local=(grassRoot.xy-player.xy+pool.xy)*pool.z;
@@ -135,11 +135,9 @@ void main(){
   if(distanceXZ<55.)bladeColor*=groundShadow(mat3(czm_model)*(vec3(xy,z)-viewPos));
 }`;
 export const fragmentShaderSource=`
-${apertureHeader}
 
 flat in float bladeLight;
 in vec3 bladeColor;
 void main(){
-  if(hdBlocker(mageWindow,false))discard;
   out_FragColor=vec4(bladeColor*bladeLight,1.);
 }`;

@@ -177,6 +177,7 @@ export function renderer(C,scene,mobile,info){
     let pending=0;
     const reduced=scene.seaDetailReduction||0;
     for(const a of actors){
+      a.contact=null;
       const s=species[a.kind],d=distance(a,observer);
       const max=s.small?(mobile?56:82):298;
       if(d>max+54)continue;
@@ -195,6 +196,7 @@ export function renderer(C,scene,mobile,info){
       // The crab stays on the lower floor even when the roof becomes walkable.
       const height=(s.body==='bird'||a.nestling)&&!a.ragdoll&&!a.afloat&&Number.isFinite(a.flyZ)?Math.max(g.h,a.flyZ):a.den?a.den.base-a.den.unit*a.den.layers:g.h+(s.body==='bird'&&!a.ragdoll?a.dry?0:a.afloat&&g.water?-size*(model.rig.joints[0].z-.027):alt:a.dry?a.perched?a.alt:0:rooted?-(g.depth||0):s.water?
         Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
+      if(d<43&&s.body!=='fungus')a.contact={size,height:Math.max(.06,model.height*size),z:height};
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
       const ex=pos.x-eye.x,ey=pos.y-eye.y,ez=pos.z-eye.z;
@@ -266,6 +268,7 @@ export function renderer(C,scene,mobile,info){
             z+size*(a*tilt/r+b*j/(u*r)+c/u)];
         });
         const power=airborne(a)?fade*(1-(a.coast?.fold||0)):0;
+        if(a.contact)a.contact.wings=tips.map(tip=>[tip[0]-x,tip[1]-y,tip[2]-z]);
         scene.wingWind.emit(a,frame,tips,[sn,cs,0],size,power);
       }
       p[l+12]=s.habit?coatIndex(s.id,a,maturity(a,utc)<1,season(utc,a.lat)):coatIndex(s.id,a);p[l+13]=coatCount(s.id);

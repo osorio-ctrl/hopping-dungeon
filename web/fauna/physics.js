@@ -3,7 +3,6 @@ import {damage,contact,bodyFrame,worldCell} from '../combat/injury.js';
 import {delta,shift,die} from './ecology.js';
 import {species,worldScale} from './species.js';
 import {clamp} from '../world.js';
-import {shove} from '../rocks/dynamics.js';
 
 const radius=s=>clamp(s.size*worldScale*.24,.035,3.5);
 export const resistance=s=>clamp(7+Math.sqrt(s.size)*5.2,6,25);
@@ -229,11 +228,13 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       for(const {o,rock} of rows){
         const size=rock?o.r:o.radius;
         if(z+r<o.z-size||z-r>o.z+(rock?size:o.height))continue;
+        // Movable pebbles receive their impulse from the swept render body.
+        // Do not push the animal away before the two can actually touch.
+        if(rock&&d<42&&size<Math.min(1.35,r*1.6)&&Math.hypot(o.u,o.v,o.w)<2)continue;
         const n=separate(a,o,r+size,1);
         if(!n||!rock)continue;
         const speed=Math.hypot(o.u,o.v,o.w);
         if(speed>2&&!a.ragdoll)strike(a,o.u*2,o.v*2,speed*.8,speed*o.r*.09,utc,contact(a,o));
-        if(o.r<.59&&a.speed>.1)shove(o,-n.nx*a.speed,-n.ny*a.speed,.4);
       }
     }
     for(const prev of near){

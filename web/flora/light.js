@@ -27,7 +27,7 @@ export function forestLight(C,context,woods,mobile){
     canopyEye:new C.Cartesian3(),forestBasis:new C.Matrix3(),forestLight:new C.Cartesian4()};
   const light=uniforms.forestLight;
   let previous,lastX,lastY,lastTime=-Infinity;
-  function project(plan,sun,batches,seconds,windAt,focus){
+  function project(plan,sun,batches,seconds,windAt,focus,breeze){
     C.Matrix4.getMatrix3(plan.inverse,uniforms.forestBasis);
     const s=C.Matrix3.multiplyByVector(uniforms.forestBasis,sun,new C.Cartesian3());
     const x=s.x/Math.max(.32,s.z),y=s.y/Math.max(.32,s.z);
@@ -53,12 +53,13 @@ export function forestLight(C,context,woods,mobile){
         const blocks=near?b.blocks:tree?b.crown:b.tuft;
         const c=Math.cos(a),s=Math.sin(a);
         const wind=windAt?.(u-focus.x,v-focus.y);
-        const speed=Math.hypot(wind?.u||0,wind?.v||0);
+        const uWind=.88*breeze.x+.12*(wind?.u||0),vWind=.88*breeze.y+.12*(wind?.v||0);
+        const speed=Math.hypot(uWind,vWind);
         const amp=Math.sqrt(Math.min(1,speed*.16))/Math.max(.06,speed);
-        const phase=a*1.27+seconds*2.38-.61*((u-focus.x)*(wind?.u||0)+(v-focus.y)*(wind?.v||0))/Math.max(.06,speed);
+        const phase=a*1.27+seconds*.78;
         const cross=.28*Math.cos(phase*.81);
-        const t=clamp((h-1)*.25,0,1),flex=.35-.241*t*t*(3-2*t);
-        const driftX=(wind?.u||0)*amp*flex,driftY=(wind?.v||0)*amp*flex;
+        const t=clamp((h-1)*.25,0,1),flex=Math.min(.13/h,.085-.073*t*t*(3-2*t));
+        const driftX=uWind*amp*flex,driftY=vWind*amp*flex;
         // Draw in the tree's own horizontal basis. Each projected box adds
         // extinction to the same alpha channel, so overlapping crowns darken.
         ctx.setTransform(scale*h*c,scale*h*s,-scale*h*s,scale*h*c,n/2+px*scale,n/2+py*scale);
