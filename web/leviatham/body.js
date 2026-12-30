@@ -27,6 +27,23 @@ export function lipHeight(x){
  const [,h,c]=section(x);
  return c+h*lip(x);
 }
+// The town normally covers the cut in the dorsal skin. Complete the
+// missing rows separately to keep the whale's seeded details unchanged.
+export function back(g){
+ g.group('01 · Lomo');g.layer=1;
+ for(let x=36;x<12380;x+=72){
+   if(x<=450)continue;
+   const [,h,c]=section(x),n=Math.ceil(h/54),step=h/n;
+   for(let i=1;i<=n;i++){
+     const y=c+i*step;
+     if(y<=deck(x))continue;
+     const z=Math.max(24,round(surface(x,y)/24)*24);
+     const inner=Math.max(0,Math.min(z-52,surface(x,y+step)-12,surface(x-72,y),surface(x+72,y)));
+     for(const sign of [-1,1])g.box(x,y,sign*(z+inner)*.5,74,step+2,z-inner+5,0x315568);
+   }
+ }
+ g.layer=0;
+}
 export function whale(g){
  const {box,beam}=g,r=random(3701);
  const bone=[0xabbfbb,0xd6e1cd,0x859eab,0xdaf2df,0xb3d0c9],ink=0x101a32;

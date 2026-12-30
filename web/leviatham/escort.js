@@ -149,8 +149,8 @@ export function hunt(a,target,dt,utc){
     }
  }
 }
-export function guard(hurt){
- const group=escort();
+export function guard(hurt,withResidents=true){
+ const group=escort().filter(a=>withResidents||!a.resident);
  let clock=0,next=0;
  function update(p,spine,animals,player,ground,dt,utc,streets){
    clock+=dt;

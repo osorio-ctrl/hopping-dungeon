@@ -22,6 +22,7 @@ import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
 import {mountainPass,passDisplay} from './leviatham/pass.js';
 import {repairTransparency,previewErrors} from './leviatham/graphics.js';
+import {islandEnabled} from './leviatham/island.js';
 import {worldBoss,followPose} from './leviatham/world.js';
 import {depthAt,buoyancy} from './anywater/depth.js';
 import {seabed} from './anywater/bed.js';
@@ -481,7 +482,9 @@ async function boot(){
     walking=null;diveStart=false;rig={};followRig={};
     $('boardCity').textContent='Volver a tierra';
   }
+  if(!islandEnabled)$('boardCity').hidden=$('visitHomes').hidden=true;
   function boardCity(action){
+    if(!islandEnabled)return trackBoss(action);
     if(state.deck){unboard();if(menu.open)menu.toggle();return}
     if(boss.dead)return;
     const offset=action?nextPassage(Date.now(),action):watching?.offset||0;

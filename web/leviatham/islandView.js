@@ -1,7 +1,8 @@
 // Bake the actual London district and the survey into the same 18-float
 // format as the animated body. The no-GPU path never builds the dense
 // street, collision and vegetation buffers at page load.
-import {build} from './geometry.js';
+import {islandEnabled} from './island.js';
+import {build,bodyOnly} from './geometry.js';
 import {loadDorsal} from './dorsal.js';
 import {asset} from '../assets.js';
 
@@ -50,6 +51,7 @@ export function islandView(model){
 }
 
 export async function lightModel(){
+ if(!islandEnabled)return bodyOnly();
  let values;
  try{
    const res=await fetch(asset('leviatham/district.bin'));

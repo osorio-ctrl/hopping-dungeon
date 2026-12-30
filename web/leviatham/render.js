@@ -234,7 +234,7 @@ export function renderer(canvas,model){
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tile);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,64,64,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(atob(waves),x=>x.charCodeAt(0)));
  gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
- const gardens=gardenViewer(gl,model,program,camera,bones);
+ const gardens=model.island===false?null:gardenViewer(gl,model,program,camera,bones);
  const spirits=spiritViewer(gl,program,camera);
  const uniforms=new Map();
  return (actor,{eye,aim,vertical,zoom,station,opacity,cut})=>{
@@ -269,7 +269,7 @@ export function renderer(canvas,model){
    }
    }
    pass(0);
-   gardens(use,station,range,actor,cut);gl.useProgram(voxel);
+   gardens?.(use,station,range,actor,cut);gl.useProgram(voxel);
    // Resolve the nearest shell fragment first. No accumulation across
    // overlapping courses, internal faces or the far side of the whale.
    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);

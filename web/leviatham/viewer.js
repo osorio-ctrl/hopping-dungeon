@@ -12,7 +12,8 @@ import {fleet} from './vehicles.js';
 import {worldScale} from '../fauna/species.js';
 import {leviatham} from './motion.js';
 import {renderer} from './render.js';
-import {build,add,sub,unit,cross,mul} from './geometry.js';
+import {islandEnabled} from './island.js';
+import {bodyOnly,build,add,sub,unit,cross,mul} from './geometry.js';
 import {deck} from './body.js';
 import {loadDorsal} from './dorsal.js';
 // Station, transverse offset, radius, elevation, yaw and chart altitude.
@@ -74,7 +75,7 @@ const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 if(parent!==window)$('live').onclick=e=>{e.preventDefault();parent.postMessage({trackLeviatham:true},'*')};
 else if(location.protocol==='file:')$('live').hidden=true;
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-sim.escort=escort();
+sim.escort=escort().filter(a=>islandEnabled||!a.resident);
 let spirit;
 const listenCreature=preview(),hear=document.createElement('button');
  hear.textContent='Escuchar';$('speed').before(hear);
@@ -146,7 +147,7 @@ function camera(){
  return {opacity:Math.max(0,skin),cut:skin<0?-skin:0,eye:add(aim,dir,radius),aim,vertical,zoom,station};
 }
 function focus(i){
- spirit=i<=-10?sim.escort[-10-i]:null;listAttacks();
+ spirit=i<=-10?sim.escort.find(a=>a.index===-10-i):null;listAttacks();
  $('disperse').hidden=!spirit;$('skin').hidden=!!spirit;
  followType=vehicleViews.get(i);tracked=null;
  city=i>=0;eyeView=i===-2||i<=-4;
@@ -168,8 +169,12 @@ $('skin').onchange=()=>{
  if(Number(value)<0&&(city||eyeView&&station===2580)){focus(-1);$('skin').value=value}
  dirty=true;
 };
-landmarks.forEach(([name],i)=>$('place').add(new Option(name,i)));
-$('place').add(new Option('Recorrido por Londres',-3));
+if(islandEnabled)landmarks.forEach(([name],i)=>$('place').add(new Option(name,i)));
+$('place').add(new Option(islandEnabled?'Recorrido por Londres':'Recorrer el lomo',-3));
+if(!islandEnabled){
+ $('along').setAttribute('aria-label','Recorrer el lomo');
+ for(const a of document.querySelectorAll('.title .source'))a.hidden=true;
+}
 const shoal=document.createElement('optgroup');shoal.label='Escolta fantasmal';
 for(const a of sim.escort)shoal.append(new Option('Ánima · '+species[a.kind].name,-10-a.index));
 $('place').append(shoal);
@@ -252,11 +257,16 @@ async function start(){
    floor=deck;traffic={cars:[]};
    draw=software(canvas,model);
  }else{
-   model=build(await loadDorsal());
-   streets=streetMap(model);
-   for(const a of sim.escort)if(a.resident)patrol(a,streets,0,0);
-   floor=model.floor;obstacle=model.city.obstacle;
-   draw=renderer(canvas,model);traffic=model.traffic;
+   if(!islandEnabled){
+     model=bodyOnly();floor=deck;traffic={cars:[]};
+   }else{
+     model=build(await loadDorsal());
+     streets=streetMap(model);
+     for(const a of sim.escort)if(a.resident)patrol(a,streets,0,0);
+     floor=model.floor;obstacle=model.city.obstacle;
+   }
+   draw=renderer(canvas,model);
+   if(islandEnabled)traffic=model.traffic;
  }
  let last=0,active;
  function frame(t){

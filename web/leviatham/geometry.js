@@ -1,5 +1,5 @@
 import {landscape} from './landscape.js';
-import {whale} from './body.js';
+import {whale,back} from './body.js';
 import {london} from './london.js';
 export const add=(a,b,k=1)=>a.map((x,i)=>x+b[i]*k);
 export const sub=(a,b)=>add(a,b,-1);
@@ -7,6 +7,9 @@ export const dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0);
 export const mul=(a,k)=>a.map(x=>x*k);
 export const unit=a=>mul(a,1/(Math.hypot(...a)||1));
 export const cross=([x,y,z],[i,j,k])=>[y*k-z*j,z*i-x*k,x*j-y*i];
+export function bodyOnly(){
+ return build(g=>{back(g);return {island:false}});
+}
 export function build(populate=london){
  const groups=[],batches=new Map();
  let group,base=0,roof=0;
