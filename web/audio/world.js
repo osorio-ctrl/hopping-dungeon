@@ -1,6 +1,7 @@
 import {sampler,clamp,motors} from './bank.js';
 import {animal,profile,attackSound,inWater as animalInWater} from './fauna.js';
 import {species} from '../fauna/species.js';
+import {resident} from '../fauna/contact.js';
 import {limbContacts} from './contacts.js';
 import {pathFor,project,doppler} from './distance.js';
 import {offset,point} from '../magic/coordinates.js';
@@ -60,6 +61,16 @@ export function bowSlice(drawing,power){
  const rate=drawing?.33+.16*power:.88+.18*power;
  const offset=drawing?1.119:1.248;
  return {rate,offset,length:(drawing?.073:.31)/rate};
+}
+
+// A submerged pull displaces water without breaking the surface. Keep
+// the wash broadband and use only the soft swish of the water recordings.
+export function swimSound({clip,tone},kind,power,wait=0){
+ const submerged=kind==='pull',entry=kind==='entry';
+ const center=submerged?230:entry?540:680;
+ const gain=power*(submerged?.115:entry?.094:.052);
+ tone(center,center,submerged?.38:.29,gain,0,wait,'noise',.073,.65);
+ if(!submerged)clip('water',power*(entry?.33:.19),entry?.86:.98,0,wait,1.1,entry?.26:.19,.037,.12);
 }
 
 export function foley(ctx,bus,noise,embedded){
@@ -149,18 +160,13 @@ export function foley(ctx,bus,noise,embedded){
      rock>h+.018,wood>rock+.018);
  }
  const contacts=limbContacts((kind,local,power)=>{
-   const {clip,tone}=at({local},kind==='land'||kind==='splash'?82:48,8);
-   if(kind==='pull'){
-     tone(475,118,.36,.39*power,0,0,'noise',.08,.81);
-   }else if(kind==='grip'){
+   const out=at({local},kind==='land'||kind==='splash'?82:48,8);
+   if(kind==='pull'||kind==='entry'||kind==='exit')return swimSound(out,kind,power);
+   const {clip,tone}=out;
+   if(kind==='grip'){
      clip(footMaterial(local),power,1.11,0,0,0,.18,.004,.13);
-   }else if(kind==='entry'||kind==='exit'){
-     const entering=kind==='entry';
-     clip('water',power*(entering?1:.48),entering?.82:1.19,0,0,0,entering?.39:.22,.004,.12);
-     tone(entering?1200:1850,entering?240:960,entering?.31:.13,power*(entering?.28:.105),0,0,'noise',.012);
-     if(!entering&&power>.43)clip('water',power*.15,1.46,0,.13,.03,.085,.009,.12);
    }else if(kind==='splash'){
-     clip('splash',power,.96,0,0,0,1.25,.006,.16);
+     clip('splash',power*.52,.96,0,0,0,.74,.025,.16);
    }else{
      const material=footMaterial(local);
      clip(material,power,random()*(kind==='land'?.84:1),0,0,0,.46,.004,.13);
@@ -216,12 +222,15 @@ export function foley(ctx,bus,noise,embedded){
          beats.set(a,beat);
        }
        if(!p&&!ambient&&!flap||deck&&(!a.resident||!a.street))continue;
+       const wet=ghost?!a.resident&&a.z<0:animalInWater(a,s);
+       // The simulation list also contains animals outside the view and
+       // below the draw limit. Keep offscreen attack warnings audible.
+       if(!p&&wet&&state.body.swimming&&!resident(a.actor??a))continue;
        const source=deck?{street:a.street}:{actor:a,ghost};
        const size=a.size||s.size||1;
        const r=p?clamp(30+size*3,30,150):max(ghost?50:0,profile(s).range);
        const path=pathFor(world,source,r,r*.21);
        if(!path.gain)continue;
-       const wet=ghost?!a.resident&&a.z<0:animalInWater(a,s);
        if(wet!==sub)path.gain*=p?.55:.32;
        const gain=path.gain;
        if(flap&&path.d<22){

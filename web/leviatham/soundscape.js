@@ -4,7 +4,7 @@ import {foley} from '../audio/world.js';
 // state, so a wave, a dive and an attack can overlap without restarting.
 export function soundscape(){
  const enabled=document.getElementById('seaSound'),picker=document.getElementById('scoreFile');
- let effort=0,previous=-1,effects,ctx,master,filter,noise,score,track,last=-1,lastSong=-1,nextBreath=0,nextBubble=0;
+ let effort=0,previous=-1,effects,ctx,master,filter,noise,score,track,last=-1,lastSong=-1,nextBreath=0;
  const layers=[];
  function channel(frequency,q){
    const source=ctx.createBufferSource(),band=ctx.createBiquadFilter(),gain=ctx.createGain();
@@ -100,15 +100,11 @@ export function soundscape(){
    const b=state.body;
    const load=Math.min(1,(b.speed||0)/(b.swimming?4:7)+((b.roll||b.stroke)?.35:0)+Math.abs(b.vy||0)*.024);
    effort+=(load-effort)*(1-Math.exp(-elapsed*(load>effort?1.2:.37)));
-   const sweep=sweeps(effects.at({local:[0,0,1.8]},35,7));
    if(!flight&&!state.dead&&!b.swimming&&t>nextBreath){
+     const sweep=sweeps(effects.at({local:[0,0,1.8]},35,7));
      nextBreath=t+4.2-2.93*effort;
      const v=.042+.15*effort;
      sweep(630,1100,.92,v,0,'noise',.25);sweep(1300,430,1.31,v,.63,'noise',.34);
-   }
-   if(sub&&b.swimming&&!flight&&!state.dead&&t>nextBubble){
-     nextBubble=t+.32-.17*effort+Math.random()*.26;
-     sweep(278+Math.random()*245,800+Math.random()*560,.21,.09);
    }
    if((boss.tracking||battle)&&t>lastSong){whale(.4,giant(boss.pose));lastSong=t+16+Math.random()*11}
  }

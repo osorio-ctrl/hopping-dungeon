@@ -1,7 +1,7 @@
 import {motors} from './bank.js';
 import {fleet} from '../leviatham/vehicles.js';
 import {catalog} from '../fauna/species.js';
-import {foley} from './world.js';
+import {foley,swimSound} from './world.js';
 import {animal,attackSound,profile} from './fauna.js';
 const $=id=>document.getElementById(id);
 let ctx,master,noise,session;
@@ -62,7 +62,10 @@ for(const [title,sounds] of groups){
      else if(motors.includes(key)||key==='window'){
        bank.clip(key,.82,1,0,0,0,4.9,.04);
      }else if(key==='swim'){
-       for(let i=0;i<5;i++)bank.clip('water',.78,.68+Math.random()*.16,0,i*.52,0,.64);
+       for(let i=0;i<5;i++){
+         swimSound(bank,'entry',.8,i*.55);
+         swimSound(bank,'exit',.65,i*.55+.28);
+       }
      }else cue(key);
    };
  }

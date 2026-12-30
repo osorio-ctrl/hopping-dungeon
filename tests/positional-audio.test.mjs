@@ -6,7 +6,8 @@ import {pose} from '../web/mage/procedural.js';
 import {errantGlb} from '../web/mage/errant.js';
 import {limbContacts} from '../web/audio/contacts.js';
 import {pathFor,distanceGain,doppler} from '../web/audio/distance.js';
-import {foley} from '../web/audio/world.js';
+import {foley,swimSound} from '../web/audio/world.js';
+import {capture} from '../web/fauna/contact.js';
 import {point} from '../web/magic/coordinates.js';
 
 const binary=errantGlb(readFileSync(new URL('../web/mage/maga.glb',import.meta.url)));
@@ -60,6 +61,34 @@ test('Underwater swimming drives pressure pulses without surface splashes',()=>{
  assert.ok(pulses.length>=3);
  assert.ok(pulses.every(e=>e.type==='pull'));
  assert.equal(simulate('Swim',0,60,4).length,0);
+});
+test('Strokes use soft water, with no whistles, pitched sweeps or submerged splash samples',()=>{
+ for(const kind of ['entry','exit','pull']){
+   const tones=[],clips=[];
+   swimSound({clip:(...a)=>clips.push(a),tone:(...a)=>tones.push(a)},kind,1);
+   assert.equal(tones.length,1);
+   const [start,end,,power,,,type]=tones[0];
+   assert.equal(type,'noise');
+   assert.equal(start,end);
+   assert.ok(power>0&&power<.13);
+   assert.deepEqual(clips.map(c=>c[0]),kind==='pull'?[]:['water']);
+ }
+});
+test('Swimming only admits passive marine calls from recently rendered animals, but still warns of attacks',()=>{
+ const ctx={currentTime:1},audio=foley(ctx),tones=[];
+ audio.bank.tone=(...args)=>tones.push(args);
+ const state={body:{swimming:true},lat:0,lon:0,walkZ:-5,range:8};
+ const animal=kind=>({actor:{},kind,lat:0,lon:0,g:{h:0,water:true},alt:-5});
+ const dolphin=animal('bottlenose-dolphin'),octopus=animal('common-octopus');
+ const w={state,observer:state,fauna:{visible:[dolphin,octopus]},field:{},boss:{},
+   flora:{info:{},logs:[],trunks:[]},scree:{bodies:[]}};
+ const tick=()=>{ctx.currentTime+=.3;audio.tick(w,0,1,true)};
+ tick();tick();assert.equal(tones.length,0);
+ capture(dolphin.actor);
+ tick();assert.ok(tones.some(t=>t[6]==='sine'));
+ tones.length=0;
+ octopus.attack={time:.5,wind:.5};
+ tick();tick();assert.equal(tones.length,6);
 });
 test('Moving water, submersion, jitter, pausing and one impact per landing',()=>{
  let wave=0;
