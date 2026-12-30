@@ -122,7 +122,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor).map(([n,offset],index)=>({
      index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
-   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
+   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees'},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:roots.length/6});
    return {p,cmd,tiles,runs:[],plants:plant?instances:null,x:Infinity,z:Infinity};
  });

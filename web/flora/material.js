@@ -106,6 +106,7 @@ void main(){
 }`;
 export const fragmentShaderSource=`
 ${apertureHeader}
+uniform bool treeBatch;
 in vec3 leafColor;
 in vec3 facet;
 in vec3 woodPoint;
@@ -117,6 +118,6 @@ void main(){
   float scattered=facet.y*max(-sun,0.)*${optics.scatter}+facet.z*.43;
   vec3 ambient=vec3(.55,.61,.67)+.24*facet.x;
   vec3 col=leafColor*(ambient+vec3(1.,.93,.71)*(.53*diffuse+scattered));
-  if(hdForeground(mageWindow))discard;
+  if(treeBatch?hdForeground(mageWindow):hdBlocker(mageWindow,false))discard;
   out_FragColor=vec4(col,1.);
 }`;

@@ -40,7 +40,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const uniformMap={crownPressure:()=>unloaded,...apertureMap(scene),...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
     visibility:()=>visibility,airWind:()=>uniforms.airWind,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
-  function batch(vertices,count){
+  function batch(vertices,count,tree=true){
     const {vertex:buf,indexBuffer}=meshBuffers(C,context,vertices,11);
     const instances=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.DYNAMIC_DRAW,
       sizeInBytes:32*Math.max(32,2**Math.ceil(Math.log2(count)))});
@@ -49,7 +49,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       offsetInBytes:offset,instanceDivisor});
     const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[
       attr(0,buf,3,44,0),attr(1,buf,4,44,12),attr(4,buf,4,44,28),attr(2,instances,4,32,0,1),attr(3,instances,4,32,16,1)]});
-    const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,uniformMap,renderState,pass:C.Pass.OPAQUE,
+    const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,uniformMap:{...uniformMap,treeBatch:()=>tree},renderState,pass:C.Pass.OPAQUE,
       primitiveType:C.PrimitiveType.TRIANGLES,count:vertices.length/11});
     // Keep the largest projected lobes for moving shadows outside the
     // close contact zone. Sort once per species rather than per instance.
@@ -262,7 +262,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         const rec={ids,roots:new Float32Array(values),packed:new Float32Array(values.length)};
         if(!batches.has(key)||batches.get(key).instances.sizeInBytes<values.length*4){
           const vertices=key<0?groveMesh(band):foliage(null,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
-          rec.fresh=batch(vertices,values.length/8);
+          rec.fresh=batch(vertices,values.length/8,key<0||variant%10<5);
         }
         prepared.set(key,rec);
       }

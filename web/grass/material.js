@@ -137,6 +137,6 @@ ${apertureHeader}
 flat in float bladeLight;
 in vec3 bladeColor;
 void main(){
-  if(hdForeground(mageWindow))discard;
+  if(hdBlocker(mageWindow,false))discard;
   out_FragColor=vec4(bladeColor*bladeLight,1.);
 }`;

@@ -60,7 +60,7 @@ void main(){
       c+=fireLight(sp)*(.28+c*.43+wet*.16);
     }
   }
-  if(hdForeground(mageWindow))discard;
+  if(hdBlocker(mageWindow,false))discard;
   out_FragColor=vec4(c*groundShadow(rock),1.);
 }`;
 

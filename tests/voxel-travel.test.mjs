@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {advance,locomotion} from '../web/mage/motion.js';
 import {offset,point} from '../web/magic/coordinates.js';
-import {apertureRadius,placeWindow} from '../web/mage/visibility.js';
+import {apertureRadius,placeWindow,coverBounds} from '../web/mage/visibility.js';
 import {plantReef} from '../web/anywater/kelp.js';
 
 const origin={lon:86.925,lat:27.9879};
@@ -53,6 +53,15 @@ test('the opening uses the short drawing-buffer dimension and is off in free fli
   u.mageWindow.z=10;
   placeWindow(null,null,u,{},1,false);
   assert.equal(u.mageWindow.z,0);
+});
+test('small occluders are limited to the lens and the projected character, including close zoom',()=>{
+  const normal=coverBounds({},35,11),zoom=coverBounds({},70,5.5);
+  assert.equal(normal.z,1.25);
+  assert.ok(coverBounds({},140,2).z<1);
+  assert.ok(coverBounds({},35,11,true).y>normal.y);
+  assert.equal(normal.x,zoom.x*2);
+  assert.equal(normal.y,zoom.y*2);
+  assert.ok(1/normal.x<1/normal.y&&1/normal.y<apertureRadius(640,360));
 });
 test('reef plants are closed blocks seated on the rendered floor with fewer faces in the distance',()=>{
   const cells=64,base=[];
