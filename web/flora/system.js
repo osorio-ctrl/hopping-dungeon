@@ -1,6 +1,6 @@
 import {branchMotion} from './branches.js';
 import {forestCover} from './sight.js';
-import {brushMap} from './contact.js';
+import {brushMap,trunkRadius,enteringTrunk} from './contact.js';
 import {felling} from './felling.js';
 import {rockFloor} from '../rocks/dynamics.js';
 import {harvestLog,splinters} from '../combat/harvest.js';
@@ -231,7 +231,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
           Math.abs(p[0]-b[0])<b[3]/2+r&&Math.abs(p[1]-b[1])<b[4]/2+r))continue;
       }
       const d=distance(a,q);
-      if(d<a.radius+.23&&d+.00001<distance(a,player))return true;
+      if(enteringTrunk(d,distance(a,player),a.radius))return true;
     }
     return false;
   }
@@ -256,13 +256,13 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
           if(tree&&id&&Math.hypot(x,y)<85){
             const size=roots[i+3];
             cuts.cut(id,1);
-            wood.fell({...q,z:h,height:size,radius:clamp(size*.044,.08,1.8),batch:b,i});
+            wood.fell({...q,z:h,height:size,radius:trunkRadius(size),batch:b,i});
           }
           gone.add(i);continue;
         }
         if(key>=0&&Math.hypot(x,y)<100){
           const size=roots[i+3],a={...q,z:h+field.delta(q),height:size,tree,
-            radius:tree?clamp(size*.044,.08,1.8):clamp(size*.29,.14,.65),id:b.ids[i/8],batch:b,i};
+            radius:tree?trunkRadius(size):clamp(size*.29,.14,.65),id:b.ids[i/8],batch:b,i};
           a.angle=roots[i+4];
           a.reach=Math.max(a.radius,size*(tree?.88:1.15));
           const mark=edits.get(a.id);

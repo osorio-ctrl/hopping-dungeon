@@ -1,5 +1,6 @@
 // The terrain provider retains its continuous heightmap for upsampling, DEM
 // queries and modelling. Only the mesh returned to the globe is terraced.
+import {terraceStep,terraceHeight} from './terraces.js';
 import {offshore} from '../water/offshore.js';
 const N=64,W=N+1;
 export function terraceMesh(C,source,level){
@@ -18,7 +19,7 @@ export function terraceMesh(C,source,level){
   const indices=new Uint16Array(18*side*side+24*N+old.length-source.indexCountWithoutSkirts);
   const p=new C.Cartesian3(),up=new C.Cartesian3(),uv=new C.Cartesian2();
   const ellipsoid=C.Ellipsoid.WGS84;
-  const step=Math.min(16,.25*2**Math.max(0,18-level));
+  const step=terraceStep(level);
   const packed=e.quantization===C.TerrainQuantization.BITS12;
   const m=e.fromScaledENU;
   const verticalScale=packed?4095/Math.hypot(m[8],m[9],m[10]):0;
@@ -68,7 +69,7 @@ export function terraceMesh(C,source,level){
     const mean=(nw+ne+sw+se)*.25;
     const elevation=stride===1?mean:.5*(mean+heights[k+(row+stride)/2]);
     tops[q]=Math.min(nw,ne,sw,se)<.3?NaN:
-      Math.max(.3,source.minimumHeight,Math.min(source.maximumHeight,Math.round(elevation/step)*step));
+      Math.max(.3,source.minimumHeight,Math.min(source.maximumHeight,terraceHeight(elevation,step)));
     const h=tops[q];
     vertex(a,k,h);vertex(a+1,k+row,h);vertex(a+2,k+row+stride,h);vertex(a+3,k+stride,h);
     const t=6*q;

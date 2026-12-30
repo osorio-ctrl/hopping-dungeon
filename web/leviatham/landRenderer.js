@@ -1,3 +1,4 @@
+import {garden} from './garden.js';
 import {whaleViewer} from '../water/whaleViewer.js';
 import {districts,visibleDistricts,localPlants} from './streetView.js';
 import {castsIsland} from './shadow.js';
@@ -5,7 +6,6 @@ import {deckSPH} from './deckSPH.js';
 import {addTraffic,motorStride} from './traffic.js';
 import {hydraulics} from './hydraulics.js';
 import {foliageStencil} from '../mage/visibility.js';
-import {leafPixels} from '../flora/leaves.js';
 import {waves} from './waves.js';
 import {attributes,landVertex,landFragment} from './landMaterial.js';
 import {withinPatch} from './landscape.js';
@@ -24,14 +24,7 @@ export function gardenViewer(gl,model,program,camera,bones){
  const shader=program(gl,header+landVertex(false),header+landFragment(false));
  gl.uniformBlockBinding(shader,gl.getUniformBlockIndex(shader,'Spine'),0);
  gl.bindBufferBase(gl.UNIFORM_BUFFER,0,bones);
- gl.activeTexture(gl.TEXTURE2);
- gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
- gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,1024,0,gl.RGBA,gl.UNSIGNED_BYTE,leafPixels());
- gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
- gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
  gl.useProgram(shader);
- gl.uniform1i(gl.getUniformLocation(shader,'leafSheet'),2);
  gl.uniform1i(gl.getUniformLocation(shader,'waterTile'),1);
  const slots=Object.keys(attributes).map(key=>gl.getAttribLocation(shader,key));
  function buffer(data,type=gl.ARRAY_BUFFER,dynamic=false){
@@ -86,9 +79,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
  const flow=hydraulics(model,deckSPH(model)),cars=addTraffic(model,flow);
  const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:landVertex(true),
    fragmentShaderSource:landFragment(true),attributeLocations:attributes});
- const sheet=new C.Texture({context,source:{arrayBufferView:leafPixels(),width:1024,height:1024},
-   flipY:true,sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
- sheet.generateMipmap();
+ const deckWind=new C.Cartesian2();
  // Cesium's unsigned-byte texture path uses an unsized internal format.
  // Expand the 64x64 height tile to portable RGBA instead of unsized RED.
  const samples=atob(waves),rgba=new Uint8Array(samples.length*4);
@@ -100,7 +91,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
  tile.generateMipmap();
  let coverTrees=0;
  const roomEye=new C.Cartesian3(-20000,0,0);
- const uniformMap={...uniforms,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
+ const uniformMap={...uniforms,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,deckWind:()=>deckWind,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const plantState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false},...foliageStencil(C)});
  const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:false,
@@ -111,44 +102,67 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
       usage:dynamic?C.BufferUsage.DYNAMIC_DRAW:C.BufferUsage.STATIC_DRAW,typedArray:data}));
    return buffers.get(data);
  }
- const batches=model.landscape.filter(p=>![4,5].includes(p.mesh.points[6])&&!["jet","falls"].includes(p.name)).map(p=>{
+ const vegetation=garden(model);
+ const batches=model.landscape.concat(vegetation.patches).filter(p=>![4,5].includes(p.mesh.points[6])&&!["jet","falls"].includes(p.name)).map(p=>{
    const {mesh,roots}=p;
-   const tiles=p.name.startsWith('Barrios')?districts(mesh):null;
+   const tiles=mesh.tiles||(p.name.startsWith('Barrios')?districts(mesh):null);
    const plant=['trees','grass','understory'].includes(p.name);
    // Near and far trees share their original roots but need distinct
    // instance buffers when showing both levels at street height.
-   const instances=plant?roots.slice():roots;
+   const instances=plant&&!p.local?roots.slice():roots;
+   const flex=plant&&!p.from&&(p.local||p.name!=='grass')?new Float32Array(roots.length):null;
    const indexBuffer=mesh.indices?C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
      typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;
    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor).map(([n,offset],index)=>({
-     index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
-     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
-   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees'},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
+     index,vertexBuffer:buffer(index>4&&flex?flex:index>2?instances:mesh.points,index>2?p.motor||plant:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
+     componentsPerAttribute:n,offsetInBytes:index===6&&flex?12:offset*4,strideInBytes:index>2?(p.motor?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
+   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees',plantFlex:()=>!!flex},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:roots.length/6});
-   return {p,cmd,tiles,runs:[],plants:plant?instances:null,x:Infinity,z:Infinity};
+   const b={p,cmd,tiles,runs:[],plants:plant?instances:null,x:Infinity,z:Infinity,flex,used:0};
+   if(p.local)p.batch=b;
+   if(flex&&mesh.blocks){
+     b.blocks=mesh.blocks.map(v=>{const t=v.slice();t[1]*=-1;return t});
+     b.gone=new Set();b.roots=[0,0,0,0,0,1,0];
+   }
+   return b;
  });
  return {
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>castsIsland(p)).map(b=>b.cmd)},
-   flow,cars,
+   flow,cars,stats:vegetation.stats,
+   wind(u,v,dt){
+     const f=1-Math.exp(-2.4*dt);
+     deckWind.x+=(u-deckWind.x)*f;deckWind.y+=(v-deckWind.y)*f;
+   },
    draw(list,station,distance,q,visible){
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
      coverTrees=0;
      if(distance>52000)return;
+     const moved=q&&vegetation.select(q);
      for(const batch of batches){
        const {p,cmd,plants,tiles,runs}=batch;
        if(p.count===0||p.instances===0)continue;
+       if(p.local){
+         if(!q)continue;
+         if(moved){
+           cmd.instanceCount=p.count;
+           buffers.get(plants).copyFromArrayView(plants.subarray(0,p.count*6));
+           vegetation.register(batch);
+         }
+         list.push(cmd);continue;
+       }
        if(q&&tiles){
          let i=0;
-         visibleDistricts(tiles,visible,(offset,count)=>{
+         visibleDistricts(tiles,(x,y,z,r)=>Math.hypot(x-q.x,z-q.z)<2600+r+distance&&visible(x,y,z,r),(offset,count)=>{
            const run=runs[i++]??=C.DrawCommand.shallowClone(cmd);
            run.offset=offset;run.count=count;list.push(run);
          });
          continue;
        }
        if(q&&plants){
-         if((batch.x-q.x)**2+(batch.z-q.z)**2>=18**2){
+         if(moved||!Number.isFinite(batch.x)){
            batch.x=q.x;batch.z=q.z;
            cmd.instanceCount=localPlants(p,q,plants);
+           if(moved)vegetation.register(batch);
            if(cmd.instanceCount)buffers.get(plants).copyFromArrayView(plants.subarray(0,cmd.instanceCount*6));
          }
          if(!cmd.instanceCount)continue;
@@ -181,10 +195,11 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
        }
        list.push(cmd);
      }
+     if(q)vegetation.animate(q,batches,q.plantDt||0,(buf,data)=>buffers.get(buf).copyFromArrayView(data));
    },
    destroy(){
      for(const {cmd} of batches)cmd.vertexArray.destroy();
-     shaderProgram.destroy();tile.destroy();sheet.destroy();
+     shaderProgram.destroy();tile.destroy();
    }
  };
 }

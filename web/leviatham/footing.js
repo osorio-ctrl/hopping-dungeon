@@ -1,3 +1,4 @@
+import {trunkRadius,enteringTrunk} from '../flora/contact.js';
 import {swimDepth,chest} from '../mage/wading.js';
 import {add,mul,cross,unit} from './geometry.js';
 import {cityDamage} from './damage.js';
@@ -49,6 +50,28 @@ export function courseVector(p,[x,y,z]){
 // Keep overhead spans separate so the player can pass through an arch.
 export function streetMap(model){
  const cells=new Map(),{city}=model;
+ const trunks=new Map();
+ for(const p of model.landscape||[])if(p.name==='trees'&&!p.from){
+   const v=p.roots;
+   for(let i=0;i<v.length;i+=6){
+     const x=v[i],z=v[i+2],height=v[i+3],r=trunkRadius(height);
+     const a={x,z,y:v[i+1],height,r};
+     for(let j=floor((x-r-.23)/24);j<=floor((x+r+.23)/24);j++)
+       for(let k=floor((z-r-.23)/24);k<=floor((z+r+.23)/24);k++){
+         const id=j*256+k;
+         if(!trunks.has(id))trunks.set(id,[]);
+         trunks.get(id).push(a);
+       }
+   }
+ }
+ function blocked(x,z,y,q){
+   for(const t of trunks.get(key(x,z))||[]){
+     if(y+2.32<t.y||y>t.y+t.height)continue;
+     if(enteringTrunk(hypot(t.x-x,t.z-z),hypot(t.x-q.x,t.z-q.z),t.r)&&
+       !(damage.version&&damage.clear(t.x,y+.1,t.z,y+2.32)))return true;
+   }
+   return false;
+ }
  const damage=cityDamage(model);
  const homes=city.blocks&&interiors(city.blocks,damage);
  damage.bind(homes);
@@ -70,7 +93,10 @@ export function streetMap(model){
    }
  }
  function sample(x,z,feet=1150,radius=.43,clearance=3.7){
-   if(x<3001||x>5599||abs(z)>1299)return {height:Infinity};
+   if(x<3000||x>=5600||z< -1300||z>=1300){
+     const height=model.floor?.(x,z);
+     return {height:height??Infinity,ceiling:Infinity,broken:false};
+   }
    const room=homes?.sample(x,z,feet,radius);
    if(room)return room;
    let height=city.pavement(x,z),ceiling=Infinity,broken=false;
@@ -105,7 +131,7 @@ export function streetMap(model){
    const bank=j=>river[11*(i+131*j)+2]*(1-f)+river[11*(i+1+131*j)+2]*f;
    return z<bank(0)||z>bank(42)||!!city.obstacle?.(x,y,z);
  }
- return {damage,sample,homes,riverBlocked,lanes:city.lanes};
+ return {damage,sample,blocked,homes,riverBlocked,lanes:city.lanes};
 }
 
 export function passenger(offset=0){
@@ -143,7 +169,9 @@ export function strideOnDeck(map,q,body,input,dt){
    body.lift+=q.y-support.height;q.y=support.height;
  }
  const probe=(u,v)=>{
-   const h=map.sample(q.x+u*metre,q.z-v*metre,q.y+body.lift,body.ragdoll?.07:undefined);
+   const x=q.x+u*metre,z=q.z-v*metre;
+   if(map.blocked?.(x,z,q.y+body.lift,q))return {height:q.y+100};
+   const h=map.sample(x,z,q.y+body.lift,body.ragdoll?.07:undefined);
    if(h.height<q.y-3&&!h.broken||h.height===Infinity)return {height:q.y+100};
    return {...h,water:!!q.submerged,grippable:!q.submerged,ceiling:body.ragdoll?h.ceiling:h.ceiling-1.4};
  };

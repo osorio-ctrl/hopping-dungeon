@@ -1,5 +1,5 @@
 // TQ3280 by AccuCities, adapted under CC BY-SA 4.0. See CREDITS.md.
-import {random} from './body.js';
+import {relief} from './relief.js';
 import {grid} from './landscape.js';
 import {boroughs} from './boroughs.js';
 import {fountain,thames} from './water.js';
@@ -47,53 +47,16 @@ async function readChart(path,city,read){
  return {parts,roots:new Float32Array(bytes.slice(off))};
 }
 
-// Use the exported triangles for tree heights, even after
-// simplification. Bucket triangles so a query stays local to the shore.
-function ground({points:p,indices:idx}){
- const buckets=new Map(),cell=x=>Math.floor(x/64);
- for(let i=0;i<idx.length;i+=3){
-   const a=idx[i]*11,b=idx[i+1]*11,c=idx[i+2]*11;
-   for(let x=cell(Math.min(p[a],p[b],p[c]));x<=cell(Math.max(p[a],p[b],p[c]));x++)
-    for(let z=cell(Math.min(p[a+2],p[b+2],p[c+2]));z<=cell(Math.max(p[a+2],p[b+2],p[c+2]));z++){
-     const key=x*128+z;
-     if(!buckets.has(key))buckets.set(key,[]);
-     buckets.get(key).push(i);
-    }
- }
- return (x,z)=>{
-   for(const i of buckets.get(cell(x)*128+cell(z))??[]){
-     const a=idx[i]*11,b=idx[i+1]*11,c=idx[i+2]*11;
-     const dx=x-p[a],dz=z-p[a+2],u=p[b]-p[a],v=p[b+2]-p[a+2],s=p[c]-p[a],t=p[c+2]-p[a+2];
-     const den=u*t-v*s;if(!den)continue;
-     const m=(dx*t-dz*s)/den,n=(dz*u-dx*v)/den;
-     if(m>=-1e-5&&n>=-1e-5&&m+n<=1.00001)return p[a+1]+m*(p[b+1]-p[a+1])+n*(p[c+1]-p[a+1]);
-   }
- };
-}
-
 export async function loadDorsal(read=download){
  const [land,london]=await Promise.all(charts.map((file,i)=>readChart(file,i===1,read)));
- const valley=land.parts.find(p=>p.name.startsWith('Valle')).mesh;
- const floor=ground(valley);
+ const valley=relief(land.parts);
  return g=>{
-   const r=random(8841);
-   for(const {name,x,reach,mesh} of land.parts)g.land.surface(name,x,-1,mesh,reach);
+   g.land.surface('Valle · terrazas y acantilados',6300,-1,valley.mesh,6060);
+   for(const {name,x,reach,mesh} of land.parts)if(mesh.points[6]===4)g.land.surface(name,x,-1,mesh,reach);
    thames(g,london.parts.find(p=>p.name==='WATER').mesh);
    const city=boroughs(g,london.parts);
-   let trees=0;
-   for(let i=0;i<land.roots.length;i+=4){
-     const x=land.roots[i],z=land.roots[i+2],y=floor(x,z);
-     if(y===undefined||r()>.18||x>=3000&&x<=5600&&Math.abs(z)<=1300)continue;
-     g.land.plant((x>7850?50:40)+Math.floor(3*r()),x,y-.55,z,land.roots[i+3],r()*6.28,x);
-     trees++;
-   }
-   const p=valley.points;
-   for(let i=0;i<p.length;i+=11){
-     const x=p[i],y=p[i+1],z=p[i+2];
-     if(p[i+4]<p[i+3]*1.09||p[i+4]<.38||x>2990&&x<5610&&Math.abs(z)<1310)continue;
-     g.land.plant(0,x,y,z,1.2+3*r(),6.28*r(),x);
-     if(r()<.07)g.land.plant(45+Math.floor(5*r()),x,y-.3,z,2+5*r(),6.28*r(),x);
-   }
+   const trees=valley.populate(g,land.roots);
+   const {floor,meadow}=valley;
    // The fountain rises from the lake, behind the western island.
    g.group('Fuente del lago',6910);
    fountain(g,6910,918,-120);
@@ -103,6 +66,6 @@ export async function loadDorsal(read=download){
      ]),80);
    }
    g.layer=0;g.detail=0;
-   return {trees,city,floor,source:'AccuCities TQ3280'};
+   return {trees,city,floor,meadow,source:'AccuCities TQ3280'};
  };
 }

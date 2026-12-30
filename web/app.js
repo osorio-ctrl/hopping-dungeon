@@ -1074,6 +1074,8 @@ async function boot(){
     terrainState.render(observer,floor);
     let deckEye;
     if(state.deck?.frame){
+      state.deck.plantPose=hasModel&&!state.dead?{joints:character.debug.joints,height:state.deck.y+state.body.lift+.025}:null;
+      state.deck.plantDt=boss.frozen?0:dt;
       const inv=C.Matrix4.inverseTransformation(state.deck.frame,new C.Matrix4());
       const p=C.Matrix4.multiplyByPoint(inv,eye,new C.Cartesian3());
       const f=C.Matrix4.multiplyByPointAsVector(inv,camera.directionWC,new C.Cartesian3());
@@ -1099,9 +1101,12 @@ async function boot(){
         if(query.get('colision')==='montana')requestAnimationFrame(()=>{
           trackBoss();boss.startPass(mountainPass());passHUD=passDisplay();
         });
-        else if(query.get('leviatham')==='ciudad')requestAnimationFrame(()=>{
+        else if(['ciudad','valle'].includes(query.get('leviatham')))requestAnimationFrame(()=>{
           boardCity(query.get('maniobra'));
-          if(query.has('edificio'))visit(Number(query.get('edificio')));
+          if(query.get('leviatham')==='valle'&&state.deck){
+            Object.assign(state.deck,{x:7630,z:890,y:1030});
+            state.range=16;zoom(Math.log(16));
+          }else if(query.has('edificio'))visit(Number(query.get('edificio')));
         });
         else if(query.get('leviatham')==='1')requestAnimationFrame(()=>query.has("ataque")?watchStrike(query.get("ataque")):trackBoss(query.get("maniobra")));
       }

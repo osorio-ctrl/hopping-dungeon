@@ -469,8 +469,10 @@ export function worldBoss(C,scene,water,env){
      if(range<56000||player?.deck){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
+       cmd.gardens.wind(-u*course.x-v*course.y,v*course.x-u*course.y,dt);
        cmd.gardens.flow.update(dt,spine,p,[-u*course.x-v*course.y,v*course.x-u*course.y]);
        cmd.gardens.cars?.update(dt,spine,p,rider&&streetFrame(spine,rider.x,rider.y,rider.z).pos);
+       boss.gardenStats=cmd.gardens.stats;
        boss.traffic=cmd.gardens.cars?.stats;
        boss.cars=cmd.gardens.cars?.cars;
        boss.hydraulics=cmd.gardens.flow.stats;

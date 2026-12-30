@@ -1,3 +1,4 @@
+import {terraceHeight,terraceStep,localTerraces} from '../terrain/terraces.js';
 import {grid} from './landscape.js';
 import {deck} from './body.js';
 import {guidedGrid,noise} from '../terrain/procedural-terrain.js';
@@ -58,13 +59,14 @@ export function park(g,x,y,z,radius,type,tree){
    }
    heights[k]=y+edge+(h-edge)*mask;
  }
+ const width=side-1,tops=new Float32Array(width*width),rgb=new Float32Array(3*width*width);
+ for(let j=0;j<width;j++)for(let i=0;i<width;i++){
+   const k=j*side+i;
+   tops[j*width+i]=terraceHeight((heights[k]+heights[k+1]+heights[k+side]+heights[k+side+1])*.25,terraceStep(18));
+ }
  function floor(u,v){
    if(band(u/radius,v/radius)>.956)return null;
-   const a=u/step+n,b=v/step+n,i=Math.floor(a),j=Math.floor(b),k=j*side+i;
-   const f=a-i,t=b-j;
-   // Exact triangle interpolation keeps roots on steep slopes.
-   const h=f+t<=1?heights[k]*(1-f-t)+heights[k+1]*f+heights[k+side]*t:
-    heights[k+side+1]*(f+t-1)+heights[k+1]*(1-t)+heights[k+side]*(1-f);
+   const h=tops[Math.floor(v/step+n)*width+Math.floor(u/step+n)];
    return h<deck(x+u)-1||lake&&h<water+1?null:h;
  }
  const root=g.pin;
@@ -92,17 +94,19 @@ export function park(g,x,y,z,radius,type,tree){
      }
    if(++planted>=(lake?64:mountain?116:7))break;
  }
- g.land.surface(mountain?'mountain':lake?'shore':'garden',x,root,grid(side-1,side-1,(a,b,i,j)=>{
-   const k=j*side+i,h=heights[k],u=(a*2-1)*radius,v=(b*2-1)*radius;
+ for(let j=0;j<width;j++)for(let i=0;i<width;i++){
+   const k=j*side+i,h=tops[j*width+i],u=(i+.5)*step-radius,v=(j+.5)*step-radius;
    const dx=(heights[k+(i<side-1?1:0)]-heights[k-(i?1:0)])/(2*step);
    const dz=(heights[k+(j<side-1?side:0)]-heights[k-(j?side:0)])/(2*step);
    const stone=clamp(max((hypot(dx,dz)-.63)*1.1,(h-y-55)/58))*(.32+.68*clamp((h-y-15)/40));
    const snow=clamp((h-y-116+noise(x+u,h,z+v,20,38)*28)/43);
    const beach=lake&&band(u/radius,v/radius)<.73?clamp((water+6-h)/6):0;
    const c=(.65+.56*noise(x+u,0,z+v,18,23))*(1-shade[k]*.55);
-   return [x+u,h,z+v,c*(.14+.23*stone+.43*snow+.33*beach),
-     c*(.31+.06*stone+.51*snow+.13*beach),c*(.19+.21*stone+.5*snow+.08*beach),3,-dx,1,-dz,0];
- }),radius);
+   rgb.set([c*(.14+.23*stone+.43*snow+.33*beach),c*(.31+.06*stone+.51*snow+.13*beach),
+     c*(.19+.21*stone+.5*snow+.08*beach)],3*(j*width+i));
+ }
+ const mesh=localTerraces({x0:x-radius,z0:z-radius,n:width,m:width,step},tops,rgb);
+ g.land.surface(mountain?'mountain':lake?'shore':'garden',x,root,mesh,radius);
  const tile=big?5:1,unit=2*radius/(tile*16);
 
  for(let a=0;a<tile;a++)for(let b=0;b<tile;b++){

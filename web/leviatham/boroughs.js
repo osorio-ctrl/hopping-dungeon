@@ -1,3 +1,5 @@
+import {projectSurvey,localTerraces,terraceHeight,terraceStep} from '../terrain/terraces.js';
+import {seed} from '../world.js';
 import {planHomes} from './homes.js';
 import {lanes} from './lanes.js';
 // AccuCities TQ3280, CC BY-SA 4.0, see CREDITS.md. Sample the source
@@ -11,22 +13,8 @@ const neighbours=[1,-1,n,-n];
 const brick=[0xd77a5d,0xca6570,0xf1b882,0xfece9c,0xb47669,0xefa475,0xeeceae,0xa65b64,0xc58483,0xf6dcbd,0xb09ac1,0x89a7bb];
 const tiles=[0x43507d,0x396477,0x9e4554,0x354467,0x526192,0x3e887e,0x79608b,0xac594c,0x584467];
 // Only the highest triangle at each sample can own a roof or a pavement.
-function project({points:p,indices:t},out){
- for(let j=0;j<t.length;j+=3){
-   const a=11*t[j],b=11*t[j+1],c=11*t[j+2];
-   const x=(p[a]-3000)/step-.5,z=(p[a+2]+1300)/step-.5;
-   const u=(p[b]-p[a])/step,v=(p[b+2]-p[a+2])/step,s=(p[c]-p[a])/step,r=(p[c+2]-p[a+2])/step;
-   const det=u*r-s*v;if(abs(det)<1e-6)continue;
-   const right=min(n-1,floor(x+max(0,u,s))),bottom=min(n-1,floor(z+max(0,v,r)));
-   const left=max(0,Math.ceil(x+min(0,u,s)));
-   for(let k=max(0,Math.ceil(z+min(0,v,r)));k<=bottom;k++)for(let l=left;l<=right;l++){
-     const f=((l-x)*r-(k-z)*s)/det,h=((k-z)*u-(l-x)*v)/det;
-     if(f<-.00001||h<-.00001||f+h>1.00001)continue;
-     const i=k*n+l;
-     out[i]=max(out[i],p[a+1]+f*(p[b+1]-p[a+1])+h*(p[c+1]-p[a+1]));
-   }
- }
-}
+const grid={n,m:n,step,x0:3000,z0:-1300};
+const project=(mesh,out)=>projectSurvey(mesh,out,grid);
 
 // Emit just the exposed faces. Adjacent, coplanar roof voxels form runs.
 // The fragment shader restores the individual brick edges and window bays.
@@ -74,13 +62,14 @@ function masonry(g,heights,owner,plots,doors){
 export function boroughs(g,parts){
  const rand=random(32080),pick=a=>a[floor(rand()*a.length)];
  const roofs=new Float32Array(size),road=new Float32Array(size),ground=new Float32Array(size),green=new Float32Array(size);
+ const colors=new Float32Array(size*3);
  const owner=new Uint32Array(size),heights=new Uint16Array(size);
  for(const {name,mesh,x,reach} of parts){
    if(name==='Trees'||name==='WATER')continue;
    if(['The_shard','Ground','Glass','Frame','Floor_siling','Floor_siling_2'].includes(name))continue;
    if(mesh.points[6]===8){project(mesh,roofs);continue}
-   if(name==='TERRAIN'||name==='MAN_MADE_SURFACE')project(mesh,ground);
-   if(name==='GREEN_SPACE')project(mesh,green);
+   if(name==='TERRAIN'||name==='MAN_MADE_SURFACE'){projectSurvey(mesh,ground,grid,colors);continue}
+   if(name==='GREEN_SPACE'){project(mesh,green);continue}
    if(name==='ROAD'||name==='ROAD_BRIDGE')project(mesh,road);
    const kind=name.startsWith('ROAD')?12:['TERRAIN','TERRAIN_BRIDGE','MAN_MADE_SURFACE','WALL'].includes(name)?13:0;
    if(kind)for(let i=6;i<mesh.points.length;i+=11)mesh.points[i]=kind;
@@ -153,6 +142,32 @@ export function boroughs(g,parts){
      }
    }
  }
+ // The paved street network remains surveyed. Replace the ground underneath
+ // with one stepped surface shared with walking and the planting mask.
+ const level=terraceStep(18),tops=new Float32Array(size);
+ for(let i=0;i<size;i++){
+   if(!ground[i]&&!green[i])continue;
+   const turf=green[i]&&green[i]>=ground[i]-.3&&!road[i];
+   const h=terraceHeight(max(ground[i],green[i]),level);
+   tops[i]=road[i]&&Math.abs(h-road[i])<.55?min(h,road[i]-.13):h;
+   if(turf){
+     const c=.85+.25*seed(i,651);
+     colors.set([.18*c,.375*c,.115*c],i*3);
+     if(!owner[i]&&h>1113){
+       for(let j=0;j<3;j++){
+         const x=xAt(i)+4*(seed(i,j,711)-.5),z=zAt(i)+4*(seed(i,j,712)-.5);
+         if(j===0&&seed(i,176)<.31)g.land.plant(45+floor(5*seed(i,54)),x,h,z,.75+1.7*seed(i,243),6.28*seed(i,75),x);
+         else g.land.plant(0,x,h,z,.43+.63*seed(i,j,676),6.28*seed(i,j,156),x);
+       }
+     }
+   }
+ }
+ g.land.surface('TERRAIN',4300,-1,localTerraces(grid,tops,colors),1300);
+ function meadow(x,z){
+   if(x<3000||x>=5600||z< -1300||z>=1300)return;
+   const i=floor((x-3000)/step)+n*floor((z+1300)/step);
+   if(!owner[i]&&!road[i]&&green[i]>1113&&green[i]>=ground[i]-.3)return tops[i];
+ }
  const blocks={plots,heights,owner,ground,green,road};
  Object.assign(blocks,planHomes(blocks));
  const faces=masonry(g,heights,owner,plots,blocks.doors);
@@ -166,7 +181,7 @@ export function boroughs(g,parts){
    const x=xAt(i),z=zAt(i),cell=floor(x/24)*200+floor(z/24);
    if(occupied.has(cell)||x>5200&&x<5420&&z>-345&&z<-235)continue;
    occupied.add(cell);
-   g.land.plant(40+floor(rand()*4),x,green[i]-.5,z,18+rand()*24,rand()*6.28,x);
+   g.land.plant(40+floor(rand()*4),x,tops[i]-.5,z,18+rand()*24,rand()*6.28,x);
    trees++;
  }
  // Keep the swept width of heavy vehicles clear of kerbs and street props.
@@ -191,6 +206,7 @@ export function boroughs(g,parts){
  function pavement(x,z){
    const i=floor((x-3000)/step),j=floor((z+1300)/step),k=i+n*j;
    if(heights[k])return heights[k];
+   if(tops[k]&&!road[k])return tops[k];
    // Interpolate within a walkable slope, never across a building.
    const base=k=>max(ground[k],green[k],road[k]);
    const y=base(k);
@@ -199,5 +215,5 @@ export function boroughs(g,parts){
    const a=k+Math.sign(u),b=k+n*Math.sign(v);
    return (1-abs(v))*(y+abs(u)*(adjacent(a)-y))+abs(v)*(adjacent(b)+abs(u)*(adjacent(b+a-k)-adjacent(b)));
  }
- return {blocks,pavement,obstacle,lanes:paths,plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
+ return {blocks,meadow,pavement,obstacle,lanes:paths,plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
 }

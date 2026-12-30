@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {loadDorsal} from '../web/leviatham/dorsal.js';
+import {garden} from '../web/leviatham/garden.js';
+import {streetMap} from '../web/leviatham/footing.js';
 import {build} from '../web/leviatham/geometry.js';
 
 const model=build(await loadDorsal(async path=>new Blob([await readFile('web/'+path)]).stream()));
@@ -85,4 +87,43 @@ test('Londres sustituye los bloques FBX por barrios, torres y calles de vóxeles
    assert(g&&g.end>g.start+80);
  }
  assert.equal(model.landscape.filter(p=>p.name.startsWith('WATER')).length,1);
+});
+test('Exposed terrain is terraced and covers the original lake, valley and city survey only once',()=>{
+ for(const name of ['Valle','TERRAIN']){
+   const {points:v,indices:t,tiles}=model.landscape.find(p=>p.mesh.tiles&&p.name.startsWith(name)).mesh;
+   assert.equal(tiles.reduce((sum,tile)=>sum+tile.count,0),t.length);
+   let tops=0,walls=0;
+   for(let i=0;i<t.length;i+=3){
+     const a=11*t[i],b=11*t[i+1],c=11*t[i+2];
+     if(v[a+1]===v[b+1]&&v[a+1]===v[c+1])tops++;
+     else{
+       assert(v[a]===v[b]&&v[b]===v[c]||v[a+2]===v[b+2]&&v[b+2]===v[c+2]);
+       walls++;
+     }
+   }
+   assert(walls>100&&tops>100);
+ }
+ assert.equal(part('Acantilado'),undefined);
+ assert.equal(part('GREEN_SPACE'),undefined);
+ assert(!model.landscape.some(p=>p.name==='MAN_MADE_SURFACE'));
+});
+
+test('Rider, meadow and voxel tree trunks share a moving rest frame outside London',()=>{
+ const streets=streetMap(model),g=garden(model),q={x:7630,z:890};
+ q.y=streets.sample(q.x,q.z).height;
+ assert.equal(q.y,model.floor(q.x,q.z));
+ assert.equal(q.y,model.meadow(q.x,q.z));
+ assert(g.select(q));assert(!g.select(q));
+ assert(g.stats.herbs>30&&g.stats.grass>1000);
+ const b=g.patches[0],v=b.roots;
+ assert(b.mesh.indices.length>=30);
+ for(let i=0;i<b.count*6;i+=6){
+   const y=model.floor(v[i],v[i+2]);
+   assert(Math.abs(v[i+1]-y)<.03);
+ }
+ const t=model.landscape.find(p=>p.name==='trees'&&!p.from&&p.x>6800).roots;
+ const [x,y,z]=t;
+ assert(streets.blocked(x,z,y+1,{x:x+10,z}));
+ assert(!streets.blocked(x+1,z,y+1,{x,z}));
+ assert(g.select({x:5100,z:1.52}));assert.equal(g.stats.grass,0);
 });

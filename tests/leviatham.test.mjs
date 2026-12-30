@@ -155,17 +155,16 @@ test('El agua y los parques del lomo tienen superficies continuas y vegetación 
  assert(!patches('grass').some(p=>withinPatch(p,9520,6000)));
  for(const name of ['shore','mountain']){
    const {x,mesh:{points},roots}=patches(name)[0];
-   const side=Math.sqrt(points.length/11);
-   const step=points[11]-points[0];
+   const step=points[22]-points[0],side=Math.round(354/step);
+   assert(step>0&&side===96);
    let count=0;
    for(const p of near('grass'))for(let i=0;i<p.roots.length;i+=6){
      if(p.roots[i+5]!==x)continue;
      assert.equal(p.roots[i+5],roots[5]);
      const a=(p.roots[i]-points[0])/step,b=(p.roots[i+2]-points[2])/step;
-     const u=a%1,v=b%1,k=Math.floor(a)+Math.floor(b)*side;
-     const h=j=>points[j*11+1];
-     const floor=u+v<=1?h(k)*(1-u-v)+u*h(k+1)+v*h(k+side):
-       h(k+side+1)*(u+v-1)+(1-v)*h(k+1)+(1-u)*h(k+side);
+     const k=Math.floor(a)+Math.floor(b)*side;
+     const floor=points[k*44+1];
+     for(let t=1;t<4;t++)assert.equal(points[k*44+11*t+1],floor);
      assert(Math.abs(floor-p.roots[i+1])<.05);
      if(name==='shore')assert(floor>lake[0]);
      count++;
