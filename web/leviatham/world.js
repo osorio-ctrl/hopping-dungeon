@@ -1,5 +1,5 @@
 import {apertureHeader,apertureMap} from '../mage/visibility.js';
-import {arsenal,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,geo} from './battle.js';
+import {arsenal,ramContact,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,geo} from './battle.js';
 import {phenomena} from './phenomena.js';
 import {scarShader} from './scars.js';
 import {foliageStencil} from '../mage/visibility.js';
@@ -449,9 +449,14 @@ export function worldBoss(C,scene,water,env){
      cmd.gardens.flow.force=funnel&&Math.hypot(...offset(p,funnel.at))<4200?
        {id:'vortex',f:power,beam:[],heading:p.heading,z:p.z,beat}:null;
      attach(wave,p);
-     if(!previewing&&wasVisible&&dt>0&&(!boss.pass||boss.pass.age>2)){
-       const hit=collideHull(boss,p,env,dt);
-       if(hit){
+     const ramming=active?.id==='ram'&&active.strength>.05&&!active.collided;
+     if((!previewing||ramming)&&wasVisible&&dt>0&&(!boss.pass||boss.pass.age>2)){
+       const hit=collideHull(boss,p,env,dt,ramming,previewing);
+       if(hit&&ramming){
+         const at={...hit.q,z:hit.z??hit.q.z};
+         if(ramContact(active,at,hit.wet)&&!previewing)env.impact?.(at,'ram',!!hit.wet,1);
+       }
+       if(hit&&!hit.glance){
          if(hit.fatal){boss.dead=true;visible=false;ink.hide();boss.crest=0;return}
          deflect(arena,p,hit);
          boss.pass?.report(hit,env.field.earth.delta(hit.q));

@@ -46,7 +46,9 @@ void main(){
    float hot=1.-smoothstep(.10,.83,rim+.16*(n-.5));
    vec3 body=mix(vec3(.012,.18,.92),vec3(.07,.84,1.),hot);
    float bands=smoothstep(.67,.97,hot+.12*filament+.05*sin(arc*3.-t*14.));
-   out_FragColor=vec4(mix(body,vec3(.85,1.,1.),bands)*(.63+.37*field.z),1.);
+   float sparks=smoothstep(.76,.98,sin(theta*13.+sin(arc*2.-t*11.)+n*4.));
+   body+=vec3(.24,.5,.63)*sparks*filament;
+   out_FragColor=vec4(mix(body,vec3(.87,1.,1.),bands)*(.63+.37*field.z),1.);
    return;
  }
  if(mode<.5){col=mix(vec3(.23,.86,1.),vec3(1),.38+.6*n);alpha=.97;}
@@ -54,7 +56,13 @@ void main(){
  else if(mode<2.5){col=mix(vec3(.012,.19,.33),vec3(.48,.99,1.),filament*.54+edge*.6);alpha=.46+.36*edge;}
  else if(mode<3.5){col=mix(vec3(.95,.09,.015),vec3(1.,.87,.41),min(1.,power));}
  else if(mode<4.5){col=vec3(.06,.49,1.);alpha=.14*(.42+mist);}
- else {col=mix(vec3(.06,.41,.66),vec3(.85,1.,1.),min(1.,edge+n*.68));alpha*=.66;}
+ else {
+   float flow=sin(arc*3.6-theta*4.-t*8.+n*4.);
+   float foam=smoothstep(.46,.85,n+.19*flow+.18*edge);
+   col=mix(vec3(.008,.065,.18),vec3(.018,.58,.75),mist*.67+edge*.3);
+   col=mix(col,vec3(.84,1.,1.),min(1.,foam+.42*filament));
+   alpha=.24+.48*foam+.2*edge+.18*mist;
+ }
  col+=vec3(.45,.42,.23)*smoothstep(.84,1.24,power);
  out_FragColor=vec4(col,min(1.,alpha*field.z));
 }`;

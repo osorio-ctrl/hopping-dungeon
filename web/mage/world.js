@@ -156,12 +156,17 @@ export function mage(C,scene,query,widget,inLake){
     const facing=rotationForTravel(bearing,heading,action);
     state.bearing=bearing;
     if(tool){
+      tool.swordTarget=null;
+      if(tool.id==='sword'&&tool.assist){
+        const [x,y,z]=tool.assist.point,c=Math.cos(bearing),s=Math.sin(bearing);
+        tool.swordTarget=[(-c*x+s*y)/2.15,z/2.15,(s*x+c*y)/2.15];
+      }
       if(tool.id==='bow'&&!tool.block){
         const pixel=cursorPixel(scene.canvas,tool.cursor);
         const point=tool.fire?.target??bowTarget(C,scene,frame,pixel,tool.cursorDepth);
         tool.bowTarget=point;
         const grip=debug?.joints?.[26]||[0,0,1.7];
-        if(point)bowPose(tool,bearing,bowAxis(grip,point,tool.fire?.draw??Math.max(.24,tool.pull)));
+        if(point)bowPose(tool,bearing,bowAxis(grip,point,tool.fire?.draw??Math.max(.24,tool.pull),tool.fire?tool.fire.assist:tool.assist));
       }else{
         tool.pitch=tool.y*.85;
         tool.yaw=bearing-tool.x*.65;

@@ -1,7 +1,7 @@
 import {chartDepth} from '../anywater/depth.js';
 import {contact} from '../combat/injury.js';
 import {hunt} from './escort.js';
-import {offset} from '../magic/coordinates.js';
+import {offset,point} from '../magic/coordinates.js';
 import {illuminate} from './phenomena.js';
 import {soundscape} from './soundscape.js';
 
@@ -23,11 +23,40 @@ export function battleWorld(scene,field,state,ground,data,lakes,water,flora,scre
    },
    splash(q,strength){water.disturb(q,strength,4,-4,12)},
    divide:(from,to,f)=>water.waves.divide(from,to,f),
+   pressure:(from,to,r,f,hand)=>water.pressure?.push(from,to,r,f,hand),
+   // Intersect the actual attack segment with the loaded terrain patch.
+   // A high pass leaves trees and rocks untouched even directly overhead.
+   shaft(from,to,r,power,waterJet=false){
+     if(!Number.isFinite(state.lon+state.lat)||r<1||power<.08)return;
+     const [x,y]=offset(from,state),[dx,dy]=offset(from,to),dz=to.z-from.z;
+     const t=Math.max(0,Math.min(1,(x*dx+y*dy)/Math.max(1,dx*dx+dy*dy)));
+     const dist=Math.hypot(x-t*dx,y-t*dy);
+     if(dist>r+60)return;
+     const at=point(from,t*dx,t*dy),z=from.z+dz*t,dir=Math.atan2(dx,dy);
+     field.blast?.({...at,z},r,power*.44,dir,scene.boss);
+     const bed=world.surface(state);
+     if(bed.wet||Math.hypot(dist,z-bed.z)>r+12)return;
+     const site={lon:state.lon,lat:state.lat,z:bed.z};
+     flora.strike(site,Math.min(42,r),true);scree.strike(site,Math.min(30,r),true);
+     if(waterJet)field.soak(site,12,power);
+   },
+   drench(q,dir,power){
+     field.soak(q,6,power);
+     if(power>.75){
+       flora.strike(q,4,true);scree.strike(q,3,true);
+     }
+   },
    impact(q,kind,wet,power){
      const dir=scene.boss.pose.heading,heavy=kind==='meteors'||kind==='ram';
-     if(wet)water.disturb(q,(6+power*14)*Math.exp(Math.min(0,q.z-world.surface(q).z)/850),Math.sin(dir)*16,Math.cos(dir)*16,22);
+     if(wet){
+       const level=world.surface(q).z,depth=Math.max(0,level-q.z);
+       const at={...q,z:level};
+       water.disturb(q,6+power*14,Math.sin(dir)*16,Math.cos(dir)*16,22,depth);
+       water.pressure?.push(at,at,heavy?260:150,power*Math.exp(-depth/170));
+     }
      else{
        if(heavy||kind==='beam')field.impact(q,{family:'void',op:'pit'},3,dir,false,false,heavy?3:1.4);
+       if(kind==='wyrm')field.soak(q,11,power);
        field.impact(q,kind==='wyrm'?{family:'water',op:'wave'}:{family:'fire',op:heavy?'meteor':'thunder'},2,dir);
        flora.strike(q,heavy?17:9,true);scree.strike(q,heavy?12:5,true);
      }

@@ -1,3 +1,4 @@
+import {seaPressure,pressureHeight} from './pressure.js';
 import {frameBudget} from './budget.js';
 import {contacts} from './contact.js';
 import {waterFlags,surfaceLift} from './coast.js';
@@ -11,17 +12,19 @@ import {aeration} from './aeration.js';
 export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,mobile=false,flags=waterFlags()}){
   const playerTrack={};
   const contact=contacts(disturb,trail),waves=waveField(),air=aeration(Math.random,mobile?430:850);
-  const output={slope:{x:0,y:0},revision:0,pixels:null};
+  const pressure=seaPressure();
+  const output={pressure,slope:{x:0,y:0},revision:0,pixels:null};
   let sample=0,windOrigin,spinUp=0,active=false,then,lastUpload=-Infinity,lastMask=-Infinity,prior;
   const budget=frameBudget();
   const info={performance:budget.stats,supported:true,frames:0,mode:'Gerstner + SPH',contact:contact.info,cell,particles:waves.particles.capacity};
   function height(q){
+    const extra=pressure.count&&output.anchor?pressureHeight(pressure,...offset(output.anchor,q)):0;
     if(active){
       const w=waves.sea.state,[x,y]=offset(waves.anchor,q)
       const t=Math.min(1,Math.max(0,(Math.hypot(x,y)-15)/43))
-      return waves.height(q)+surfaceLift(x+w.ox,y+w.oy,output.seconds,output.energy*(1-t*t*(3-2*t)))
+      return extra+waves.height(q)+surfaceLift(x+w.ox,y+w.oy,output.seconds,output.energy*(1-t*t*(3-2*t)))
     }
-    return windOrigin?waves.sea.sample(...offset(windOrigin,q)):0;
+    return extra+(windOrigin?waves.sea.sample(...offset(windOrigin,q)):0);
   }
   function trail(track,q,time,u,v,w,depth,radius,crossing,player){
     if(!active||waves.index(q)<0||runoff().at(q))return;
@@ -115,6 +118,7 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
     output.energy=lake?.23:Math.min(.93,.42+.064*swell.speed)
     if(!lake)output.mask=null
     output.anchor=active?waves.anchor:state;
+    pressure.update(dt,output.anchor,surface);
     // A new set of parcels starts flat. Fade in the solved perturbations
     // only after they have had time to take up the wind forcing.
     spinUp=active?Math.min(1,spinUp+dt*1.25):0;
@@ -142,5 +146,5 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
     info.air=air.particles.length;info.wind=[state.air.u,state.air.v];
   }
 
-  return {tick,info,height,disturb,waves,air,output,contact,flags};
+  return {tick,info,height,disturb,pressure,waves,air,output,contact,flags};
 }

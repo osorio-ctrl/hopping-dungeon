@@ -117,4 +117,5 @@ export function bindWildlife(a,model,s,z,scale,h,tilt,pitch,palette,emit){
   },emit);
   frame.renderedUntil=performance.now()+180;
   capture(a.actor,s,model.rig,frame);
+  return frame;
 }

@@ -56,7 +56,7 @@ test('Only the cry and the eight new techniques are selectable',()=>{
  }
 });
 
-test('The moving cry warns only in combat, flashes once and releases the stun',()=>{
+test('The moving cry warns only in combat, sounds once without hit stop and releases the stun',()=>{
  for(const preview of [false,true]){
    const epoch=Date.parse('2026-12-29T23:00:00Z'),dt=.04;
    const base=migration(epoch),solve=migratingSpine();
@@ -75,7 +75,7 @@ test('The moving cry warns only in combat, flashes once and releases the stun',(
      assert.ok(Number.isFinite(a.mouth.lon+a.mouth.lat+a.mouth.z));
      if(a.age<0)assert.equal(a.flashAt,undefined);
      else{
-       if(!flash){assert.equal(a.shock,.082);flash=a.flashAt}
+       if(!flash){assert.equal(a.shock,0);flash=a.flashAt}
        assert.equal(a.flashAt,flash);
      }
      if(a.stun)stun+=dt;

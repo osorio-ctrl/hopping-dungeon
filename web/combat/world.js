@@ -111,7 +111,7 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
   function candidates(q,r,index=new Map()){
     const near=(a,limit)=>Math.abs(a.lat-q.lat)*111195<=limit+r&&Math.hypot(...offset(q,a))<=limit+r;
     return {animals:fauna.actors.filter(a=>!a.dead&&species[a.kind]&&near(a,species[a.kind].size*2.5+1)),
-      spirits:(field.spirits||[]).filter(a=>a.hp&&near(a,a.size*1.5+1)),index};
+      spirits:(field.weaponSpirits??field.spirits??[]).filter(a=>a.hp&&near(a,a.size*1.5+1)),index};
   }
   function weaponHit(q,r,v,sword,near){
     const reach=sword?.62:.48;
@@ -127,7 +127,7 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
         strike(a,v[0]*force,v[1]*force,v[2]*force,reach,Date.now(),hit);return true;
       }
     }
-    for(const a of near?.spirits??field.spirits??[]){
+    for(const a of near?.spirits??field.weaponSpirits??field.spirits??[]){
       if(!a.hp||Math.hypot(...offset(q,a))>a.size*1.5+1)continue;
       const hit=contact(a,q,r,undefined,near?.index);if(hit){wound(a,reach,hit);return true}
     }

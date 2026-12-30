@@ -6,6 +6,11 @@ const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
 export const unit=a=>{const d=hypot(...a)||1;return [a[0]/d,a[1]/d,a[2]/d]};
 export const forward=(yaw,pitch=0)=>[sin(yaw)*cos(pitch),cos(yaw)*cos(pitch),sin(pitch)];
 const up=[0,0,1];
+export function assistAxis(raw,to,weight,limit){
+ const diff=add(to,raw,-1),d=hypot(...diff);
+ if(d>1.85||!weight)return raw;
+ return unit(add(raw,diff,min(weight,limit/(d||1))));
+}
 export function swordGrip(joints){
  const hand=joints[14],axis=unit(add(hand,joints[26],-1));
  return {hand,axis,tip:add(hand,axis,1.99)};
@@ -60,6 +65,7 @@ export function heldSword(joints,yaw,guard,tool){
  if(tool?.shield){
    const pitch=max(-1.22,min(1.43,.39+tool.y*1.25+tool.vy*.12));
    grip.axis=forward(yaw+sign*(tool.x*1.33+tool.vx*.17),pitch);
+   if(tool.assist)grip.axis=assistAxis(grip.axis,unit(add(tool.assist.point,grip.hand,-1)),tool.assist.weight,1.08);
    grip.tip=add(grip.hand,grip.axis,1.99);
  }
  if(!guard)return grip;

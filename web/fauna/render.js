@@ -264,7 +264,8 @@ export function renderer(C,scene,mobile,info){
       p[l+12]=s.habit?coatIndex(s.id,a,maturity(a,utc)<1,season(utc,a.lat)):coatIndex(s.id,a);p[l+13]=coatCount(s.id);
       if(a.actor){
         if(a.actor.wound){cuts.sync(a.actor.wound,i);p[l+13]*=-1}
-        bindWildlife(a,model,s,chosen[i].height,size,h,tilt,p[l+6],data.subarray(i*bones*12),scene.fragment);
+        const body=bindWildlife(a,model,s,chosen[i].height,size,h,tilt,p[l+6],data.subarray(i*bones*12),scene.fragment);
+        if(fade>.2&&s.body!=='fungus')scene.aimTarget?.(a.actor,body);
       }
       p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;p[l+11]=a.dead?1:-Math.min(1,a.burning||0);
     }

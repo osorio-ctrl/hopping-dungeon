@@ -4,18 +4,17 @@ import {paint} from './manifestations.js';
 import {geo} from './battle.js';
 import {speedLines} from '../speed-lines.js';
 
-// Only a major release gets a full ink cut. A rain of secondary hits
-// can displace the image and kick up streaks without repeated inversions.
+// Speed lines follow motion. Ink is reserved for the muzzle and actual contact.
 export function impactCue(a,e,enabled){
  if(!enabled)return [0,0,0];
  const hit=e.flash||0,elapsed=e.time-e.flashTime;
- const major=hit>0&&['beam','ram','cry','meteors','pillars','vortex'].includes(e.flashKind);
+ const major=hit>0&&['beam','ram-contact'].includes(e.flashKind);
  const ink=major?Math.max(0,Math.min(1,(.105-elapsed)/.073)):0;
- const invert=major&&(e.flashKind==='ram'||e.flashKind==='cry');
+ const invert=major&&e.flashKind==='ram-contact';
  const rush=a?.id==='ram'||a?.id==='beam';
  const charge=rush&&a.age<0?.58*Math.max(0,1+a.age/.62)**2:0;
  const drive=rush&&a.age>=0?a.strength*(a.id==='ram'?.68:.32*Math.exp(-a.age*2)):0;
- const lines=Math.max(charge,drive,major?hit:hit*.54);
+ const lines=Math.max(charge,drive,major?hit:0);
  return [lines,ink,invert?1:0];
 }
 
@@ -82,7 +81,9 @@ export function phenomena(C,scene){
    const q=C.SceneTransforms.worldToWindowCoordinates(scene,C.Cartesian3.fromDegrees(at.lon,at.lat,at.z));
    uv.x=q?q.x/scene.canvas.clientWidth:.5;uv.y=q?1-q.y/scene.canvas.clientHeight:.5;
    const onScreen=q&&uv.x>=0&&uv.y>=0&&uv.x<=1&&uv.y<=1;
-   C.Cartesian3.fromArray(impactCue(a,e,cinema&&onScreen),0,cue);
+   const collision=e.flash&&e.flashKind==='ram-contact';
+   if(!onScreen&&collision)uv.x=uv.y=.5;
+   C.Cartesian3.fromArray(impactCue(a,e,cinema&&(onScreen||collision)),0,cue);
    C.Cartesian4.fromElements(e.time,a?.age||0,cinema&&a?.id==='cry'?a.strength:0,cinema?e.flash:0,burst);
    C.Cartesian2.fromElements(Math.max(a?.charge||0,e.entities.length?.45:0),cinema?a?.dissolve||0:0,omen);
    if(!stage)stage=scene.postProcessStages.add(new C.PostProcessStage({name:'LeviathanOmen',fragmentShader:post,
@@ -106,6 +107,8 @@ export function illuminate(scene,boss){
  }
  for(const b of e.entities){
    if(b.age<0||scene.localLights.full)continue;
+   if(b.kind==='funnel')light(b.at,3600,b.power*1.45,[.04,.82,1]);
+   if(b.kind==='wyrm'&&!scene.localLights.full)light(b.nodes[12],1100,.74);
    if(b.kind==='rock')light(b.at,1600,1.7,[1,.32,.06]);
    if(b.kind==='spire'||b.kind==='wyrm'||b.kind==='blast')light(b.at,2400,b.power||.65);
  }

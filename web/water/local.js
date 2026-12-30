@@ -1,3 +1,4 @@
+import {pressureShader} from './pressure.js'
 import {shadeHeader,shadeSource} from '../mage/shadows.js'
 import {whaleLight} from '../leviatham/shadow.js'
 import {grid} from './mesh.js'
@@ -22,6 +23,7 @@ const waves=spectrum.map(([a,deg,l])=>{
 export const vertex=`#version 300 es
 precision highp float;
 layout(location=0) in vec2 gridPoint;
+${pressureShader}
 vec2 tile;
 uniform mat4 clip;
 uniform highp sampler2D parcels;
@@ -57,9 +59,10 @@ void main(){
    g=2.*vec2(level(textureLod(parcels,uv+h,0.))-level(textureLod(parcels,uv-h,0.)),
              level(textureLod(parcels,uv+h.yx,0.))-level(textureLod(parcels,uv-h.yx,0.)));
  }
- site=vec3(tile+roll*delta.xy,delta.z*roll+level(a)*mask-dot(tile,tile)/12742000.);
- slope=vec3(-gradient*roll-g*mask,1.);
- breaking=vec2(delta.z*roll,a.b*mask);
+ vec4 storm=seaPressure(tile);
+ site=vec3(tile+roll*delta.xy,storm.x+delta.z*roll+level(a)*mask-dot(tile,tile)/12742000.);
+ slope=vec3(-gradient*roll-g*mask-storm.yz,1.);
+ breaking=vec2(delta.z*roll+storm.w,max(storm.w,a.b*mask));
  gl_Position=clip*vec4(site,1.);
  // Depth is tested against the scene explicitly in the fragment stage.
  // Keep the water between the eye and the world camera's near plane.
@@ -172,6 +175,10 @@ void main(){
    smoothstep(0.,1.,log2(max(1.,range/100.))/log2(radius/100.));
  float visibility=surfaceLight(ray);
  ocean=mix(ocean*visibility,background,distant);
+ if(range>=41.&&breaking.x>.01){
+   float lace=smoothstep(.22,.83,.55+longWave.x*.31+longWave.y*.21+midWave.x*.19);
+   ocean=mix(ocean,vec3(.35,.91,1.),breaking.x*(.22+.68*lace));
+ }
  if(range>=41.){color=vec4(ocean,1.);return;}
  vec2 flow=ripples(p*.16,clock*.36);
  vec2 r=ripples(p*.84+flow*.46,clock)+.44*ripples(p*1.8,-clock*.79);

@@ -1,3 +1,4 @@
+import {weaponAssist} from './assist.js';
 import {giyerno} from './giyerno.js';
 import {airObstacles} from './giyerno-air.js';
 import {toolbelt} from './toolbelt.js';
@@ -45,6 +46,7 @@ export function weaponTerrain(q,r,weapon,scene,field,ground,lakeAt){
 }
 export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakeAt){
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
+ const assist=weaponAssist(C,scene,state,tool);
  const pet=giyerno(C,scene,state,tool,ground,airObstacles(flora,scree,boss,fauna));
  let hitBox;
  const {mesh,setFrame}=weaponRenderer(C,scene),M=C.Matrix4,V=C.Cartesian3;
@@ -77,6 +79,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    sight.style.left=pixel.left+'px';sight.style.top=pixel.top+'px';
  }
  function track(e){
+   tool.orbiting=!!(e.buttons&2);
    tool.cursor={x:e.clientX,y:e.clientY};
    if(!sight.hidden){
      const pixel=cursorPixel(canvas,tool.cursor);
@@ -87,6 +90,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  // affects only convergence, never the pixel under the reticle.
  let nextDepth=0;
  scene.postRender.addEventListener(()=>{
+   if(active)assist.update(frame);
    if(!active||tool.id!=='bow'||!tool.down||tool.block)return;
    const now=performance.now();
    if(now<nextDepth)return;
@@ -94,6 +98,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    tool.cursorDepth=cursorDepth(C,scene,cursorPixel(canvas,tool.cursor));
  });
  function down(e){
+   if(e.button===2){tool.orbiting=true;assist.reset()}
    if(pet.clicked(e))return true;
    if(state.scout)return false;
    if(e.button===0&&active&&(!allowed()||e.pointerType==='touch')&&hitBox&&Math.abs(e.clientX-hitBox.x)<hitBox.r&&e.clientY>hitBox.top&&e.clientY<hitBox.bottom){
@@ -118,6 +123,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    return true;
  }
  function release(e){
+   if(e.button===2)tool.orbiting=false;
    if(belt.unguard(e))return true;
    if(tool.pointer!==e.pointerId)return false;
    if(tool.id==='bow'&&active){
@@ -128,13 +134,13 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      const pixel=cursorPixel(canvas,tool.cursor);
      const target=bowTarget(C,scene,frame,pixel,cursorDepth(C,scene,pixel));
      const grip=character.debug?.joints?.[26]?.slice();
-     tool.fire={draw:max(.24,tool.pull),target,grip,origin};
+     tool.fire={draw:max(.24,tool.pull),target,grip,origin,assist:assist.release(pixel)};
      tool.cursorDepth=undefined;
    }
    tool.down=false;tool.held=0;tool.pointer=null;
    return true;
  }
- function cancel(){draw=0;belt.cancel();blade=prior=null}
+ function cancel(){assist.reset();tool.orbiting=false;draw=0;belt.cancel();blade=prior=null}
  function begin(dt,playing){
    active=!!playing&&!state.dead&&!state.body.ragdoll&&!state.body.ledge&&state.body.action!=='Sit';
    if(state.deck!==lastDeck){arrows.length=0;cancel();lastDeck=state.deck}
@@ -155,6 +161,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    const stage=drawStage(tool);
    if(stage&&stage!==draw)scene.foley?.('draw',stage/4);
    draw=stage;
+   assist.begin(dt);
    state.tool=tool;
  }
  function geographic(p){
@@ -162,8 +169,17 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  // Body transforms remain constant from pose evaluation to the end of this frame.
  const posed=new Map();
+ function deckPoint(p){
+   const q=C.Cartographic.fromCartesian(M.multiplyByPoint(frame,new V(...p),new V()));
+   return {lon:q.longitude*180/Math.PI,lat:q.latitude*180/Math.PI,z:q.height};
+ }
  function volume(p,r){
-   if(state.deck)return;
+   if(state.deck){
+     if(!field.weaponSpirits?.length)return;
+     const actors=wounds.candidates(deckPoint(p),r,posed);
+     actors.animals=[];
+     return {actors};
+   }
    const q=geographic(p);
    return {plants:flora.candidates(q,r),rocks:scree?.candidates(q,r),actors:wounds.candidates(q,r,posed)};
  }
@@ -178,10 +194,9 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    const deck=state.deck;
    if(deck){
      const city=boss.streets?.damage;
-     if(!city)return false;
      const X=deck.x+x,Y=origin.z+z,Z=deck.z-y;
-     const material=city.contact(X,Y,Z,r,false);
-     if(!material)return false;
+     const material=city?.contact(X,Y,Z,r,false);
+     if(!material)return !!near?.actors?.spirits.length&&wounds.weaponHit(deckPoint(p),r,velocity,sword,near.actors)&&impact('skin');
      city.breakAt(X,Y,Z,sword?.43:.17,material);
      return impact(material.car?'shield':sword?'stone':'arrowRock');
    }
@@ -208,7 +223,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function finish(dt,visible){
    posed.clear();mesh.clear();hitBox=null;sight.hidden=flash.hidden=true;
    if(state.scout||pet.phase==='released'||(!active&&pet.phase!=='away'&&(state.free||state.dead)))pet.draw(dt);
-   if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){belt.show(false);blade=prior=null;return}
+   if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){assist.reset();belt.show(false);blade=prior=null;return}
    const {deck,body}=state;
    const z=deck?deck.y+body.lift+.025:character.debug.height;
    origin=deck?{x:deck.x,y:-deck.z,z}:{lon:state.lon,lat:state.lat,z};
@@ -240,7 +255,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    }else if(tool.id==='bow'){
      const {grip,nock,dir}=heldBow(hands,heading,tool.guardMix);
      const ready=!tool.block&&tool.guardMix<.02;
-     const axis=ready&&tool.bowTarget?bowAxis(grip,tool.bowTarget,max(.24,tool.pull)):dir;
+     const axis=ready&&tool.bowTarget?bowAxis(grip,tool.bowTarget,max(.24,tool.pull),tool.assist):dir;
      mesh.bow(grip,nock,axis,!tool.fire&&ready,-.14+.68*(body.immersionBlend||0));
      const pixel=cursorPixel(canvas,tool.cursor);
      if(pixel&&ready){
@@ -249,7 +264,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      }
      if(tool.fire){
        const fire=tool.fire,rest=fire.grip??grip;
-       const launch=fire.target?bowAxis(rest,fire.target,fire.draw):axis;
+       const launch=fire.target?bowAxis(rest,fire.target,fire.draw,fire.assist):axis;
        const a=shot(add(rest,launch,arrowRest),launch,fire.draw);
        scene.foley?.('bow',fire.draw,0,{local:rest});
        a.origin=fire.origin??origin;arrows.push(a);

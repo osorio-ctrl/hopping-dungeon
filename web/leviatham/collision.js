@@ -22,12 +22,14 @@ export function rockResponse(speed,step,overlap){
  const blocked=overlap>size*.6;
  return {size,blocked,power:.06+.14*energy,brake:blocked?.73:.31};
 }
-export function collideHull(actor,p,env,dt){
+export function collideHull(actor,p,env,dt,ram=false,preview=false){
  const frame=bodyFrame(actor);
  if(!frame||actor.dead||!env?.field?.earth||dt<=0)return;
- actor.probeIn=(actor.probeIn||0)-dt;
- if(actor.probeIn>0)return;
- actor.probeIn=.12;
+ if(!ram){
+   actor.probeIn=(actor.probeIn||0)-dt;
+   if(actor.probeIn>0)return;
+   actor.probeIn=.12;
+ }
  const {grid,scale}=frame,step=grid.step*scale;
  let contact,overlap=0;
  for(const row of supports(grid)){
@@ -36,12 +38,14 @@ export function collideHull(actor,p,env,dt){
    const q=worldCell(frame,cell);
    if(q.z>9200)continue;
    const bed=env.surface(q);
-   if(bed.wet)continue;
-   const depth=bed.z-q.z+step*.5;
-   if(depth>overlap){overlap=depth;contact={q,cell,z:bed.z}}
+   if(bed.wet&&(!ram||!(bed.depth>0)))continue;
+   const z=bed.wet?bed.z-bed.depth:bed.z;
+   const depth=z-q.z+step*.5;
+   if(depth>overlap){overlap=depth;contact={q,cell,z,wet:bed.wet}}
  }
  if(!contact)return;
  const {q,cell,z}=contact;
+ if(preview||contact.wet)return {q:{...q,z},wet:contact.wet,glance:true};
  const response=rockResponse(Math.hypot(p.speed,p.vertical||0),step,overlap);
  const {size,power,blocked}=response;
  const side=s=>{

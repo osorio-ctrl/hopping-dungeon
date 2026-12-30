@@ -45,7 +45,8 @@ function trial(id,preview,dt=.05,render=false){
      peakDraw=Math.max(peakDraw,stream.length/10);vertices=Math.max(vertices,stream.length+solid.length);
    }
  }
- assert.ok(dist>10&&flash>0,id);
+ assert.ok(dist>10,id);
+ assert.equal(flash>0,id==='beam'||id==='ram'&&!preview,id);
  assert.equal(e.entities.length,0,id);assert.ok(spirits.every(s=>!s.summoned));
  if(preview)assert.equal(hits+marks+hunt,0);
  if(render)assert.ok(vertices>0&&peakDraw<164990);

@@ -29,7 +29,7 @@ function stream(sizeDefault=1){
      data[n++]=x;data[n++]=y;data[n++]=z;data[n++]=r;data[n++]=g;data[n++]=b;data[n++]=a;data[n++]=size;
    }};
 }
-export function spectral(emit,gpu,wind){
+export function spectral(emit,gpu,wind,onPose){
  const cache=new Map(),layers=[stream(),stream(0),stream()],mat=new Float32Array(12*bones);
  let temp=new Float32Array(0),pending=0;
  function load(id,t){
@@ -82,6 +82,7 @@ export function spectral(emit,gpu,wind){
        return [0,1,2].map(i=>L*(R[i]*r+F[i]*f+U[i]*u));
      },emit);
      capture(a,s,m.rig,frame);
+     if(fade>.2)onPose?.(a,frame);
      // Detached voxels still use the exact per-triangle wound mask.
      if(gpu&&!a.summoned&&!a.wound?.holes.size)return gpu.put(m,a,p,R,F,U,d,fade,palette);
    }

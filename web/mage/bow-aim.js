@@ -1,4 +1,4 @@
-import {add,unit,arrowSpeed,arrowDrag,arrowGravity,arrowRest} from './weapons.js';
+import {add,unit,assistAxis,arrowSpeed,arrowDrag,arrowGravity,arrowRest} from './weapons.js';
 import {clamp} from '../world.js';
 
 // DOM coordinates are CSS pixels in the viewport. Cesium expects CSS
@@ -41,7 +41,13 @@ export function bowTarget(C,scene,frame,pixel,depth){
 // Elevate the launch just enough for gravity at a visible target. A
 // distant background must not pull the bow steeply into the sky.
 // Wind and collisions still act on the free projectile after release.
-export function bowAxis(grip,target,draw){
+export function bowAxis(grip,target,draw,assist){
+ const raw=trajectory(grip,target,draw);
+ if(!assist)return raw;
+ const toward=trajectory(grip,{point:assist.point,surface:true},draw);
+ return assistAxis(raw,toward,assist.weight,.29);
+}
+function trajectory(grip,target,draw){
  const v=add(target.point,grip,-1);
  const distance=Math.hypot(...v);
  if(!target.surface||distance<.1)return unit(v);

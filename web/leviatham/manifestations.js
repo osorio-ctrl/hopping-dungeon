@@ -13,6 +13,30 @@ function wyrm(b,p,t,tube,bar){
  const width=series(path.length,(u,i)=>max(5,(122+11*sin(i-t*5))*(1-u**1.7)));
  tube(path,width,2,1,12,b.seed);
  tube(path,width.map(w=>w*.51),1,.87,8);
+ // Carry a frame down the spine, so the crests follow bends and dives.
+ let right=R;
+ const fins=path.map((v,i)=>{
+   const f=unit(add(path[i-1]||v,path[i+1]||v,-1));
+   const normal=unit(cross(right,f));
+   right=unit(cross(f,normal));
+   return [right,normal];
+ });
+ for(const side of [-1,1]){
+   const stripe=path.map((v,i)=>radial(v,...fins[i],side*1.36+.26*sin(i*.46-t*4),width[i]*1.06));
+   tube(stripe,width.map(w=>w*.085),0,.94,5);
+   for(let j=0;j<4;j++){
+     const crest=path.slice(0,13).map((v,i)=>{
+       const amp=1+sin(i*PI/12)*(.85+.24*j);
+       return radial(v,...fins[i],side*(.35+j*.34+.23*sin(i*.61-t*5)),width[i]*amp);
+     });
+     tube(crest,series(13,u=>4+26*(1-u)),j%2?5:0,.94,5,j);
+   }
+ }
+ for(const at of b.foam||[]){
+   const base=local(p,at);
+   const jet=series(8,u=>radial(add(base,[0,0,1],110*sin(u*PI)),R,F,t*.8+u*3.7,164+66*u));
+   tube(jet,series(8,u=>3+32*sin(PI*u)),5,.9,4);
+ }
  // Paired swept antlers, cheek fins, two jaws, luminous eyes and teeth.
  const gap=21+18*sin(t*4+b.seed);
  bar(at(-92,0,12),at(96,0,19),226,164,0x1055a2,U,.83);
@@ -31,7 +55,7 @@ function wyrm(b,p,t,tube,bar){
    tube(whisker,series(19,u=>16-13*u),0,.96,5);
  }
  for(let i=2;i<path.length-1;i++){
-   const f=unit(add(path[i-1],path[i+1],-1)),[x,z]=axes(f),w=width[i];
+   const f=unit(add(path[i-1],path[i+1],-1)),[x,z]=fins[i],w=width[i];
    const tip=add(add(path[i],z,w*1.64),f,-85);
    bar(add(path[i],z,w*.72),tip,w*.52,w*.52,ice,x,.04);
    for(const side of [-1,1]){
@@ -70,7 +94,34 @@ export function paint(a,e,p,wave,tube,segment){
      const path=series(55,(u,i)=>radial(add(from,d,u),x,y,j*1.57+u*length*.0011-t*6+sin(i*2+t*11)*.13,r*(1.08+.055*sin(i*43-j+t*9))));
      tube(path,r*(j%2?.024:.044),0,.8*f,5);
    }
-   for(let j=0;j<5;j++)ring(add(from,d,(j*.2+t*.94)%1),r*1.16,r*.034,axis,1,f);
+   for(let j=0;j<5;j++){
+     const v=(j*.2+t*.94)%1;
+     ring(add(from,d,v),r*(1.08+.64*v),r*.034,axis,1,f*(1-v));
+   }
+   // Short, branching discharges stream outwards from the ionised rim.
+   for(let i=0;i<12;i++){
+     const start=(i*.618+t*.76)%1,angle=i*2.4+t*.8;
+     const arc=series(13,(u,j)=>radial(add(from,d,start+u*min(.11,1-start)),x,y,
+       angle+.7*u+.11*sin(t*21+j*7),r*(1.04+sin(u*PI)*(.43+.26*sin(17*j+i+t*13)))));
+     tube(arc,series(13,u=>r*(.028-.025*u)),0,f,4);
+     tube([arc[5],add(arc[6],axis,-r*.18),radial(arc[7],x,y,angle,r*.38)],[r*.017,r*.01,0],0,f,4);
+   }
+   const track=a.beam.track;
+   if(track){
+     const lo=local(p,track.from),delta=add(local(p,track.to),lo,-1);
+     const side=unit(cross(up,axis));
+     for(const sign of [-1,1]){
+       const wall=series(35,(u,i)=>add(add(add(lo,delta,u),side,sign*r*(1.08+.17*sin(18*u-t*4))),up,
+         r*(.19+.24*sin(u*PI)+.09*sin(i*8-t*11))));
+       tube(wall,r*.28,5,f,8,sign);
+       tube(wall.map(v=>add(v,up,r*.21)),r*.08,0,f,5);
+       for(let i=0;i<54;i++){
+         const u=(i*.618+t*.86)%1,base=wall[i%wall.length];
+         const v=add(add(base,side,sign*r*u*.81),up,r*3.3*u*(1-u));
+         bar(v,add(add(v,side,sign*r*.09),up,r*(.19-.38*u)),r*.049,r*.042,i%3?ice:blue,up,.2);
+       }
+     }
+   }
  }
  if(a?.mouth){
    const q=a.opening.center,k=a.charge,f=a.strength;
@@ -148,17 +199,45 @@ export function paint(a,e,p,wave,tube,segment){
    }
    if(b.kind==='funnel'){
      const k=b.power;
-     const path=series(39,h=>add(q,[560*sin(6*h+t)*h,430*h*cos(h*7+t),h*(b.height+b.depth)-b.depth]));
-     const w=series(39,h=>k*(460+2300*h*h+115*sin(8*h+t)));
-     tube(path,w,5,k,24);
+     // The waist stays at sea level even above a deep trench.
+     const path=series(39,h=>{
+       const z=h*(b.height+b.depth)-b.depth,v=z/b.height;
+       return add(q,[620*sin(6*v+t)*v,510*v*cos(v*7+t),z]);
+     });
+     const w=path.map(v=>{
+       const h=(v[2]-q[2])/b.height;
+       return k*(b.core+2450*max(0,h)**2+90*sin(10*h+t)+430*Math.exp(-Math.abs(h)*22));
+     });
+     tube(path,w,5,k,28);
+     tube(path,w.map(r=>r*.57),1,k,16);
+     // Inward curling breakers accelerate and climb into the throat.
+     for(let i=0;i<7;i++){
+       const sheet=series(35,u=>{
+         const v=1-u,theta=i*PI*2/7+b.phase*(.5+u*.5)+b.hand*u*4.8;
+         const r=(620+2950*v*v)*(1+.045*sin(i+u*23+t*5));
+         return radial(add(q,up,18+k*(870*u**5+54*sin(i+u*21-t*6))),X,Y,theta,r);
+       });
+       const widths=series(35,u=>k*(9+135*sin(PI*u)**.7));
+       tube(sheet,widths,5,k,6,i);
+       tube(sheet.map((v,j)=>add(v,up,widths[j]*.86)),widths.map(r=>.22*r),0,.82*k,4);
+     }
      for(let i=0;i<11;i++){
        const spiral=path.map((v,j)=>radial(v,X,Y,i*2.4+b.phase*2+j*.41,w[j]*(.86+.23*sin(i*4+j*.25))));
        tube(spiral,42+7*i,i%3?5:1,k,5,i);
      }
-     for(let i=0;i<5;i++)ring(q,600+((i*.2+u*.38)%1)*3100,64,up,2,k);
+     for(let i=0;i<5;i++){
+       const h=(i*.2+u*.43)%1;
+       const arc=series(28,v=>radial(add(q,up,b.height*(h+.085*v)),X,Y,
+         b.phase*1.3+i*2.51+v*3*b.hand,(690+2820*h*h)*(1+.08*sin(i+v*7+t))));
+       tube(arc,series(28,v=>k*(6+93*sin(v*PI))),5,k*(1-h*.69),6);
+     }
      for(let i=0;i<280;i++){
        const h=(i*.618+t*.25)%1,j=Math.floor(h*38);
-       dot(radial(path[j],X,Y,b.phase*2+i+j*.37,w[j]*1.3),k*(26+i%48),i%3?ice:0x34759d);
+       const theta=b.phase*2+i+j*.37;
+       const v=radial(path[j],X,Y,theta,w[j]*(1.04+.44*cos(i)));
+       const twig=!b.wet&&i%4===0;
+       bar(v,add(v,[-sin(theta)*b.hand,cos(theta)*b.hand,.69],k*(64+i%137)),
+         k*(16+i%36),k*(14+i%38),twig?0x614736:i%3?ice:0x34759d,up,twig?.83:.08);
      }
    }
    if(b.kind==='blast'){

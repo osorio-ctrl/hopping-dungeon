@@ -1,4 +1,5 @@
 import {pos,unit,sub,add,size,dot,cross,local,setAxes} from './matching.js';
+import {assistAxis} from './weapons.js';
 import {clamp} from '../world.js';
 const {sin,cos,sqrt,max,min,abs}=Math;
 const up=[0,1,0];
@@ -135,11 +136,12 @@ export function hold(m,world,tool,swimming=false){
    return;
  }
  const pitch=.39+y*1.25+(tool.vy||0)*.12;
- const blade=direction(x*1.33+(tool.vx||0)*.17,clamp(pitch,-1.22,1.43));
+ let blade=direction(x*1.33+(tool.vx||0)*.17,clamp(pitch,-1.22,1.43));
  if(tool.shield){
    // A free sword arm keeps the shield elbow outside the crossguard.
    limb(m,world,23,add(center,[.254,-.191,.183]),[1,-.48,-.23],up);
    const hand=add(center,[-.169+.132*x,-.115+.203*y,.293+.065*force]);
+   if(tool.swordTarget)blade=assistAxis(blade,unit(sub(tool.swordTarget,hand)),tool.assist.weight,1.08);
    limb(m,world,11,hand,[-1,-.88,-.23],blade);
    return;
  }
@@ -147,6 +149,7 @@ export function hold(m,world,tool,swimming=false){
  // Project the entire grip into the intersection of both reach spheres.
  // The grip never telescopes even at the limits of a diagonal cut.
  let mid=add(center,[.18*x,-.115+.207*y,.245+.083*force]);
+ if(tool.swordTarget)blade=assistAxis(blade,unit(sub(tool.swordTarget,mid)),tool.assist.weight,1.08);
  for(let n=0;n<6;n++)for(const [i,shoulder,offset] of [[11,R,gap/2],[23,L,-gap/2]]){
    const v=sub(add(mid,blade,offset),shoulder),d=size(v);
    if(d>reach(m,i))mid=add(mid,v,reach(m,i)/d-1);

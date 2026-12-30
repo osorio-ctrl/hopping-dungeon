@@ -37,12 +37,19 @@ export function start(id,p,target,preview=false,arena=encounter(),random=Math.ra
    preview,time:0,age:-wind,shock:0,arena,random,heading:arena.run?.heading??p.heading,
    pitch:arena.run?.pitch??p.pitch,seed:random()*2*PI};
 }
-function pulse(e,at,power,sound){
- if(e.cool<=0){
-   e.flash=power;e.flashAt=at;e.flashKind=sound;e.flashTime=e.time;e.cool=.46;
- }
- e.shake=max(e.shake,power);
- e.events.push({sound,at,power});
+function cut(a,at,kind){
+ const e=a.arena;
+ a.shock=.082;
+ e.flash=1;e.flashAt=at;e.flashKind=kind;e.flashTime=e.time;e.shake=1;
+}
+// Water wakes and acceleration are not collisions.
+export function ramContact(a,at,wet=false){
+ if(a?.id!=='ram'||a.age<0||a.strength<=.05||a.collided)return false;
+ a.collided=true;
+ cut(a,at,'ram-contact');
+ a.arena.events.push({sound:'crash',at,power:1});
+ a.arena.entities.push({kind:'blast',at,age:0,life:1.4,wet,power:1,source:'ram'});
+ return true;
 }
 export function stepArena(e,dt){
  e.time+=dt;e.events.length=0;e.cool-=dt;
@@ -230,11 +237,12 @@ function warn(player,left,wind,at,move){
 function hit(e,player,at,power,env){
  if(!player||player.dead||player.deck||e.nextHit>e.time||evade(player))return;
  const [x,y]=offset(player,at),h=atan2(x,y);
- if(guarded(player,h)){player.parryForce=Math.min(1.7,.65+power*2);player.parry=.21;return}
+ if(guarded(player,h)){player.parryForce=Math.min(1.7,.65+power*2);player.parry=.21;return true}
  e.nextHit=e.time+.53;
  // Only a heavy collision carries enough momentum for a knockdown.
  const impulse=power>=.55?power*22:9;
  env.hurt?.(power,[-sin(h)*impulse,-cos(h)*impulse,4]);
+ return true;
 }
 function surface(env,q){
  const h=env.surface?.(q);
@@ -244,9 +252,12 @@ const bottom=bed=>bed.z-(bed.wet?max(0,bed.depth||0):0);
 function strike(e,q,kind,power,preview,env){
  const bed=surface(env,q);
  const at={...q,z:bed.wet?max(bottom(bed),min(q.z,bed.z)):bed.z};
- if(!preview)env.impact?.(at,kind,bed.wet,power);
- if(e.entities.length<68)e.entities.push({kind:'blast',at,age:0,life:1.4,wet:bed.wet,power});
- pulse(e,at,power,'crash');
+ if(!preview&&kind!=='breach')env.impact?.(at,kind,bed.wet,power);
+ if(e.entities.length<68)e.entities.push({kind:'blast',at,age:0,life:1.4,wet:bed.wet,power,source:kind});
+ if(kind!=='breach'&&e.cool<=0){
+   e.events.push({sound:'crash',at,power});e.cool=.32;
+   if(kind==='meteors'||kind==='beam')e.shake=max(e.shake,power*.48);
+ }
 }
 export function resolve(a,p,s,player,dt=.016,env={}){
  const {id,age:u,arena:e,preview}=a,live=preview?null:player;
@@ -259,7 +270,9 @@ export function resolve(a,p,s,player,dt=.016,env={}){
  if(u>=0&&!a.flashAt){
    a.flashAt=a.mouth;
    const power=id==='veil'?.25:['legion','dragons'].includes(id)?.56:1;
-   a.shock=.082*power;pulse(e,a.mouth,power,id);
+   e.events.push({sound:id,at:a.mouth,power});
+   if(id==='beam')cut(a,a.mouth,'beam');
+   if(id==='cry')e.shake=max(e.shake,.52);
    summon(a,p,env);
  }
  if(id==='beam'&&a.strength>0){
@@ -272,21 +285,40 @@ export function resolve(a,p,s,player,dt=.016,env={}){
    let range=min(32000,u*27500);
    const at=d=>geo(a.mouth,a.direction.map(v=>v*d));
    const below=d=>{const q=at(d);return q.z<=bottom(surface(env,q))};
-   let end=false,crossing;
+   let end=false,crossing,track;
+   const radius=opening.radius;
+   // A grazing shot can touch the water without its centre crossing it.
+   const touch=(q,bed)=>{
+     if(!bed.wet||abs(q.z-bed.z)>radius)return;
+     const at={...q,z:bed.z};
+     if(!track)track={from:at};
+     track.to=at;
+   };
    let previous=a.mouth,level=surface(env,previous);
-   for(let d=0;d<range;d+=550){
-     let hi=min(d+550,range);
+   touch(previous,level);
+   for(let d=0;d<range;d+=280){
+     let hi=min(d+280,range);
      const sample=at(hi),bed=surface(env,sample);
-     if(bed.wet&&(sample.z-bed.z)*(previous.z-level.z)<=0&&sample.z!==previous.z)
+     if(bed.wet&&level.wet&&(sample.z-bed.z)*(previous.z-level.z)<=0&&sample.z!==previous.z){
        crossing=at(d+(hi-d)*sat((bed.z-previous.z)/(sample.z-previous.z)));
+       touch(crossing,bed);
+     }
+     touch(sample,bed);
      if(sample.z>bottom(bed)){previous=sample;level=bed;continue}
      let lo=d;
      for(let j=0;j<8;j++){const m=(hi+lo)/2;if(below(m))hi=m;else lo=m}
      range=hi;end=true;break;
    }
    const q=at(range),last=local(p,q);
-   const radius=opening.radius;
-   a.beam={from:mouth,to:last,end,radius};
+   a.beam={from:mouth,to:last,end,radius,track};
+   if(!preview&&u>=(a.nextWake||0)){
+     a.nextWake=u+.1;
+     env.shaft?.(a.mouth,q,radius,a.strength);
+     if(track){
+       env.pressure?.(track.from,track.to,radius,a.strength*1.4);
+       env.divide?.(track.from,track.to,a.strength);
+     }
+   }
    if(live){
      const v=local(p,actor(live));
      if(distance(v,mouth,last)<radius||a.lastBeam&&distance(v,local(p,a.lastBeam),last)<radius)
@@ -298,7 +330,6 @@ export function resolve(a,p,s,player,dt=.016,env={}){
      if(crossing)strike(e,crossing,id,a.impacted?.32:.86,preview,env);
      if(end)strike(e,q,id,a.impacted?.32:.86,preview,env);
      a.impacted=true;
-     if(!preview&&crossing)env.divide?.(a.mouth,crossing,a.strength);
    }
  }else a.beam=null;
  if(id==='ram'){
@@ -308,13 +339,20 @@ export function resolve(a,p,s,player,dt=.016,env={}){
      for(let i=0;i<chain.length;i++){
        const b=chain[i],old=a.previous?local(p,a.previous[i]):b;
        if(v&&!a.hit&&min(distance(v,old,b),distance(v,chain[i-1]||b,b))<1250-i*72){
-         hit(e,live,geo(p,old),.72,env);a.hit=true;
+         if(hit(e,live,geo(p,old),.72,env)){
+           a.hit=true;ramContact(a,actor(live),!!live.body?.swimming);
+         }
        }
      }
      if(u>=(a.nextImpact||0)){
        a.nextImpact=u+.16;
        const q=geo(p,head);
-       if(q.z<surface(env,q).z+800)strike(e,q,id,.67,preview,env);
+       const bed=surface(env,q);
+       if(!preview&&bed.wet&&abs(q.z-bed.z)<800){
+         const at={...q,z:bed.z};
+         env.splash?.(at,12*(1-abs(q.z-bed.z)/800));
+         env.pressure?.(at,at,720,a.strength*.8);
+       }
        e.entities.push({kind:'wake',at:geo(p,chain[11]),life:2,age:0,axis:forward(p.heading,p.pitch)});
      }
    }
@@ -445,13 +483,41 @@ export function advance(e,player,dt,env={}){
      const old=b.at;
      pursue(b,goal,h);
      const level=surface(env,b.at);
-     if(level.wet&&(b.at.z-level.z)*(old.z-level.z)<0&&!b.preview)env.splash?.(b.at,12);
+     if(level.wet&&(b.at.z-level.z)*(old.z-level.z)<=0&&old.z!==b.at.z){
+       const q=geo(old,local(old,b.at).map(x=>x*(level.z-old.z)/(b.at.z-old.z)));
+       if(!b.preview){
+         env.splash?.(q,12);env.pressure?.(q,q,180,1.45);
+       }
+       additions.push([q,'breach',.52,b.preview]);
+     }
+     if(b.age>=(b.nextWake||0)){
+       b.nextWake=b.age+.14;
+       // A raised head can leave a track far behind at the moving tail.
+       b.foam=[];
+       if(!b.preview)env.shaft?.(b.lastWake||old,b.at,115,.54,true);
+       b.lastWake=b.at;
+       for(let i=0;i<b.nodes.length;i+=3){
+         const node=b.nodes[i],bed=surface(env,node),r=122*(1-i/40);
+         if(!bed.wet||abs(node.z-bed.z)>r+45)continue;
+         const at={...node,z:bed.z};
+         b.foam.push(at);
+         if(!b.preview){
+           env.pressure?.(at,at,r+55,.54);
+           env.splash?.(at,3);
+         }
+       }
+     }
      if(near(b.at)<1400)warn(live,near(b.at)/1950,.8,b.at,'Dragón de agua');
      const caught=distance(local(old,goal),[0,0,0],local(old,b.at))<110;
      if(caught||b.at.z<bottom(level)||b.age>=b.life){
        if(caught)hit(e,live,old,.37,env);
-       if(level.wet&&!b.preview)env.splash?.(b.at,14);
-       additions.push([b.at,'wyrm',.72,b.preview]);continue;
+       if(b.at.z<=bottom(level)+1||level.wet&&b.at.z<=level.z+120){
+         additions.push([b.at,'wyrm',.72,b.preview]);
+       }else{
+         // A mid-air burst cannot dig the ground kilometres below it.
+         keep.push({kind:'blast',source:'wyrm',at:b.at,age:0,life:1.1,power:.63,wet:true});
+       }
+       continue;
      }
    }
    if(b.kind==='spirit'){
@@ -476,7 +542,21 @@ export function advance(e,player,dt,env={}){
      b.at=geo(b.at,[(air.u||0)*h,(air.v||0)*h,0]);
      const bed=surface(env,b.at);
      b.at.z=bed.z;b.depth=bed.z-bottom(bed);
-     if(bed.wet&&!b.preview&&b.age>=(b.next||0)){b.next=b.age+.12;env.splash?.(b.at,b.power*13)}
+     b.wet=!!bed.wet;
+     if(!b.preview&&b.age>=(b.next||0)){
+       b.next=b.age+.14;
+       if(bed.wet){
+         env.splash?.(b.at,b.power*13);
+         env.pressure?.(b.at,b.at,b.core*1.8,b.power*2,b.hand);
+       }
+       for(let j=0;j<4;j++){
+         const theta=b.phase+j*PI*.5,at=geo(b.at,[cos(theta)*b.core,sin(theta)*b.core,0]);
+         const edge=surface(env,at);at.z=edge.z;
+         if(edge.wet)env.splash?.(at,b.power*6);
+         else if(b.power>.18)env.drench?.(at,theta+b.hand*PI*.5,b.power);
+       }
+       if(!bed.wet&&b.power>.18)env.drench?.(b.at,b.phase,b.power);
+     }
      if(live&&goal.z>=bottom(bed)&&goal.z<=bed.z+b.height){
        const [x,y]=offset(b.at,live),r=hypot(x,y)||1;
        const speed=h*b.power*max(0,1-r/5400)*28/r;

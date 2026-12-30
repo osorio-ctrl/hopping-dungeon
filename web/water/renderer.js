@@ -29,7 +29,7 @@ export function createSea(gl,mobile=false){
  const near=mesh(false),far=mesh(true)
  let mask,revision=-1
  const u={}
- for(const key of ['bed','lake','mask','depthMap','parcels','clip','shift','camera','solar','lunar','clock','depthParams','energy','weight','radius','shadeSheet','shadeEye','shadeTree','shadeEast','shadeNorth',
+ for(const key of ['pressureTracks','pressureCount','bed','lake','mask','depthMap','parcels','clip','shift','camera','solar','lunar','clock','depthParams','energy','weight','radius','shadeSheet','shadeEye','shadeTree','shadeEast','shadeNorth',
    'shadeSlope','seaBasis','skyEye','beam','whaleMap','whaleOrigin','whaleU','whaleV'])
    u[key]=gl.getUniformLocation(program,key)
  // Texture units 4 and 5 borrow the existing depth maps only while drawing.
@@ -77,6 +77,8 @@ export function createSea(gl,mobile=false){
    gl.uniform3fv(u.depthParams,view.depth)
    gl.uniform3fv(u.camera,view.eye);gl.uniform3fv(u.solar,view.sun);gl.uniform3fv(u.lunar,view.moon)
    gl.uniform2f(u.shift,state.swell.ox,state.swell.oy)
+   gl.uniform1i(u.pressureCount,state.pressure?.count||0)
+   if(state.pressure?.count)gl.uniform4fv(u.pressureTracks,state.pressure.data)
    gl.uniform1f(u.clock,state.seconds)
    gl.uniform1f(u.energy,state.energy)
    gl.uniform1f(u.weight,state.weight)

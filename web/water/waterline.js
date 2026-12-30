@@ -1,3 +1,4 @@
+import {pressureHeight} from './pressure.js'
 import {bands,surfaceLift} from './coast.js'
 import {cell,mid,size} from './waves.js'
 import {gridCoordinate} from './local.js'
@@ -33,7 +34,7 @@ function vertex(x,y,state){
    dx+=offset*u;dy+=offset*v;h+=a*Math.sin(p)
  }
  const gain=weight*fade(13,16,Math.max(Math.abs(x),Math.abs(y)))
- return [x+dx*roll,y+dy*roll,h*roll+gain*parcel(pixels,x,y)-(x*x+y*y)/12742000]
+ return [x+dx*roll,y+dy*roll,pressureHeight(state.pressure,x,y)+h*roll+gain*parcel(pixels,x,y)-(x*x+y*y)/12742000]
 }
 
 // Locate the eye in the displaced triangles, not in the undisplaced grid.

@@ -28,7 +28,7 @@ export function spiritWorld(C,scene,field){
  const gpu=ghostMeshes(C,context,frame,light);
  const batch=spectral((...args)=>scene.fragment?.(...args),gpu,(bird,tips,front,size,fade)=>{
    scene.wingWind?.emit(bird,frame,tips,front,size,bird.z>0?fade*.72:0);
- });
+ },(a,body)=>scene.aimTarget?.(a,body,true));
  let shader,disposed=false,active=false;
  const commands=[];
  field.hitSpirit=(q,b,dt)=>active&&hitEscort(group,q,b,dt);
@@ -76,6 +76,7 @@ export function spiritWorld(C,scene,field){
  return function tick(boss,animals,player,ground,dt,utc){
    const eye=scene.camera.positionWC,p=boss.pose;
    const spine=boss.visible?boss.spine:null;
+   field.weaponSpirits=[];
    if(boss.dead){active=false;hud.hidden=true;return}
    if(!spine&&!active){hud.hidden=true;return}
    if(boss.frozen)dt=0;
@@ -123,7 +124,8 @@ export function spiritWorld(C,scene,field){
      return [axis.x,axis.y,axis.z];
    };
    const extra=boss.arena.entities.filter(b=>b.kind==='spirit'&&!b.borrow&&b.age>=0).map(b=>b.spirit);
-   for(const a of extra.length?group.concat(extra):group){
+   field.weaponSpirits=extra.length?group.concat(extra):group;
+   for(const a of field.weaponSpirits){
      if(a.mode==='lost'||!spine&&a.mode!=='chase'&&a.mode!=='burst'||!Number.isFinite(a.lon))continue;
      const fixed=!boss.frozen&&spine&&toEye&&['orbit','forming'].includes(a.mode)?orbit(a,spine,realm.clock):null;
      if(fixed){
