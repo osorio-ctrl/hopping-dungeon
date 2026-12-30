@@ -1,7 +1,8 @@
 import {giyerno} from './giyerno.js';
 import {airObstacles} from './giyerno-air.js';
 import {toolbelt} from './toolbelt.js';
-import {add,heldSword,heldBow,sweep,shot,fly,weaponRenderer} from './weapons.js';
+import {add,heldSword,heldBow,sweep,shot,fly,weaponRenderer,arrowRest} from './weapons.js';
+import {bowAxis,bowTarget,cursorPixel,cursorDepth} from './bow-aim.js';
 import {offset,point} from '../magic/coordinates.js';
 import {splinters} from '../combat/harvest.js';
 import {hasArm} from '../combat/injury.js';
@@ -72,6 +73,26 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  let active=false,blade,prior,draw=0,delay=0,serial=0,origin,frame,lastDeck;
  belt.bar.hidden=true;
  const allowed=()=>tool.id!=='none'&&active;
+ function placeSight(pixel){
+   sight.style.left=pixel.left+'px';sight.style.top=pixel.top+'px';
+ }
+ function track(e){
+   tool.cursor={x:e.clientX,y:e.clientY};
+   if(!sight.hidden){
+     const pixel=cursorPixel(canvas,tool.cursor);
+     if(pixel)placeSight(pixel);
+   }
+ }
+ // Avoid synchronous GPU readback on every pointer movement. Depth
+ // affects only convergence, never the pixel under the reticle.
+ let nextDepth=0;
+ scene.postRender.addEventListener(()=>{
+   if(!active||tool.id!=='bow'||!tool.down||tool.block)return;
+   const now=performance.now();
+   if(now<nextDepth)return;
+   nextDepth=now+83;
+   tool.cursorDepth=cursorDepth(C,scene,cursorPixel(canvas,tool.cursor));
+ });
  function down(e){
    if(pet.clicked(e))return true;
    if(state.scout)return false;
@@ -83,11 +104,15 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(tool.block)return true;
    if(!allowed()||e.button!==0)return false;
    if(tool.down)return true;
-   if(tool.id==='bow')tool.aimBearing=state.bearing??state.travel??state.heading;
+   if(tool.id==='bow'){
+     track(e);nextDepth=0;tool.cursorDepth=undefined;
+     tool.aimBearing=state.bearing??state.travel??state.heading;
+   }
    canvas.setPointerCapture(e.pointerId);tool.down=true;tool.pointer=e.pointerId;tool.held=0;
    belt.point(e,canvas.getBoundingClientRect());e.preventDefault();return true;
  }
  function move(e){
+   if(e.pointerType==='mouse'||tool.down&&e.pointerId===tool.pointer)track(e);
    if(!allowed()||state.scout||tool.id==='flute'||e.buttons&2||tool.down&&e.pointerId!==tool.pointer)return false;
    if(e.pointerType==='mouse'||tool.down)belt.point(e,canvas.getBoundingClientRect());
    return true;
@@ -97,7 +122,14 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(tool.pointer!==e.pointerId)return false;
    if(tool.id==='bow'&&active){
      draw=0;
-     tool.fire={draw:max(.24,tool.pull),axis:tool.lastAxis};
+     // Use the last displayed camera and hand position. The shoulder
+     // camera starts easing out before the next simulation tick.
+     track(e);
+     const pixel=cursorPixel(canvas,tool.cursor);
+     const target=bowTarget(C,scene,frame,pixel,cursorDepth(C,scene,pixel));
+     const grip=character.debug?.joints?.[26]?.slice();
+     tool.fire={draw:max(.24,tool.pull),target,grip,origin};
+     tool.cursorDepth=undefined;
    }
    tool.down=false;tool.held=0;tool.pointer=null;
    return true;
@@ -207,19 +239,20 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      mesh.sword(next);
    }else if(tool.id==='bow'){
      const {grip,nock,dir}=heldBow(hands,heading,tool.guardMix);
-     tool.lastAxis=dir;
-     mesh.bow(grip,nock,dir,!tool.fire&&!tool.block&&tool.guardMix<.02,-.14+.68*(body.immersionBlend||0));
-     const tip=M.multiplyByPoint(frame,new V(...add(grip,dir,24)),new V());
-     const mark=C.SceneTransforms.worldToWindowCoordinates(scene,tip);
-     if(mark&&!tool.block&&tool.guardMix<.02&&V.dot(V.subtract(tip,scene.camera.positionWC,new V()),scene.camera.directionWC)>0){
+     const ready=!tool.block&&tool.guardMix<.02;
+     const axis=ready&&tool.bowTarget?bowAxis(grip,tool.bowTarget,max(.24,tool.pull)):dir;
+     mesh.bow(grip,nock,axis,!tool.fire&&ready,-.14+.68*(body.immersionBlend||0));
+     const pixel=cursorPixel(canvas,tool.cursor);
+     if(pixel&&ready){
        sight.hidden=false;
-       sight.style.left=mark.x+'px';sight.style.top=mark.y+'px';
+       placeSight(pixel);
      }
      if(tool.fire){
-       const axis=tool.fire.axis??dir;
-       const a=shot(add(grip,axis,.05),axis,tool.fire.draw);
-       scene.foley?.('bow',tool.fire.draw,0,{local:grip});
-       a.origin=origin;arrows.push(a);
+       const fire=tool.fire,rest=fire.grip??grip;
+       const launch=fire.target?bowAxis(rest,fire.target,fire.draw):axis;
+       const a=shot(add(rest,launch,arrowRest),launch,fire.draw);
+       scene.foley?.('bow',fire.draw,0,{local:rest});
+       a.origin=fire.origin??origin;arrows.push(a);
        if(arrows.length>18)arrows.shift();
        tool.fire=null;
      }

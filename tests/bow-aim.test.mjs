@@ -1,0 +1,122 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import Camera from '@cesium/engine/Source/Scene/Camera.js';
+import Cartesian2 from '@cesium/engine/Source/Core/Cartesian2.js';
+import Cartesian3 from '@cesium/engine/Source/Core/Cartesian3.js';
+import Matrix4 from '@cesium/engine/Source/Core/Matrix4.js';
+import Transforms from '@cesium/engine/Source/Core/Transforms.js';
+import {bowPose,bowTarget,bowAxis,cursorDepth,cursorPixel} from '../web/mage/bow-aim.js';
+import {add,arrowRest,fly,shot,unit,heldBow,forward} from '../web/mage/weapons.js';
+import {pose} from '../web/mage/procedural.js';
+import {decode} from '../web/mage/skin.js';
+import {errantGlb} from '../web/mage/errant.js';
+import {movementBearing} from '../web/mage/controls.js';
+
+const C={Cartesian2,Cartesian3,Matrix4};
+const vec=v=>Cartesian3.fromArray(v);
+const box={left:93,top:52,width:800,height:450};
+const canvas={clientWidth:1200,clientHeight:675,width:2400,height:1350,getBoundingClientRect:()=>box};
+const dot=(a,b)=>a.reduce((sum,x,i)=>sum+x*b[i],0);
+function view(range=6,yaw=0,pitch=0,z=500){
+ const frame=Transforms.eastNorthUpToFixedFrame(Cartesian3.fromDegrees(23,25,z));
+ const world=p=>Matrix4.multiplyByPoint(frame,vec(p),new Cartesian3());
+ const vector=p=>Matrix4.multiplyByPointAsVector(frame,vec(p),new Cartesian3());
+ const s=Math.sin(yaw),c=Math.cos(yaw),a=Math.cos(pitch),b=Math.sin(pitch);
+ const forward=[s*a,c*a,b],right=[c,-s,0],up=[-s*b,-c*b,a];
+ const eye=add(add([0,0,2],right,1.14),forward,-range);
+ const frustum={fov:1,fovy:.82,near:.1,aspectRatio:canvas.clientWidth/canvas.clientHeight};
+ const camera={_scene:{canvas},positionWC:world(eye),directionWC:vector(forward),upWC:vector(up),
+   rightWC:vector(right),frustum,getPickRay:Camera.prototype.getPickRay};
+ const scene={camera,canvas,pickPositionSupported:true,useDepthPicking:true};
+ function project(p){
+   const v=add(p,eye,-1),scale=dot(v,forward)*Math.tan(frustum.fovy/2);
+   return [box.left+box.width*.5*(1+dot(v,right)/(scale*frustum.aspectRatio)),
+     box.top+box.height*.5*(1-dot(v,up)/scale)];
+ }
+ return {frame,scene,project,eye};
+}
+test('The bow ray reprojects onto the exact CSS cursor with zoom, orbit, tilt and a scaled canvas',()=>{
+ for(const range of [2.1,6.45,28,100])for(const yaw of [0,1.3,3.8])for(const pitch of [-.43,.23]){
+   const {scene,frame,project}=view(range,yaw,pitch,-42);
+   for(const [x,y] of [[93,52],[184,477],[493,277],[881,88]]){
+     const pixel=cursorPixel(canvas,{x,y});
+     assert.deepEqual([pixel.left,pixel.top],[x,y]);
+     const target=bowTarget(C,scene,frame,pixel);
+     const grip=[-.32,.94,2.18],axis=bowAxis(grip,target,1);
+     const p=add(grip,axis,Math.hypot(...add(target.point,grip,-1)));
+     const [u,v]=project(p);
+     assert.ok(Math.hypot(x-u,y-v)<.001);
+   }
+ }
+});
+
+test('Changing the pointer only aims the bow, never the player bearing, movement or camera',()=>{
+ const {scene,frame}=view(),tool={id:'bow',aim:1,down:true,aimBearing:0};
+ const state={tool,heading:1.7,bearing:0,travel:0,body:{}};
+ const before=Cartesian3.clone(scene.camera.directionWC);
+ for(const x of [107,880,490]){
+   const target=bowTarget(C,scene,frame,cursorPixel(canvas,{x,y:277}));
+   const axis=bowAxis([-.32,.94,2.18],target,1);
+   bowPose(tool,state.bearing,axis);
+   assert.ok(Math.abs(tool.yaw-Math.atan2(axis[0],axis[1]))<1e-6);
+   assert.equal(movementBearing(state,0,1),0);
+   assert.deepEqual([state.heading,state.bearing,state.travel,tool.aimBearing],[1.7,0,0,0]);
+   assert.deepEqual(scene.camera.directionWC,before);
+ }
+});
+
+test('Release uses the depth under the last pixel and clears the sight line at the clicked object',()=>{
+ const grip=[-.32,.94,2.18];
+ for(const draw of [.24,1])for(const d of [10,18,30,45])for(const [x,y] of [[215,214],[493,277],[791,357]]){
+   const {scene,frame,project}=view();
+   const pixel=cursorPixel(canvas,{x,y});
+   scene.pickPosition=p=>{
+     assert.equal(p.x,pixel.x);assert.equal(p.y,pixel.y);
+     const ray=scene.camera.getPickRay(p);
+     return Cartesian3.add(ray.origin,Cartesian3.multiplyByScalar(ray.direction,d,new Cartesian3()),new Cartesian3());
+   };
+   const target=bowTarget(C,scene,frame,pixel,cursorDepth(C,scene,pixel));
+   assert.equal(target.surface,true);
+   const dir=bowAxis(grip,target,draw);
+   const a=shot(add(grip,dir,arrowRest),dir,draw);
+   const normal=unit(add(target.point,grip,-1));
+   let miss=Infinity;
+   const contact=(p,prev)=>{
+     const dx=dot(add(target.point,prev,-1),normal),span=add(p,prev,-1);
+     const f=dx/dot(span,normal);
+     if(f<0||f>1)return false;
+     const [u,v]=project(add(prev,span,f));
+     miss=Math.hypot(u-x,v-y);
+     return true;
+   };
+   for(let i=0;i<60&&!a.stuck;i++)fly(a,1/30,[0,0,0],contact);
+   assert.ok(miss<1,'missed by '+miss+' CSS pixels at '+d+' m, draw '+draw);
+ }
+});
+test('Picking the Errant or a foreground occluder cannot reverse the arrow',()=>{
+ const {frame,scene}=view(),pixel=cursorPixel(canvas);
+ for(const depth of [1,6,7,Infinity,undefined]){
+   const target=bowTarget(C,scene,frame,pixel,depth);
+   assert.ok(!target.surface&&target.point[1]>20);
+ }
+});
+
+test('In the globe frame both hands follow the launch axis on land and in water',()=>{
+ const bytes=errantGlb(readFileSync(new URL('../web/mage/maga.glb',import.meta.url)));
+ const bearing=1.8;
+ for(const action of ['Idle','Swim']){
+   const step=pose(C,{getNode:()=>({})},decode(bytes));
+   const body={action,swimming:action==='Swim',speed:0,depth:4,lift:0};
+   const tool={id:'bow',pull:1,aim:1,down:true};
+   const state={tool,lon:0,lat:0,range:8};
+   for(const yaw of [-.7,0,.7])for(const pitch of [-.4,0,.4]){
+     const axis=forward(bearing+yaw,pitch);
+     bowPose(tool,bearing,axis);
+     let joints;
+     for(let i=0;i<16;i++)joints=step(action,0,1/60,state,Math.PI/2-bearing,0,()=>0,{},null,body).joints;
+     const bow=heldBow(joints,bearing,0);
+     assert.ok(dot(bow.dir,axis)>.9999);
+   }
+ }
+});

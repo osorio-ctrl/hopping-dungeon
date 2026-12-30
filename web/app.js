@@ -416,10 +416,9 @@ async function boot(){
     const tool=state.tool,aim=tool?.aim||0;
     const delta=(tool?.aimBearing??state.heading)-state.heading;
     const yaw=state.heading+aim*Math.atan2(Math.sin(delta),Math.cos(delta));
-    // At the waterline, keep the eye clear of wave crests while the
-    // reticle follows the actual arrow. Release the limit on descent.
-    const surfaceAim=state.body.swimming?clamp(1-(state.body.depth||0)/2,0,1):0;
-    const pitch=state.tilt*rad*(1-aim)+aim*clamp(.084-(tool?.pitch||0),-.53+.50*surfaceAim,.55);
+    // Drawing still brings the camera to the shoulder. Mouse motion
+    // moves the bow within this view, never the view itself.
+    const pitch=state.tilt*rad*(1-aim)+aim*.084;
     const distance=state.range+(6.45-state.range)*aim;
     const view=chase(followRig,dt,yaw,pitch,distance,blocked,aim>0,state.body.swimming?state.body.depth:0);
     // Test the shoulder offset as well as the centre ray near door frames.
@@ -973,9 +972,9 @@ async function boot(){
       // actual flight direction and enough space for the reticle at full draw.
       const side=view.heading-tool.aimBearing;
       const yaw=Math.atan2(Math.sin(side),Math.cos(side));
-      camera.lookRight(tool.aim*(-yaw*.72+tool.aimOffset*.22-view.offset/29));
+      camera.lookRight(tool.aim*(-yaw*.72-view.offset/29));
       const pitch=state.deck?view.pitch:state.aimView.pitch;
-      const look=pitch*.75+tool.pitch*.64;
+      const look=pitch*.75;
       camera.lookUp(tool.aim*(state.body.swimming?clamp(look,-.22,.22):look));
     }
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));

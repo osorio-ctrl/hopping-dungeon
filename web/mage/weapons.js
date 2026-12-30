@@ -27,8 +27,10 @@ export function sweep(previous,current,hit){
  }
  return false;
 }
+export const arrowSpeed=draw=>28+20*draw;
+export const arrowDrag=.0017,arrowGravity=9.81,arrowRest=.05;
 export function shot(origin,axis,draw){
- const v=unit(axis).map(x=>x*(28+20*draw));
+ const v=unit(axis).map(x=>x*arrowSpeed(draw));
  return {p:origin.slice(),v,age:0,axis:unit(axis),stuck:false};
 }
 export function fly(a,dt,wind,hit){
@@ -36,8 +38,8 @@ export function fly(a,dt,wind,hit){
  if(a.stuck)return;
  const steps=max(1,Math.ceil(dt*hypot(...a.v)/.14)),h=dt/steps;
  for(let i=0;i<steps;i++){
-   const dv=add(wind,a.v,-1),drag=.0017*hypot(...dv);
-   const acc=add([0,0,-9.81],dv,drag);
+   const dv=add(wind,a.v,-1),drag=arrowDrag*hypot(...dv);
+   const acc=add([0,0,-arrowGravity],dv,drag);
    const p=add(add(a.p,a.v,h),acc,.5*h*h);
    a.v=add(a.v,acc,h);a.axis=unit(a.v);
    if(hit(p,a.p,a.v)){

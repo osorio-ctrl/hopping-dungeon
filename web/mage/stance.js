@@ -105,7 +105,9 @@ export function hold(m,world,tool,swimming=false){
    const axis=direction(yaw,tool.pitch||0),side=direction(yaw+Math.PI/2,0);
    // The bow shoulder, arrow rest and string share one shooting plane.
    const rise=unit(cross(axis,side));
-   const grip=add(add(add(L,axis,swimming ? .28 : .296),side,swimming ? -.264 : -.211),rise,.073);
+   // While treading water keep the draw hand outside the elbow's
+   // minimum bend radius, so lifting the bow cannot skew the string.
+   const grip=add(add(add(L,axis,swimming ? .28 : .296),side,swimming ? -.14 : -.211),rise,swimming ? .11 : .073);
    const nock=add(grip,axis,-.235-.183*pull);
    limb(m,world,23,grip,add([0,-.55,0],side,1),up);
    limb(m,world,11,nock,add(add([0,.17,0],side,-1),axis,-.5),up);

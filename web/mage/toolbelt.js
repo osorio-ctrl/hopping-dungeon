@@ -48,7 +48,8 @@ export function toolbelt(host=document.body,onReturn=null){
  border-left:12px solid transparent;border-right:12px solid transparent;border-top:16px solid currentColor;filter:drop-shadow(0 0 6px currentColor)}
  .hd-danger strong{position:absolute;bottom:10%;left:50%;transform:translateX(-50%);font:bold 16px monospace;
  letter-spacing:1px;white-space:nowrap;text-shadow:0 2px 3px #000,0 0 6px #000}
- .hd-sight{position:absolute;z-index:9;pointer-events:none;transform:translate(-50%,-50%);width:16px;height:16px;
+ body:has(>.hd-sight:not([hidden])) #globe canvas{cursor:none}
+ .hd-sight{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-50%);width:16px;height:16px;
  border:1px solid #fffc;border-radius:50%;box-shadow:0 0 3px #151515,inset 0 0 3px #151515}
  .hd-sight:after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#ffe3ab;width:3px;height:3px;border-radius:50%;box-shadow:0 1px 2px #000}
  `;
@@ -60,7 +61,7 @@ export function toolbelt(host=document.body,onReturn=null){
  let index=0,drag,timer,until=0,slow=0,prevWheel=-Infinity;
  const reveal=()=>{bar.classList.add('show');clearTimeout(timer);
    timer=setTimeout(()=>{if(!drag&&tool.guardPointer==null)bar.classList.remove('show')},1950)};
- function cancel(){tool.block=false;tool.guardPointer=null;tool.down=false;tool.held=tool.pull=0;tool.pointer=null;tool.fire=tool.lastAxis=null}
+ function cancel(){tool.block=false;tool.guardPointer=null;tool.down=false;tool.held=tool.pull=0;tool.pointer=null;tool.fire=tool.bowTarget=null;tool.cursorDepth=undefined}
  function slide(dx=0){rail.style.transform='translateX('+(-27-54*(onReturn?index:clamp(index,.62,2.38))+dx)+'px)'}
  function select(next,scroll=false){
    if(!scroll)until=0;

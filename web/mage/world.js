@@ -1,4 +1,5 @@
 import {swimBearing} from './aquatic.js';
+import {bowPose,bowTarget,bowAxis,cursorPixel} from './bow-aim.js';
 import {errantGeometry} from './caster.js';
 import {batchMageJoints} from './joints.js';
 import {swivel} from './attention.js';
@@ -155,9 +156,16 @@ export function mage(C,scene,query,widget,inLake){
     const facing=rotationForTravel(bearing,heading,action);
     state.bearing=bearing;
     if(tool){
-      tool.aimOffset=-tool.x*.65;
-      tool.pitch=tool.y*.85;
-      tool.yaw=bearing+tool.aimOffset;
+      if(tool.id==='bow'&&!tool.block){
+        const pixel=cursorPixel(scene.canvas,tool.cursor);
+        const point=tool.fire?.target??bowTarget(C,scene,frame,pixel,tool.cursorDepth);
+        tool.bowTarget=point;
+        const grip=debug?.joints?.[26]||[0,0,1.7];
+        if(point)bowPose(tool,bearing,bowAxis(grip,point,tool.fire?.draw??Math.max(.24,tool.pull)));
+      }else{
+        tool.pitch=tool.y*.85;
+        tool.yaw=bearing-tool.x*.65;
+      }
       const incoming=state.danger?.bearing??bearing;
       tool.guardAngle=Math.max(-.61,Math.min(.61,Math.atan2(Math.sin(bearing-incoming),Math.cos(bearing-incoming))));
       tool.impact=state.parry||0;
