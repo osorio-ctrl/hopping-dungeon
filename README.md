@@ -156,7 +156,7 @@ Gira la rueda o desliza los iconos sobre los cuernos. Durante la selección, el 
 
 El aro naranja señala la dirección del ataque más próximo. Cuando cambie a amarillo, pulsa C para esquivar en tierra o Espacio mientras avanzas para impulsarte al nadar. Los bloqueos frontales aparecen en turquesa. Un enemigo que pierde el alcance durante la preparación puede fallar el golpe.
 
-El bestiario permite probar las dos técnicas de cada especie y su variante espectral. La polilla y el conejo gigantes tienen un selector de ataques en su visor de presas. Leviatham usa el suyo para la embestida y el coletazo.
+El bestiario permite probar las dos técnicas de cada especie y su variante espectral. La polilla y el conejo gigantes tienen un selector de ataques en su visor de presas. El único ataque de la ballena Leviathan es el Grito de ruptura, disponible en el visor web.
 
 Para la postura se tomaron como referencias la [guía de espada larga del Higgins Armory](https://www.annarborsword.com/PDF/Higgins_Museum_longsword_handout.pdf) y la [guía técnica de arco recurvo de World Archery](https://extranet.worldarchery.sport/documents/index.php/Media/Information_Sheets/003_Guide_to_Recurve_Technique.pdf). Los ángulos y alcances se adaptan a las proporciones del Errante.
 

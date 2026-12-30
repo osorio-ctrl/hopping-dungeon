@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import {capture,closest,restraint} from '../web/fauna/contact.js';
 import {beginAttack,threaten} from '../web/fauna/attacks.js';
 import {wrap} from '../web/fauna/reach.js';
-import {cyclone,start,resolve,steer,geo} from '../web/leviatham/battle.js';
-import {migration} from '../web/leviatham/migration.js';
 import {hydraulics} from '../web/leviatham/hydraulics.js';
 import {migratingSpine} from '../web/leviatham/motion.js';
 import {waveField} from '../web/water/waves.js';
@@ -40,30 +38,6 @@ test('Round contact rolls over the crown instead of treating it as an infinite t
  assert.ok(Math.abs(Math.hypot(...p.map((x,i)=>x+a[i]))-1.012)<1e-6);
 });
 
-test('Atmospheric advection bends the same column that supplies rotation',()=>{
- const a={side:-1,charge:1};
- for(let i=0;i<90;i++)cyclone(a,{u:12,v:-6,rh:84,w:1,turb:55},1/60);
- assert.ok(a.column.spin<0&&a.column.phase<0&&a.column.lift>0);
- assert.ok(a.column.x>0&&a.column.y<0&&a.column.wet>.8);
-});
-
-test('Lightning and meteorites commit once per impact, never in the inspector',()=>{
- for(const id of ['rocks','storm'])for(const preview of [false,true]){
-   const base=migration(Date.parse('2026-12-29T23:00:00Z'));
-   const target=geo(base,[300,2300,30-base.z]),player={...target,walkZ:30,body:{}};
-   const a=start(id,base,target,preview,false),solve=migratingSpine();
-   let strikes=0;
-   const field={squall:{},impactSurface:()=>({z:30}),bossImpact:q=>{assert.equal(q.z,30);strikes++}};
-   for(let i=0;i<115;i++){
-     const p={...base};
-     if(!steer(a,p,player,.08))break;
-     resolve(a,p,solve(p.beat,p.pitch,p,a.strike),player,.08,{},{},()=>{},field);
-   }
-   assert.ok(a.stones.length>2);
-   assert.equal(strikes,preview?0:a.stones.length);
- }
-});
-
 test('A real sea trough has two raised banks and releases its pressure',()=>{
  const flow=hydraulics({landscape:[]}),solve=migratingSpine();
  const p={pitch:0,z:0,speed:0,heading:0,beat:.4};
@@ -97,25 +71,4 @@ test('Tidal packets rise to the live head height with no added water',()=>{
  const top=Math.max(...flow.parts.filter(p=>p.stream==='tidal').map(p=>p.y));
  assert.ok(Math.abs(top/head-1)<.05);
  assert.ok(Math.abs(flow.inventory())<.02);
-});
-
-test('Pressure must sweep a swimming target even when a pillar advances hundreds of metres per tick',()=>{
-  for(const id of ['surge','jet','vents']){
-    const flow=hydraulics({landscape:[]}),solve=migratingSpine(),base=migration(Date.parse('2026-12-29T23:00:00Z'));
-    const target=geo(base,[5200,-6100,-base.z]),player={...target,walkZ:0,body:{swimming:true}};
-    const a=start(id,base,target,false,true);
-    let hits=0,high=0,head=0,min=99;
-    for(let i=0;i<92;i++){
-     const p={...base};
-     if(!steer(a,p,player,.08))break;
-     const bones=solve(p.beat,p.pitch,p,a.strike);
-     resolve(a,p,bones,player,.08,flow,{disturb(){}},()=>hits++,{});
-     flow.update(.08,bones,p);
-     if(a.age>0&&a.age<a.duration){head=Math.max(head,p.z+bones[13]*Math.cos(p.pitch)-bones[12]*Math.sin(p.pitch));high=Math.max(high,...flow.parts.filter(v=>v.stream).map(v=>v.y));min=Math.min(min,flow.seaAt(-8200,0)[0])}
-    }
-    assert.ok(hits>0,id);
-    assert.ok(Math.abs(flow.inventory())<.02);
-    if(id==='jet')assert.ok(min< -100);
-    if(id==='surge')assert.ok(Math.abs(high/head-1)<.05);
-  }
 });

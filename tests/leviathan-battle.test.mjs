@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {arsenal,geo,start,steer,resolve,pursuit} from '../web/leviatham/battle.js';
+import {arsenal,geo,start,steer,resolve} from '../web/leviatham/battle.js';
 import {migratingSpine} from '../web/leviatham/motion.js';
 import {migration} from '../web/leviatham/migration.js';
 import {deckSPH} from '../web/leviatham/deckSPH.js';
@@ -48,53 +48,45 @@ test('A moving anchor changes the tentacle pose at the same time and current',()
  }
 });
 
-function exercise(id,preview=false,roll=0){
- const epoch=Date.parse('2026-12-29T23:00:00Z'),dt=.04;
- const base=migration(epoch),solve=migratingSpine();
- const target=geo(base,[5200,-6100,-base.z]);
- const player={...target,walkZ:0,body:{swimming:true,roll}};
- const b=start(id,base,target,preview,true);
- const group=Array.from({length:11},(_,i)=>({...base,phase:i,hp:1,size:90,mode:'orbit'}));
- let hits=0,stun=0,hidden=0,bolts=0,missiles=0,pressure=0,inside=0;
- const hurt=()=>hits++,update=pursuit(group,a=>{a.hp=0},hurt);
- const field={squall:{}},flow={};
- for(let n=1;n<=320;n++){
-   const p=migration(epoch+n*dt*1000);
-   if(!steer(b,p,player,dt))break;
-   const s=solve(p.beat,p.pitch,p,b.strike);
-   assert.ok(s.every(Number.isFinite),id);
-   resolve(b,p,s,player,dt,flow,{disturb(){}},hurt,field);
-   const echoes=update(b,player,dt);
-   missiles=Math.max(missiles,echoes.length+group.filter(a=>a.missile).length);
-   bolts=Math.max(bolts,b.beams.length);
-   if(b.stun)stun++;
-   if(b.hidden)hidden++;
-   if(b.inside)inside++;
-   if(flow.force)pressure++;
+test('Only the cry is selectable, including through old preview IDs',()=>{
+ assert.deepEqual(arsenal,[['cry','Grito de ruptura',1.62,2.2]]);
+ for(const id of ['ram','whip','vortex','vortexWater','surge','jet','swarm','hunt','veil','swallow','ambush','vents','storm','rocks']){
+   assert.equal(start(id,{},null,true),null,id);
+   assert.equal(start(id,{},null,false),null,id);
  }
- assert.ok(!b.stun&&!b.hidden&&!group.some(a=>a.missile),id);
- return {hits,stun,hidden,missiles,bolts,inside,pressure,fallen:group.filter(a=>!a.hp).length};
-}
-test('Live moves resolve against the rig and preview attacks leave the player untouched',()=>{
- assert.equal(new Set(arsenal.map(a=>a[0])).size,14);
- for(const [id] of arsenal){
-   const b=exercise(id);
-   if(id==='veil')assert.ok(b.hidden);
-   else if(id==='cry')assert.ok(b.stun);
-   else assert.ok(b.hits,id);
-   if(id==='whip'||id==='ram')assert.equal(b.hits,1);
-   if(id==='swallow'||id==='ambush')assert.ok(b.inside&&b.hits>1);
-   if(id==='jet'||id==='vents')assert.equal(b.bolts,id==='jet'?1:5);
-   if(['vortex','jet','vents','surge'].includes(id))assert.ok(b.pressure);
-   if(id==='hunt'||id==='swarm'){
-     assert.equal(b.missiles,id==='swarm'?10:6);
-     assert.equal(b.fallen,id==='swarm'?0:6);
-   }
-   const preview=exercise(id,true);
-   assert.equal(preview.hits+preview.fallen,0,id);
- }
- assert.equal(exercise('ram',false,.4).hits,0);
 });
+
+test('The moving cry warns only in combat, flashes once and releases the stun',()=>{
+ for(const preview of [false,true]){
+   const epoch=Date.parse('2026-12-29T23:00:00Z'),dt=.04;
+   const base=migration(epoch),solve=migratingSpine();
+   const target=geo(base,[5200,-6100,-base.z]);
+   const player={...target,walkZ:0,body:{swimming:true}};
+   const a=start('cry',base,target,preview);
+   let flash,stun=0,open=0;
+   for(let n=1;n<=170;n++){
+     const p=migration(epoch+n*dt*1000);
+     const position=[p.lon,p.lat,p.z,p.beat];
+     if(!steer(a,p,player,dt))break;
+     assert.deepEqual([p.lon,p.lat,p.z,p.beat],position);
+     const s=solve(p.beat,p.pitch,p,a.charge);
+     assert.ok(s.every(Number.isFinite));
+     resolve(a,p,s,player);
+     assert.ok(Number.isFinite(a.mouth.lon+a.mouth.lat+a.mouth.z));
+     if(a.age<0)assert.equal(a.flashAt,undefined);
+     else{
+       if(!flash){assert.equal(a.shock,.082);flash=a.flashAt}
+       assert.equal(a.flashAt,flash);
+     }
+     if(a.stun)stun+=dt;
+     open=Math.max(open,a.jaw);
+   }
+   assert.equal(player.danger?.move,preview?undefined:a.name);
+   assert.ok(flash&&open>.99&&Math.abs(stun-2.2)<.05);
+   assert.ok(!a.stun&&!a.shock&&!a.jaw&&!a.charge);
+ }
+});
+
 test('Existing sea, detached packets and reservoir conserve volume under forcing',()=>{
  for(const id of ['jet','surge','vortex','vents']){
    const flow=hydraulics({landscape:[]}),solve=migratingSpine();

@@ -1,6 +1,5 @@
-import {arsenal,oceanic,start,steer,resolve} from './battle.js';
+import {arsenal,start,steer,resolve} from './battle.js';
 import {phenomena} from './phenomena.js';
-import {point} from '../magic/coordinates.js';
 import {scarShader} from './scars.js';
 import {deckAperture,foliageStencil} from '../mage/visibility.js';
 import {streetGlass} from './streets.js';
@@ -248,19 +247,15 @@ function buffers(C,scene,model,uniformMap){
 }
 export function followPose(p,aspect){
  const heading=p.viewHeading??(p.heading-(p.yaw||0)*.72+2.13);
- const shot=p.inspection;
- const vertical=shot==='surge'||shot==='ambush',close=['jet','vents','rocks','storm','hunt','swarm'].includes(shot);
- const r=Math.min(47000,Math.max(vertical?22200:close?14300:16900,(close?11500:16500)/aspect,(vertical?11800:7800)*aspect));
- const f=close?(shot==='vents'?2150:4400):0;
- const focus=f?point(p,f*Math.sin(p.heading),f*Math.cos(p.heading)):p;
- const [lon,lat]=destination(focus.lon,focus.lat,heading+Math.PI,r);
+ const r=Math.min(47000,Math.max(16900,16500/aspect,7800*aspect));
+ const [lon,lat]=destination(p.lon,p.lat,heading+Math.PI,r);
  const altitude=p.z+Math.min(r*.24,960+Math.max(0,p.z+1950)*.63);
- const aim=p.z+(shot==='surge'?1800:shot==='vents'?1200:-110);
+ const aim=p.z-110;
  return {lon,lat,heading,altitude,pitch:Math.atan2(aim-altitude,r)};
 }
-export function worldBoss(C,scene,water,field){
+export function worldBoss(C,scene,water){
  const effects=phenomena(C,scene),glow=new C.Cartesian2();
- let active,pending,cooldown=0,sequence=0;
+ let active,pending,cooldown=0;
  const centre=new C.Cartesian3(),course=new C.Cartesian4();
  const solve=migratingSpine(),gaze=new C.Cartesian4(),offsets=new Float32Array(4);
  const target=new C.Cartesian3(),inverse=new C.Matrix4();
@@ -269,7 +264,6 @@ export function worldBoss(C,scene,water,field){
  const localSpine=new Float32Array(count*16);
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
- let encounterBeat=0;
  let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
  function attach(spine,p){
    bindBody(boss,grid,p,1,cell=>{
@@ -280,10 +274,10 @@ export function worldBoss(C,scene,water,field){
    },scene.fragment);
  }
 
- const boss={pose:null,tracking:false,get visible(){return visible&&!active?.hidden},get utc(){return utc},
+ const boss={pose:null,tracking:false,get visible(){return visible},get utc(){return utc},
    get battle(){return active},get frozen(){return !!active?.stun},
    get slowdown(){return active?.shock>.05?.45:1},
-   preview(id){active=null;pending=id},
+   preview(id){if(id===arsenal[0][0]){active=null;pending=id}},
    cancelPreview(){if(active?.preview)active=null;pending=null},
    castShadow(u,v,l,origin){
      C.Cartesian4.fromElements(centre.x*.001,centre.y*.001,centre.z*.001,0,origin);
@@ -312,42 +306,22 @@ export function worldBoss(C,scene,water,field){
    },
    locate(ms,player,dt=0,watch=false){
      effects.clear();
-     if(field?.squall)field.squall.strength=0;
-     if(cmd)cmd.gardens.flow.force=null;
      if(boss.dead){active=null;return}
      const elapsed=ms-lastMs;
-     // Pause forward migration while fighting so the whale can finish
-     // the manoeuvre locally instead of snapping kilometres downrange.
-     const fighting=active&&!active.preview&&player&&!watch;
-     if(elapsed>0&&elapsed<2000){
-       lag+=elapsed*(fighting?1:1-mobility(boss));
-       if(fighting)encounterBeat+=dt*1.35;
-     }
+     if(elapsed>0&&elapsed<2000)lag+=elapsed*(1-mobility(boss));
      lastMs=ms;utc=ms-lag;boss.pose=migration(utc);
      const p=boss.pose;
-     p.beat+=encounterBeat;
      cooldown=Math.max(0,cooldown-dt);
      const live=player&&!watch&&!player.deck&&!player.dead&&Number.isFinite(player.walkZ);
      if(!watch)pending=null;
      if(active&&(active.preview?!watch:!live))active=null;
      if(cmd&&pending&&watch){
-       const id=pending==='vortexWater'?'vortex':pending;
-       const wet=oceanic(id)||pending==='vortexWater'||id==='jet';
-       const aim={...point(p,Math.sin(p.heading)*8200,Math.cos(p.heading)*8200),z:wet?0:p.z-400};
-       active=start(id,p,aim,true,wet);pending=null;
+       active=start(pending,p,null,true);pending=null;
      }else if(cmd&&!active&&!cooldown&&live&&Math.hypot(...offset(p,player),p.z-player.walkZ)<13500){
-       const wet=p.mode==='Dive'||p.action==='WaterBreach'||!!player.body?.swimming;
-       for(let i=0;i<arsenal.length;i++){
-         const id=arsenal[sequence++%arsenal.length][0];
-         if(!wet&&oceanic(id))continue;
-         active=start(id,p,{lon:player.lon,lat:player.lat,z:player.walkZ+1.4},false,wet);break;
-       }
+       active=start('cry',p,{lon:player.lon,lat:player.lat});
      }
      if(active&&!steer(active,p,player,dt)){active=null;cooldown=2.8}
-     if(active?.preview){
-       p.viewHeading=active.base.heading+(active.id==='surge'?2.47:active.id==='jet'?1.27:2.13);
-       p.inspection=active.id;
-     }
+     if(active?.preview)p.viewHeading=active.baseHeading+2.13;
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },
    drawWater(){ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,true)},
@@ -390,12 +364,9 @@ export function worldBoss(C,scene,water,field){
      if(boss.wound)sheet.sync(boss.wound);
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      beat=p.beat;
-     clock=(utc%86400000)*.001+encounterBeat/1.35;
-     const wave=solve(beat,p.pitch,p,active?.strike);
-     if(active)resolve(active,p,wave,player,dt,cmd.gardens.flow,water,(power,push)=>{
-       const h=contact(player,{...player,z:player.walkZ+(player.body?.lift||0)+1.25});
-       if(h)field.hurtPlayer?.(h,power,push);
-     },field);
+     clock=(utc%86400000)*.001;
+     const wave=solve(beat,p.pitch,p,active?.charge);
+     if(active)resolve(active,p,wave,player);
      attach(wave,p);
      // Rebuild even when the passenger's city coordinates have not changed.
      // The next camera, traffic, residents and draw calls share this frame.
@@ -415,8 +386,8 @@ export function worldBoss(C,scene,water,field){
      }
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
      boss.chart=cmd.modelMatrix;
-     effects.draw(active,p,boss.chart,cmd.gardens.flow);
-     if(!active?.hidden&&!rider&&range<56000)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
+     effects.draw(active,p,boss.chart);
+     if(!rider&&range<56000)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
@@ -436,7 +407,7 @@ export function worldBoss(C,scene,water,field){
      C.Cartesian4.fromArray(offsets,0,gaze);
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};
- scene.primitives.add({update(frame){if(visible&&!active?.hidden&&cmd&&frame.passes.render){
+ scene.primitives.add({update(frame){if(visible&&cmd&&frame.passes.render){
      boss.streets.damage.mask.sync(C,scene.context);
      const [inside,depth,skin]=cmd.commands;
      if(rider){

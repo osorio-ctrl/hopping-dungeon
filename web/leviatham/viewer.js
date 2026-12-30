@@ -72,23 +72,23 @@ else if(location.protocol==='file:')$('live').hidden=true;
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 sim.escort=escort();
 let spirit;
-const previews=[...arsenal,['vortexWater','Vórtice submarino']];
 const strikes=document.createElement('select');
 strikes.setAttribute('aria-label','Ataques');$('speed').before(strikes);
 function listAttacks(){
- const names=spirit?techniques(species[spirit.kind]):previews.slice(0,location.protocol==='file:'&&parent===window?2:previews.length).map(a=>a[1]);
+ const names=spirit?techniques(species[spirit.kind]):arsenal.map(a=>a[1]);
+ strikes.hidden=!spirit&&location.protocol==='file:'&&parent===window;
  strikes.replaceChildren(new Option('Ataques…'),...names.map(s=>new Option(s)));
 }
 listAttacks();
 strikes.onchange=()=>{
  if(!strikes.selectedIndex)return;
- if(!spirit&&strikes.selectedIndex>2){
-   const id=previews[strikes.selectedIndex-1][0];strikes.selectedIndex=0;
+ if(!spirit){
+   const id=arsenal[strikes.selectedIndex-1][0];strikes.selectedIndex=0;
    if(parent!==window)parent.postMessage({leviathanPreview:id},location.origin==='null'?'*':location.origin);
    else location.assign('./?leviatham=1&ataque='+id);
    return;
  }
- beginAttack(spirit||sim.combat,spirit?species[spirit.kind]:{size:32},strikes.selectedIndex-1);
+ beginAttack(spirit,species[spirit.kind],strikes.selectedIndex-1);
  strikes.selectedIndex=0;play(true);
 };
 let lift, tissueY=95,playing=true,yaw=-.56,elev=.47,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;

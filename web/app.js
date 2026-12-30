@@ -6,7 +6,7 @@ import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
 import {mobility} from './combat/injury.js';
-import {arsenal,oceanic} from './leviatham/battle.js';
+import {arsenal} from './leviatham/battle.js';
 import {spiritWorld} from './leviatham/spiritWorld.js';
 import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
@@ -219,28 +219,7 @@ async function boot(){
   const water=liveOcean(C,scene,mat,ground,lakes,shore,runoff,mobile);
   field.disturb=water.disturb;
   field.waveHeight=water.height;
-  const boss=scene.boss=worldBoss(C,scene,water,field);
-  field.impactSurface=q=>{
-    const h=ground(q.lon,q.lat);
-    if(!Number.isFinite(h))return;
-    const wet=h<.2||lakes.contains(q.lon,q.lat);
-    return {z:wet?Math.max(0,h):h,wet};
-  };
-  field.bossImpact=(q,id,dir)=>{
-    const surface=field.impactSurface(q);
-    if(!surface)return;
-    const rock=id==='rocks',at={...q,z:surface.z};
-    if(surface.wet){
-      water.disturb(at,rock?12:6,Math.sin(dir)*7,Math.cos(dir)*7,rock?20:10);
-    }else{
-      // The normal terrain pipeline owns persistence, heat and regrowth.
-      if(rock)field.impact(at,{family:'void',op:'pit'},2,dir,false,false,1.45);
-      field.impact(at,{family:'fire',op:rock?'meteor':'thunder'},2,dir);
-      flora.strike(at,rock?7:3,true);
-      if(rock)scree.strike(at,6,true);
-    }
-    field.blast(at,rock?10:5,rock?.68:.39,dir,boss);
-  };
+  const boss=scene.boss=worldBoss(C,scene,water);
   // A volume transfer belongs to a single local sea solver.
   field.toShore=(q,m,u=0,v=0)=>{
     if(!boss.receive(q,m,u,v))shore.receive(q,m,u,v);
@@ -452,14 +431,11 @@ async function boot(){
     if(offset)$('bossAction').value=action;
     watching={boss:true,offset};setSpin(false);dome.ui.reset();
   }
-  const strikes=[...arsenal,['vortexWater','Vórtice submarino']];
-  for(const [id,name] of strikes)$('bossStrike').add(new Option(name,id));
+  for(const [id,name] of arsenal)$('bossStrike').add(new Option(name,id));
   function watchStrike(id){
-    if(!strikes.some(([k])=>k===id))return trackBoss();
-    const sea=oceanic(id)||id==='jet'||id==='vortexWater';
-    trackBoss(sea?'Dive':undefined);
+    if(!arsenal.some(([k])=>k===id))return trackBoss();
+    trackBoss();
     if(!watching?.boss)return;
-    if(sea)watching.offset+=34000;
     $('bossStrike').value=id;
     boss.preview(id);
     if(menu.open)menu.toggle();
