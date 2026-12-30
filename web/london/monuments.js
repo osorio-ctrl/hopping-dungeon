@@ -94,7 +94,19 @@ export function monuments({block:B,local,sign,beam,clock,stats}){
    hall(x,9.68,7.7,.053,3.84,.053,brass);
    hall(x,7.76,7.7,.938,.37,.941,0xffdd94,6,false);
  }
- for(let i=0;i<12;i++)hall(0,16.14+i*.393,7.711,70.4,.42,16.25-i*1.364,slate,5,false);
+ // Westminster hammerbeam roof. The stepped pitches meet at the ridge.
+ for(let i=0;i<12;i++)for(const s of [-1,1]){
+   const y=16.14+i*.393,z=7.711+s*(7.785-i*.677);
+   hall(0,y,z,70.4,.418,.722,slate,5,false);
+   hall(0,y-.241,z,69.7,.087,.748,0xab7549,3,false);
+   hall(s*34.796,y,7.711,.269,.421,16.25-i*1.35,sand,1,false);
+   for(let x=-33;x<34;x+=6)hall(x,y-.472,z,.341,.426,.756,0x653b28,3,false);
+ }
+ for(const s of [-1,1])for(let x=-33;x<34;x+=6){
+   hall(x,13.418,7.7+s*6.273,.317,3.967,.36,oak,3,false);
+   for(let k=0;k<7;k++)hall(x,12.02+.534*k,7.7+s*(6.193-.573*k),.332,.603,.705,oak,3,false);
+ }
+ hall(0,20.38,7.711,70.24,.57,.584,oak,3,false);
  hall(0,.017,7.72,69.13,.026,2.43,0x9b3740,5,false);
  // London Eye, static passenger capsules and two independent rim rings.
  const cx=207,cy=55,cz=47,R=53;
@@ -143,18 +155,86 @@ export function monuments({block:B,local,sign,beam,clock,stats}){
  church(0,6.096,27.457,.275,6.881,.251,brass);church(0,7.27,27.457,3.8,.24,.23,brass);
  church(0,11.694,2.278,26,.989,5.376,bone);
  for(let j=0;j<14;j++)church(0,12.28+j*.379,2.81,25.94-j*1.853,.394,5.974,stone,2);
- church(0,17.687,15.518,26,.629,25.775,bone);
- for(let i=0;i<36;i++){
-   const a=i*tau/36;
-   church(10.144*cos(a),23,15+10.144*sin(a),.692,10,.764,bone,0,false,a);
- }
- for(let j=0;j<17;j++){
-   const r=10.756*Math.sqrt(1-(j/17)**2);
-   for(let k=0;k<14;k++){
-     const d=r*(k-6.5)/7;
-     church(0,28+j*.926,15+d,2*Math.sqrt(r*r-d*d),.938,r/7+.001,j===0?stone:slate,0,false);
+ // Cut a real circular opening through the entablature. Every course
+ // consists of two runs per row, never a hidden disk across the nave.
+ function drumCourse(y,h,R,r,col,mat=0,deck=false){
+   const step=.5;
+   for(let i=-Math.ceil(R/step);i<Math.ceil(R/step);i++){
+     const z=(i+.5)*step;
+     if(Math.abs(z)>=R)continue;
+     const outer=deck?13:Math.ceil(Math.sqrt(R*R-z*z)/step)*step;
+     const inner=Math.floor(Math.sqrt(Math.max(0,r*r-z*z))/step)*step;
+     if(outer<=inner)continue;
+     if(!inner)church(0,y,15+z,2*outer,h,step,col,mat,false);
+     else for(const s of [-1,1])church(s*(outer+inner)/2,y,15+z,outer-inner,h,step,col,mat,false);
    }
  }
- church(0,44,15,4.461,8,4.47,bone);church(0,48,15,4.89,1,4.89,brass);
+ drumCourse(17.77,.606,13,9.25,bone,2,true);
+ drumCourse(17.383,.221,10.66,8.95,brass);
+ drumCourse(18.225,.388,10.91,9.18,stone,2);
+ drumCourse(18.59,.438,10.27,9.11,bone);
+ drumCourse(19.06,.524,10.36,9.21,stone,2);
+ drumCourse(27.29,.761,10.585,9.21,stone,2);
+ drumCourse(26.82,.266,10.492,9.031,brass);
+ drumCourse(27.841,.486,10.939,9.01,bone,2);
+ // Recessed clerestory lights, pilasters and the inner crown.
+ const n=24;
+ function radial(a,r,y,w,h,depth,c,mat=0){
+   church(r*cos(a),y,15+r*sin(a),depth,h,w,c,mat,false,a);
+ }
+ for(let i=0;i<n;i++){
+   const a=tau*i/n,mid=a+PI/n;
+   radial(a,9.91,23,.793,7.886,1.22,bone,2);
+   radial(a,9.27,23,.502,7.633,.308,stone);
+   radial(a,9.048,23,.134,7.142,.154,brass);
+   for(const y of [19.47,26.485])radial(a,9.837,y,1.27,.412,1.607,stone);
+   radial(mid,9.98,22.97,2.004,7.527,.116,0xa3cee0,7);
+   radial(mid,9.836,22.97,.076,7.527,.087,brass);
+   for(const y of [20.46,23,25.55])radial(mid,9.829,y,1.976,.099,.132,brass);
+   for(let j=0;j<5;j++){
+     for(const s of [-1,1])radial(a+s*(.036+.009*j),9.605,25.22+.302*j,.279,.334,.571,stone);
+   }
+ }
+ // Hollow stepped shell with a warm lining, gilded ribs and lantern.
+ const radius=j=>10.74*Math.sqrt(Math.max(0,1-(j/24)**2));
+ for(let j=0;j<23;j++){
+   const y=28.316+j*.672,outer=radius(j),inside=radius(j+1)-1.031;
+   drumCourse(y,.678,outer,Math.max(.5,inside+.715),slate,5);
+   drumCourse(y-.02,.675,outer-.42,inside,j%6===0?0xe1ba6e:0xf3dfb7,2);
+   for(let k=0;k<12;k++){
+     const a=tau*k/12;
+     radial(a,inside-.431,y-.059,.227,.711,1.092,0xb58a43);
+     if(j%4===0)radial(a+PI/12,inside-.345,y-.076,.471,.48,1.02,0x587787);
+   }
+ }
+ drumCourse(43.851,.711,3.677,1.54,brass);
+ drumCourse(44.321,.521,3.308,1.664,stone);
+ for(let i=0;i<12;i++)radial(tau*i/12,2.219,46.5,.44,4.137,.684,bone);
+ drumCourse(48.551,.429,2.81,1.7,brass);
+ church(0,48.887,15,4.514,.304,4.514,0xffecc5,6,false);
  church(0,51,15,.413,5.99,.422,brass);church(0,52,15,3.13,.428,.422,brass);
+ // Each aisle pier now actually reaches its capital and the vault.
+ for(const s of [-1,1])for(let j=0;j<5;j++){
+   const d=7+j*4;
+   for(const [y,w,h] of [[.313,1.52,.623],[.861,1.184,.478],[15.6,1.39,.68],[16.24,1.78,.625]])
+     church(s*6,y,d,w,h,w,stone,2,y<1);
+   for(let k=0;k<7;k++){
+     const u=6;
+     church(s*(u+k*.399),16.443+.183*k,d,1.001,.324,.758,bone,0,false);
+     if(j<4)for(const dir of [-1,1]){
+       church(s*6,13.288+.516*k,d+2+dir*(1.62-.251*k),.968,.55,.457,stone,0,false);
+     }
+   }
+   church(s*12.533,9.746,d,.141,9.63,2.335,0x688e9e,0,false);
+   for(let k=-2;k<=2;k++)church(s*12.394,9.746,d+k*.543,.152,9.76,.08,brass,0,false);
+   for(let k=0;k<6;k++)church(s*12.375,5.089+k*1.858,d,.131,.116,2.408,bone,0,false);
+ }
+ for(const s of [-1,1]){
+   for(let j=0;j<4;j++){
+     church(s*(2.666+j*2.718),7.54,27.527,.497,15.08,.514,stone,2,false);
+     church(s*(2.666+j*2.718),14.82,27.391,.829,.61,.695,brass,0,false);
+   }
+   for(let j=0;j<8;j++)church(s*(2.621-j*.287),10.42+j*.539,27.404,.528,.587,.531,stone,0,false);
+ }
+ church(0,14.46,27.241,12.91,.143,.38,brass,0,false);
 }

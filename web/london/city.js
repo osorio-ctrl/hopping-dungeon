@@ -5,32 +5,37 @@ import {streets} from './streets.js';
 import {buildings} from './buildings.js';
 import {monuments} from './monuments.js';
 
+const {max,min,floor,ceil,hypot,abs,PI}=Math;
 export const places=[
  ['Westminster',76,.15,-.028,.325],
  ['King Street',26,1.7,-.095,.09],
  ['Librería',44,-8.1,-1.57,0],
  ['South Bank',148,5.1,.21,.11],
  ['London Eye',191,5,.98,.58],
- ['Parlamento',183,-13.72,.02,.075],
+ ['Parlamento',183,-13.72,.02,.075,null,4.17],
  ['West End',262,1.1,-.19,.17],
  ['St Paul’s',296,2.34,-1.57,.51],
- ['Covent Garden',93,23.61,3.08,.145],
+ ['Covent Garden',93,23.61,3.08,.145,null,road(93,23)+.12],
+ ['Piso de King Street',47.14,-9.92,2.78,-.026,null,road(45)+.125+3.42],
+ ['Ático',47.14,-9.74,2.81,.54,null,road(45)+.125+3*3.42],
+ ['Cúpula de St Paul’s',296,-28,-1.57,1.16,null,6.17],
+ ['Paso de West End',333.73,4.36,-1.716,-.242],
+ ['Banco de South Bank',153.19,6.046,1.24,-.21],
  ['Leviathan',1450,6900,0,-.65,4400],
  ['Vista aérea',17,117,-.73,-.455,88]
 ];
 export const iron=0x26313a,stone=0xe2d3b5,bone=0xf8efda,oak=0x885039,brass=0xc59950,red=0xb92128,ink=0x17262c,moss=0x244842;
-const {max,min,floor,ceil,hypot,abs,PI}=Math;
+
 export function ground(x,z=0){
  return survey[max(0,min(20,floor((z+10)/20)+10))][max(0,min(34,floor(x/20)+8))];
 }
-// Elevate the low side of each riser with a stepped approach. The
-// original terrace heights remain intact underneath and at every high end.
+// Carry the high edge of each dorsal terrace across a continuous
+// grade. No cut through the original terrain, even at a 4 m riser.
 export function road(x,z=0){
- const k=20*Math.round(x/20),a=ground(k-1,z),b=ground(k+1,z);
- if(k===0)return b;
- const dx=(a>b?1:-1)*(x-k);
- const stride=abs(a-b)>2?.2:.125;
- return dx<0?max(a,b):max(min(a,b),max(a,b)-stride*floor(dx*2));
+ const a=20*floor(x/20),b=a+20;
+ const edge=k=>k<=0?ground(.1,z):k>=360?ground(359.9,z):max(ground(k-.1,z),ground(k+.1,z));
+ const f=(x-a)/20;
+ return edge(a)*(1-f)+edge(b)*f;
 }
 export function plot(x,s){
  const i=floor(x/10);
@@ -40,7 +45,7 @@ export function city(palette=materials()){
  const {tiles,sign,rnd,clock,poster}=palette;
  const batches=new Map(),cells=new Map(),stats={voxels:0,solids:0,buildings:0};
  function index(a,b){return a*10000+b}
- function block(x,y,z,w,h,d,col,mat=0,solid=true,yaw=0,pitch=0){
+ function block(x,y,z,w,h,d,col,mat=0,solid=true,yaw=0,pitch=0,slope=null){
    if(!(w>0&&h>0&&d>0&&Number.isFinite(x+y+z+col+mat+yaw+pitch)))throw Error('Dimensiones inválidas en '+[x,y,z,w,h,d]);
    stats.voxels++;
    const size=max(w,h,d),range=mat>=8||size>4?410:size>.85?215:size>.29?99:50;
@@ -50,7 +55,7 @@ export function city(palette=materials()){
    if(!solid)return;
    stats.solids++;
    const c=Math.cos(yaw),s=Math.sin(yaw),wx=(abs(c)*w+abs(s)*d)/2,wz=(abs(s)*w+abs(c)*d)/2;
-   const part={x,z,c,s,w:w/2,d:d/2,lo:y-h*.5,hi:y+h*.5};
+   const part={x,z,c,s,w:w/2,d:d/2,lo:y-h*.5,hi:y+h*.5,slope};
    for(let i=floor((x-wx-.3)/3);i<=floor((x+wx+.3)/3);i++)for(let j=floor((z-wz-.3)/3);j<=floor((z+wz+.3)/3);j++){
      const k=index(i,j);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(part);
    }
@@ -65,7 +70,8 @@ export function city(palette=materials()){
      const u=x-p.x,v=z-p.z;
      const dx=max(0,abs(u*p.c+v*p.s)-p.w),dz=max(0,abs(v*p.c-u*p.s)-p.d);
      if(dx*dx+dz*dz>=.208**2)continue;
-     if(p.hi<=feet+step)height=max(height,p.hi);
+     const surface=p.slope?p.slope.top+max(-p.slope.span,min(p.slope.span,x-p.slope.x))*p.slope.grade:p.hi;
+     if(surface<=feet+step)height=max(height,surface);
      else ceiling=min(ceiling,p.lo);
    }
    return {height,ceiling};
@@ -79,7 +85,15 @@ export function city(palette=materials()){
    // Individual foundation pits only under the plots. Keep streets,
    // gardens and the original rear slope at their surveyed height.
    const grass=[0x849361,0x9b9e66,0x819664,0x91a56f][floor(rnd()*4)];
-   if(x>=0&&x<360&&abs(j)===1){
+   if(x>=0&&x<360&&j===0){
+     // A sloping pavement may stand above one end of a level house.
+     // Reserve the entire footprint instead of letting turf fill the sill.
+     block(x,top-45,0,20,90,12.12,grass,4);
+     for(const s of [-1,1])for(const a of [x-5,x+5]){
+       const h=plot(a,s)?min(top,road(a)-.1):top;
+       block(a,h-45,s*8.03,10,90,3.94,grass,4);
+     }
+   }else if(x>=0&&x<360&&abs(j)===1){
      const s=Math.sign(j);
      for(const u of [-5,5]){
        const a=x+u,hasHouse=plot(a,s);

@@ -10,12 +10,12 @@ let x,y,z,yaw,pitch,vy=0,grounded=true,air=false,night=0,dirty=true,smooth=0,ste
 const keys=new Set();
 let world,frame;
 function visit(i){
- const [,a,b,c,d,h]=places[i];
+ const [,a,b,c,d,h,feet]=places[i];
  where.selectedIndex=i;
  x=a;z=b;yaw=c;pitch=d;air=!!h;overview=h>1000;
  if(overview){yaw=-PI/2;pitch=-.63;yaw-=.14;x=2690;z=innerWidth<innerHeight?16000:9100;pitch=innerWidth<innerHeight?-.35:-.555}
  $('mark').hidden=!overview;
- y=h??world.sample(x,z,i===5?4.17:road(x,i===8?23:0)+.16).height;
+ y=h??world.sample(x,z,feet??road(x)+.16).height;
  if(!Number.isFinite(y))y=road(x)+.13;
  smooth=y;vy=0;grounded=true;stepTo=null;dirty=true;keys.clear();
  $('guide').innerHTML='<kbd>W A S D</kbd> '+(air?'Volar':'Caminar')+' <b>·</b> Arrastra para mirar <b>·</b> <kbd>'+ (air?'Q / E</kbd> Altura':'Espacio</kbd> Saltar o trepar')+' <b>·</b> <kbd>V</kbd> '+(air?'Volver':'Vista aérea');
