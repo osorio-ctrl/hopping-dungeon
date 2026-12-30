@@ -3,6 +3,7 @@ import {underwater} from '../water/underwater.js';
 import {waterFlags,optics} from '../water/coast.js';
 import {ghostLight} from './ghostLight.js';
 import {bones} from './rig.js';
+import {windInk} from './wing-wind.js';
 // Orthographic inspection pass. Uses the same rest vertices, UVs and joint
 // palette as the globe. The camera orbits the swimmer, not the surface.
 const water=`#version 300 es
@@ -90,6 +91,8 @@ uniform float zoom,aspect,scale,yaw,pitch,bank,localYaw,dive,time;
 ${underwater}
 out vec2 tex;
 out vec3 light,world;
+uniform bool windPass;
+out vec4 stroke;
 vec3 transform(int i,vec4 p){
  int k=i*3;
  return vec3(dot(bones[k],p),dot(bones[k+1],p),dot(bones[k+2],p));
@@ -97,13 +100,18 @@ vec3 transform(int i,vec4 p){
 vec3 blend(vec4 p){return mix(transform(int(skin.x),p),transform(int(skin.y),p),skin.z);}
 vec2 rotate(vec2 p,float a){return mat2(cos(a),sin(a),-sin(a),cos(a))*p;}
 void main(){
- vec3 p=blend(vec4(point,1.))*scale;
- vec3 n=blend(vec4(normal,0.));
+ vec3 p=(windPass?point:blend(vec4(point,1.)))*scale;
+ vec3 n=windPass?normal:blend(vec4(normal,0.));
  p.xy=rotate(p.xy,localYaw);n.xy=rotate(n.xy,localYaw);p+=shift;
  p.yz=rotate(p.yz,bank);n.yz=rotate(n.yz,bank);
  p.xy=rotate(p.xy,yaw);n.xy=rotate(n.xy,yaw);
  world=p;
  p.xz=rotate(p.xz,-pitch);n.xz=rotate(n.xz,-pitch);
+ if(windPass){
+   vec2 side=vec2(-n.z,n.y);
+   p.yz+=side/max(length(side),.00001)*scale*uv.x;
+   stroke=vec4(sign(uv.x),uv.y,skin.xy);
+ }
  gl_Position=vec4(p.y*zoom/aspect,p.z*zoom+.044,-p.x*zoom*.052,1.);
  if(dive>0.)gl_Position.xy+=2.*(diveWarp(gl_Position.xy*.5+.5,time,dive)-(gl_Position.xy*.5+.5))*step(max(abs(gl_Position.x),abs(gl_Position.y)),.99);
  gl_PointSize=8.;
@@ -121,7 +129,10 @@ ${underwater}
 in vec2 tex;
 in vec3 light,world;
 out vec4 color;
+uniform bool windPass;
+${windInk}
 void main(){
+ if(windPass){color=windColor();return;}
  if(opacity<0.){
    if(opacity< -1.5&&distance(gl_PointCoord,vec2(.5))>.48)discard;
    color=opacity< -1.5?vec4(1.,.71,.32,1.):vec4(.72,1.,.94,1.);return;
@@ -180,6 +191,12 @@ export function aquarium(canvas){
    return {vao,v,e,texture,length:indices.length,type:indices.BYTES_PER_ELEMENT===4?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,
      destroy(){gl.deleteVertexArray(vao);gl.deleteBuffer(v);gl.deleteBuffer(e);gl.deleteTexture(texture)}};
  }
+ const gust=gl.createVertexArray(),stream=gl.createBuffer();
+ const windPass=gl.getUniformLocation(body,'windPass'),windTime=gl.getUniformLocation(body,'windTime');
+ gl.bindVertexArray(gust);gl.bindBuffer(gl.ARRAY_BUFFER,stream);
+ for(const [i,size,offset] of [[0,3,0],[1,3,12],[2,2,24],[3,2,32]]){
+   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,40,offset);
+ }
  const lines=gl.createVertexArray(),skeleton=gl.createBuffer();
  gl.bindVertexArray(lines);gl.bindBuffer(gl.ARRAY_BUFFER,skeleton);attr(0,3,0);attr(3,3,8);gl.bindVertexArray(null);
  function draw(o){
@@ -218,6 +235,15 @@ export function aquarium(canvas){
      }
      gl.bindVertexArray(null);
    }
+   paint.wind=data=>{
+     if(!data.length)return;
+     gl.bindVertexArray(gust);gl.bindBuffer(gl.ARRAY_BUFFER,stream);
+     gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
+     gl.uniform1i(windPass,1);gl.uniform1f(windTime,time);
+     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+     gl.drawArrays(gl.TRIANGLE_STRIP,0,data.length/10);
+     gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1i(windPass,0);gl.bindVertexArray(null);
+   };
    paint.finish=()=>air(time,land<.5||o.surface!=null,o.speed||0,canvas.height,-.13,-.05);
    return paint;
  }

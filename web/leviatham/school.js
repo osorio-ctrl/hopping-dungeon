@@ -9,7 +9,7 @@ for(let axis=0;axis<3;axis++)for(const side of [-1,1]){
    triangles.push([...p,axis===2?(side>0?1:.58):axis===0?.84:.73]);
  }
 }
-export function silhouette(layer,a,origin,R,F,U,d,t,fade){
+export function silhouette(layer,a,origin,R,F,U,d,t,fade,wind){
  const {body,id}=species[a.kind];
  const bird=body==='bird',whale=body==='whale',ray=body==='fin',shark=id.endsWith('shark');
  const scale=max(a.size,min((d-50*a.size)*.054,whale?1370:bird?1120:shark||ray?1020:870));
@@ -26,10 +26,14 @@ export function silhouette(layer,a,origin,R,F,U,d,t,fade){
  if(bird){
    box(0,0,0,.105,.34,.105);box(0,.17,.06,.085,.13,.09);box(0,.28,.06,.047,.11,.034);
    box(0,-.19,.014,.16,.11,.04,.75);
+   const tips=[];
    for(const side of [-1,1])for(let k=0;k<5;k++){
      const flap=sin(phase-k*.23)*(.37+.15*sin(.38*phase));
-     box(side*(.083+.09*k)*cos(flap),.05-.012*k*k,(.085+.09*k)*sin(flap),.119,.173-.024*k,.086,.96-k*.055);
+     const x=side*(.083+.09*k)*cos(flap),y=.05-.012*k*k,z=(.085+.09*k)*sin(flap);
+     box(x,y,z,.119,.173-.024*k,.086,.96-k*.055);
+     if(k===4)tips.push([x+side*.0595,y,z]);
    }
+   wind?.(tips,scale);
    return;
  }
  const deep=body==='angler',bend=sin(phase)*.12;

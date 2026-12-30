@@ -19,7 +19,10 @@ export function spiritWorld(C,scene,field){
  const place=new V(),local=new V(),frame=new M(),inverse=new M();
  const sphere=new C.BoundingSphere(new V(),1);
  const light={ghostPhase:()=>Math.sin(realm.clock*1.7),ghostDive:()=>scene.diveDepth>0?1:0};
- const gpu=ghostMeshes(C,context,frame,light),batch=spectral((...args)=>scene.fragment?.(...args),gpu);
+ const gpu=ghostMeshes(C,context,frame,light);
+ const batch=spectral((...args)=>scene.fragment?.(...args),gpu,(bird,tips,front,size,fade)=>{
+   scene.wingWind?.emit(bird,frame,tips,front,size,bird.z>0?fade*.72:0);
+ });
  let shader,disposed=false,active=false;
  const commands=[];
  field.hitSpirit=(q,b,dt)=>active&&hitEscort(group,q,b,dt);

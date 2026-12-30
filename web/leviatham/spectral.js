@@ -6,6 +6,7 @@ import {wildlifeGrid} from '../combat/volume.js';
 import {bytes} from '../assets.js';
 import {decode,pose,bones} from '../fauna/rig.js';
 import {species} from '../fauna/species.js';
+import {wingTips} from '../fauna/wing-wind.js';
 import {anatomy} from '../fauna/anatomy.js';
 
 const {cos,sin,min,max,hypot}=Math;
@@ -28,7 +29,7 @@ function stream(sizeDefault=1){
      data[n++]=x;data[n++]=y;data[n++]=z;data[n++]=r;data[n++]=g;data[n++]=b;data[n++]=a;data[n++]=size;
    }};
 }
-export function spectral(emit,gpu){
+export function spectral(emit,gpu,wind){
  const cache=new Map(),layers=[stream(),stream(0),stream()],mat=new Float32Array(12*bones);
  let temp=new Float32Array(0),pending=0;
  function load(id,t){
@@ -55,9 +56,13 @@ export function spectral(emit,gpu){
    }
    if(a.mode==='burst'||!fade)return;
    if(a.resident&&d>L*115)return;
+   function gust(tips,span,center=0){
+     const positions=tips.map(([r,f,u])=>p.map((v,i)=>v+span*(r*R[i]+f*F[i]+(u-center)*U[i])));
+     wind(a,positions,F,span,fade);
+   }
    const m=d<L*82?load(a.kind,t):null;
    if(!m||d>L*70){
-     if(!a.resident)silhouette(layers[1],a,p,R,F,U,d,t,fade);
+     if(!a.resident)silhouette(layers[1],a,p,R,F,U,d,t,fade,wind&&gust);
      return;
    }
    dt*=.53;t*=.53;
@@ -68,6 +73,7 @@ export function spectral(emit,gpu){
    if(s.body==='crab')a.legScale=L;
    a.rigSize=L;a.rigZ=a.z-(a.resident?0:m.height*L*.5);
    pose(s,m.rig,a,t,mat,0,dt);
+   if(wind&&s.body==='bird')gust(wingTips(m.rig,mat),L,m.height*.5);
    if(emit){
      const palette=mat.slice(0,m.rig.joints.length*12);
      const frame=bindBody(a,m.grid,{lon:a.lon,lat:a.lat,z:a.z},L,c=>{

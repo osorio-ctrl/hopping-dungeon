@@ -8,7 +8,7 @@ const {sin,cos,sqrt,abs,min,max,exp,hypot,PI}=Math;
 
 // White underfur, black guard hairs on ears, primaries and tail.
 // Coordinates: lateral, forward, height relative to the chest.
-export function rabbit(mesh,origin,yaw,beat,fold,roll=0,pitch=0,scale=1,rig=null){
+export function rabbit(mesh,origin,yaw,beat,fold,roll=0,pitch=0,scale=1,rig=null,tips=null){
  const wingState={clock:beat/4.4,flight:1-fold,fold};
  const frames=rig?.frames;
  const f=forward(yaw,pitch),l=forward(yaw+PI/2),u=forward(yaw,pitch+PI/2);
@@ -78,6 +78,7 @@ export function rabbit(mesh,origin,yaw,beat,fold,roll=0,pitch=0,scale=1,rig=null
        tip=wing(span+reach,chord,-3.2-2*(1-t),1);
      bar(root,split,.126,.071,j%2?0xf9fffe:0xe6f6fb,.92);
      bar(split,tip,.118,.055,j>=9?(j>=12?night:0x567c92):0xb9d8e9,.25);
+     if(j===14&&tips)tips.push(at(...tip));
    }
 
  }
@@ -189,6 +190,13 @@ export function giyerno(C,scene,state,tool,ground){
  bar.innerHTML='<button aria-label="Giyerno" aria-pressed="true"><svg viewBox="0 0 32 32"><path d="M11 15Q4 1 9 2Q13 2 16 13Q19 2 23 2Q28 1 21 15C32 30 0 32 11 15Z"/><path d="M12 20v1m8-1v1m-5 3h2"/></svg></button><button aria-label="Liberar y volver al Errante"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><path d="M8 8 24 24"/></svg></button>';
  document.body.append(bar);
  let petRig,poseYaw,trail;
+ function drawFlight(m,loc,rig,beat,fold,bank,pitch,walking=false){
+   const tips=[];
+   render.setFrame(m);
+   const tail=rabbit(mesh,loc,rig.yaw,beat,fold,bank,pitch,1,rig,tips);
+   scene.wingWind?.emit(rig,m,tips,forward(rig.yaw,pitch),3.2,walking?0:1-fold);
+   return tail;
+ }
  let phase='away',age=0,beat=0,anchor,screen,timer,release;
  const update=mode=>{
    if(mode==='coming')scene.foley?.('flute');
@@ -278,16 +286,15 @@ export function giyerno(C,scene,state,tool,ground){
      const rig=release.rig??=new GiyernoRig(yaw);
      rig.step(dt,yaw,.42*lift,-.23*lift,lift);
      const loc=add([0,0,age*1.75],forward(yaw,.42),age*lift*20);
-     render.setFrame(m);rabbit(mesh,loc,rig.yaw,(release.beat||0)+age*15,(release.fold||0)*(1-lift),-.23*lift,.42*lift,1,rig);
+     drawFlight(m,loc,rig,(release.beat||0)+age*15,(release.fold||0)*(1-lift),-.23*lift,.42*lift);
      return;
    }
    const a=state.scout;
    if(a){
      anchor=V.fromDegrees(a.lon,a.lat,a.altitude);
      const m=C.Transforms.eastNorthUpToFixedFrame(anchor);
-     render.setFrame(m);
      const bob=.05*sin(a.beat-.9)*(1-a.fold)+.022*a.rig.gait*sin(2*a.rig.stride);
-     const tail=rabbit(mesh,[0,0,bob],a.rig.yaw,a.beat,a.fold,a.bank,a.pitch,1,a.rig);
+     const tail=drawFlight(m,[0,0,bob],a.rig,a.beat,a.fold,a.bank,a.pitch,a.walking);
      const power=a.moving&&!a.walking?a.cloud:0;
      if(power>.01)trail??=turboTrail(C,scene);
      trail?.draw(world(m,tail),dt,power);
@@ -301,12 +308,11 @@ export function giyerno(C,scene,state,tool,ground){
      const loc=add(add(base,forward(yaw),k*k*9+f*f*1.07),forward(yaw+PI/2),-k*5);
      loc[2]+=k*k*6+f*.95;
      anchor=world(frame,loc);
-     render.setFrame(frame);
      const fold=clamp(1-k*3-f*3,0,1);
      poseYaw=yaw+(PI-.5)*k;
      petRig??=new GiyernoRig(poseYaw);
      petRig.step(dt,poseYaw,.28*f,-.28*k,1-fold);
-     rabbit(mesh,loc,petRig.yaw,beat,fold,-.28*k,.28*f,1,petRig);
+     drawFlight(frame,loc,petRig,beat,fold,-.28*k,.28*f);
      if(phase==='coming'&&!k)update('perched');
      state.companion.look={x:.78,y:clamp(-.56+k*1.45+f,-1,1)};
      if(f===1)launch();

@@ -4,6 +4,7 @@ import {visibleGroups,wildlifeLimit,colonyLimit} from '../anywater/depth.js';
 import {reefModels} from '../anywater/bed.js';
 import {bytes} from '../assets.js';
 import {bones,decode,pose} from './rig.js';
+import {airborne,wingTips} from './wing-wind.js';
 import {species,displaySize} from './species.js';
 import {distance,maturity,season} from './ecology.js';
 import {clamp} from '../world.js';
@@ -235,6 +236,17 @@ export function renderer(C,scene,mobile,info){
       const l=level.count++*stride,p=level.packed;
       p[l]=x;p[l+1]=y;p[l+2]=z;p[l+3]=size;p[l+4]=h;
       p[l+5]=tilt;p[l+6]=s.water&&!a.dry?(a.pitch||0):pitch;p[l+7]=i;
+      if(s.body==='bird'&&scene.wingWind){
+        // Match the instance's yaw and terrain basis from the vertex shader.
+        const j=p[l+6],r=Math.hypot(1,tilt),u=Math.hypot(1,tilt,j);
+        const tips=wingTips(model.rig,data,i*bones*12).map(([a,b,c])=>{
+          const right=a/r-b*j*tilt/(u*r)-c*tilt/u,front=b*r/u-c*j/u;
+          return [x+size*(cs*right+sn*front),y+size*(cs*front-sn*right),
+            z+size*(a*tilt/r+b*j/(u*r)+c/u)];
+        });
+        const power=airborne(a)?fade*(1-(a.coast?.fold||0)):0;
+        scene.wingWind.emit(a,frame,tips,[sn,cs,0],size,power);
+      }
       p[l+12]=s.habit?coatIndex(s.id,a,maturity(a,utc)<1,season(utc,a.lat)):coatIndex(s.id,a);p[l+13]=coatCount(s.id);
       if(a.actor&&s.body!=='fungus'){
         if(a.actor.wound){cuts.sync(a.actor.wound,i);p[l+13]*=-1}

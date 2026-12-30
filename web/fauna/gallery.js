@@ -13,6 +13,8 @@ import {catalog,species,hasGhost} from './species.js';
 import {decode,pose,bones} from './rig.js';
 import {decode as readMage} from '../mage/skin.js';
 import {aquarium} from './aquarium.js';
+import {wingTips,airborne,windStream} from './wing-wind.js';
+const wind=windStream();
 
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 const group=document.documentElement.dataset.fauna||new URLSearchParams(location.search).get('grupo');
@@ -292,6 +294,14 @@ function tick(now){
    const angle=compare&&['crab','bird'].includes(s.body)?-Math.PI/2:0;
    if(spectral)paint(inside,matrices,L,offset,actor.pitch,null,0,1,angle);
    paint(body,matrices,L,offset,actor.pitch,showBones?model.rig:null,variant,coatCount(s.id),angle,spectral);
+   wind.begin(dt);
+   if(s.body==='bird'&&!showBones){
+     // The inspection camera follows the bird. Carry the air back through
+     // model space independently of orbit, zoom and the comparison scale.
+     wind.pair(actor,wingTips(model.rig,matrices),[0,1,0],1,airborne(actor)?1:0,
+       max(1.4,min(4,actor.speed/s.size)));
+     paint.wind(wind.array());
+   }
    paint.finish();
  }
  requestAnimationFrame(tick);

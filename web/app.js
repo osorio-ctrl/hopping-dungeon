@@ -19,6 +19,7 @@ import {orbitCamera} from './mage/camera.js';
 import {species,worldScale} from './fauna/species.js';
 import {shift} from './fauna/ecology.js';
 import {wildlife} from './fauna/system.js';
+import {wingWind} from './fauna/wing-wind.js';
 import {characterShadow} from './mage/shadows.js';
 import {passage} from './magic/walls.js';
 import {placeWindow} from './mage/visibility.js';
@@ -327,6 +328,7 @@ async function boot(){
   $('minus').onclick=()=>zoom(goal+.95);
   $('near').onclick=()=>{endScout();watching=null;flight.toggle(false);delete state.map;dome.ui.reset();zoom(Math.log(11));};
   $('travelHere').onclick=()=>{if(state.map){go(state.map.lon,state.map.lat);zoom(Math.log(11))}};
+  scene.wingWind=wingWind(C,scene);
   const escortTick=spiritWorld(C,scene,field);
   const menu=gameMenu(()=>{stopControls();flight.stopInput()});
   let watching;
@@ -934,6 +936,7 @@ async function boot(){
       grass.tick(observer,floor,t);
       flora.tick(observer,floor,t,dome.info.shared.beam,boss.frozen?0:dt);
     }
+    scene.wingWind.begin(boss.frozen?0:dt);
     const animalsReady=ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],playing&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
