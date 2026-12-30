@@ -7,7 +7,9 @@ export const route=[
  [0,-95,-61,'Antártida'],[24,-85,-65],[51,-75,-63],[74,-58,-57],
  [95,-34,-29],[111,-27,1],[126,-49,13],[140,-70,16,'Caribe'],
  [151,-63,22],[164,-46,31],[175,-22,44],[184,-.1276,51.5072,'Londres'],
- [196,-24,57],[215,-78,54],[231,-124,40],[246,-145,22],
+ [185,1.4,51.2],[187,2.3522,48.8566,'París'],[189,6.865,45.835,'Mont Blanc'],
+ [190,5.4,44.5],[192,.4,44.8],[196,-24,57],
+ [215,-78,54],[231,-124,40],[246,-145,22],
  [258,-157.6,20.5,'Hawái'],[275,-159,17],[305,-137,-12],
  [332,-108,-48],[350,-101,-58],[358,-97,-60]
 ];
@@ -70,7 +72,7 @@ function lower(a,x,key){
  let l=0,r=a.length-1;
  while(l+1<r){
    const m=(l+r)>>1;
-   if((key?a[m][key]:a[m])<=x)l=m;else r=m;
+   if((key!=null?a[m][key]:a[m])<=x)l=m;else r=m;
  }
  return l;
 }
@@ -139,14 +141,30 @@ function coast(end){
 // Only dive in the charted ocean basins. Seeded choices keep the globe
 // consistent between visits, with upper bounds on consecutive missed turns.
 let sinceJump=0,sinceSpace=0;
-// Alternate complete underwater transits and surfacing jumps. Reserve
-// the full run-up for both sides so each splash stays in its deep basin.
-for(let i=0;i<dives.length;i++){
- if(i%2){
-   addLeg(approach);addLeg(breachWater);addLeg(depart);
- }else addLeg(dive);
- const d=dives[i+1]??365;
- const end=arc[d*resolution]-(dive.metres+(i%2?0:breachWater.metres))/2;
+// Surveyed altitudes in metres above sea level. Interpolate against the
+// distance table, so neither time of day nor loaded DEM tiles change the
+// course. The ocean manoeuvres stop at the two continental approaches.
+const crossings=[
+ {view:188.5,heights:[[181,cruise],[183,3500],[184,2900],[185,3850],[187,3050],
+   [188,4900],[189,8200],[190,6500],[192,3400],[193,cruise]]},
+ {view:225,heights:[[208,cruise],[210,5500],[212,3850],[214,4850],[216,3200],
+   [218,4350],[220,3250],[222,4700],[224,4550],[226,6800],[227,7750],
+   [228,6450],[230,7350],[231,5600],[233,cruise]]}
+];
+function overland({heights,view}){
+ const knots=heights.map(([d,h])=>[arc[d*resolution],h]);
+ const from=knots[0][0],distance=knots.at(-1)[0]-from,duration=distance/speeds.Drift;
+ function height(t){
+   const x=from+t*speeds.Drift,i=lower(knots,x,0);
+   const [a,h]=knots[i],[b,k]=knots[i+1];
+   const f=(x-a)/(b-a);
+   const swell=160*Math.sin(t*.068)*Math.sin(Math.PI*f)**2;
+   return h+(k-h)*ease(f)+swell;
+ }
+ addLeg({mode:'Drift',action:'Overland',duration,metres:distance,height,
+   preview:(arc[view*resolution]-from)/speeds.Drift,angle:duration*beatRate(speeds.Drift)});
+}
+function openWater(end){
  while(end-metres>glide.metres+jump.metres){
    addLeg(openFlight());
    const roll=random();
@@ -157,6 +175,22 @@ for(let i=0;i<dives.length;i++){
    sinceSpace=chosen===orbit?0:sinceSpace+1;
  }
  coast(end);
+}
+// Alternate complete underwater transits and surfacing jumps. Reserve
+// the full run-up for both sides so each splash stays in its deep basin.
+for(let i=0;i<dives.length;i++){
+ if(i%2){
+   addLeg(approach);addLeg(breachWater);addLeg(depart);
+ }else addLeg(dive);
+ const d=dives[i+1]??365;
+ const end=arc[d*resolution]-(dive.metres+(i%2?0:breachWater.metres))/2;
+ for(const crossing of crossings){
+   const from=arc[crossing.heights[0][0]*resolution];
+   if(from<metres||from>=end)continue;
+   openWater(from);
+   overland(crossing);
+ }
+ openWater(end);
 }
 export const period=Math.round(seconds*1000);
 const cycle=200*Math.PI;
@@ -194,8 +228,7 @@ function point(ms){
  const x=leg.metres+(m.dist?interpolate(m.dist,u*hz):u*speeds.Drift);
  const beat=leg.angle+(m.beats?interpolate(m.beats,u*hz):u*beatRate(speeds.Drift));
  const d=phase(x),p=position(d);
- const inland=ease((d-198)/10)*ease((239-d)/9);
- p.z=(m.height?m.height(u):cruise)+inland*5900;
+ p.z=m.height?m.height(u):cruise;
  const side=m.lateral?interpolate(m.lateral,u*hz):0;
  if(side){
    const a=position(d-.001),b=position(d+.001);
@@ -215,7 +248,7 @@ export function nextPassage(utc,action){
  let wait=period;
  for(const leg of legs){
    if(leg.move.action!==action)continue;
-   const delta=(leg.seconds*period/seconds-now+period)%period;
+   const delta=((leg.seconds+(leg.move.preview||0))*period/seconds-now+period)%period;
    wait=Math.min(wait,delta);
  }
  return wait===period?0:Math.ceil(wait)+1;
@@ -231,6 +264,7 @@ export function migration(utc){
  const manoeuvre=turn?(p.angular<0?'Viraje a la izquierda':'Viraje a la derecha'):
    p.action==='Side'?'De lado':p.action==='Back'?'Boca arriba':null;
  let stage=manoeuvre||(vertical<-.62?'Descendiendo':vertical>.62?'Ascendiendo':'En vuelo');
+ if(p.action==='Overland')stage='Vuelo continental · '+Math.round(p.z)+' m';
  if(p.mode==='Dive')stage=p.z< -1950?'En inmersión':vertical<0?'Sumergiéndose':vertical>0?'Emergiendo':'En superficie';
  if(p.mode==='Space')stage=vertical>1?'Ascenso orbital':vertical< -1?'Regreso del espacio':'En el espacio';
  if(p.mode==='Breach')stage=p.bank>Math.PI?'Recuperación':p.bank>0?'Salto · giro dorsal':'Salto entre nubes';

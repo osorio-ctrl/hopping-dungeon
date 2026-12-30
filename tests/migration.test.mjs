@@ -7,13 +7,14 @@ import {leviatham,migratingSpine,spacing,count} from '../web/leviatham/motion.js
 import {section} from '../web/leviatham/body.js';
 import {followPose} from '../web/leviatham/world.js';
 import {depthAt} from '../web/anywater/depth.js';
+import {point} from '../web/magic/coordinates.js';
 import {sample} from '../web/world.js';
 
 const start=Date.UTC(2026,0,5),day=86400000;
 test('UTC arc-length route crosses all ports and repeats after a lap',()=>{
  assert(period>0&&period<day);
  for(const jan of [start-7*period,start,start+52*period,start+114*period]){
-   for(const [d,x,y] of [[0,-95,-61],[140,-70,16],[184,-.1276,51.5072],[258,-157.6,20.5]]){
+   for(const [d,x,y] of [[0,-95,-61],[140,-70,16],[184,-.1276,51.5072],[187,2.3522,48.8566],[189,6.865,45.835],[258,-157.6,20.5]]){
      let lo=0,hi=period;
      while(hi-lo>1){
        const t=Math.floor((hi+lo)/2);
@@ -186,4 +187,32 @@ test('Bestiary Salto during Océano goes back below water after the dorsal roll'
  }
  assert(stages.has('takeoff')&&stages.has('splash')&&inverted&&submergedAgain);
  assert.equal(sim.mode,'Drift');
+});
+
+test('continental flights climb over the Alps and Rockies and keep the body clear of the relief',()=>{
+ const data=PNG.sync.read(readFileSync(new URL('../web/maps/terrain.png',import.meta.url))).data;
+ const terrain=p=>sample(data,p.lon,p.lat).height;
+ let now=start;
+ for(const phase of [188.5,225]){
+   now+=nextPassage(now,'Overland');
+   const p=migration(now);
+   assert.equal(p.action,'Overland');
+   assert.ok(Math.abs(p.phase-phase)<.001&&terrain(p)>0);
+   assert.ok(migration(now+60000).z>p.z+500);
+ }
+ let overLand=0,low=Infinity,high=0;
+ for(let ms=0;ms<period;ms+=2000){
+   const p=migration(start+ms);
+   if(p.action!=='Overland')continue;
+   assert.equal(p.mode,'Drift');
+   assert.ok(Math.abs(p.vertical)<40);
+   if(terrain(p)>0){
+     overLand+=2;
+     low=Math.min(low,p.z);high=Math.max(high,p.z);
+   }
+   for(let x=-12000;x<=12000;x+=6000)for(let y=-12000;y<=12000;y+=6000){
+     assert.ok(p.z-terrain(point(p,x,y))>2500);
+   }
+ }
+ assert.ok(overLand>5400&&low<3000&&high>=8100);
 });

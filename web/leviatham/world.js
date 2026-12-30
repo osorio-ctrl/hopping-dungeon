@@ -320,11 +320,13 @@ export function worldBoss(C,scene,water,env){
    preview(id){if(arsenal.some(row=>row[0]===id)){reset();previewing=true;pending=id}},
    startPass(pass){
      reset();boss.pass=pass;pass.restore=env.field.earth.sandbox();
-     pass.saved=boss.wound;delete boss.wound;boss.probeIn=0;
+     pass.saved=boss.wound;pass.wasDead=boss.dead;boss.dead=false;
+     delete boss.wound;boss.probeIn=0;
    },
    cancelPreview(){
      if(boss.pass){
-       boss.pass.restore();boss.wound=boss.pass.saved;boss.pass=null;boss.probeIn=0;reset();
+       boss.pass.restore();boss.wound=boss.pass.saved;boss.dead=boss.pass.wasDead;
+       boss.pass=null;boss.probeIn=0;reset();
      }
      if(previewing)reset();
    },

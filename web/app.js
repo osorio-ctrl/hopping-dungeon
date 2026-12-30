@@ -537,10 +537,20 @@ async function boot(){
     endScout();flight.toggle(true);
     if(!state.free)return;
     delete state.free.initialAGL;
-    const offset=nextPassage(Date.now(),action);
-    if(offset)$('bossAction').value=action;
+    const offset=nextPassage(Date.now()-clockLag,action);
+    if(offset&&action!=='Overland')$('bossAction').value=action;
     watching={boss:true,offset};setSpin(false);dome.ui.reset();
   }
+  function watchMountain(){
+    trackBoss();
+    if(!watching?.boss)return;
+    passHUD?.(boss);
+    boss.startPass(mountainPass());
+    passHUD=passDisplay(watchMountain,recenter);
+    if(menu.open)menu.toggle();
+  }
+  $('mountainTrial').onclick=watchMountain;
+  $('landFlight').onclick=()=>{trackBoss('Overland');if(menu.open)menu.toggle()};
   for(const [id,name] of arsenal){
     $('bossStrike').add(new Option(name,id));
     $('attackChoice').add(new Option(name,id));
@@ -557,7 +567,7 @@ async function boot(){
     trackBoss(passage?.[0]);
     if(!watching?.boss)return;
     watching.originOffset=existing;
-    watching.offset=passage?watching.offset+clockLag+passage[1]*1000:existing;
+    watching.offset=passage?watching.offset+passage[1]*1000:existing;
     $('replayAttack').hidden=false;
     $('attackChoice').value=$('bossStrike').value=id;
     boss.preview(id);
@@ -1121,9 +1131,7 @@ async function boot(){
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
         if(relocating){relocating=false;return;}
-        if(query.get('colision')==='montana')requestAnimationFrame(()=>{
-          trackBoss();boss.startPass(mountainPass());passHUD=passDisplay();
-        });
+        if(query.get('colision')==='montana')requestAnimationFrame(watchMountain);
         else if(['ciudad','valle'].includes(query.get('leviatham')))requestAnimationFrame(()=>{
           boardCity(query.get('maniobra'));
           if(query.get('leviatham')==='valle'&&state.deck){

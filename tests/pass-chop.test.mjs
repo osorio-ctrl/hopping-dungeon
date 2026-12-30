@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chop,carve,section,splitWood} from '../web/combat/carve.js';
-import {mountainPass} from '../web/leviatham/pass.js';
+import {mountainPass,passDisplay} from '../web/leviatham/pass.js';
 import {deflect} from '../web/leviatham/collision.js';
 import {reconstruct} from '../web/combat/injury.js';
 
@@ -41,4 +41,30 @@ test('blocked contacts agree on an escape direction across hull segments',()=>{
   assert.equal(demo.blocked,2);
   demo.inspect=true;
   assert.ok(demo.camera(p,1.8).altitude>demo.site.z);
+});
+
+test('mountain trial reveals the cut after contact and exposes replay and exit without navigation',t=>{
+ const previous=globalThis.document;
+ t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document});
+ let node,action;
+ globalThis.document={
+   body:{append(child){node=child}},
+   createElement:()=>({style:{},children:[],append(...items){this.children.push(...items)},remove(){node=null}})
+ };
+ const update=passDisplay(()=>action='repeat',()=>action='exit');
+ const boss={pass:mountainPass(),pose:{speed:1080,vertical:0},arena:{}};
+ update(boss);
+ const [,inspect,replay,exit]=node.children;
+ assert.equal(inspect.hidden,true);
+ boss.pass.report({z:2900},-80);
+ update(boss);
+ assert.equal(inspect.hidden,false);
+ inspect.onclick();
+ assert.equal(boss.pass.inspect,true);
+ replay.onclick();
+ assert.equal(action,'repeat');
+ exit.onclick();
+ assert.equal(action,'exit');
+ boss.pass=null;update(boss);
+ assert.equal(node,null);
 });
