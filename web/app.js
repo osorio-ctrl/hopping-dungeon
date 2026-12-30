@@ -36,7 +36,7 @@ import {vegetation} from './flora/system.js';
 import {freeCamera} from './free-camera.js';
 import {installSky} from './sky/system.js';
 import {advance,locomotion,playRange} from './mage/motion.js';
-import {controls} from './mage/controls.js';
+import {controls,movementBearing} from './mage/controls.js';
 import {mage} from './mage/world.js';
 import {surfaceHeight} from './grass/horizon.js';
 import {installJoins} from './joins.js';
@@ -313,6 +313,7 @@ async function boot(){
   const footProbe=(x,y)=>support(x,y,false).height;
   function stopControls(){
     equipment?.cancel();keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
+    state.body.swimFrame=undefined;
   }
   const terrainState=environment(C,scene,mat,state,field,ground,lakes.contains,(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
@@ -744,7 +745,15 @@ async function boot(){
     const input=pad.read(),x=axis('d','a')+input.x,y=axis('w','s')+input.y;
     if(!state.map&&state.range<=playRange){
       if(state.dead)return false;
-      let strength=Math.hypot(x,y),direction=(state.tool?.id==='bow'&&state.tool.aim>0&&state.tool.down?state.tool.aimBearing:state.heading)+Math.atan2(x,y),remaining;
+      let strength=Math.hypot(x,y),direction=movementBearing(state,x,y),remaining;
+      input.rise||=keys.has(' ');
+      input.dive||=keys.has('c');
+      // Space is vertical in water, including on a flooded street. Only
+      // an intentional directional evasion can start a horizontal stroke.
+      if(state.body.swimming){
+        input.jump=input.dodge&&strength>0;
+        if(input.rise||input.dive)walking=null;
+      }
       const pace=1-.62*(state.tool?.aim||0);
       const aiming=state.tool?.id==='bow'&&state.tool.aim>0&&(state.tool.down||state.tool.fire);
       if(strength)walking=null;
@@ -766,17 +775,17 @@ async function boot(){
         return moved;
       }
       const hold=restraint(state,dt);
-      const launch=state.body.onBed&&(input.jump||input.rise||keys.has(' '))&&mobility(state)*hold>0;
+      const launch=state.body.onBed&&(input.jump||input.rise)&&mobility(state)*hold>0;
       if(launch)pushOff(state.body);
       const walkingBed=state.body.onBed;
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
-      const moved=advance(state.body,state,{...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),jump:!launch&&(state.body.swimming?input.dodge:input.jump),direction,strength,remaining,
+      const moved=advance(state.body,state,{...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),jump:!launch&&input.jump,direction,strength,remaining,
         run:!walkingBed&&(input.run||keys.has('shift')),mobility:mobility(state),factor:terrainState.speed*1.48*pace*hold*(walkingBed?.62:1)},dt,support);
       const body=state.body;
       body.charted=shore.info.active;
       if(aiming&&!body.ledge&&!body.ragdoll)state.travel=state.tool.aimBearing;
       if(!body.lift&&!body.swimming){wounds.land(down);if(down>7)caves.disturb(state,state.walkZ,down)}
-      const dive=(Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' ')))*mobility(state)*hold;
+      const dive=(Number(input.dive)-Number(input.rise))*mobility(state)*hold;
       // After an intentional dive settle into neutral trim when the input
       // is released. Passive immersion after jumping retains its buoyancy.
       if(dive)body.holdDepth=(body.depth||0)>1.5;

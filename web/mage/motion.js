@@ -50,6 +50,15 @@ export function advance(body,place,input,dt,sample){
   if(input.jump&&!body.roll)body.buffer=.14;
   if(water){
     body.roll=body.grace=0;
+    if(!strength){
+      direction=place.travel??body.direction;
+      // A vertical-only command brakes even a previous evasive stroke
+      // or entry impulse. Passive water entry still retains momentum.
+      if(input.rise||input.dive){
+        body.stroke=body.buffer=0;
+        body.entry=null;
+      }
+    }
     if(body.buffer&&body.cooldown===0){
       body.stroke=.48;body.cooldown=.82;body.direction=direction;
     }

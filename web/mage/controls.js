@@ -5,6 +5,18 @@ export function steering(dx,dy,r,elapsed,wasFast){
  const k=Math.max(0,(reach-.08)/.92)/(length||1);
  return {x:dx*k,y:-dy*k,run};
 }
+// Take one camera reference per continuous WASD/stick gesture in water.
+// The orbit can then move freely, including while changing the stick angle.
+export function movementBearing(state,x,y){
+ const {body,heading,tool}=state;
+ const wet=body.swimming||body.onBed;
+ const aim=tool?.id==='bow'&&tool.aim>0&&tool.down;
+ if(!wet||aim||(!x&&!y))body.swimFrame=undefined;
+ else body.swimFrame??=heading;
+ if(wet&&!x&&!y)return state.travel??body.direction;
+ return (aim?tool.aimBearing:body.swimFrame??heading)+Math.atan2(x,y);
+}
+
 export function controls(begin,doubleTap,urgent){
  const el=id=>document.getElementById(id);
  const stick=el('mageStick'),knob=stick.firstElementChild;
