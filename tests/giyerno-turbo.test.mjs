@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {GiyernoRig,rabbit} from '../web/mage/giyerno.js';
-import {trailStream} from '../web/mage/turbo-trail.js';
+import {GiyernoRig,rabbit,flightStep} from '../web/mage/giyerno.js';
+import {turboTrail} from '../web/mage/turbo-trail.js';
 
-test('Boost emitter stays on the final articulated tail link across banking turns',()=>{
+test('The last tail link stays articulated across banking turns',()=>{
  const rig=new GiyernoRig(0);
  let last;
  for(let n=0;n<45;n++){
@@ -14,29 +14,40 @@ test('Boost emitter stays on the final articulated tail link across banking turn
  }
 });
 
-test('Past points keep their world positions through a right-angle turn',()=>{
- const trail=trailStream(),origin=6370010;
- const sample=(x,y,power=1)=>trail.sample({x:origin+x,y,z:21},.02,power);
- sample(0,0);sample(0,2);sample(.125,2);
- const data=trail.array();
- assert.equal(data.length,54);
- assert.deepEqual([data[0],data[1],data[18],data[19],data[36],data[37]],[0,0,-.125,0,-.125,-2]);
- assert.ok(data[8]>data[26]&&data[26]>data[44]);
- assert.equal(data[43],2.125);
- sample(25,2);
- assert.equal(trail.array().length,0);
- sample(26,2);trail.clear();
- assert.equal(trail.array().length,0);
+test('Strokes peak on acceleration, settle at speed and disappear at cruise, hover and landing',()=>{
+ for(const hz of [15,30,60,120,240]){
+   const a={lon:0,lat:0,altitude:160,floor:0,heading:0,pitch:0,beat:0,cloud:0,bank:0,speed:35,moving:true};
+   const tick=keys=>flightStep(a,1/hz,keys,()=>0);
+   tick({});assert.equal(a.rush,0);
+   let peak=0;
+   for(let i=0;i<hz*2;i++){tick({boost:true});peak=Math.max(peak,a.rush)}
+   assert.ok(peak>.8&&peak<=1);
+   assert.ok(a.rush>.55&&a.rush<.57);
+   assert.ok(a.rushPhase>3&&a.rushPhase<3.4);
+   for(let i=0;i<hz*2;i++)tick({});
+   assert.ok(a.rush<.01);
+   tick({boost:true,stop:true});assert.equal(a.rush,0);
+   a.walking=true;
+   tick({boost:true,x:1});assert.equal(a.rush,0);
+ }
 });
 
-test('Magic trail has a bounded length and fades when turbo ends',()=>{
- for(const hz of [15,30,60,120,240]){
-   const trail=trailStream();
-   for(let i=0;i<hz;i++)trail.sample({x:0,y:155*i/hz,z:0},1/hz,1);
-   const data=trail.array();
-   assert.ok(data.every(Number.isFinite)&&data.byteLength<=trail.bytes);
-   assert.ok(data.at(-2)>33&&data.at(-2)<46);
-   for(let i=0;i<hz*.4;i++)trail.sample({x:0,y:155,z:0},1/hz,0);
-   assert.equal(trail.array().length,0);
+test('The wind cone follows turns, protects the scout and disables on exit or lost projection',()=>{
+ let stage;
+ class Vector {
+   static fromElements(...args){args.pop().v=args}
  }
+ const C={Cartesian3:Vector,Cartesian4:Vector,PostProcessStage:class{constructor(options){Object.assign(this,options)}}};
+ const wind=turboTrail(C,{canvas:{clientWidth:800,clientHeight:400},postProcessStages:{add:s=>stage=s}});
+ const a={rush:.8,rushPhase:.2},center={x:400,y:200};
+ assert.equal(stage.enabled,false);
+ wind.draw(a,center,{x:600,y:120},.1);
+ assert.equal(stage.enabled,true);
+ assert.deepEqual(stage.uniforms.flightCone().v,[.75,.7,.2,.8]);
+ assert.deepEqual(stage.uniforms.scout().v,[.5,.5,.148]);
+ wind.draw(a,center,{x:-999,y:500},.1);
+ assert.deepEqual(stage.uniforms.flightCone().v,[.22,.22,.2,.8]);
+ wind.draw(a,center,null,.1);
+ assert.equal(stage.enabled,false);
+ wind.draw(a,center,center,.1);wind.clear();assert.equal(stage.enabled,false);
 });

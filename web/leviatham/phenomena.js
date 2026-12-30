@@ -2,13 +2,45 @@ import {weaponRenderer} from '../mage/weapons.js';
 import {plasma} from './plasma.js';
 import {paint} from './manifestations.js';
 import {geo} from './battle.js';
+import {speedLines} from '../speed-lines.js';
 
-const post=`
+// Only a major release gets a full ink cut. A rain of secondary hits
+// can displace the image and kick up streaks without repeated inversions.
+export function impactCue(a,e,enabled){
+ if(!enabled)return [0,0,0];
+ const hit=e.flash||0,elapsed=e.time-e.flashTime;
+ const major=hit>0&&['beam','ram','cry','meteors','pillars','vortex'].includes(e.flashKind);
+ const ink=major?Math.max(0,Math.min(1,(.105-elapsed)/.073)):0;
+ const invert=major&&(e.flashKind==='ram'||e.flashKind==='cry');
+ const rush=a?.id==='ram'||a?.id==='beam';
+ const charge=rush&&a.age<0?.58*Math.max(0,1+a.age/.62)**2:0;
+ const drive=rush&&a.age>=0?a.strength*(a.id==='ram'?.68:.32*Math.exp(-a.age*2)):0;
+ const lines=Math.max(charge,drive,major?hit:hit*.54);
+ return [lines,ink,invert?1:0];
+}
+
+export const post=`
 uniform sampler2D colorTexture;
 uniform vec2 focusUV;
 uniform vec4 burst;
 uniform vec2 omen;
+uniform vec3 cue;
 in vec2 v_textureCoordinates;
+${speedLines}
+float levelAt(vec2 uv){
+ return dot(texture(colorTexture,clamp(uv,0.,1.)).rgb,vec3(.21,.72,.07));
+}
+float silhouette(vec2 uv,float r,float marks){
+ vec2 px=1.65/czm_viewport.zw;
+ float l=levelAt(uv);
+ float dx=levelAt(uv+vec2(px.x,0.))-levelAt(uv-vec2(px.x,0.));
+ float dy=levelAt(uv+vec2(0.,px.y))-levelAt(uv-vec2(0.,px.y));
+ float contour=step(.135,length(vec2(dx,dy)));
+ float light=step(.57,l+.13*exp(-7.*r));
+ // Break up bright flats and pick out dark silhouettes even at night.
+ float plate=abs(light-max(contour,step(.17,marks)));
+ return mix(plate,1.-plate,cue.z);
+}
 vec3 highlights(vec2 uv){
  vec3 c=texture(colorTexture,clamp(uv,0.,1.)).rgb;
  return c*smoothstep(.59,.99,min(c.b,c.g*1.35))*smoothstep(.04,.27,c.b-c.r);
@@ -20,6 +52,11 @@ void main(){
  float shock=exp(-32.*abs(r-.68*(1.-burst.w)))*burst.w;
  vec2 bent=clamp(uv+delta*(.092*wave+.083*shock+.009*omen.y*sin(90.*r-burst.x*6.)*exp(-8.*r)),0.,1.);
  vec3 rgb=texture(colorTexture,bent).rgb;
+ float marks=speedMask(uv,focusUV,mod(burst.x*2.15,100.),cue.x,.115);
+ if(cue.y>=1.){
+   out_FragColor=vec4(vec3(silhouette(bent,r,marks)),1.);
+   return;
+ }
  rgb.rb+=vec2(.055,-.029)*wave;
  vec3 bloom=vec3(0.);
  for(int i=0;i<8;i++){
@@ -30,18 +67,13 @@ void main(){
  float vignette=dot(uv-.5,uv-.5);
  rgb*=mix(vec3(1.),vec3(.57,.72,.93)-.43*vignette,omen.x);
  rgb+=bloom*.085*omen.x+vec3(.01,.14,.36)*exp(-5.*r)*omen.x;
- if(burst.w>.01){
-   float l=dot(rgb,vec3(.21,.72,.07));
-   float rays=pow(.5+.5*cos(atan(delta.y,delta.x)*81.+sin(r*6.)*.8),12.);
-   float ink=smoothstep(.38,.51,l+.19*exp(-8.*r)+rays*r*.6);
-   if(burst.w>.62)ink=1.-ink;
-   rgb=mix(rgb,mix(vec3(.007,.016,.07),vec3(.81,1.,1.),ink),.83*smoothstep(.06,.67,burst.w));
- }
+ rgb=airInk(rgb,uv,marks);
+ if(cue.y>0.)rgb=mix(rgb,vec3(silhouette(bent,r,marks)),smoothstep(0.,1.,cue.y));
  out_FragColor=vec4(rgb,1.);
 }`;
 export function phenomena(C,scene){
  let renderer,fx,stage;
- const uv=new C.Cartesian2(),burst=new C.Cartesian4(),omen=new C.Cartesian2();
+ const uv=new C.Cartesian2(),burst=new C.Cartesian4(),omen=new C.Cartesian2(),cue=new C.Cartesian3();
  function clear(){renderer?.mesh.clear();fx?.clear();if(stage)stage.enabled=false}
  function draw(a,p,frame,e,wave,cinema){
    clear();
@@ -49,10 +81,12 @@ export function phenomena(C,scene){
    const at=e.flash&&e.flashAt||a?.mouth||e.entities[0]?.at||p;
    const q=C.SceneTransforms.worldToWindowCoordinates(scene,C.Cartesian3.fromDegrees(at.lon,at.lat,at.z));
    uv.x=q?q.x/scene.canvas.clientWidth:.5;uv.y=q?1-q.y/scene.canvas.clientHeight:.5;
+   const onScreen=q&&uv.x>=0&&uv.y>=0&&uv.x<=1&&uv.y<=1;
+   C.Cartesian3.fromArray(impactCue(a,e,cinema&&onScreen),0,cue);
    C.Cartesian4.fromElements(e.time,a?.age||0,cinema&&a?.id==='cry'?a.strength:0,cinema?e.flash:0,burst);
    C.Cartesian2.fromElements(Math.max(a?.charge||0,e.entities.length?.45:0),cinema?a?.dissolve||0:0,omen);
    if(!stage)stage=scene.postProcessStages.add(new C.PostProcessStage({name:'LeviathanOmen',fragmentShader:post,
-     uniforms:{focusUV:()=>uv,burst:()=>burst,omen:()=>omen}}));
+     uniforms:{focusUV:()=>uv,burst:()=>burst,omen:()=>omen,cue:()=>cue}}));
    stage.enabled=true;
    renderer??=weaponRenderer(C,scene,68000,65000);fx??=plasma(C,scene);
    renderer.setFrame(frame);fx.frame(frame,e.time);

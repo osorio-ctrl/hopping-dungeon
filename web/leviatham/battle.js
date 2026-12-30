@@ -38,14 +38,14 @@ export function start(id,p,target,preview=false,arena=encounter(),random=Math.ra
 }
 function pulse(e,at,power,sound){
  if(e.cool<=0){
-   e.flash=power;e.flashAt=at;e.cool=.46;
+   e.flash=power;e.flashAt=at;e.flashKind=sound;e.flashTime=e.time;e.cool=.46;
  }
  e.shake=max(e.shake,power);
  e.events.push({sound,at,power});
 }
 export function stepArena(e,dt){
  e.time+=dt;e.events.length=0;e.cool-=dt;
- e.flash=max(0,e.flash-dt*12);e.shake*=exp(-dt*4.1);
+ e.flash=max(0,e.flash-dt*8);e.shake*=exp(-dt*4.1);
 }
 export function steer(a,p,player,dt){
  a.time+=dt;a.age=a.time-a.wind;

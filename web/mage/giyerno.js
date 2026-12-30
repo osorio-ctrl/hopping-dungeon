@@ -1,5 +1,5 @@
 import {weaponRenderer,add,forward,perchPoint} from './weapons.js';
-import {turboTrail} from './turbo-trail.js';
+import {turboTrail,flightStrokes} from './turbo-trail.js';
 import {destination} from '../terrain/terrain-stream.js';
 import {Steering,MothBack,bendMoth,wingPoint} from '../moth/steering.js';
 import {solve} from '../moth/steps.js';
@@ -202,6 +202,7 @@ export function flightStep(a,dt,keys,ground){
  const k=1-exp(-dt*6);
  a.fold+=((a.walking?1-.3*(a.tuck||0):0)-a.fold)*(1-exp(-dt*12));
  a.cloud+=(((a.turbo||keys.boost)&&a.moving&&!a.walking?1:0)-a.cloud)*k;
+ a.rush=flightStrokes(a,dt);
  a.bank+=((-a.turn*.74*(1-a.fold))-a.bank)*k;
  a.beat+=dt*(11+min(8,a.speed*.18));
  a.rig.tuck=a.tuck||0;
@@ -256,12 +257,13 @@ export function giyerno(C,scene,state,tool,ground){
  const world=(m,p)=>M.multiplyByPoint(m,new V(...p),new V());
  const project=p=>C.SceneTransforms.worldToWindowCoordinates(scene,p);
  const belt=toolbelt(document.body,leave);
+ const cinema=document.getElementById('impacts');
  belt.bar.hidden=true;
  let petRig,poseYaw,trail;
  function drawFlight(m,loc,rig,beat,fold,bank,pitch,walking=false){
    const tips=[];
    render.setFrame(m);
-   const tail=rabbit(mesh,loc,rig.yaw,beat,fold,bank,pitch,1,rig,tips);
+   rabbit(mesh,loc,rig.yaw,beat,fold,bank,pitch,1,rig,tips);
    const stroke=Math.floor((beat+PI-.46)/(2*PI));
    if(stroke>rig.soundStroke&&!walking&&fold<.8){
      const q=C.Cartographic.fromCartesian(world(m,loc));
@@ -269,7 +271,6 @@ export function giyerno(C,scene,state,tool,ground){
    }
    rig.soundStroke=stroke;
    scene.wingWind?.emit(rig,m,tips,forward(rig.yaw,pitch),3.2,walking?0:1-fold);
-   return tail;
  }
  let phase='away',age=0,beat=0,anchor,screen,release;
  const update=mode=>{
@@ -344,7 +345,7 @@ export function giyerno(C,scene,state,tool,ground){
    if(!a)return;
    const heading=a.viewHeading??a.heading;
    const p=V.fromDegrees(a.lon,a.lat,a.viewHeight??a.altitude);
-   const dist=(5.3+1.65*a.cloud-.95*(a.fold||0))*(a.zoom??1);
+   const dist=(5.3+(cinema.checked?1.65*a.cloud:0)-.95*(a.fold||0))*(a.zoom??1);
    const back=destination(a.lon,a.lat,heading+PI,dist);
    const floor=ground(...back);
    const limit=Math.asin(clamp(((a.viewHeight??a.altitude)-(Number.isFinite(floor)?max(0,floor):a.floor)-.85)/dist,-1,1));
@@ -376,10 +377,14 @@ export function giyerno(C,scene,state,tool,ground){
      anchor=V.fromDegrees(a.lon,a.lat,a.altitude);
      const m=C.Transforms.eastNorthUpToFixedFrame(anchor);
      const bob=.05*sin(a.beat-.9)*(1-a.fold)+.022*a.rig.gait*sin(2*a.rig.stride)-.063*a.rig.compress;
-     const tail=drawFlight(m,[0,0,bob],a.rig,a.beat,a.fold,a.bank,a.rig.pitch,a.walking);
-     const power=a.moving&&!a.walking?a.cloud:0;
-     if(power>.01)trail??=turboTrail(C,scene);
-     trail?.draw(world(m,tail),dt,power);
+     drawFlight(m,[0,0,bob],a.rig,a.beat,a.fold,a.bank,a.rig.pitch,a.walking);
+     trail?.clear();
+     if(cinema.checked&&a.rush>.01){
+       trail??=turboTrail(C,scene);
+       const ahead=world(m,forward(a.heading,a.pitch).map(x=>x*42));
+       const span=.5/(Math.tan(cam.frustum.fovy*.5)*max(.5,V.distance(cam.positionWC,anchor)));
+       trail.draw(a,project(anchor),project(ahead),span);
+     }
    }else{
      if(tool.id!=='flute'||tool.block||!hands||!frame){leave();return}
      const base=perchPoint(hands);
