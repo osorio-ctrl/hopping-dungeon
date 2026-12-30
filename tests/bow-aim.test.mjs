@@ -6,7 +6,7 @@ import Cartesian2 from '@cesium/engine/Source/Core/Cartesian2.js';
 import Cartesian3 from '@cesium/engine/Source/Core/Cartesian3.js';
 import Matrix4 from '@cesium/engine/Source/Core/Matrix4.js';
 import Transforms from '@cesium/engine/Source/Core/Transforms.js';
-import {bowPose,bowTarget,bowAxis,cursorDepth,cursorPixel} from '../web/mage/bow-aim.js';
+import {bowPose,bowTarget,bowAxis,cursorDepth,cursorPixel,bowView,orbitBow,bowReachable} from '../web/mage/bow-aim.js';
 import {add,arrowRest,fly,shot,unit,heldBow,forward} from '../web/mage/weapons.js';
 import {pose} from '../web/mage/procedural.js';
 import {decode} from '../web/mage/skin.js';
@@ -56,7 +56,7 @@ test('Changing the pointer only aims the bow, never the player bearing, movement
  const state={tool,heading:1.7,bearing:0,travel:0,body:{}};
  const before=Cartesian3.clone(scene.camera.directionWC);
  for(const x of [107,880,490]){
-   const target=bowTarget(C,scene,frame,cursorPixel(canvas,{x,y:277}));
+   const target=bowTarget(C,scene,frame,cursorPixel(canvas,{x,y:277}),undefined,state.bearing);
    const axis=bowAxis([-.32,.94,2.18],target,1);
    bowPose(tool,state.bearing,axis);
    assert.ok(Math.abs(tool.yaw-Math.atan2(axis[0],axis[1]))<1e-6);
@@ -76,7 +76,7 @@ test('Release uses the depth under the last pixel and clears the sight line at t
      const ray=scene.camera.getPickRay(p);
      return Cartesian3.add(ray.origin,Cartesian3.multiplyByScalar(ray.direction,d,new Cartesian3()),new Cartesian3());
    };
-   const target=bowTarget(C,scene,frame,pixel,cursorDepth(C,scene,pixel));
+   const target=bowTarget(C,scene,frame,pixel,cursorDepth(C,scene,pixel),0);
    assert.equal(target.surface,true);
    const dir=bowAxis(grip,target,draw);
    const a=shot(add(grip,dir,arrowRest),dir,draw);
@@ -110,7 +110,7 @@ test('In the globe frame both hands follow the launch axis on land and in water'
    const body={action,swimming:action==='Swim',speed:0,depth:4,lift:0};
    const tool={id:'bow',pull:1,aim:1,down:true};
    const state={tool,lon:0,lat:0,range:8};
-   for(const yaw of [-.7,0,.7])for(const pitch of [-.4,0,.4]){
+   for(const yaw of [-1.33,-.7,0,.7,1.33])for(const pitch of [-1.02,-.55,0,.4,1.02]){
      const axis=forward(bearing+yaw,pitch);
      bowPose(tool,bearing,axis);
      let joints;
@@ -119,4 +119,53 @@ test('In the globe frame both hands follow the launch axis on land and in water'
      assert.ok(dot(bow.dir,axis)>.9999);
    }
  }
+});
+
+test('Facing the camera: all four screen corners launch towards the viewer, even with a rear enemy',()=>{
+ for(const bearing of [0,1.4,Math.PI,-2.1])for(const z of [-29,450])for(const range of [3,10,31]){
+   const {scene,frame,project}=view(range,bearing+Math.PI,-.18,z);
+   const grip=add([0,0,2.1],forward(bearing),.74);
+   for(const x of [100,886])for(const y of [60,494]){
+     const target=bowTarget(C,scene,frame,cursorPixel(canvas,{x,y}),85,bearing);
+     const axis=bowAxis(grip,target,1,{point:add(grip,forward(bearing),-7),weight:1});
+     const tool={};
+     bowPose(tool,bearing,axis);
+     const a=shot(add(grip,axis,arrowRest),axis,1);
+     const [sx,sy]=project(a.p);
+     fly(a,1/60,[0,0,0],()=>false);
+     const [ex,ey]=project(a.p);
+     assert.ok((ex-sx)*(x-493)>0&&(ey-sy)*(y-277)>0,JSON.stringify({bearing,range,x,y,axis,sx,sy,ex,ey}));
+     assert.ok(dot(axis,forward(bearing))>.5);
+     assert.ok(dot(axis,forward(tool.yaw,tool.pitch))>.999999);
+   }
+ }
+});
+test('Full camera orbit stays continuous, including the face-on seam and underwater',()=>{
+ for(const pitch of [-.44,0,.45])for(const x of [100,493,882]){
+   let prior;
+   for(let i=0;i<=360;i++){
+     const bearing=2.2,{scene,frame}=view(6,bearing+i*Math.PI/180,pitch,-5);
+     const pixel=cursorPixel(canvas,{x,y:95});
+     const axis=bowAxis([.5,-.4,2],bowTarget(C,scene,frame,pixel,undefined,bearing),1);
+     assert.ok(dot(axis,forward(bearing))>.24);
+     if(prior)assert.ok(dot(prior,axis)>.995,'direction jumped at '+i);
+     prior=axis;
+   }
+ }
+ assert.ok(!bowReachable([0,-5,0],0));
+ assert.ok(bowReachable([0,5,1],0));
+});
+test('The focused shoulder can orbit and tilt independently of the archer and movement',()=>{
+ const tool={id:'bow',down:true,aim:0,aimBearing:1.5,cursorDepth:34};
+ const state={body:{},heading:-1.1,travel:1.5,tool};
+ assert.ok(!orbitBow(tool,100,80));
+ tool.aim=1;
+ assert.ok(orbitBow(tool,100,80));
+ const {yaw,pitch}=bowView(tool,state.heading,.33);
+ assert.ok(Math.abs(yaw-1)<1e-6&&Math.abs(pitch-.324)<1e-6);
+ assert.equal(tool.cursorDepth,undefined);
+ assert.equal(movementBearing(state,0,1),1.5);
+ assert.equal(tool.aimBearing,1.5);
+ tool.down=false;tool.aim=0;
+ assert.deepEqual(bowView(tool,state.heading,.33),{yaw:-1.1,pitch:.33});
 });

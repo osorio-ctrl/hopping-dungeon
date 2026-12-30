@@ -72,8 +72,10 @@ export function stance(m,tool,action,twist){
  const x=tool.x||0,y=tool.y||0,force=tool.force||0;
  const bow=tool.id==='bow'&&!tool.block,block=tool.block;
  const guard=tool.guardAngle||0;
- const yaw=bow?-.99-.24*(tool.pull||0)+x*.65:block?-.5+guard*.62:tool.id==='flute'?-.14:x*.78+(tool.vx||0)*.12;
- const hip=bow?-.46:yaw*.43;
+ // Keep the chest within the shoulder line on wide mouse sweeps.
+ // The arm solve below carries the remaining lateral reach.
+ const yaw=bow?clamp(-.99-.24*(tool.pull||0)+x*.65,-1.73,.45):block?-.5+guard*.62:tool.id==='flute'?-.14:x*.78+(tool.vx||0)*.12;
+ const hip=bow?clamp(-.46+x*.19,-.79,-.08):yaw*.43;
  if(tool.launch)twist(m[3],0,-.22*sin(tool.launch*Math.PI));
  if(action==='Idle'){
    m[1][13]-=bow?.019:block?.069:.035+.046*force+.026*max(0,-y);
@@ -94,7 +96,7 @@ export function stance(m,tool,action,twist){
  twist(m[3],2,cant);
  twist(m[4],2,-cant*.74);
  twist(m[4],0,-lean*.73-(bow?(tool.pitch||0)*.55:.13*y));
- twist(m[4],1,-yaw*.83);
+ twist(m[4],1,bow?clamp(-yaw*.83,-.36,1.04):-yaw*.83);
 }
 export function hold(m,world,tool,swimming=false){
  if(!tool||(!tool.block&&tool.id==='none'))return;
@@ -108,8 +110,23 @@ export function hold(m,world,tool,swimming=false){
    const rise=unit(cross(axis,side));
    // While treading water keep the draw hand outside the elbow's
    // minimum bend radius, so lifting the bow cannot skew the string.
-   const grip=add(add(add(L,axis,swimming ? .28 : .296),side,swimming ? -.14 : -.211),rise,swimming ? .11 : .073);
-   const nock=add(grip,axis,-.235-.183*pull);
+   let grip=add(add(add(L,axis,swimming ? .28 : .296),side,swimming ? -.14 : -.211),rise,swimming ? .11 : .073);
+   // Move the pair as one rigid draw if either elbow runs out of room.
+   const draw=.235+.183*pull;
+   for(let pass=0;pass<5;pass++){
+     let solved=true;
+     for(const i of [11,23]){
+       const v=i===11?sub(add(grip,axis,-draw),R):sub(grip,L);
+       const d=size(v),a=size(pos(m[i+1])),b=size(pos(m[i+2]))+size(pos(m[i+3]));
+       const safe=clamp(d,abs(b-a)+.009,a+b-.003);
+       if(safe!==d){
+         grip=add(grip,d>1e-6?unit(v):rise,safe-d);
+         solved=false;
+       }
+     }
+     if(solved)break;
+   }
+   const nock=add(grip,axis,-draw);
    limb(m,world,23,grip,add([0,-.55,0],side,1),up);
    limb(m,world,11,nock,add(add([0,.17,0],side,-1),axis,-.5),up);
    return;

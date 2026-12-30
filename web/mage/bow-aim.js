@@ -1,4 +1,4 @@
-import {add,unit,assistAxis,arrowSpeed,arrowDrag,arrowGravity,arrowRest} from './weapons.js';
+import {add,unit,forward,assistAxis,arrowSpeed,arrowDrag,arrowGravity,arrowRest} from './weapons.js';
 import {clamp} from '../world.js';
 
 // DOM coordinates are CSS pixels in the viewport. Cesium expects CSS
@@ -23,7 +23,41 @@ export function cursorDepth(C,scene,pixel){
  if(hit)return C.Cartesian3.distance(scene.camera.positionWC,hit);
 }
 
-export function bowTarget(C,scene,frame,pixel,depth){
+const maxYaw=1.33,maxPitch=1.02;
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const elevation=([x,y,z])=>Math.atan2(z,Math.hypot(x,y));
+const yawFrom=([x,y],bearing)=>wrap(Math.atan2(x,y)-bearing);
+export function bowReachable(vector,bearing){
+ return Math.abs(yawFrom(vector,bearing))<=maxYaw&&Math.abs(elevation(vector))<=maxPitch;
+}
+function constrain(axis,bearing,limit=maxYaw){
+ if(!Number.isFinite(bearing))return axis;
+ const yaw=clamp(yawFrom(axis,bearing),-limit,limit);
+ return forward(bearing+yaw,clamp(elevation(axis),-maxPitch,maxPitch));
+}
+
+// Orbit belongs to this draw only. Movement and the hips still read
+// aimBearing. Keep the entry arc continuous even across the ±pi seam.
+export function orbitBow(tool,dx,dy){
+ if(tool?.id!=='bow'||!tool.down||tool.block||!(tool.aim>0))return false;
+ tool.orbitYaw=(tool.orbitYaw||0)-dx*.005;
+ tool.orbitPitch=clamp((tool.orbitPitch||0)+dy*.003,-.86,.63);
+ tool.cursorDepth=undefined;
+ return true;
+}
+export function bowView(tool,heading,tilt){
+ const aim=tool?.aim||0;
+ if(!aim)return {yaw:heading,pitch:tilt};
+ const start=wrap((tool.aimBearing??heading)-heading);
+ let arc=start+(tool.orbitYaw||0);
+ if(aim>=1){
+   arc=wrap(arc);
+   tool.orbitYaw=arc-start;
+ }
+ return {yaw:heading+aim*arc,pitch:tilt*(1-aim)+aim*(.084+(tool.orbitPitch||0))};
+}
+
+export function bowTarget(C,scene,frame,pixel,depth,bearing){
  if(!pixel||!frame)return;
  const ray=scene.camera.getPickRay(new C.Cartesian2(pixel.x,pixel.y));
  if(!ray)return;
@@ -35,17 +69,41 @@ export function bowTarget(C,scene,frame,pixel,depth){
  const near=-eye.x*d.x-eye.y*d.y+(1.7-eye.z)*d.z;
  const surface=Number.isFinite(depth)&&depth>near+1.6&&depth<near+370;
  const t=surface?depth:Math.max(2,near+24);
- return {point:[eye.x+d.x*t,eye.y+d.y*t,eye.z+d.z*t],surface};
+ const target={point:[eye.x+d.x*t,eye.y+d.y*t,eye.z+d.z*t],surface,bearing};
+ if(!Number.isFinite(bearing))return target;
+ // From behind, converge on the actual picked pixel. As the camera orbits
+ // to the face, project screen motion onto a plane in front of the chest.
+ // The right-hand screen axis reverses relative to the character at 180°.
+ const camera=scene.camera;
+ const view=M.multiplyByPointAsVector(inv,camera.directionWC,new V());
+ const delta=Math.atan2(view.x,view.y)-bearing;
+ const c=Math.cos(delta);
+ if(c<.8){
+   const denom=Math.max(.01,V.dot(ray.direction,camera.directionWC));
+   const right=V.dot(ray.direction,camera.rightWC)/denom;
+   const up=V.dot(ray.direction,camera.upWC)/denom;
+   const yaw=Math.atan2(.92*Math.sin(delta)+c*right,1);
+   const pitch=Math.atan2(up,Math.hypot(1,right))+c*Math.atan2(view.z,Math.hypot(view.x,view.y));
+   const k=clamp((.8-c)/.49,0,1);
+   target.facing=forward(bearing+yaw,pitch);
+   target.blend=k*k*(3-2*k);
+ }
+ return target;
 }
 
 // Elevate the launch just enough for gravity at a visible target. A
 // distant background must not pull the bow steeply into the sky.
 // Wind and collisions still act on the free projectile after release.
 export function bowAxis(grip,target,draw,assist){
- const raw=trajectory(grip,target,draw);
- if(!assist)return raw;
- const toward=trajectory(grip,{point:assist.point,surface:true},draw);
- return assistAxis(raw,toward,assist.weight,.29);
+ const {bearing,facing,blend}=target;
+ // A close surface may require more parallax correction than open sky.
+ let raw=blend===1?facing:constrain(trajectory(grip,target,draw),bearing,target.surface?maxYaw:1.05);
+ if(blend>0&&blend<1)raw=unit(add(raw,add(facing,raw,-1),blend));
+ if(assist){
+   const toward=trajectory(grip,{point:assist.point,surface:true},draw);
+   if(!Number.isFinite(bearing)||bowReachable(toward,bearing))raw=assistAxis(raw,toward,assist.weight,.29);
+ }
+ return constrain(raw,bearing);
 }
 function trajectory(grip,target,draw){
  const v=add(target.point,grip,-1);
@@ -65,9 +123,8 @@ function trajectory(grip,target,draw){
 // Only upper-body controls are relative to the current heading. Keep
 // locomotion, camera and the character's root out of this solve.
 export function bowPose(tool,bearing,axis){
- const yaw=Math.atan2(axis[0],axis[1])-bearing;
- const offset=clamp(Math.atan2(Math.sin(yaw),Math.cos(yaw)),-1.15,1.15);
- const pitch=clamp(Math.atan2(axis[2],Math.hypot(axis[0],axis[1])),-1.13,1.13);
+ const offset=clamp(yawFrom(axis,bearing),-maxYaw,maxYaw);
+ const pitch=clamp(elevation(axis),-maxPitch,maxPitch);
  // The globe's glTF frame has the opposite lateral axis to the inspector.
  tool.x=-offset/.65;tool.y=pitch/.85;
  tool.pitch=pitch;tool.yaw=bearing+offset;

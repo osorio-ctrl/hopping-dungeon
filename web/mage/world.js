@@ -163,7 +163,7 @@ export function mage(C,scene,query,widget,inLake){
       }
       if(tool.id==='bow'&&!tool.block){
         const pixel=cursorPixel(scene.canvas,tool.cursor);
-        const point=tool.fire?.target??bowTarget(C,scene,frame,pixel,tool.cursorDepth);
+        const point=tool.fire?.target??bowTarget(C,scene,frame,pixel,tool.cursorDepth,bearing);
         tool.bowTarget=point;
         const grip=debug?.joints?.[26]||[0,0,1.7];
         if(point)bowPose(tool,bearing,bowAxis(grip,point,tool.fire?.draw??Math.max(.24,tool.pull),tool.fire?tool.fire.assist:tool.assist));

@@ -4,6 +4,7 @@ import {footing,bedFooting,plantFeet,pushOff,swimOrigin,chest} from './mage/wadi
 import {caveWorld,destination as caveDestination} from './caves/world.js';
 import {restraint} from './fauna/contact.js';
 import {playTools} from './mage/play-tools.js';
+import {bowView} from './mage/bow-aim.js';
 import {flightViewer} from './mage/giyerno-viewer.js';
 import {chase,cameraTravel,minTilt,orbitCamera,swimPitch} from './mage/camera.js';
 import {floorMap} from './leviatham/floorMap.js';
@@ -417,11 +418,7 @@ async function boot(){
       return false;
     }
     const tool=state.tool,aim=tool?.aim||0;
-    const delta=(tool?.aimBearing??state.heading)-state.heading;
-    const yaw=state.heading+aim*Math.atan2(Math.sin(delta),Math.cos(delta));
-    // Drawing still brings the camera to the shoulder. Mouse motion
-    // moves the bow within this view, never the view itself.
-    const pitch=state.tilt*rad*(1-aim)+aim*.084;
+    const {yaw,pitch}=bowView(tool,state.heading,state.tilt*rad);
     const distance=state.range+(6.45-state.range)*aim;
     const view=chase(followRig,dt,yaw,pitch,distance,blocked,aim>0,state.body.swimming?state.body.depth:0);
     // Test the shoulder offset as well as the centre ray near door frames.
@@ -976,11 +973,9 @@ async function boot(){
       camera.moveRight(view.offset);
       // Reframe after a high obstruction lifts the eye. Preserve the arrow's
       // actual flight direction and enough space for the reticle at full draw.
-      const side=view.heading-tool.aimBearing;
-      const yaw=Math.atan2(Math.sin(side),Math.cos(side));
-      camera.lookRight(tool.aim*(-yaw*.72-view.offset/29));
+      camera.lookRight(-tool.aim*view.offset/29);
       const pitch=state.deck?view.pitch:state.aimView.pitch;
-      const look=pitch*.75;
+      const look=(pitch-(tool.orbitPitch||0)*tool.aim)*.75;
       camera.lookUp(tool.aim*(state.body.swimming?clamp(look,-.22,.22):look));
     }
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));

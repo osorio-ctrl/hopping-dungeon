@@ -1,7 +1,7 @@
 import {offset} from '../magic/coordinates.js';
 import {arrowSpeed} from './weapons.js';
 import {worldCell} from '../combat/injury.js';
-import {cursorDepth,cursorPixel} from './bow-aim.js';
+import {bowReachable,cursorDepth,cursorPixel} from './bow-aim.js';
 
 const {max,min,hypot}=Math;
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)};
@@ -86,7 +86,7 @@ export function weaponAssist(C,scene,state,tool){
      const {x,y,z}=M.multiplyByPoint(inv,p,new V()),distance=hypot(x,y,z-1.65);
      if(distance>=range||distance<.15)continue;
      const h=state.bearing??state.heading;
-     if(sword&&x*Math.sin(h)+y*Math.cos(h)<.22)continue;
+     if(sword?x*Math.sin(h)+y*Math.cos(h)<.22:!bowReachable([x,y,z-1.65],h))continue;
      if(V.dot(V.subtract(p,eye,new V()),scene.camera.directionWC)<=0)continue;
      const uv=C.SceneTransforms.worldToWindowCoordinates(scene,p);
      if(!uv||uv.x<0||uv.x>canvas.clientWidth||uv.y<0||uv.y>canvas.clientHeight)continue;
