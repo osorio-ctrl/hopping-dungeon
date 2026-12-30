@@ -227,6 +227,7 @@ async function boot(){
     if(!boss.receive(q,m,u,v))shore.receive(q,m,u,v);
   };
   const dome=await installSky(C,scene,mat,state,climate,query,mobile,setSpin,flora.lighting);
+  water.attach(dome.info.shared);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   let tap=null;
   state.body=locomotion();
@@ -820,7 +821,7 @@ async function boot(){
     // In London the camera follows the bridge at a few metres, even when
     // the seabed is kilometres away. Only build a reef within visual range.
     const bedVisible=!state.deck||Math.abs(geo.height-(lakeHere?floor:0)+scene.waterDepth(sampleEye,lakeHere))<78;
-    const visibleBed=bedVisible&&(lakeHere||h<.2)&&range<80&&!state.map;
+    const visibleBed=bedVisible&&range<80&&!state.map&&(lakeHere||h<.2||shore.shoreDistance(observer)<18);
     bed.tick(observer,lakeHere?floor:0,inPool||!bedVisible?0:eyeDepth,t,lakeHere,visibleBed&&!inPool);
     const depthLabel=$('diveGauge');
     depthLabel.hidden=eyeDepth<.1||!!state.free&&mobile;

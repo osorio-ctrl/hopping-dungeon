@@ -10,11 +10,13 @@ El juego usa la misma familia de núcleos de la prueba de Leviatham. La adaptaci
 
 ## Superficie visible
 
-El mar y los lagos se dibujan en el material del globo. Cada píxel visible de agua aporta el punto de partida del rayo. El shader busca el primer cruce entre cresta y valle con hasta seis pasos y dos refinamientos. La rejilla SPH aporta altura y espuma sin recortar el globo. El oleaje de 5,6, 12 y 84 metros de longitud de onda continúa fuera de la rejilla y se filtra según el tamaño de cada píxel.
+La simulación local y su dibujo pueden ejecutarse sin cargar Cesium. El juego sigue usando Cesium para el globo, la selección de teselas, la cámara, el lecho y la composición de la escena. Hay tres interfaces.
 
-El desplazamiento visual por ray marching se atenúa entre 5,2 y 8 km. La iluminación de las olas llega hasta 10 km. El búfer de profundidad conserva la geometría del globo. La transmisión en aguas someras se aproxima con el color del fondo, la distancia a la costa y el ángulo de visión.
+- **Física**. `simulateWater` en `simulation.js` recibe consultas de terreno, lagos, orilla y escorrentía. Cada llamada a `tick(state, height, milliseconds, eyeDepth)` actualiza `output`. Las alturas de flotación incluyen el mismo espectro de ocho olas que el dibujo. Las partículas y la espuma se transfieren solo cuando cambia `revision`.
+- **WebGL 2**. `createSea(gl, mobile)` en `renderer.js` dibuja una malla continua en metros, con ejes este, norte y arriba. El anfitrión entrega el color previo, la profundidad, la textura de partículas y las matrices locales. El destino debe contener la imagen iluminada y ser distinto de las texturas de entrada. La refracción consulta el fondo visible y rechaza objetos en primer plano. Los reflejos usan la imagen en pantalla y el cielo donde faltan muestras. El detalle y las cáusticas son procedurales.
+- **Integración**. `live.js` adapta la cámara y las texturas de Cesium 1.127. La capa de agua del globo se recorta dentro de la zona local de 60 m (46 m en móvil). El material planetario resuelve el horizonte, las vistas elevadas y la transición de arranque. El paso local se suspende al bucear. El integrador depende del enlace de texturas WebGL de Cesium, por lo que hay que probarlo al actualizar esa biblioteca.
 
-La malla continua de Gerstner de `mesh.js` se proyecta a una textura local de desplazamiento y alimenta el mismo material del globo. `coast.js` comparte la óptica con los visores y las cascadas. `isosurface.js` reconstruye con Surface Nets la superficie de los vertidos SPH en un Worker. Se conservan los núcleos de transporte de agua, el relieve y las colisiones. En el globo, si la malla de la cascada se retrasa, se usa temporalmente la reconstrucción en pantalla.
+`cascade.js` selecciona la malla de Surface Nets, el aerosol y el método alternativo cuando el Worker se retrasa. La ejecución de los pases del juego está en `leviatham/inkSurface.js` y la vista independiente de la ballena tiene su propio adaptador WebGL.
 
 `contact.js` calcula cruces y velocidad con muestras sucesivas. Las estelas locales complementan el desplazamiento a gran escala de la ballena. El presupuesto de `budget.js` adapta el detalle del arrecife, la fauna y las nubes al tiempo de fotograma. El objetivo de 120 FPS equivale a 8,33 ms por fotograma. El resultado depende del equipo y de la escena.
 

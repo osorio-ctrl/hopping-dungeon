@@ -28,7 +28,7 @@ export function appearance(C,scene,atlas,data,rocks=false,walls=false){
   const material=new C.Material({
     translucent:false,
     fabric:{type:'HoppingSurface',uniforms:{
-      ...uniforms(C),...shadeUniforms(C),submerged:0,mageWindow:new C.Cartesian4(),mageFloor:new C.Cartesian2(),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
+      ...uniforms(C),...shadeUniforms(C),submerged:0,localSea:0,localLake:0,mageWindow:new C.Cartesian4(),mageFloor:new C.Cartesian2(),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
       airWind:new C.Cartesian2(),airEye:new C.Cartesian2(),airOverlay:0,microWeight:0,
       airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
       coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,sunWorld:new C.Cartesian3(1,0,0),meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
@@ -96,6 +96,11 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   float strip=guard*(1.-smoothstep(13.,26.,bank.r+bank.g));
   float original=h<.2?1.:lake;
   if(submerged>.001&&original>.5)discard;
+  // The independent water mesh needs opaque colour and depth behind it.
+  if(localSea>0.&&original>.5&&abs(lake-localLake)<.5){
+    vec2 local=awCamera-vec2(dot(eyeWorld,awEast),dot(eyeWorld,awSouth));
+    if(length(local)<localSea)discard;
+  }
   vec4 fluid=vec4(0.);
   float cover=original;
   if(strip>0.){

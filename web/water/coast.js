@@ -2,18 +2,26 @@
 // Keep the first 3 wavelengths in lockstep with the transported wind phases.
 export const spectrum=[[.95,21,11.4],[.78,48,8.3],[.64,111,6.5],[.55,-24,5.1],
  [.33,160,4.4],[.32,69,3.6],[.24,-67,2.9],[.18,-7,2.16]];
-export const gerstner=`
-vec3 hdSwell(vec2 p,float seconds){
- vec3 disp=vec3(0.);
- ${spectrum.map(([a,d,l])=>{
-   const w=2*Math.PI/l,x=Math.sin(d*Math.PI/180),y=Math.cos(d*Math.PI/180)
-   return `{vec2 dir=vec2(${x.toFixed(6)},${y.toFixed(6)});
-     float phase=dot(dir,p)*${w.toFixed(6)}-seconds*${Math.sqrt(9.81*w).toFixed(6)};
-     disp.xy+=dir*${(1.5/(w*8)).toFixed(6)}*cos(phase);
-     disp.z+=${(a/8).toFixed(6)}*sin(phase);}`
- }).join('\n')}
- return disp;
-}`;
+// Same spectrum and horizontal displacement as the local GPU mesh.
+// Invert the horizontal offset twice for buoyancy in world coordinates.
+export const bands=spectrum.map(([a,d,l])=>{
+ const k=2*Math.PI/l,r=d*Math.PI/180
+ return [Math.sin(r),Math.cos(r),k,Math.sqrt(9.81*k),a/8]
+})
+export function surfaceLift(x,y,time,energy){
+ if(!energy)return 0
+ let a=x,b=y,z=0
+ for(let j=0;j<3;j++){
+   let dx=0,dy=0;z=0
+   for(let i=0;i<bands.length;i++){
+     const w=bands[i],p=(a*w[0]+b*w[1])*w[2]-time*w[3]
+     const shift=.1875/w[2]*Math.cos(p)
+     dx+=w[0]*shift;dy+=w[1]*shift;z+=w[4]*Math.sin(p)
+   }
+   a=x-dx*energy;b=y-dy*energy
+ }
+ return z*energy
+}
 // Analytic, tile-free lens patterns avoid an extra texture unit on mobile.
 export const optics=`
 vec2 coastBend(vec2 p,float t){
