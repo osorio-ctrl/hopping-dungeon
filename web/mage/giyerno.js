@@ -1,4 +1,5 @@
 import {weaponRenderer,add,forward,perchPoint} from './weapons.js';
+import {turboTrail} from './turbo-trail.js';
 import {destination} from '../terrain/terrain-stream.js';
 import {Steering,MothBack,bendMoth,wingPoint} from '../moth/steering.js';
 import {solve} from '../moth/steps.js';
@@ -88,6 +89,7 @@ export function rabbit(mesh,origin,yaw,beat,fold,roll=0,pitch=0,scale=1,rig=null
    bar(prior,p,w,w,n>9?night:n===9?blue:0xfffef5,n===12?.15:1,l);
    prior=p;
  }
+ return at(...prior);
 }
 // The same seven linked frames that deform the giant moth. Course is the
 // command, the head leads and the thorax (including both wing roots) follows.
@@ -177,46 +179,6 @@ export function flightStep(a,dt,keys,ground){
  a.range=clamp(a.altitude-a.floor,8,20000);
 }
 
-// Sample a density field through the depth of the rabbit. Wind shear grows
-// towards the trailing edge, while refraction is applied to the world only.
-const mist=`
-uniform sampler2D colorTexture;
-uniform vec2 center;
-uniform float surge;
-uniform float age;
-uniform float flap;
-uniform float bank;
-uniform float span;
-in vec2 v_textureCoordinates;
-float blob(vec3 p,vec3 r){return 1.-length(p/r);}
-void main(){
- vec2 uv=v_textureCoordinates;
- vec2 aspect=vec2(czm_viewport.z/czm_viewport.w,1.);
- vec2 d=(uv-center)*aspect;
- float r=length(d);
- vec2 warp=uv-(d/aspect)*surge*(.34*r*r+.023*sin(19.*r-5.*age)*r);
- vec3 c=texture(colorTexture,clamp(warp,0.,1.)).rgb;
- vec2 b=mat2(cos(bank),-sin(bank),sin(bank),cos(bank))*d/max(.001,span);
- if(abs(b.x)<1.94&&abs(b.y)<1.78){
-   float sum=0.;
-   for(int i=0;i<17;i++){
-     vec3 p=vec3(abs(b.x),b.y,float(i)*.085-.68);
-     vec3 q=p*13.+vec3(0.,-age,age*6.);
-     float eddy=dot(sin(q+sin(q.zxy*1.8)),cos(q.yzx*.73))*.047;
-     float a=flap-.21*p.x;
-     vec2 wing=mat2(cos(a),-sin(a),sin(a),cos(a))*(p.xy-vec2(.12,.08));
-     float f=blob(vec3(wing.x-.68,wing.y,p.z),vec3(.86,.19,.28));
-     f=max(f,blob(p-vec3(.0,.0,.0),vec3(.3,.33,.57)));
-     f=max(f,blob(p-vec3(.0,.22,.26),vec3(.25,.23,.3)));
-     f=max(f,blob(p-vec3(.15+.12*p.y,.47,.18),vec3(.068,.27,.12)));
-     f=max(f,blob(p-vec3(.07,-.18,-.43),vec3(.12,.13,.31)));
-     sum+=smoothstep(-.23,.36,f+eddy*2.7)*.25;
-   }
-   float fog=1.-exp(-sum);
-   c=mix(c,mix(vec3(.53,.81,1.),vec3(1.,1.,.99),fog),fog*surge);
- }
- out_FragColor=vec4(c,1.);
-}`;
 export function giyerno(C,scene,state,tool,ground){
  const render=weaponRenderer(C,scene,15000),mesh=render.mesh;
  const V=C.Cartesian3,M=C.Matrix4,cam=scene.camera;
@@ -226,9 +188,8 @@ export function giyerno(C,scene,state,tool,ground){
  bar.className='giyerno-bar';bar.hidden=true;
  bar.innerHTML='<button aria-label="Giyerno" aria-pressed="true"><svg viewBox="0 0 32 32"><path d="M11 15Q4 1 9 2Q13 2 16 13Q19 2 23 2Q28 1 21 15C32 30 0 32 11 15Z"/><path d="M12 20v1m8-1v1m-5 3h2"/></svg></button><button aria-label="Liberar y volver al Errante"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><path d="M8 8 24 24"/></svg></button>';
  document.body.append(bar);
- const center=new C.Cartesian2(.5,.5);
- let petRig,poseYaw;
- let phase='away',age=0,beat=0,anchor,screen,timer,stage,span=.18,release;
+ let petRig,poseYaw,trail;
+ let phase='away',age=0,beat=0,anchor,screen,timer,release;
  const update=mode=>{
    if(mode==='coming')scene.foley?.('flute');
    if(mode==='perched')scene.foley?.('pet');
@@ -242,7 +203,7 @@ export function giyerno(C,scene,state,tool,ground){
        heading:poseYaw??state.bearing??state.heading,beat,fold:tool.perch,rig:petRig};
    }
    delete state.scout;tool.perch=tool.launch=0;
-   if(stage)stage.enabled=false;
+   trail?.clear();
    bar.hidden=true;mesh.clear();screen=null;anchor=null;
    update(release?'released':'away');
  }
@@ -304,13 +265,6 @@ export function giyerno(C,scene,state,tool,ground){
    const pitch=desired+a.floorPitch;
    cam.lookAt(p,new C.HeadingPitchRange(heading,pitch,dist));
    cam.lookUp(.078);
-   if(a.cloud>.005&&!stage){
-     stage=scene.postProcessStages.add(new C.PostProcessStage({name:'GiyernoMist',fragmentShader:mist,uniforms:{
-       center:()=>center,surge:()=>state.scout?.cloud||0,age:()=>age,span:()=>span,
-       bank:()=>state.scout?.bank||0,flap:()=>.42+.78*sin(state.scout?.beat||0)
-     }}));
-   }
-   if(stage)stage.enabled=a.cloud>.005;
  }
  function draw(dt,frame,hands){
    mesh.clear();screen=null;
@@ -330,9 +284,13 @@ export function giyerno(C,scene,state,tool,ground){
    const a=state.scout;
    if(a){
      anchor=V.fromDegrees(a.lon,a.lat,a.altitude);
-     render.setFrame(C.Transforms.eastNorthUpToFixedFrame(anchor));
+     const m=C.Transforms.eastNorthUpToFixedFrame(anchor);
+     render.setFrame(m);
      const bob=.05*sin(a.beat-.9)*(1-a.fold)+.022*a.rig.gait*sin(2*a.rig.stride);
-     rabbit(mesh,[0,0,bob],a.rig.yaw,a.beat,a.fold,a.bank,a.pitch,1,a.rig);
+     const tail=rabbit(mesh,[0,0,bob],a.rig.yaw,a.beat,a.fold,a.bank,a.pitch,1,a.rig);
+     const power=a.moving&&!a.walking?a.cloud:0;
+     if(power>.01)trail??=turboTrail(C,scene);
+     trail?.draw(world(m,tail),dt,power);
    }else{
      if(tool.id!=='flute'||tool.block||!hands||!frame){leave();return}
      const base=perchPoint(hands);
@@ -356,8 +314,7 @@ export function giyerno(C,scene,state,tool,ground){
    const pt=project(anchor);
    if(!pt)return;
    const w=scene.canvas.clientWidth,h=scene.canvas.clientHeight;
-   center.x=pt.x/w;center.y=1-pt.y/h;
-   span=.5/(Math.tan(cam.frustum.fovy*.5)*max(.5,V.distance(cam.positionWC,anchor)));
+   const span=.5/(Math.tan(cam.frustum.fovy*.5)*max(.5,V.distance(cam.positionWC,anchor)));
    screen={x:pt.x,y:pt.y,r:max(29,h*span*(a?1.15:.58))};
    if(!bar.hidden){
      bar.style.left=clamp(pt.x,68,w-68)+'px';
