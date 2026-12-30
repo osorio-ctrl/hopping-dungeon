@@ -1,3 +1,4 @@
+import {gustShader} from '../weather/gust-map.js';
 import {plantWind} from './wind.js';
 import {portalHeader} from '../caves/portal.js';
 import {apertureHeader} from '../mage/visibility.js';
@@ -17,6 +18,7 @@ in vec4 spray;
 in vec4 touchPoint;
 in vec3 leafTilt;
 uniform sampler2D localMap;
+${gustShader}
 ${plants}
 uniform vec2 airShift;
 uniform vec2 airWind;
@@ -50,21 +52,24 @@ void main(){
   if(fallen)p.xz=vec2(p.z,-p.x+.05+p.z*traits.w);
   mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
   p.xy=turn*p.xy;
-  if(!fallen&&!grove&&!detached){
+  if(!fallen&&!detached&&(!grove||gustActive>.5)){
     vec2 uv=.5+(root.xy-focus.xy+airShift)/${(side*spacing).toFixed(1)};
-    vec4 localAir=textureLod(localMap,uv,0.);
+    vec4 localAir=withGust(textureLod(localMap,uv,0.),root.xy-focus.xy+airShift);
     vec2 wind=(localAir.rg*255.-128.)/3.;
     // Continuous low frequency wind. Phase is fixed to the tree, never the camera.
     // The stem stays anchored. The crown and shoots take the pressure.
-    float load=localAir.a*p.z*p.z;
-    p.xy+=wind/max(4.,length(wind))*load*min(.48/size,.22);
-    p.z-=load*min(.14/size,.10);
-    wind=mix(airWind,wind,.12);
-    if(!swayPlant(p,part,angle,size,seconds,wind)){gl_Position=vec4(2.,2.,2.,1.);return;}
+    float load=localAir.a*max(0.,p.z)*max(0.,p.z);
+    float len=grove?traits.w:size;
+    p.xy+=wind/max(4.,length(wind))*load*min(2.8,.27*len)/size;
+    p.z-=load*min(.58/size,.14);
+    if(!grove){
+      wind=mix(airWind,wind,.12);
+      if(!swayPlant(p,part,angle,size,seconds,wind)){gl_Position=vec4(2.,2.,2.,1.);return;}
+    }
   }
   vec3 sun=sunWorld*mat3(czm_model);
   vec3 pos=root.xyz+p*size;pos.z+=traceGround.x;
-  if(grove)pos.z=root.z+point.z*traits.w*visibility;
+  if(grove)pos.z=root.z+p.z*traits.w*visibility;
   // Anchor the leaf pattern to the grove itself, independent of camera
   // movement and local-origin changes.
   canopyUV=vec3(0.);

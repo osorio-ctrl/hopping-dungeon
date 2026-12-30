@@ -1,5 +1,6 @@
 import {simulationThread} from './thread.js';
-import {atmosphere,patch,width,height,side,spacing} from './air.js';
+import {gustSide,gustStep} from './gust-map.js';
+import {atmosphere,patch,width,height,side,spacing,wingLayer} from './air.js';
 import {clamp,seed,wrap} from '../world.js';
 
 const $=id=>document.getElementById(id),rad=Math.PI/180;
@@ -39,6 +40,12 @@ export function weather(C,scene,mat,data,buffers,ground,query,affect){
   const model=atmosphere(buffers),local=patch(data,ground,affect),u=mat.uniforms;
   const globalMap=texture(C,scene.context,width,height,true),micro=texture(C,scene.context,side,side,false);
   u.airMap=globalMap.map;u.localMap=micro.map;
+  // Beyond the player weather grid, project only the wing pressure. No
+  // extra terrain queries or regional forecast updates for distant crowns.
+  const channel=()=>new Float32Array(gustSide*gustSide);
+  const wide={u:channel(),v:channel(),w:channel()};
+  const project=wingLayer(wide,local.offset,gustSide,gustStep);
+  let gust;
   const info={model,local,shift:new C.Cartesian2(),get threaded(){return !!worker;}};
   let pending;
   let layer=0,field='viento',open=false,dirty=true,last=0,nextLocal=0,nextWash=0,nextRead=0,seconds=0,elapsed=0;
@@ -95,14 +102,20 @@ export function weather(C,scene,mat,data,buffers,ground,query,affect){
     if(close){
       const refresh=t>=nextLocal||Math.hypot(...local.offset(lon,lat))>30;
       if(refresh){local.update(lon,lat,h,t,model,seconds);nextLocal=t+100}
-      const sources=scene.giantPrey?.wind?.sources;
+      const sources=scene.giantPrey?.wind?.active;
       if(refresh||t>=nextWash&&(sources?.length||local.cells.wash)){
         const changed=local.downwash(sources,refresh);
         if(refresh||changed)micro.update(local.cells,field,0);
+        if(sources?.length){
+          gust??=texture(C,scene.context,gustSide,gustSide,false);
+          project(sources,false);
+          gust.update(wide,'viento',0);
+          scene.gustMap=gust.map;
+        }else scene.gustMap=null;
         nextWash=t+30;
       }
       [east,north]=local.offset(lon,lat);
-    }else nextLocal=0;
+    }else {nextLocal=0;scene.gustMap=null}
     const air=close?local.at(east,north):base;
     state.air=air;
     // Only the regional wind drives the common offshore spectrum. Local

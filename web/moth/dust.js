@@ -1,3 +1,4 @@
+import {gustTravel} from './downwash.js';
 import {offset,point} from '../magic/coordinates.js';
 
 // Integrate density through each expanding ball in eye space. Sample noise
@@ -61,8 +62,26 @@ export function plume(paw,jump,t,seed=0,skirt=false){
   return {reach,radius,height};
 }
 
+// Reuse the rabbit's dense rising lobes and low skirt. Here they fan
+// away from each wing instead of expanding symmetrically around a foot.
+export function wingClouds(front,mobile,random=Math.random){
+  const {origin:q,base:h,power,dx,dy}=front;
+  const batch=[];
+  for(const skirt of [false,true]){
+    const n=skirt?(mobile?2:4):(mobile?3:5);
+    for(let i=0;i<n;i++){
+      const angle=((i+.5+(random()-.5)*.36)/n-.5)*(skirt?2.08:1.6);
+      const c=Math.cos(angle),s=Math.sin(angle);
+      batch.push({q,h,r:32+14*power,age:0,skirt,power,seed:random()*17,
+        x:dx*c-dy*s,y:dy*c+dx*s,life:(skirt?1.32:1.64)+random()*.22,
+        windX:0,windY:0,rise:0,goal:0,next:0});
+    }
+  }
+  return batch;
+}
+
 export function pawDust(C,scene,mobile,terrain){
-  const {context}=scene,cap=mobile?28:52,clouds=[];
+  const {context}=scene,pawCap=mobile?28:52,wingCap=mobile?20:36,cap=pawCap+wingCap,clouds=[],wings=[];
   const data=new Float32Array(cap*6*8);
   const buffer=C.Buffer.createVertexBuffer({context,typedArray:data,usage:C.BufferUsage.DYNAMIC_DRAW});
   const va=new C.VertexArray({context,attributes:[0,1].map(index=>({vertexBuffer:buffer,index,
@@ -95,27 +114,44 @@ export function pawDust(C,scene,mobile,terrain){
           life:(jump?6.8:4.9)*(skirt?.77:1)+Math.random()*.85,windX:0,windY:0});
       }
     }
-    if(clouds.length>cap)clouds.splice(0,clouds.length-cap);
+    if(clouds.length>pawCap)clouds.splice(0,clouds.length-pawCap);
+  }
+  function blow(front){
+    wings.push(...wingClouds(front,mobile));
+    if(wings.length>wingCap)wings.splice(0,wings.length-wingCap);
   }
   const corners=[-1,-1,1,-1,1,1,-1,-1,1,1,-1,1];
   function step(dt,p,beam){
     count=0;
-    for(let i=clouds.length-1;i>=0;i--)if((clouds[i].age+=dt)>=clouds[i].life)clouds.splice(i,1);
-    if(!clouds.length||p.range>3000)return;
+    for(const list of [clouds,wings]){
+      for(let i=list.length-1;i>=0;i--)if((list[i].age+=dt)>=list[i].life)list.splice(i,1);
+    }
+    if((!clouds.length&&!wings.length)||p.range>3000)return;
     light=Math.max(.08,Math.min(1,beam.w));
-    const {q,h}=clouds[0];
+    const {q,h}=clouds[0]??wings[0];
     const center=C.Cartesian3.fromDegrees(q.lon,q.lat,h,undefined,cmd.boundingVolume.center);
     C.Transforms.eastNorthUpToFixedFrame(center,C.Ellipsoid.WGS84,cmd.modelMatrix);
     cmd.boundingVolume.radius=0;
-    for(const b of clouds){
+    for(const list of [clouds,wings])for(const b of list){
       const [dx,dy]=offset(q,b.q),t=b.age/b.life,w=p.air;
-      const {reach,radius:r,height}=plume(b.r,b.jump,t,b.seed,b.skirt);
-      b.windX+=(w?.u||0)*dt;b.windY+=(w?.v||0)*dt;
-      const x=dx+b.x*reach+b.windX,y=dy+b.y*reach+b.windY;
-      const z=b.h-h+height+b.rise*(1-Math.exp(-5*t));
+      const shape=plume(b.r,b.jump,t,b.seed,b.skirt);
+      const {radius:r,height}=shape;
+      const reach=b.power?gustTravel(b.age,b.power)*(b.skirt?1.12:1):shape.reach;
+      b.windX+=(w?.ambientU??w?.u??0)*dt;b.windY+=(w?.ambientV??w?.v??0)*dt;
+      const east=b.x*reach+b.windX,north=b.y*reach+b.windY;
+      if(b.power){
+        if(b.age>=b.next){
+          const at=point(b.q,east,north),floor=terrain(at.lon,at.lat);
+          if(Number.isFinite(floor))b.goal=Math.max(0,floor)-b.h;
+          b.next=b.age+.08;
+        }
+        b.rise+=(b.goal-b.rise)*(1-Math.exp(-dt*17));
+      }
+      const x=dx+east,y=dy+north;
+      const z=b.h-h+height+b.rise*(b.power?1:1-Math.exp(-5*t));
       cmd.boundingVolume.radius=Math.max(cmd.boundingVolume.radius,Math.hypot(x,y,z)+2*r);
       for(let j=0;j<12;j+=2)data.set([x,y,z,r,corners[j],corners[j+1],t,b.seed],8*count++);
     }
   }
-  return {emit,step,get count(){return clouds.length}};
+  return {emit,blow,step,get count(){return clouds.length+wings.length},get wingCount(){return wings.length}};
 }

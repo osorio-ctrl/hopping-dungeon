@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mothWind,wingLoad} from '../web/moth/downwash.js';
+import {gustSide,gustStep} from '../web/weather/gust-map.js';
+import {wingClouds,plume} from '../web/moth/dust.js';
+import {mothWind,wingLoad,gustTravel} from '../web/moth/downwash.js';
 import {wingLayer,side} from '../web/weather/air.js';
 import {offset,point} from '../web/magic/coordinates.js';
 
@@ -59,4 +61,67 @@ test('wind cells recover their actual forecast after overlapping pulses and weat
   apply([],false);
   assert.equal(cells.u[center],3);assert.equal(cells.v[center],1);assert.equal(cells.w[center],.5);
   assert.equal(cells.wash,undefined);
+});
+
+const dry=()=>({h:20,wet:false});
+function pass(hz,land=dry,changes={}){
+  const a={...moth(),z:125,...changes},s=survey(),hits=[];
+  s.high=20;s.grid.fill(20);
+  const w=mothWind({},land,f=>hits.push({...f}));
+  for(let i=0;i<hz*4.3;i++){
+    a.clock=i/hz;
+    w.tick([{a,s}],origin,1/hz,view);
+  }
+  return hits;
+}
+test('dust emits once per wing per low downstroke and only above dry, loaded terrain',()=>{
+  for(const hz of [15,30,60,120]){
+    const hits=pass(hz);
+    assert.equal(hits.length,6);
+    assert.equal(hits.filter(f=>f.dx<0).length,3);
+    assert.equal(pass(hz,q=>({h:20,wet:q.lon<0})).length,3);
+    assert.equal(pass(hz,q=>({h:q.lon<0?1:20,wet:false}),{z:160}).length,3);
+    for(const patch of [{z:235},{air:0},{dead:true},{rabbit:true}])
+      assert.equal(pass(hz,dry,patch).length,0);
+    for(const land of [()=>undefined,()=>({h:0}),()=>({h:30,wet:true})])
+      assert.equal(pass(hz,land).length,0);
+  }
+});
+test('dense plumes rise above 100 m in a fast fan aligned with each gust',()=>{
+  const [left,right]=pass(60);
+  for(const f of [left,right])for(const mobile of [true,false]){
+    const clouds=wingClouds(f,mobile,()=>.5);
+    assert.equal(clouds.length,mobile?5:9);
+    for(const b of clouds){
+      assert.ok(b.x*f.dx+b.y*f.dy>.5);
+      assert.ok(b.life<2);
+      if(!b.skirt){
+        const p=plume(b.r,false,.4,b.seed);
+        assert.ok(p.height+.4*p.radius>100);
+      }
+    }
+    assert.ok(gustTravel(.5,f.power)>160);
+  }
+});
+test('a departing moth leaves a moving pressure front beyond the local grid which fades completely',()=>{
+  const w=mothWind({},dry),a={...moth(),clock:1.05,z:125},s=survey();
+  s.grid.fill(20);s.high=20;
+  w.tick([{a,s}],origin,.04,view);
+  assert.equal(w.fronts.length,2);
+  const grid=()=>new Float32Array(gustSide*gustSide);
+  const cells={u:grid(),v:grid(),w:grid()};
+  const apply=wingLayer(cells,(lon,lat)=>offset(origin,{lon,lat}),gustSide,gustStep);
+  const mid=(gustSide*gustSide-1)/2;
+  apply(w.active,false);
+  assert.equal(cells.wash[mid+26],0);
+  w.tick([],origin,.5,view);
+  apply(w.active,false);
+  assert.ok(cells.wash[mid+26]>.32&&cells.u[mid+26]>6);
+  assert.ok(cells.wash[mid-26]>.32&&cells.u[mid-26]<-6);
+  assert.equal(cells.wash[mid],0);
+  w.tick([],origin,.9,view);
+  apply(w.active,false);
+  assert.equal(w.active.length,0);
+  assert.equal(cells.wash,undefined);
+  assert.ok(cells.u.every(x=>x===0));
 });

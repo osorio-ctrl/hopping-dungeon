@@ -141,14 +141,14 @@ export function surfaceAir(a,lat,z,water,sx,sy,forest,gust){
 
 // Reuse the 5 m weather lattice and its terrain samples. Only visit cells
 // inside the two projected wings. Always start from the clean forecast.
-export function wingLayer(cells,offset){
+export function wingLayer(cells,offset,dimension=side,step=spacing){
   let base,cache,pressure;
-  const mid=(side-1)/2;
+  const mid=(dimension-1)/2,n=dimension*dimension;
   return (sources,refreshed)=>{
     if(!base&&!sources?.length)return false;
     if(!base){
-      base=cells.ambient=cache??={u:new Float32Array(side*side),v:new Float32Array(side*side),w:new Float32Array(side*side)};
-      cells.wash=pressure??=new Float32Array(side*side);
+      base=cells.ambient=cache??={u:new Float32Array(n),v:new Float32Array(n),w:new Float32Array(n)};
+      cells.wash=pressure??=new Float32Array(n);
       refreshed=true;
     }
     for(const key of ['u','v','w']){
@@ -157,22 +157,23 @@ export function wingLayer(cells,offset){
     }
     cells.wash.fill(0);
     if(!sources?.length){base=null;delete cells.wash;delete cells.ambient;return true}
-    for(const {q,radius,dx,dy,strength,floor} of sources){
+    for(const {q,radius,dx,dy,strength,floor,outward} of sources){
       const [cx,cy]=offset(q.lon,q.lat);
-      const left=Math.max(0,Math.ceil(mid+(cx-radius)/spacing));
-      const right=Math.min(side-1,Math.floor(mid+(cx+radius)/spacing));
-      const back=Math.max(0,Math.ceil(mid+(cy-radius)/spacing));
-      const front=Math.min(side-1,Math.floor(mid+(cy+radius)/spacing));
+      const left=Math.max(0,Math.ceil(mid+(cx-radius)/step));
+      const right=Math.min(dimension-1,Math.floor(mid+(cx+radius)/step));
+      const back=Math.max(0,Math.ceil(mid+(cy-radius)/step));
+      const front=Math.min(dimension-1,Math.floor(mid+(cy+radius)/step));
       for(let j=back;j<=front;j++)for(let i=left;i<=right;i++){
-        const x=((i-mid)*spacing-cx)/radius,y=((j-mid)*spacing-cy)/radius;
+        const x=((i-mid)*step-cx)/radius,y=((j-mid)*step-cy)/radius;
         const r2=x*x+y*y;
         if(r2>=1)continue;
-        const at=j*side+i;
-        const relief=Math.max(0,1-Math.abs(cells.z[at]-floor)/radius);
+        const at=j*dimension+i;
+        const relief=cells.z?Math.max(0,1-Math.abs(cells.z[at]-floor)/radius):1;
         const fade=clamp((mid-Math.max(Math.abs(i-mid),Math.abs(j-mid)))/3,0,1);
-        const load=strength*(1-r2)**2*relief*fade;
-        cells.u[at]+=load*(10*dx+18*x);
-        cells.v[at]+=load*(10*dy+18*y);
+        const load=strength*(outward?1-r2:(1-r2)**2)*relief*fade;
+        const drive=outward?27:10;
+        cells.u[at]+=load*(drive*dx+18*x);
+        cells.v[at]+=load*(drive*dy+18*y);
         cells.w[at]-=load*6;
         cells.wash[at]=Math.min(1,cells.wash[at]+load);
       }

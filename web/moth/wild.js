@@ -9,8 +9,9 @@ import {wildView} from './wild-view.js';
 import {clamp} from '../world.js';
 
 export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=terrain){
-  const contact=giantContact(terrain),wind=mothWind(scene);
+  const contact=giantContact(terrain);
   const dust=pawDust(C,scene,mobile,terrain);
+  const wind=mothWind(scene,land,dust.blow);
   const shock=tremors(field,scene,(q,r,jump,d)=>{
     if(d<r+180)flora.pulverize(q,r);
     const h=terrain(q.lon,q.lat);
@@ -58,10 +59,10 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     // Wait before seeding or moving herds so food() has a valid lookup.
     if(!flora.lookup)return;
     observer=p;
-    dust.step(dt,p,beam);
-    if(p.range>20500||Math.abs(p.lat)>73){view.tick([],beam);wind.sources.length=0;all=[];return}
-    if(!last||distance(last,p)>1800)load({lon:p.lon,lat:p.lat});
     if(scene.boss?.frozen)dt=0;
+    dust.step(dt,p,beam);
+    if(p.range>20500||Math.abs(p.lat)>73){view.tick([],beam);wind.clear();all=[];return}
+    if(!last||distance(last,p)>1800)load({lon:p.lon,lat:p.lat});
     elapsed+=dt;
     if(elapsed-saved>15){save();saved=elapsed}
     all=cells.flatMap(c=>c.animals);

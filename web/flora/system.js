@@ -1,3 +1,4 @@
+import {gustUniforms} from '../weather/gust-map.js';
 import {branchMotion} from './branches.js';
 import {forestCover} from './sight.js';
 import {brushMap,trunkRadius,enteringTrunk} from './contact.js';
@@ -62,7 +63,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   }
   const breeze=new C.Cartesian2(),branches=branchMotion();
   let bends=new Map();
-  const uniformMap={groveCover:()=>forest,...apertureMap(scene),...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
+  const uniformMap={...gustUniforms(scene),groveCover:()=>forest,...apertureMap(scene),...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
     visibility:()=>visibility,airWind:()=>breeze,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
   function batch(vertices,count,tree=true){

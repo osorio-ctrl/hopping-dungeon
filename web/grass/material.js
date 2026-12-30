@@ -1,3 +1,4 @@
+import {gustShader} from '../weather/gust-map.js';
 import {portalHeader} from '../caves/portal.js';
 import {brushingSource} from '../flora/contact.js';
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
@@ -21,6 +22,7 @@ uniform vec3 pool;
 uniform sampler2D currentMap;
 uniform vec2 airShift;
 uniform sampler2D localMap;
+${gustShader}
 ${plants}
 uniform float reach;
 uniform float growth;
@@ -69,7 +71,7 @@ void main(){
     *(1.-smoothstep(.85,.945,abs(up.z)));
   float t=seconds;
   vec2 localUV=.5+(grassRoot.xy-player.xy+airShift)/${(side*spacing).toFixed(1)};
-  vec4 localAir=textureLod(localMap,localUV,0.);
+  vec4 localAir=withGust(textureLod(localMap,localUV,0.),grassRoot.xy-player.xy+airShift);
   vec2 flow=(localAir.rg*255.-128.)*vec2(1.,-1.)/3.;
   flow=mix(flow,airWind*vec2(1.,-1.),.32*(1.-smoothstep(.15,.8,length(flow))));
   float breeze=sqrt(min(1.,length(flow)*.16));
@@ -82,7 +84,7 @@ void main(){
   float sway=sin(phase*1.25)*.11*breeze;
 
   vec2 bend=heading*breeze*(.28+.29*sin(phase)+.19*wind);
-  bend+=heading*localAir.a*.73;
+  bend+=heading*localAir.a*1.12;
   bend+=stemTilt*vec2(1.,-1.);
   float soaked=0.;
   if(pool.z>0.&&distanceXZ<70.){

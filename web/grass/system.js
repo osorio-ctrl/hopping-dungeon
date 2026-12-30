@@ -1,3 +1,4 @@
+import {gustUniforms} from '../weather/gust-map.js';
 import {shoots} from './shoots.js';
 import {bendGrass,uploadTilts,visitStems} from './contact.js';
 import {brushMap} from '../flora/contact.js';
@@ -105,7 +106,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     atlas.generateMipmap();
     material.uniforms.tuftAtlas=atlas;
     shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:attributes});
-    uniformMap={...shadeMap(material.uniforms),...plantUniforms(material.uniforms),airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
+    uniformMap={...gustUniforms(scene),...shadeMap(material.uniforms),...plantUniforms(material.uniforms),airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
       ...apertureMap(scene),...brushMap(scene),
       grassNoise:()=>wind,pool:()=>pool,currentMap:()=>current||context.defaultTexture,player:()=>player,viewPos:()=>view,
       sunWorld:()=>material.uniforms.sunWorld,
