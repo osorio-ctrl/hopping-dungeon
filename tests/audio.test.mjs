@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {catalog} from '../web/fauna/species.js';
 import {animal,profile} from '../web/audio/fauna.js';
+import {birdSamples} from '../web/audio/birds.js';
+import {soundFiles,credits} from '../scripts/audio-files.mjs';
 import {samples} from '../web/audio/bank.js';
 import {surface,nearestDoor,foley} from '../web/audio/world.js';
 import {X,Z} from '../web/leviatham/homes.js';
@@ -16,6 +18,28 @@ test('Each wildlife ID and each giant has audible output and a provenance label'
      assert.ok(Number.isFinite(f+to+d+w)&&f>0&&to>0&&d>0&&w>0);voiced++;
    }},s);
    assert.ok(voiced,s.id);
+ }
+});
+test('Live and spectral birds play only credited recordings at original speed',()=>{
+ const used=new Set();
+ for(const s of catalog.filter(s=>s.body==='bird'||s.body==='penguin')){
+   const {kind,birdSource,label}=profile(s);
+   assert.ok(birdSource&&label.includes(birdSource),s.id);
+   assert.ok(birdSamples[kind],s.id);
+   const own=birdSource===s.latin.split(' ').slice(0,2).join(' ');
+   assert.equal(label.includes('otra especie'),!own,s.id);
+   for(const ghost of [false,true]){
+     const calls=[];
+     animal({clip:(...args)=>calls.push(args)},s,.7,.3,ghost);
+     assert.deepEqual(calls,[[kind,.7,1,.3]],s.id);
+   }
+   used.add(kind);
+ }
+ assert.deepEqual(used,new Set(Object.keys(birdSamples)));
+ const files=soundFiles(true);
+ for(const name of Object.values(birdSamples).flat()){
+   assert.ok(files['audio/samples/'+name+'.ogg'].startsWith('data:audio/ogg;base64,T2dnUw'),name);
+   assert.ok(credits.includes(name+' · '),name);
  }
 });
 test('Every bank variant has an Ogg stream and no unreferenced samples',()=>{

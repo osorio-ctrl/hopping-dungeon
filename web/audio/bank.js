@@ -1,3 +1,4 @@
+import {birdSamples} from './birds.js';
 import {asset} from '../assets.js';
 // Shared by the game and the two bestiaries. No fetch before a gesture.
 const pair=key=>[1,2].map(i=>'default_'+key+'.'+i);
@@ -11,12 +12,11 @@ export const samples={
  bow:['bow_attack_01','bow_attack_02'],arrowWood:['arrow_wood_01'],arrowRock:['arrow_stone_01'],
  shield:['shield_metal_01'],block:['shield_wood_01'],open:['doors_door_open'],close:['doors_door_close'],
  leaves:['windleaves_10'],gust:['windgust_11'],crickets:['Crickets_At_NightCombo'],splash:['Splash'],
- owl:['horned_owl'],cardinal:['Best_Cardinal_Bird'],crow:['craw'],duck:['petz_ducky_quack'],
- jay:['bluejay'],robin:['robin2'],beluga:['animalworld_beluga','animalworld_beluga2'],seal:['animalworld_leopardseal'],
+ ...birdSamples,beluga:['animalworld_beluga','animalworld_beluga2'],seal:['animalworld_leopardseal'],
  pain:['male_death_31','male_death_07'],anger:['male_death_36'],sad:['male_death_56'],joy:['male_death_45']
 };
 const level={engine:.48,horn:.16,crash:.73,tyres:1.5,window:.79,grass:3.1,sand:.29,snow:.44,open:.28,close:.14,leaves:13,gust:.19,crickets:1.5,
- splash:1.35,stone:.82,chop:.59,leaf:1.5,water:.48,skin:.56,owl:2,seal:2,beluga:2.6,jay:.45};
+ splash:1.35,stone:.82,chop:.59,leaf:1.5,water:.48,skin:.56,seal:2,beluga:2.6};
 export const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 
 export function sampler(ctx,bus,noise,embedded){

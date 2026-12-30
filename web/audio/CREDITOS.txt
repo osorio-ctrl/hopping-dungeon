@@ -1,6 +1,6 @@
 HOPPING DUNGEON  /  Créditos de sonido
 
-Los Ogg se incluyen sin modificar. Durante la reproducción se ajustan tono, ganancia, duración, panorámica y filtros. Las adaptaciones de sonidos CC BY-SA conservan esa misma licencia. Las licencias de los medios se aplican a sus respectivos archivos.
+Salvo las aves del apartado 06, los Ogg se incluyen sin modificar. Durante la reproducción se ajustan tono, ganancia, duración, panorámica y filtros. Las adaptaciones de sonidos CC BY-SA conservan esa misma licencia. Las licencias de los medios se aplican a sus respectivos archivos.
 
 CC0 1.0     https://creativecommons.org/publicdomain/zero/1.0/
 CC BY 3.0   https://creativecommons.org/licenses/by/3.0/
@@ -37,18 +37,10 @@ actor/human/death · male_death_07, 31, 36, 45, 56. Los gestos de voz son fragme
 
 03   MinetestAmbience
 https://github.com/Neuromancer56/MinetestAmbience/tree/master/ambience/sounds
-Mike Koenig · CC BY 3.0 · horned_owl · http://soundbible.com/1851-Horned-Owl.html
 Mike Koenig · CC BY 3.0 · Crickets_At_NightCombo · http://soundbible.com/365-Crickets-At-Night.html y http://soundbible.com/951-Nightime.html
-PsychoBird · CC BY 3.0 · Best Cardinal Bird (Best_Cardinal_Bird) · http://soundbible.com/1515-Best-Cardinal-Bird.html
 BlastwaveFx.com · CC BY 3.0 · Splash · http://soundbible.com/546-Fish-Splashing.html
-UncleSigmund · CC0 · bluejay · https://freesound.org/people/UncleSigmund/sounds/42382/
-inchadney · CC BY · craw · https://freesound.org/people/inchadney/sounds/52450/
-reinsamba · CC BY · robin2 · https://freesound.org/people/reinsamba/sounds/32479/
-La relación de créditos de MinetestAmbience indica Attribution para las últimas dos tomas sin especificar la versión.
 
 04   Fauna y vehículos
-Alexander · CC BY 4.0 · petz_ducky_quack · http://www.orangefreesounds.com/duck-quack-sound/
-https://github.com/KaylebJay/petz-1/tree/master/petz/sounds
 Liil/Wilhelmine/Liil · animalworld_beluga, animalworld_beluga2, animalworld_leopardseal
 https://github.com/Skandarella/animalworld · Véase Animalworld-LICENSE.txt, incluida con el banco.
 Elkien3/cars · varios autores · CC0 · shortengine, tyresound, wind, horn, crash1
@@ -56,3 +48,84 @@ https://github.com/Elkien3/cars/blob/master/license.txt
 
 05   Diseño del juego
 La flauta, Giyerno, las criaturas gigantes, la espada en movimiento y las llamadas recreadas se sintetizan con Web Audio. El banco identifica las muestras de referencia compartidas. La fauna marina sin llamada propia comparte las burbujas del pulpo. Los ataques de fauna usan burbujas en agua y ruido filtrado de aire en tierra.
+
+06   Grabaciones de aves
+Fragmentos de campo o de aves en cautividad. Se recortaron, filtraron y nivelaron en mono con fundidos breves, en Ogg Vorbis a 24 kHz. Se conservan el tono y la velocidad. Cada fragmento conserva la licencia indicada. Los números de sonido identifican el archivo dentro de la observación en iNaturalist.
+CC BY 2.5   https://creativecommons.org/licenses/by/2.5/
+CC BY-SA 4.0   https://creativecommons.org/licenses/by-sa/4.0/
+CC BY 4.0 y CC0 1.0 figuran al inicio. Public domain indica dominio público.
+Los dos fragmentos vía birdwatch ya estaban recortados y normalizados en https://github.com/kgkgzrtk/birdwatch/tree/main/assets/birds
+El nombre del archivo indica la especie grabada. Las sustituciones se indican en el banco de sonidos y en web/audio/birds.js.
+
+bird_agapornis_roseicollis · Agapornis roseicollis · Damien Wallace · CC0 1.0 · https://www.inaturalist.org/observations/388386834 · sonido 2104927
+bird_aix_galericulata · Aix galericulata · Andrew Skotnicki · CC BY 4.0 · https://www.inaturalist.org/observations/338606706 · sonido 1766911
+bird_amazona_aestiva · Amazona aestiva · Tiago Lubiana · CC0 1.0 · https://www.inaturalist.org/observations/232968088 · sonido 1148804
+bird_anas_platyrhynchos · Anas platyrhynchos · andrew2285 · CC0 1.0 · https://www.inaturalist.org/observations/422471191 · sonido 2275395
+bird_anodorhynchus_hyacinthinus · Anodorhynchus hyacinthinus · Donald Davesne · CC BY 4.0 · https://www.inaturalist.org/observations/338709062 · sonido 1983935
+bird_aptenodytes_forsteri · Aptenodytes forsteri · steve b · CC0 1.0 · https://www.inaturalist.org/observations/200575498 · sonido 908837
+bird_aptenodytes_forsteri_2 · Aptenodytes forsteri · steve b · CC0 1.0 · https://www.inaturalist.org/observations/417326190 · sonido 2243250
+bird_aquila_chrysaetos · Aquila chrysaetos · LJ Moore-McClelland · CC BY 4.0 · https://www.inaturalist.org/observations/132349138 · sonido 526707
+bird_ara_ararauna · Ara ararauna · Fabrício Mil Homens Riella · CC BY 4.0 · https://www.inaturalist.org/observations/233375783 · sonido 1150798
+bird_ara_chloropterus · Ara chloropterus · Miguel A. Paixão · CC BY 4.0 · https://www.inaturalist.org/observations/333789966 · sonido 1734706
+bird_ara_glaucogularis · Ara glaucogularis · Karim Haddad · CC BY 4.0 · https://www.inaturalist.org/observations/321124789 · sonido 1668826
+bird_ara_macao · Ara macao · keesgroenendijk · CC BY 4.0 · https://www.inaturalist.org/observations/411846948 · sonido 2214653
+bird_ara_militaris · Ara militaris · Carlos Martínez · CC BY 4.0 · https://www.inaturalist.org/observations/292646477 · sonido 1541303
+bird_archilochus_colubris · Archilochus colubris · Kalvin Chan · CC0 1.0 · https://www.inaturalist.org/observations/242388122 · sonido 1203800
+bird_bubo_bubo · Bubo bubo · Mirko Tomasi · CC BY-SA 4.0 · https://commons.wikimedia.org/wiki/File:Bubo_bubo_-_Eurasian_Eagle-Owl_XC461330.mp3 · vía birdwatch
+bird_bubo_virginianus · Bubo virginianus · Ben · CC0 1.0 · https://www.inaturalist.org/observations/420962073 · sonido 2266450
+bird_cacatua_galerita · Cacatua galerita · L. Goslett · CC BY 4.0 · https://www.inaturalist.org/observations/419803225 · sonido 2258403
+bird_cacatua_leadbeateri · Cacatua leadbeateri · Thomas Mesaglio · CC BY 4.0 · https://www.inaturalist.org/observations/381592209 · sonido 2072933
+bird_cairina_moschata · Cairina moschata · Damien Wallace · CC0 1.0 · https://www.inaturalist.org/observations/334041671 · sonido 1736511
+bird_calypte_anna · Calypte anna · Evan Herman-Tran · CC BY 4.0 · https://www.inaturalist.org/observations/413012133 · sonido 2220637
+bird_campephilus_melanoleucos · Campephilus melanoleucos · Fundacion ProAves · CC BY-SA 4.0 · https://www.inaturalist.org/observations/360980563 · sonido 1946706
+bird_cathartes_aura · Cathartes aura · Michael Thaibinh · CC BY 4.0 · https://www.inaturalist.org/observations/220794507 · sonido 1079807
+bird_circaetus_gallicus · Circaetus gallicus · Yves Bas · CC BY 4.0 · https://www.inaturalist.org/observations/372865217 · sonido 2028532
+bird_clanga_clanga · Clanga clanga · Константин Селивёрстов · CC BY 4.0 · https://www.inaturalist.org/observations/312179736 · sonido 1628511
+bird_columba_livia · Columba livia · Leonardus Bakker · CC BY 4.0 · https://www.inaturalist.org/observations/411157892 · sonido 2210776
+bird_columba_palumbus · Columba palumbus · Bastian Egeter · CC0 1.0 · https://www.inaturalist.org/observations/404256804 · sonido 2177101
+bird_coragyps_atratus · Coragyps atratus · Lyndsey · CC BY 4.0 · https://www.inaturalist.org/observations/97787691 · sonido 314840
+bird_corvus_albicollis · Corvus albicollis · Shaun Swanepoel · CC BY 4.0 · https://www.inaturalist.org/observations/251687933 · sonido 1250808
+bird_corvus_albus · Corvus albus · i_c_riddell · CC BY 4.0 · https://www.inaturalist.org/observations/333824534 · sonido 1734902
+bird_corvus_corax · Corvus corax · Demian Hiß · CC BY 4.0 · https://www.inaturalist.org/observations/422265844 · sonido 2273663
+bird_corvus_coronoides · Corvus coronoides · smathichong · CC BY 4.0 · https://www.inaturalist.org/observations/421541156 · sonido 2269091
+bird_corvus_crassirostris · Corvus crassirostris · Sadu · CC BY 4.0 · https://www.inaturalist.org/observations/356459583 · sonido 1911913
+bird_corvus_cryptoleucus · Corvus cryptoleucus · Tero Linjama · CC BY 4.0 · https://www.inaturalist.org/observations/250139544 · sonido 1242796
+bird_cyclopsitta_diophthalma · Cyclopsitta diophthalma · Richard Littauer · CC BY 4.0 · https://www.inaturalist.org/observations/392842422 · sonido 2126622
+bird_ensifera_ensifera · Ensifera ensifera · Niels Krabbe · CC BY-SA 4.0 · https://commons.wikimedia.org/wiki/File:Ensifera_ensifera_-_Sword-billed_Hummingbird_XC250817.mp3
+bird_forpus_passerinus · Forpus passerinus · Henrry · CC BY 4.0 · https://www.inaturalist.org/observations/419698813 · sonido 2257724
+bird_fulmarus_glacialis · Fulmarus glacialis · Rose Dawson · CC BY 4.0 · https://www.inaturalist.org/observations/5017250 · sonido 9435
+bird_haliaeetus_leucocephalus · Haliaeetus leucocephalus · National Park Service · Public domain · https://commons.wikimedia.org/wiki/File:Bald_Eagle_Yellowstone_National_Park.ogg
+bird_icterus_icterus · Icterus icterus · Fox221 · CC BY-SA 4.0 · https://commons.wikimedia.org/wiki/File:Icterus_icterus_(turpial)_Audio.ogg
+bird_larus_dominicanus · Larus dominicanus · Andreas De Beer · CC BY 4.0 · https://www.inaturalist.org/observations/337203193 · sonido 1757143
+bird_loriculus_vernalis · Loriculus vernalis · Ashwin · CC BY 4.0 · https://www.inaturalist.org/observations/218051636 · sonido 1057411
+bird_melopsittacus_undulatus · Melopsittacus undulatus · Vincent Ayran · CC0 1.0 · https://www.inaturalist.org/observations/202014306 · sonido 925009
+bird_molothrus_bonariensis · Molothrus bonariensis · Otto Heringer · CC BY 4.0 · https://www.inaturalist.org/observations/382905571 · sonido 2078614
+bird_nymphicus_hollandicus · Nymphicus hollandicus · Sam Hambly · CC BY 4.0 · https://www.inaturalist.org/observations/193365977 · sonido 857379
+bird_oceanites_oceanicus · Oceanites oceanicus · steve b · CC0 1.0 · https://www.inaturalist.org/observations/417802539 · sonido 2245854
+bird_pandion_haliaetus · Pandion haliaetus · Ana Ka'ahanui · CC BY 4.0 · https://www.inaturalist.org/observations/397167309 · sonido 2146116
+bird_paroaria_coronata · Paroaria coronata · Joshua Smith · CC0 1.0 · https://www.inaturalist.org/observations/253970570 · sonido 1261448
+bird_passer_domesticus · Passer domesticus · Kristi Zoebelein · CC0 1.0 · https://www.inaturalist.org/observations/418404758 · sonido 2249043
+bird_patagioenas_fasciata · Patagioenas fasciata · Sol Matthew Pombuena · CC BY 4.0 · https://www.inaturalist.org/observations/231675900 · sonido 1143269
+bird_patagioenas_leucocephala · Patagioenas leucocephala · Adam Jackson · CC0 1.0 · https://www.inaturalist.org/observations/256462959 · sonido 1274238
+bird_patagioenas_picazuro · Patagioenas picazuro · Rogério Gribel · CC0 1.0 · https://www.inaturalist.org/observations/419846271 · sonido 2258770
+bird_phoebastria_nigripes · Phoebastria nigripes · Damien Wallace · CC0 1.0 · https://www.inaturalist.org/observations/262593831 · sonido 1312490
+bird_pionus_maximiliani · Pionus maximiliani · cactusauria · CC BY 4.0 · https://www.inaturalist.org/observations/259727031 · sonido 1293642
+bird_pitangus_sulphuratus · Pitangus sulphuratus · Rogério Gribel · CC0 1.0 · https://www.inaturalist.org/observations/419847229 · sonido 2258788
+bird_platycercus_eximius · Platycercus eximius · Awhesian · CC0 1.0 · https://www.inaturalist.org/observations/263545440 · sonido 1320336
+bird_poicephalus_senegalus · Poicephalus senegalus · Ben Costamagna · CC BY 4.0 · https://www.inaturalist.org/observations/197550293 · sonido 883627
+bird_progne_chalybea · Progne chalybea · Donají Graham · CC0 1.0 · https://www.inaturalist.org/observations/10204277 · sonido 82322
+bird_psittacula_eupatria · Psittacula eupatria · ahabo · CC0 1.0 · https://www.inaturalist.org/observations/414483207 · sonido 2227997
+bird_psittacula_krameri · Psittacula krameri · Erica Simonson · CC0 1.0 · https://www.inaturalist.org/observations/420272917 · sonido 2261767
+bird_psittacus_erithacus · Psittacus erithacus · Gannu03 · CC BY-SA 4.0 · https://www.inaturalist.org/observations/194700402 · sonido 868251
+bird_pygoscelis_adeliae · Pygoscelis adeliae · steve b · CC0 1.0 · https://www.inaturalist.org/observations/107788518 · sonido 364474
+bird_ramphastos_toco · Ramphastos toco · preinzi · CC0 1.0 · https://www.inaturalist.org/observations/103837635 · sonido 341156
+bird_spheniscus_demersus · Spheniscus demersus · Ryan van Huyssteen · CC BY 4.0 · https://www.inaturalist.org/observations/378392423 · sonido 2057973
+bird_stephanoaetus_coronatus · Stephanoaetus coronatus · galpinmd · CC0 1.0 · https://www.inaturalist.org/observations/375562946 · sonido 2043914
+bird_sterna_paradisaea · Sterna paradisaea · Pieter Huybrechts · CC0 1.0 · https://www.inaturalist.org/observations/231149062 · sonido 1141092
+bird_strix_aluco · Strix aluco · Gerhard Josip Majewski · CC0 1.0 · https://www.inaturalist.org/observations/422332760 · sonido 2274156
+bird_thalassarche_cauta · Thalassarche cauta · Richard Littauer · CC BY 4.0 · https://www.inaturalist.org/observations/267397509 · sonido 1352334
+bird_trichoglossus_moluccanus · Trichoglossus moluccanus · Sid Miller · CC BY 4.0 · https://www.inaturalist.org/observations/422597722 · sonido 2276398
+bird_tyrannus_savana · Tyrannus savana · Pablo H Capovilla · CC BY 4.0 · https://www.inaturalist.org/observations/187101592 · sonido 828739
+bird_tyto_alba · Tyto alba · i_c_riddell · CC BY 4.0 · https://www.inaturalist.org/observations/420572459 · sonido 2263544
+bird_vanellus_chilensis · Vanellus chilensis · Joaquín Krasuk · CC BY 4.0 · https://www.inaturalist.org/observations/392264868 · sonido 2123823
+bird_zenaida_macroura · Zenaida macroura · Francis C, Ortega C, Cruz A · CC BY 2.5 · https://commons.wikimedia.org/wiki/File:Zenaida_macroura_vocalizations_-_pone.0027052.s009.oga · vía birdwatch
