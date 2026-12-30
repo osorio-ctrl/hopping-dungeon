@@ -269,6 +269,21 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     }
     return false;
   }
+  // Use the same persistent tree IDs as cutting. A paw pulverizes the
+  // whole trunk, without spawning hundreds of rigid logs at the same time.
+  function pulverize(q,r){
+    const hit=[];
+    for(const t of trunks){
+      if(distance(t,q)>r+t.radius||!t.id||cuts.remaining(t.id)===0)continue;
+      hit.push(t.id);
+      if(pieces.has(t.id)){freePart(t.id);edits.save(t.id,null)}
+      stumps.delete(t.id);pendingCuts.delete(t.id);
+      if(hit.length<=5)splinters(scene,{...t,z:t.z+.4},true,5);
+    }
+    cuts.crush(hit);
+    if(hit.length&&current)current.rootsReady=false;
+    return hit.length;
+  }
   function refreshRoots(){
     if(current.rootsReady&&terrainRevision===field.revision)return;
     current.rootsReady=true;
@@ -518,5 +533,5 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     bends=branches(enabled?paths:[],(q,r)=>nearbyPlants(q,r,leafBins),dt);
     info.bending=bends.size;
   }
-  return {ready,tick,react,updateCover,info,trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:(q,r)=>plants.filter(a=>Math.abs(a.lat-q.lat)*111195<=a.reach+r&&distance(a,q)<=a.reach+r),lighting:light.uniforms,get lookup(){return lookup;}};
+  return {ready,tick,react,pulverize,updateCover,info,trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:(q,r)=>plants.filter(a=>Math.abs(a.lat-q.lat)*111195<=a.reach+r&&distance(a,q)<=a.reach+r),lighting:light.uniforms,get lookup(){return lookup;}};
 }

@@ -10,7 +10,9 @@ const vs=`
 in vec3 corner, face, startPos, startA, startB, startC, endPos, endA, endB, endC;
 in vec4 pigment;
 uniform float tween,scaleMetres,bank;
-uniform vec2 bearing;
+uniform vec2 bearing,grade;
+uniform vec3 detailOrigin,detailHeights[17];
+float detailAt(int i){return detailHeights[i/3][i%3];}
 uniform vec3 footprint, heights[27];
 out vec3 surfaceNormal;
 flat out float fine;
@@ -20,7 +22,15 @@ float sampleFloor(vec2 q){
   ivec2 ij=ivec2(uv);
   int j=ij.x+9*ij.y;
   vec2 f=fract(uv);
-  return mix(mix(groundAt(j),groundAt(j+1),f.x),mix(groundAt(j+9),groundAt(j+10),f.x),f.y);
+  float coarse=mix(mix(groundAt(j),groundAt(j+1),f.x),mix(groundAt(j+9),groundAt(j+10),f.x),f.y);
+  if(detailOrigin.z<=0.)return coarse;
+  vec2 local=(q+footprint.xy-detailOrigin.xy)/detailOrigin.z;
+  float edge=max(abs(local.x),abs(local.y));
+  if(edge>=3.)return coarse;
+  ij=ivec2(local+3.);
+  j=ij.x+7*ij.y;f=fract(local+3.);
+  float h=mix(mix(detailAt(j),detailAt(j+1),f.x),mix(detailAt(j+7),detailAt(j+8),f.x),f.y);
+  return mix(h,coarse,smoothstep(2.,3.,edge));
 }
 #define origin mix(startPos,endPos,tween)
 #define a mix(startA,endA,tween)
@@ -34,8 +44,8 @@ float sampleFloor(vec2 q){
   float contactHeight=mix(-13.,0.,isRabbit);
   float weight=(1.-smoothstep(contactHeight,contactHeight+13.,p.y))*(1.-flight);
   float support=sampleFloor(local.xy);
-  local.z=max(support,local.z+weight*(support-contactHeight*scaleMetres));
-  surfaceNormal=mat3(czm_model)*vec3(yaw*n.xz,n.y);
+  local.z=max(support,local.z+mix(dot(grade,local.xy),support-contactHeight*scaleMetres,weight));
+  surfaceNormal=mat3(czm_model)*vec3(yaw*n.xz-grade*n.y,n.y);
   color=ao*pigment.rgb;
   fine=(id==3||id==7)?1.:0.;
   gl_Position=czm_modelViewProjection*vec4(local,1.);
@@ -126,6 +136,7 @@ export function wildView(C,scene,mobile){
     const spine=new Steering();spine.yaws.fill(a.heading);spine.rebuild();
     const u={floorY:-100,wallZ:120,perched:0,habit:new V(),frames:vectors(28),sleep:0,isRabbit:+a.rabbit,
       clock:0,flight:0,fold:0,pitch:0,breath:0,openPose:0,tween:0,bank:0,scaleMetres:1,
+      grade:new C.Cartesian2(),detailOrigin:new V(),detailHeights:vectors(17),
       bearing:new C.Cartesian2(),footprint:new V(),heights:vectors(27),coverage:new C.Cartesian2()};
     const uniformMap=Object.fromEntries(Object.keys(u).map(key=>[key,()=>u[key]]));
     uniformMap.lightDir=()=>light;
@@ -149,6 +160,8 @@ export function wildView(C,scene,mobile){
       const v=live.get(a.id)||start(a),{u,spine,back}=v;
       const dt=clamp(a.clock-v.last,0,.25);v.last=a.clock;
       spine.step(dt,a.heading);
+      spine.links[2]+=a.glance||0;
+      spine.links[5]+=(a.glance||0)*.36;
       const k=u.scaleMetres=size(a);
       const p=V.fromDegrees(a.lon,a.lat,a.z,undefined,v.bounds.center);
       v.bounds.radius=(a.rabbit?91:115)*k;
@@ -169,6 +182,14 @@ export function wildView(C,scene,mobile){
       const offset=delta(s,a);
       V.fromElements(offset.dx,offset.dy,s.r,u.footprint);
       for(let i=0;i<27;i++)V.fromElements(s.grid[3*i]-a.z,s.grid[3*i+1]-a.z,s.grid[3*i+2]-a.z,u.heights[i]);
+      C.Cartesian2.fromElements(a.east||0,a.north||0,u.grade);
+      const fine=s.fine;
+      u.detailOrigin.z=0;
+      if(fine){
+        V.fromElements(fine.dx,fine.dy,fine.step,u.detailOrigin);
+        const g=fine.grid;
+        for(let j=0;j<17;j++)V.fromElements(g[3*j]-a.z,g[3*j+1]-a.z,g[3*j+2]-a.z,u.detailHeights[j]);
+      }
       u.clock=a.clock;
       if(!a.rabbit){
         const {idle,habit,breath}=poseState(a);
@@ -176,7 +197,7 @@ export function wildView(C,scene,mobile){
         u.bank=-a.turn*.62*a.air;u.breath=breath;
         u.pitch=Math.atan2(a.vz||0,170)*a.air;
         V.fromArray(habit,0,u.habit);
-        const frames=v.frames=back.step(dt,a.clock,{spine,air:a.air,pitch:u.pitch,lean:u.bank},false,u.sleep);
+        const frames=v.frames=back.step(dt,a.clock,{spine,air:a.air,pitch:u.pitch,lean:u.bank},a.mode==='walk'&&a.air<.05,u.sleep);
         for(let i=0;i<28;i++)V.fromArray(frames,3*i,u.frames[i]);
       }
       v.opacity=Math.min(1,v.opacity+dt*.58);

@@ -46,7 +46,7 @@ export function moveBird(a,s,dt,air,goal,action,g,home){
    a.airTime=0;a.afloat=water;a.dry=!water;
    a.alt=0;a.pitch=0;a.airspeed=0;a.flight='folded';
    if(sleep){a.action=action;a.turn=a.speed=0;return [0,0]}
-   const move=flee||feedingGround||s.habit!=='hover'&&!s.owl&&(duck&&sin(t*.66)>-.3||!duck&&sin(t*1.55+r)>.48);
+   const move=action!=='observar'&&(action==='acercarse'||flee||feedingGround||s.habit!=='hover'&&!s.owl&&(duck&&sin(t*.66)>-.3||!duck&&sin(t*1.55+r)>.48));
    const rate=gait(s)*(flee?2.5:move?(feedingGround?.48:1):0);
    const speed=water&&duck&&move?.58*(flee?2:1):rate;
    const turn=arc(goal-a.heading);
@@ -56,7 +56,7 @@ export function moveBird(a,s,dt,air,goal,action,g,home){
    const east=sin(a.heading)*speed+(air?.u||0)*drift;
    const north=cos(a.heading)*speed+(air?.v||0)*drift;
    a.speed=Math.hypot(east,north);
-   a.action=flee?'huida':feedingGround?(s.habit==='tap'?'picoteo':feedingStyle[s.habit]??'alimentación'):water?(move?'remo':'flotación'):
+   a.action=action==='observar'||action==='acercarse'?action:flee?'huida':feedingGround?(s.habit==='tap'?'picoteo':feedingStyle[s.habit]??'alimentación'):water?(move?'remo':'flotación'):
      !move?'reposo':s.habit==='hop'||s.habit==='seed'?'saltos':s.id==='runner'?'carrera':'marcha';
    a.biting||=feedingGround;
    if(s.habit==='scoop'&&water&&feedingGround)a.heading+=dt*.45*sin(t*2);

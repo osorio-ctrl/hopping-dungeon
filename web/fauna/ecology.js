@@ -1,3 +1,4 @@
+import {notice} from './attention.js';
 import {preyMobility} from './contact.js';
 import {preyStrike,attackStep} from './attacks.js';
 import {damage,contact,mend,mobility} from '../combat/injury.js';
@@ -304,13 +305,13 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     const colony=s.body==='siphon',vampire=s.body==='vampire';
     const passive=colony||vampire||s.body==='star'||s.body==='jelly'||s.body==='slug'&&s.id!=='dancer';
     const radius=clamp(s.size*.55,.04,4),pace=s.pace??baseSpeed[s.id]??clamp(s.size*1.25,.38,4);
-    const fear=4;
     let arrival=Infinity,action='explorar',heading=a.heading,v=pace,alt=0;
     const mother=juvenile&&byId.get(a.mother);
     const hunting=!juvenile&&!player.dead&&player.body?.swimming&&!player.free&&!player.map&&
       ['orca','great-white-shark','hammerhead-shark'].includes(s.id)&&distance(a,player)<16&&
       (a.energy<.57||a.panic>0||distance(a,player)<s.size*1.25);
-    const flee=distance(a,player)<fear&&Math.abs((a.alt||0)+(player.body?.depth||0))<8;
+    const encounter=(!passive||vampire)&&notice(a,s,player,dt,ground);
+    const flee=encounter?.kind==='huida';
     const reach=b=>Math.max(radius*1.15,(s.size+(species[b.kind]?.size??0))*.52+.095);
     const approach=(b,l,stop,fast=1)=>{
       if(l>stop){
@@ -387,7 +388,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     }else if(a.panic>0){
       a.panic-=dt;action='huida';heading=a.escape;v=pace*2.8;
     }else if(flee||danger){
-      action='huida';heading=flee?toward(player,a):toward(a,danger)+Math.PI;
+      action='huida';heading=flee?encounter.bearing:toward(a,danger)+Math.PI;
       v=pace*2.1;
     }else if(mother&&!mother.dead&&distance(a,mother)>radius*3+1){
       action='seguir madre';approach(mother,distance(a,mother),radius*2,1.42);
@@ -483,6 +484,13 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     if(a.haulout&&a.energy>=.58&&(shore?.water||distance(a,a.home)>=4)&&action==='explorar'){
       heading=toward(a,a.home);action='volver a la colonia';
     }
+    const attending=encounter&&!flee&&!care&&!plan&&!a.attack&&a.energy>.34&&
+      (action==='explorar'||action.startsWith('migraci')||action.startsWith('alimentaci')&&a.energy>.5);
+    if(attending){
+      action=encounter.kind;heading=encounter.bearing;a.biting=false;
+      if(action==='acercarse')approach(player,encounter.d,encounter.stop,.68);
+      else v=0;
+    }
     if(action!=='cortejo')a.court=0;
     // A migrating group holds formation. Follow the closest group's course
     // and maintain personal space without orbiting a fixed waypoint.
@@ -497,7 +505,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
       let goal=Math.atan2(Math.sin(heading)+avoidX,Math.cos(heading)+avoidY);
       const home=row.d>250?Math.atan2(-x,-y):null;
       const order=formation.get(a);
-      const follow=!care&&order&&action!=='huida'&&action!=='caza'&&!a.attack;
+      const follow=!attending&&!care&&order&&action!=='huida'&&action!=='caza'&&!a.attack;
       if(follow){
         goal=order.heading;
         if(order.far&&!s.grounded){a.restTime=0;action='reagruparse'}
@@ -508,7 +516,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
         a.siteWait=0;
       }
       if(care?.away){a.site=null;a.perched=false;a.restTime=0;a.siteWait=2}
-      const site=approachSite(a,s,shore,dt,row.d<78?plants:null,action);
+      const site=approachSite(a,s,shore,dt,row.d<78?plants:null,action,attending?heading:null);
       const chase=action==='caza'&&hatchling&&s.id==='kelp-gull';
       const [east,north]=site??moveBird(a,s,dt,air,goal,chase?'picado':action,shore,care||chase?goal:home);
       if(chase){a.alt=Math.max(.09,a.alt-dt*s.pace*.48);a.action='picado'}

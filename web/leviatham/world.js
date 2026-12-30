@@ -299,7 +299,7 @@ export function worldBoss(C,scene,water,env){
  const centres=vectors(),tangents=vectors(),dorsals=vectors();
  const localSpine=new Float32Array(count*16);
  let drawFluid=false,observer,boardingPoint,delta=0;
- let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
+ let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0,attention=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
  let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
  function attach(spine,p){
@@ -532,7 +532,14 @@ export function worldBoss(C,scene,water,env){
          boss.approach=local;
        }
      }
-     gazeAt(wave,observer,offsets,wasVisible?dt:Infinity);
+     // Keep collision coordinates untouched while the eyes alternate
+     // between the traveller and a neutral gaze during migration.
+     const present=player&&!player.dead&&!player.map&&!player.free&&!player.scout&&
+       Math.hypot(target.x,target.y,target.z)<15500;
+     attention=present?(attention+dt)%11:0;
+     if(!player||present&&(active||attention<4.7||attention>6.1&&attention<7.4))
+       gazeAt(wave,observer,offsets,wasVisible?dt:Infinity);
+     else for(let i=0;i<4;i++)offsets[i]*=Math.exp(-dt*3.3);
      // Boarding holds the fade even when zoomed out. Also check the actual
      // camera and player against the moving water when nobody is aboard.
      if(rider)boardingPoint=rider;

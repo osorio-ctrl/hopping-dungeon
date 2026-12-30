@@ -62,7 +62,7 @@ export function behavior(mode,t,sim){
  const flip=Math.floor(t/4.8)%2?-1:1;
  const gnaw=t*19+.48*Math.sin(t*3);
  const lean=push*4-land*4-2*eat+3*wash;
- const head=[flip*scratch*2.35,bob+19+lean-5.1*eat-4.5*sleep-2.6*scratch+wash*(.39*Math.sin(7.6*t)-3.35),17+3*push+2*eat+1.3*sleep-5.4*scratch-4.6*wash];
+ const head=[flip*scratch*2.35,bob+19+lean-6.25*eat-4.5*sleep-2.6*scratch+wash*(.39*Math.sin(7.6*t)-3.35),17+3*push+2*eat+1.3*sleep-5.4*scratch-4.6*wash];
  const toe=(s,back)=>{
    const side=back?10:6;
    const p=cycle(phase+(back?.54:0)+(s>0?.5:0));

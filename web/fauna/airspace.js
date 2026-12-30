@@ -56,7 +56,7 @@ function findSite(a,s,plants){
   return best;
 }
 
-export function approachSite(a,s,g,dt,plants,action){
+export function approachSite(a,s,g,dt,plants,action,look=null){
   if(s.habit==='hover')a.searchFlowers=!!plants;
   if(!g||(!a.site?.nest&&(!plants||s.grounded||s.surface!==false))||action==='huida'||a.attack||a.panic>0){
     if(a.site){a.site=null;a.perched=false;a.restTime=0}
@@ -79,7 +79,7 @@ export function approachSite(a,s,g,dt,plants,action){
   }
   if(p.age>=(p.check||0))p.check=p.age+.65;
   const dz=p.z-g.h-a.alt,drift=r>.04?atan2(x,y):p.face;
-  const error=arc(drift-a.heading);
+  const error=arc((p.rest!=null&&look!=null?look:drift)-a.heading);
   a.turn+=(bound(error*1.6,1)-a.turn)*(1-exp(-dt*6));
   a.heading+=bound(error,(p.nectar?4.8:2.4)*dt);
   a.afloat=false;a.airTime=0;a.restTime=0;
@@ -87,7 +87,7 @@ export function approachSite(a,s,g,dt,plants,action){
   if(p.rest!=null||r<reach&&abs(dz)<.17){
     p.rest=(p.rest??(p.nectar?1.3:p.bark?5:4+4*a.variation))-dt;
     a.perched=a.dry=!p.nectar;a.speed=a.airspeed=0;a.turn*=exp(-dt*8);
-    a.heading+=arc(p.face-a.heading)*(1-exp(-dt*5));
+    a.heading+=arc((look??p.face)-a.heading)*(1-exp(-dt*(look==null?5:2)));
     a.pitch*=exp(-dt*6);a.alt=p.z-g.h;a.flight=p.nectar?'flap':'folded';
     a.action=p.nectar?'libando':p.bark?'tamborileo':'posado en la copa';
     a.biting=p.nectar||p.bark&&sin(p.age*5)>-.28;

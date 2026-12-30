@@ -97,7 +97,7 @@ export function makeRabbit(k,t,m,inspect=false){
    for(let i=-1;i<=1;i++)oval(at(fore,hand,i*1.54,-.42,3),[.97,1.24,1.44],C[3],hand,.65,8);
    finish(1);
  }
- const hb=axes(.16*scratch*flip+.03*sin(t*1.6),.27*eat+.13*sleep-.11*push+.13*land);
+ const hb=axes(.16*scratch*flip+.03*sin(t*1.6),.48*eat+.13*sleep-.11*push+.13*land);
  const face=(x,y,z)=>at(H,hb,x,y,z);
  const col=(v,w)=>v<-.37?C[3]:v<-.16?C[4]:C[2];
  oval(H,[11.65,10.8,11.1],col,hb,.87);

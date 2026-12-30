@@ -3,13 +3,19 @@ export function harvestLog(name){
  const key='hd.harvest.v1.'+name;
  let marks=new Map();
  try{marks=new Map(JSON.parse(localStorage.getItem(key)||'[]'))}catch{}
- return {remaining:id=>marks.get(id)??1,cut(id,damage){
+ function mark(id,damage){
    const rest=Math.max(0,(marks.get(id)??1)-damage);
    marks.set(id,rest);
    if(marks.size>4096)marks.delete(marks.keys().next().value);
-   try{localStorage.setItem(key,JSON.stringify([...marks]))}catch{}
    return rest;
- }};
+ }
+ function save(){
+   try{localStorage.setItem(key,JSON.stringify([...marks]))}catch{}
+ }
+ return {remaining:id=>marks.get(id)??1,
+   cut(id,damage){const rest=mark(id,damage);save();return rest},
+   crush(ids){if(ids.length){for(const id of ids)mark(id,1);save()}}
+ };
 }
 export function splinters(scene,q,wood,count){
  for(let n=0;n<count;n++){

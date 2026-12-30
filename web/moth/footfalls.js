@@ -18,20 +18,23 @@ export function pawEvents(a,previous){
   }
   return out;
 }
-export function tremors(field,scene){
+export function tremors(field,scene,impact){
   const last=new WeakMap();
   let power=0,clock=0;
   function tick(list,player,dt){
-    clock+=dt;power*=Math.exp(-dt*6.8);
+    clock+=dt;power*=Math.exp(-dt*5.6);
     for(const a of list){
       if(!a.rabbit)continue;
       const prior=last.get(a);
       last.set(a,{phase:a.phase,leap:a.leap});
-      if(!dt||!prior||Math.abs(a.lat-player.lat)*111195>1200||(!a.leap&&a.phase===prior.phase))continue;
+      if(!dt||!prior||Math.abs(a.lat-player.lat)*111195>2400||(!a.leap&&a.phase===prior.phase))continue;
       for(const {q,jump,r,angle} of pawEvents(a,prior)){
         const d=Math.hypot(...offset(player,q));
-        const gain=Math.max(0,1-d/(r*(jump?11:6)));
-        power=Math.max(power,gain*gain*(jump?.115:.032));
+        if(d<1900)impact?.(q,r,jump,d);
+        const range=Math.hypot(d,Number.isFinite(player.walkZ-a.z)?player.walkZ-a.z:0);
+        const gain=Math.max(0,1-range/(r*(jump?18:12)));
+        if(!player.free&&!player.map&&!player.scout&&!player.deck)
+          power=Math.max(power,gain*gain*(3-2*gain)*(jump?.185:.075));
         if(jump&&d<r+220){
           field.stomp(q,r,angle);
           if(d<r+65)scene.foley?.('stone',1.25,0,{...q,z:a.z});

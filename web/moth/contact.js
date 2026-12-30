@@ -39,7 +39,8 @@ export function contactPatch(v,a,player,survey){
         const dx=(X*C+Z*S)*k,dy=(Z*C-X*S)*k;
         const ground=height(dx,dy),foot=a.rabbit?0:-13;
         const f=clamp((Y-foot)/13,0,1),w=(1-f*f*(3-2*f))*(1-u.flight);
-        const z=max(ground,a.z+Y*k+w*(ground-a.z-foot*k));
+        const tilt=(a.east||0)*dx+(a.north||0)*dy;
+        const z=max(ground,a.z+Y*k+(1-w)*tilt+w*(ground-a.z-foot*k));
         left=min(left,X*k);right=max(right,X*k);back=min(back,Z*k);front=max(front,Z*k);
         lo=min(lo,z);hi=max(hi,z);
       }

@@ -209,7 +209,7 @@ async function boot(){
   const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains,field,runoff);
   grass.ready.catch(failure);
   const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains,field);
-  const giants=scene.giantPrey=giantPrey(C,scene,mobile,residentHeight,lakes,flora,scree,field);
+  const giants=scene.giantPrey=giantPrey(C,scene,mobile,residentHeight,lakes,flora,scree,field,ground);
   const shadows=characterShadow(C,scene,mat.uniforms,flora.lighting);
   flora.ready.catch(e=>console.warn('Atlas botánico',e));
   installGuide(help,flora.info);
@@ -1044,7 +1044,7 @@ async function boot(){
     scene.wingWind.begin(boss.frozen?0:dt);
     if(!ready||state.deck){field.dens.clear();fauna.hideNests()}
     const animalsReady=ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
-    if(ready)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state);
+    if(ready)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],playing&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // Keep the player's floor if the scout or DEV camera evicts the local tile.

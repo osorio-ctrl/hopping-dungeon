@@ -20,7 +20,7 @@ export function animate(a,rig){
       leap:a.leap,speed:mode?0:a.speed,spine:{links:a.links}});
     return makeRabbit(a.variant,a.clock,motion).model;
   }
-  const body=[0,13,0],cast=(p,v,max)=>{
+  const body=[0,13,16*a.phase],cast=(p,v,max)=>{
     if(v[1]>=0)return;
     const d=-p[1]/v[1];
     if(d>=0&&d<=max)return {point:plus(p,v,d),n:[0,1,0]};
