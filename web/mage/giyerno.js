@@ -262,6 +262,12 @@ export function giyerno(C,scene,state,tool,ground){
    const tips=[];
    render.setFrame(m);
    const tail=rabbit(mesh,loc,rig.yaw,beat,fold,bank,pitch,1,rig,tips);
+   const stroke=Math.floor((beat+PI-.46)/(2*PI));
+   if(stroke>rig.soundStroke&&!walking&&fold<.8){
+     const q=C.Cartographic.fromCartesian(world(m,loc));
+     scene.foley?.('flap',(1-fold)**2,0,{lon:q.longitude*180/PI,lat:q.latitude*180/PI,z:q.height});
+   }
+   rig.soundStroke=stroke;
    scene.wingWind?.emit(rig,m,tips,forward(rig.yaw,pitch),3.2,walking?0:1-fold);
    return tail;
  }
@@ -269,7 +275,6 @@ export function giyerno(C,scene,state,tool,ground){
  const update=mode=>{
    if(mode==='coming')scene.foley?.('flute');
    if(mode==='perched')scene.foley?.('pet');
-   if(mode==='launch'||mode==='released')scene.foley?.('wings');
    phase=mode;age=0;state.companion=mode==='away'?null:{perched:mode==='perched'}};
  function leave(){
    if(state.scout)release={...state.scout};

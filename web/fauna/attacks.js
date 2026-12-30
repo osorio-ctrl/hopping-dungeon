@@ -84,7 +84,11 @@ export function threaten(a,s,player,dt,ready,d,reach,bearing,impact,posed=false)
  const at=posed?touch(a,player,p):null;
  if(posed&&!at)return;
  p.resolved=true;
- if(guarded(player,bearing)){player.parry=.21;return}
+ if(guarded(player,bearing)){
+   const angle=bearing-(player.bearing??player.follow?.heading??player.heading)+(player.tool.guardAngle||0);
+   player.parryForce=Math.min(1.55,.45+.28*Math.sqrt(s.size||1)+.4*cos(angle)+.18*p.index);
+   player.parry=.21;return;
+ }
  if(posed&&p.index&&['vampire','octopus','jelly','siphon'].includes(s.body))latch(player,a,p);
  impact(p.index,at);
 }

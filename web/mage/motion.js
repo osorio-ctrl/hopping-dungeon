@@ -156,6 +156,7 @@ export function advance(body,place,input,dt,sample){
           body.depth=Math.max(0,-body.lift);
         }
         const impact=-body.vy;
+        body.landing={speed:Math.max(0,impact)};
         body.lift=body.vy=0;body.autoJump=false;
         if(!floor.water&&impact>=15.5&&knockdown(body,[0,0,0],impact))return travelled>0;
       }

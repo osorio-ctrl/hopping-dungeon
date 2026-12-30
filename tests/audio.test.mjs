@@ -75,6 +75,6 @@ test('No phantom strides while airborne, stationary or in the menu',()=>{
      shore:{shoreDistance:()=>120},waterState:{at:()=>null},scree:{bodies:[]},boss:{}};
    const run=()=>{for(let i=0;i<20;i++){ctx.currentTime+=.09;audio.tick(world,0,1,false)}};
    run();state.body.speed=4;state.body.lift=1;run();world.paused=true;state.body.lift=0;run();
-   assert.equal(count,0);world.paused=false;run();assert.equal(count,2);
+   assert.equal(count,0);world.paused=false;run();assert.equal(count,0,'no contacts without a rendered pose');
  }finally{globalThis.fetch=old}
 });

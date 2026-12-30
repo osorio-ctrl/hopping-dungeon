@@ -22,6 +22,7 @@ export const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 export function sampler(ctx,bus,noise,embedded){
  const buffers=new Map(),last={},gates=new Map(),loops=new Map();
  let voices=0;
+ const moving=new Set();
  function read(name){
    if(!buffers.has(name)){
      const url=embedded?.[name]??asset('audio/samples/'+name+'.ogg');
@@ -38,21 +39,56 @@ export function sampler(ctx,bus,noise,embedded){
    if((gates.get(key)||0)>now)return false;
    gates.set(key,now+seconds);return true;
  }
- function route(pan){
-   if(!pan||!ctx.createStereoPanner)return bus;
-   const p=ctx.createStereoPanner();p.pan.value=clamp(pan,-1,1);p.connect(bus);return p;
+ function route(pan,path,track){
+   let target=bus;
+   if(path?.echo&&ctx.createDelay){
+     target=ctx.createGain();target.connect(bus);
+     const tap=ctx.createDelay(),level=ctx.createGain();
+     tap.delayTime.value=path.echo;level.gain.value=.16;
+     target.connect(tap).connect(level).connect(bus);
+   }
+   if(path?.cutoff<15000){
+     const filter=ctx.createBiquadFilter();filter.type="lowpass";
+     filter.frequency.value=path.cutoff;filter.Q.value=-3;filter.connect(target);target=filter;
+     if(track)track.filter=filter;
+   }
+   if((pan||track)&&ctx.createStereoPanner){
+     const p=ctx.createStereoPanner();p.pan.value=clamp(pan,-1,1);p.connect(target);target=p;
+     if(track)track.pan=p.pan;
+   }
+   if(track){
+     const follow=ctx.createGain();follow.gain.value=path.initial;
+     follow.connect(target);track.level=follow.gain;target=follow;
+   }
+   return target;
  }
- function voice(s,output,power,pan,start,duration,attack,release){
+ // Follow sustained sources after onset without restarting the recording.
+ // Recompute once per source even when a call has several harmonics.
+ function follow(resolve){
+   const cache=new Map(),t=ctx.currentTime;
+   for(const track of moving){
+     const p=track.path;
+     if(!cache.has(p))cache.set(p,resolve(p.source,p.range,p.reference));
+     const next=cache.get(p);
+     track.level.setTargetAtTime(next.gain,t,.05);
+     if(!next.gain)continue;
+     track.pan?.setTargetAtTime(clamp(next.pan+track.offset,-1,1),t,.055);
+     track.filter?.frequency.setTargetAtTime(next.cutoff,t,.09);
+   }
+ }
+ function voice(s,output,power,pan,start,duration,attack,release,path){
    const env=ctx.createGain(),end=start+duration;
+   const track=path?.initial&&end-ctx.currentTime>.42?{path,offset:pan-path.pan}:null;
+   if(track){power/=path.initial;moving.add(track)}
    env.gain.setValueAtTime(0,start);
    env.gain.linearRampToValueAtTime(power,start+Math.min(attack,duration*.35));
    env.gain.setValueAtTime(power,end-Math.min(release,duration*.6));
    env.gain.linearRampToValueAtTime(0,end);
-   output.connect(env).connect(route(pan));
-   voices++;s.onended=()=>voices--;
+   output.connect(env).connect(route(pan,path,track));
+   voices++;s.onended=()=>{voices--;if(track)moving.delete(track)};
    s.stop(end+.005);
  }
- async function clip(key,power=1,rate=1,pan=0,wait=0,offset=0,length=Infinity,attack=.005,maxDelay=.65){
+ async function clip(key,power=1,rate=1,pan=0,wait=0,offset=0,length=Infinity,attack=.005,maxDelay=.65,path){
    if(!samples[key]||voices>=34||power<.001)return false;
    const list=samples[key],i=last[key]=((last[key]??-1)+1)%list.length;
    const t=ctx.currentTime,buffer=await read(list[i]);
@@ -61,7 +97,7 @@ export function sampler(ctx,bus,noise,embedded){
    s.buffer=buffer;s.playbackRate.value=rate;
    const d=Math.min(length,(buffer.duration-offset)/rate);
    s.start(start,offset);
-   voice(s,s,power*(level[key]||1),pan,start,d,attack,.055);
+   voice(s,s,power*(level[key]||1),pan,start,d,attack,.055,path);
    return true;
  }
  // One node per continuous bed. Fade before retiring it and avoid duplicate
@@ -81,7 +117,7 @@ export function sampler(ctx,bus,noise,embedded){
        s.start();entry.s=s;entry.g=g;
      });
    }
-   if(!entry.s)return;
+   if(!entry.s){if(volume<.001)loops.delete(key);return}
    const t=ctx.currentTime;
    entry.g.gain.setTargetAtTime(volume*(level[key]||1),t,.21);
    entry.p?.pan.setTargetAtTime(clamp(pan,-1,1),t,.09);
@@ -90,7 +126,7 @@ export function sampler(ctx,bus,noise,embedded){
      entry.s.stop(t+1.25);loops.delete(key);
    }
  }
- function tone(f,to,d,power,pan=0,wait=0,type='sine',attack=.012,q=1.7){
+ function tone(f,to,d,power,pan=0,wait=0,type='sine',attack=.012,q=1.7,path){
    if(voices>=38||power<.0001)return;
    const start=ctx.currentTime+wait,hiss=type==='noise';
    const s=hiss?ctx.createBufferSource():ctx.createOscillator();
@@ -101,9 +137,9 @@ export function sampler(ctx,bus,noise,embedded){
    out.frequency.setValueAtTime(clamp(f,20,16000),start);
    out.frequency.exponentialRampToValueAtTime(clamp(to,20,16000),start+d);
    if(hiss)s.start(start,Math.random()*noise.duration);else s.start(start);
-   voice(s,out,power,pan,start,d,attack,d*.54);
+   voice(s,out,power,pan,start,d,attack,d*.54,path);
  }
- return {clip,tone,bed,ready,preload:key=>Promise.all(samples[key].map(read))};
+ return {clip,tone,bed,ready,follow,preload:key=>Promise.all(samples[key].map(read))};
 }
 
 export function preview(create=sampler,embedded){

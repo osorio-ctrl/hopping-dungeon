@@ -971,7 +971,16 @@ async function boot(){
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,(!!state.scout||hasModel&&!character.debug?.swimming)&&!eyeDepth);
     terrainState.render(observer,floor);
+    let deckEye;
+    if(state.deck?.frame){
+      const inv=C.Matrix4.inverseTransformation(state.deck.frame,new C.Matrix4());
+      const p=C.Matrix4.multiplyByPoint(inv,eye,new C.Cartesian3());
+      const f=C.Matrix4.multiplyByPointAsVector(inv,camera.directionWC,new C.Cartesian3());
+      deckEye={x:state.deck.x+p.x,y:state.deck.y+state.body.lift+.025+p.z,z:state.deck.z-p.y,heading:Math.atan2(f.x,f.y)};
+    }
     battle.render(boss,observer,dt,dome.info.shared.solarDisk,fauna,{
+      eye:{...sampleEye,z:geo.height,heading:camera.heading},deckEye,ground,wave:water.height,
+      pose:hasModel?character.debug:null,arrows:equipment.arrows,wake:scene.waterContact.info.wake,
       face:character.debug?.face,paused:first||menu.open||help.open||!$('mageView').hidden||!studio.hidden,
       shore,waterState:terrainState.simulation.water
     });

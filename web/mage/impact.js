@@ -36,6 +36,7 @@ export function tumble(b,p,dt,sample,floor){
       b.lift=Math.max(0,floor.ceiling-floor.height-1.1);b.vy=Math.min(0,-.2*b.vy);
     }
     if(b.lift<=0){
+      if(b.vy< -1.5)b.landing={speed:-b.vy};
       b.lift=0;
       if(floor.water){
         b.entry={x:r.vx,y:r.vy,age:0};b.swimming=true;b.sink=Math.max(0,-b.vy);

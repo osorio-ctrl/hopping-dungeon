@@ -78,7 +78,8 @@ export function felling(C,scene,mobile,batch,ground){
       }
       if(b.still>.65||!dt)continue;
       if(advanceWood(b,dt,b.ground)){
-        scene.foley?.('fallWood',Math.min(1,b.r+.35));
+        const power=Math.min(1.5,(b.r+.26)*(.35+.1*(b.impactSpeed||0)));
+        scene.foley?.('fallWood',power,0,location(b,.65));
       }
       trunkFrame(C,b,b.frame,b.part.draw.modelMatrix);
     }

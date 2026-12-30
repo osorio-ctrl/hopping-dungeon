@@ -68,6 +68,7 @@ function cushion(log,ground,h,horizontal){
     const speed=u*va[2]+f*vb[2];
     const ratio=clamp(depth/radius,0,1);
     pressure=Math.max(pressure,ratio);
+    if(!log.grounded)log.impactSpeed=Math.max(log.impactSpeed||0,-speed);
     const force=clamp(32*ratio-4.2*speed,0,72)/crown.lobes.length;
     const impulse=h*force/(u*u+f*f);
     va[2]+=u*impulse;vb[2]+=f*impulse;
@@ -115,6 +116,7 @@ export function advanceWood(log,dt,ground){
       const k=depth/(h*h+f*f);
       a[2]+=k*h;b[2]+=k*f;
       const stop=Math.max(0,-(h*va[2]+f*vb[2]))/(h*h+f*f);
+      if(i>=3&&!log.grounded)log.impactSpeed=Math.max(log.impactSpeed||0,stop*(h*h+f*f));
       va[2]+=stop*h;vb[2]+=stop*f;
       contact=true;
       if(i>=3)tip=true;

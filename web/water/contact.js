@@ -22,6 +22,8 @@ export function contacts(disturb){
    if(!touch||dt>.45||speed<.045||speed>(category==='whale'?950:140))return
    budget--;info.impulses++;if(crossing)info.crossings++;if(category==='whale')info.whale++
    const volume=Math.min(2.5,(crossing?.25:.042)*Math.min(12,speed)*Math.min(9,radius*radius+.12))
+   if(category==='whale'&&(crossing||Math.abs(depth)<radius))
+     info.wake={lon:q.lon,lat:q.lat,z:0,volume,speed,crossing}
    disturb(q,volume,x/dt,y/dt,v,crossing?0:Math.max(0,depth-.4*radius),category==='animal'?.018:category==='whale'?.65:.11)
  }
  // Sample the moving hull at the station nearest the observer. The large

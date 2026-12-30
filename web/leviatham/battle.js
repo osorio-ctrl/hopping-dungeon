@@ -206,7 +206,7 @@ function warn(player,left,wind,at,move){
 function hit(e,player,at,power,env){
  if(!player||player.dead||player.deck||e.nextHit>e.time||evade(player))return;
  const [x,y]=offset(player,at),h=atan2(x,y);
- if(guarded(player,h)){player.parry=.21;return}
+ if(guarded(player,h)){player.parryForce=Math.min(1.7,.65+power*2);player.parry=.21;return}
  e.nextHit=e.time+.53;
  // Only a heavy collision carries enough momentum for a knockdown.
  const impulse=power>=.55?power*22:9;
