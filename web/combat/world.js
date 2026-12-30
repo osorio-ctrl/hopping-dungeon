@@ -1,3 +1,4 @@
+import {pushableRadius} from '../rocks/dynamics.js';
 import {knockdown} from '../mage/impact.js';
 import {wound} from '../leviatham/escort.js';
 import {contact,damage,mend,canCast,mobility,bodyFrame} from './injury.js';
@@ -5,6 +6,21 @@ import {fragments} from './fragments.js';
 import {offset} from '../magic/coordinates.js';
 import {strike} from '../fauna/physics.js';
 import {species} from '../fauna/species.js';
+
+export function stoneImpact(player,stone){
+  const {r,u,v,w,flight}=stone;
+  const small=r<pushableRadius;
+  if(small&&!flight?.end)return;
+  const speed=small?flight.speed:Math.hypot(u,v,w);
+  if(!Number.isFinite(speed)||speed<2.5)return;
+  const end=small?flight.end:stone;
+  const travel=small?[...offset(flight,end),end.z-flight.z]:undefined;
+  if(Math.hypot(...offset(player,end))>2+r+(small?Math.hypot(...travel):0))return;
+  const hit=contact(player,end,r,travel);
+  // A pebble already touching a boot is not a new incoming strike.
+  if(!hit||small&&hit.time===0)return;
+  return {hit,power:Math.min(1.1,speed*r*.086),push:small?flight.push:[u,v,w]};
+}
 
 export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,lakes,height,respawn){
   const cache=new Map();
@@ -82,10 +98,8 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
         burn=0;field.hurtPlayer(contact(state,{...state,z:state.walkZ}),.41,[0,0,2]);
       }
       if(!safe)for(const o of scree.bodies){
-        const speed=Math.hypot(o.u,o.v,o.w);
-        if(speed<2.5||Math.hypot(...offset(state,o))>2+o.r)continue;
-        const hit=contact(state,o,o.r);
-        if(hit){field.hurtPlayer(hit,Math.min(1.1,speed*o.r*.086),[o.u,o.v,o.w]);break}
+        const impact=stoneImpact(state,o);
+        if(impact){field.hurtPlayer(impact.hit,impact.power,impact.push);break}
       }
     }
     label.hidden=!playing||!state.wound;
