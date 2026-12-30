@@ -16,11 +16,11 @@ function climb(profile,fps=60,input={}){
   }
   return {takeoffs,body,north:offset(origin,p)[1]};
 }
-test('walk a metre, jump successive 1.5 and 2 m risers, stop at a 2.25 m wall',()=>{
+test('walk a metre, jump 1.5 and 2 m risers, then pull up over a 2.25 m wall',()=>{
   for(const fps of [15,30,60,120]){
     const result=climb(y=>({height:y<1?0:y<3?1:y<6?2.5:y<9?4.5:6.75}),fps);
     assert.deepEqual(result.takeoffs,[1,2.5]);
-    assert.ok(result.north>8.8&&result.north<=9);
+    assert.ok(result.north>9.4);
     assert.equal(result.body.lift,0);
     assert.equal(result.body.autoJump,false);
   }

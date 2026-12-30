@@ -41,7 +41,8 @@ export function fly(a,dt,wind,hit){
    const p=add(add(a.p,a.v,h),acc,.5*h*h);
    a.v=add(a.v,acc,h);a.axis=unit(a.v);
    if(hit(p,a.p,a.v)){
-     a.stuck=true;a.age=0;return;
+     // Keep the rendered tip at the sample that actually hit the voxel.
+     a.p=p;a.stuck=true;a.age=0;return;
    }
    a.p=p;
  }

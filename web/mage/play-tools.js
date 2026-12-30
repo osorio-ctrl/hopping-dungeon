@@ -18,7 +18,31 @@ export function drawStage(tool){
  if(tool.id!=='bow'||!tool.down||tool.block||tool.held<.075)return 0;
  return tool.pull<.54?1:tool.pull<.74?2:tool.pull<.91?3:4;
 }
-export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna){
+// Query the volume containing the tip. In a tunnel the exterior terrain
+// and the ocean sand above the vault are both outside that volume.
+export function weaponTerrain(q,r,weapon,scene,field,ground,lakeAt){
+ const room=field.caves?.locate(q,q.z-r,r);
+ if(room){
+   if(q.z-r>room.height&&q.z+r<room.ceiling)return;
+   field.caves.disturb(q,q.z-r,weapon==='sword'?11:8);
+   return {material:'stone'};
+ }
+ const top=ground.collision?ground.collision(q,r):ground(q.lon,q.lat);
+ if(!Number.isFinite(top)||q.z-r>top)return;
+ const lake=lakeAt(q.lon,q.lat);
+ if(top<.2||lake){
+   if(field.cell(q).heat<-.1&&Math.abs(q.z-top)<=r+.15)return {material:'stone'};
+   const marine=scene.reefStrike?.(q,r,weapon);
+   if(marine!==undefined)return marine?{material:marine}:undefined;
+   const floor=(lake?top:0)-scene.waterDepth(q,lake);
+   if(q.z-r>floor)return;
+   return {material:'stone'};
+ }
+ // A side wall below a cave entrance must not excavate the hillside
+ // several metres above the point of impact.
+ return {material:'stone',soil:top-q.z<=r+.15?top:undefined};
+}
+export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakeAt){
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
  const pet=giyerno(C,scene,state,tool,ground,airObstacles(flora,scree,boss,fauna));
  let hitBox;
@@ -135,19 +159,15 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(plant)return impact(!plant.leaf&&(plant.tree||plant.va)?(sword?'chop':'arrowWood'):'leaf');
    if(near?.rocks?.length!==0&&scree?.strike(q,r,weapon,near?.rocks))return impact(sword?'stone':'arrowRock');
    if(field.grassStrike?.(q,r,weapon)&&!sword)return impact('leaf');
-   const marine=scene.reefStrike?.(q,r,weapon);
-   if(marine)return impact(marine==='leaf'?'leaf':sword?'stone':'arrowRock');
-   const cave=field.caves?.locate(q,q.z,r);
-   const floor=cave?cave.height:ground.collision?ground.collision(q,r):ground(q.lon,q.lat);
-   const submerged=!cave&&floor<.2&&q.z>floor-scene.waterDepth(q,false)+r;
-   if(!submerged&&Number.isFinite(floor)&&q.z<=floor+r){
-     if(cave)field.caves.disturb(q,q.z,sword?11:8);
-     else if(hypot(x,y)>.76&&floor>.2){
+   const terrain=weaponTerrain(q,r,weapon,scene,field,ground,lakeAt);
+   if(terrain){
+     if(terrain.material==='leaf')return impact('leaf');
+     if(hypot(x,y)>.76&&terrain.soil!==undefined){
        field.dens.disturb(q,.42);
-       field.earth.dig(q,floor,sword);
+       field.earth.dig(q,terrain.soil,sword);
        splinters(scene,q,false,10);
      }
-     return impact(floor<.2?'splash':sword?'stone':'arrowRock',.45+.55*Math.abs(velocity[2])/max(.01,speed));
+     return impact(sword?'stone':'arrowRock',.45+.55*Math.abs(velocity[2])/max(.01,speed));
    }
    if(boss.hit?.(q,r,sword?.4:.22,undefined,near?.actors?.index))return impact('skin');
    if(near?.actors&&!near.actors.animals.length&&!near.actors.spirits.length)return false;

@@ -8,6 +8,16 @@ export function destination(kind){
   return point(stops[kind],0,(run-(kind==='gigante'?12:kind==='gruta'?4:kind==='marina'?3:6))*step);
 }
 
+export function roomAt(net,x,y,z,r=0){
+  const c=net.sample(x,y);
+  if(!c||!c.open&&(!Number.isFinite(z)||z>=c.ceiling))return;
+  let floor=c.floor,ceiling=c.ceiling;
+  if(c.radius&&Math.max(Math.abs(x-c.x),Math.abs(y-c.y))<c.radius+r){
+    floor+=c.spire;ceiling-=c.pendant;
+  }
+  return {height:floor,ceiling,terrain:true,water:net.marine,cell:c};
+}
+
 export function caveWorld(C,scene,u,ground,depth){
   const {context}=scene,M=C.Matrix4,V=C.Cartesian3,D=C.Cartesian4;
   const inverse=new M(),eye=new V(),probe=new V();
@@ -103,13 +113,7 @@ export function caveWorld(C,scene,u,ground,depth){
     if(!net)return;
     V.fromDegrees(p.lon,p.lat,0,undefined,probe);
     M.multiplyByPoint(inverse,probe,probe);
-    const {x,y}=probe,c=net.sample(x,y);
-    if(!c||!c.open&&(!Number.isFinite(z)||z>=c.ceiling))return;
-    let floor=c.floor,ceiling=c.ceiling;
-    if(c.radius&&Math.max(Math.abs(x-c.x),Math.abs(y-c.y))<c.radius+r){
-      floor+=c.spire;ceiling-=c.pendant;
-    }
-    return {height:floor,ceiling,terrain:true,water:net.marine,cell:c};
+    return roomAt(net,probe.x,probe.y,z,r);
   }
   function disturb(p,z,shock){
     if(!net||shock<7)return;

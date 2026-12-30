@@ -122,7 +122,7 @@ export function seabed(C,scene,data,mobile,shore){
   const offset=new C.Cartesian2();
   const cuts=marineCuts();
   let support;
-  scene.reefStrike=(q,r,weapon)=>active&&support&&cuts.strike(q,r,weapon,support);
+  scene.reefStrike=(q,r,weapon)=>active&&support?cuts.strike(q,r,weapon,support):undefined;
   let reef,coastFrame,anchor,cmd,clock=0,active=false,destroyed=false,level,lakeHere,count=0;
   function rebuild(p,h,lake){
     const cy=Math.round(p.lat*111195/12)*12,lat=cy/111195;

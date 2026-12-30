@@ -64,6 +64,9 @@ export function marineCuts(){
      record({...point(origin,(Math.floor(x/step)+.5)*step,(Math.floor(y/step)+.5)*step),sand:weapon==='arrow'?.25:.5});
      return 'stone';
    }
+   // An explicit miss inside the loaded mesh outranks the coarse depth
+   // chart. Undefined means the caller still needs a distant bed sample.
+   return false;
  }
  const depth=(x,y)=>sand.get(sandKey(x,y))||0;
  return {strike,split,depth,reset,get dirty(){return dirty},extra:q=>sand.size?depth(...offset(origin,q)):0};

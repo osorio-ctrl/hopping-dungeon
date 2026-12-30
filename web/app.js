@@ -376,7 +376,7 @@ async function boot(){
     menu.toggle();
   },ground);
   const wounds=combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,lakes,stepHeight,()=>{if(state.deck){Object.assign(state.deck,passenger(state.deck.offset));state.body=locomotion()}else go(state.lon,state.lat)});
-  equipment=playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna);
+  equipment=playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakes.contains);
   flightViewer(widget);
   const {belt}=equipment;
   const cameraButton=$('freeCamera');

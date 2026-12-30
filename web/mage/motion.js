@@ -1,4 +1,4 @@
-import {catchEdge,traverse,seekEdge} from './ledge.js';
+import {approachEdge,catchEdge,traverse,seekEdge} from './ledge.js';
 import {knockdown,tumble} from './impact.js';
 import {clamp} from '../world.js';
 import {destination} from '../terrain/terrain-stream.js';
@@ -70,7 +70,7 @@ export function advance(body,place,input,dt,sample){
   if(burst){
     direction=body.direction;
     speed=body.roll?11.7:9.1;
-  }else if(body.lift&&!strength){
+  }else if((body.lift||body.vy)&&!strength){
     speed=body.speed*Math.exp(-dt*2.3);
     direction=body.direction;
   }
@@ -100,8 +100,8 @@ export function advance(body,place,input,dt,sample){
   // when the key is released during flight, including on the way down.
   if(body.lift>0&&factor>=.46&&input.canGrip!==false&&!body.autoJump&&!body.releaseTime){
     seekEdge(body,place,floor,direction,sample);
-    const lip=sample(...destination(place.lon,place.lat,direction,.19));
-    if(catchEdge(body,place,floor,lip,direction,.19,sample))return true;
+    const lip=sample(...destination(place.lon,place.lat,direction,.29));
+    if(catchEdge(body,place,floor,lip,direction,.29,sample))return true;
   }
   // Bound the distance between collision probes even on a slow frame.
   const count=Math.max(1,Math.ceil(length/.28));
@@ -131,16 +131,20 @@ export function advance(body,place,input,dt,sample){
         if(!Number.isFinite(rise)){if(!angle)break;continue}
         const head=Math.max(next.height,floor.height+body.lift)+2.32;
         const reach=stepReach(floor,next);
-        if(!angle&&!airborne&&!burst&&!water&&floor.terrain&&factor>=.46&&rise>reach){
+        if(!angle&&!airborne&&!burst&&!water&&factor>=.46&&rise>reach){
           const velocity=launch*Math.sqrt(factor);
-          if(jumpClearance(sample,lon,lat,dir,floor,next,velocity)){
+          if(floor.terrain&&jumpClearance(sample,lon,lat,dir,floor,next,velocity)){
             body.vy=velocity;body.buffer=body.grace=0;body.autoJump=true;
+            break;
+          }
+          if(input.canGrip!==false&&approachEdge(body,place,floor,next,dir,stride,sample,velocity**2/(2*gravity))){
+            if(body.ledge)return true;
             break;
           }
         }
         if(!angle&&airborne&&input.canGrip!==false&&factor>=.46&&rise>body.lift+1.7&&
            catchEdge(body,place,floor,next,dir,stride,sample))return true;
-        if(!angle&&airborne&&!body.autoJump&&next.terrain&&rise>2.23&&rise<4.8&&
+        if(!angle&&airborne&&!body.autoJump&&(next.terrain||next.grippable)&&rise>2.1&&rise<4.8&&
           input.canGrip!==false&&!body.releaseTime)break;
         if(head>next.ceiling||rise>body.lift+(airborne?.08:reach))continue;
         place.lon=lon;place.lat=clamp(lat,-89.99999,89.99999);

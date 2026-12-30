@@ -38,13 +38,48 @@ test('reach for the lip, anchor both palms, transfer weight and stand up at diff
    assert.ok(reaching&&gripped&&north(p)>1&&!b.ledge&&!b.lift);
  }
 });
-test('the hands still catch a reachable edge after horizontal speed drops to zero',()=>{
+test('catch and pull up after horizontal speed drops to zero without a second jump',()=>{
  const p={...origin},b=locomotion(),sample=wall(2.5);
- for(let i=0;i<105;i++)advance(b,p,{direction:0,strength:i<20?1:0,jump:i===0},1/60,sample);
- assert.ok(b.ledge&&!b.ledge.progress);
- advance(b,p,{direction:0,strength:0,jump:true},1/60,sample);
- for(let i=0;i<75;i++)advance(b,p,{direction:0,strength:0},1/60,sample);
- assert.ok(!b.ledge&&north(p)>.75);
+ let caught=false;
+ for(let i=0;i<160;i++){
+   advance(b,p,{direction:0,strength:i<20?1:0,jump:i===0},1/60,sample);
+   if(i>=20&&b.ledge?.progress>0)caught=true;
+ }
+ assert.ok(caught&&!b.ledge&&north(p)>.75);
+});
+test('approach alone starts a direct grip or a measured jump, even on an oblique edge',()=>{
+ for(const fps of [15,30,60,120])for(const height of [2.25,3.6,4.55])for(const slope of [-1,0,.6]){
+   const p={...origin},b=locomotion();
+   const sample=(lon,lat)=>{
+     const [x,y]=offset(origin,{lon,lat});
+     return {terrain:true,height:y+slope*x>=.5?height:0};
+   };
+   let hands=false,jumped=false,approach=true;
+   for(let i=0;i<fps*2.5;i++){
+     advance(b,p,{strength:+approach,direction:approach?0:Math.PI},1/fps,sample);
+     if(b.vy>0)jumped=true;
+     if(b.ledge)hands=true;
+     if(hands||jumped)approach=false;
+   }
+   assert.equal(jumped,height>2.61);
+   assert.ok(hands&&!b.ledge&&!b.lift&&sample(p.lon,p.lat).height===height);
+ }
+});
+test('no assisted launch without a safe landing, two hands and space for the head',()=>{
+ for(const obstacle of ['thin','roof','hand','wet','high','bed']){
+   const p={...origin},b=locomotion();
+   b.onBed=obstacle==='bed';
+   const sample=(lon,lat)=>{
+     const y=north({lon,lat});
+     if(y<.5||obstacle==='thin'&&y>.73)return level();
+     return {height:obstacle==='high'?5:3.6,terrain:true,water:obstacle==='wet',
+       ceiling:obstacle==='roof'?5.7:Infinity};
+   };
+   for(let i=0;i<90;i++){
+     advance(b,p,{direction:0,strength:1,canGrip:obstacle!=='hand'},1/60,sample);
+     assert.ok(!b.ledge&&!b.vy&&!b.lift);
+   }
+ }
 });
 test('a narrow lip allows a hang but never a top-out, loss of grip and manual release both drop the body',()=>{
  for(const release of ['dodge','lost','broken']){

@@ -5,13 +5,17 @@ const ease=x=>{const a=clamp(x,0,1);return a*a*(3-2*a)};
 const dry=p=>(p.terrain||p.grippable)&&!p.water&&Number.isFinite(p.height);
 const clear=(p,h)=>dry(p)&&!(p.ceiling<h+2.32);
 const along=(p,dir,d)=>destination(p.lon,p.lat,dir,d);
+const minRise=2.1,armReach=2.61;
 
 // Sample the lip and the platform separately. A handhold needn't be deep
 // enough for boots. All distances are metres in the local terrain frame.
 function landing(g,sample){
-  for(const d of [.14,.34,.55]){
-    const p=sample(...along(g,g.dir,d));
-    if(!clear(p,g.top)||Math.abs(p.height-g.top)>.22)return false;
+  for(const d of [0,.14,.40,.55]){
+    const [lon,lat]=along(g,g.dir,d);
+    for(const side of [-.17,0,.17]){
+      const p=sample(...destination(lon,lat,g.dir+Math.PI/2,side));
+      if(!clear(p,Math.max(g.top,p.height))||Math.abs(p.height-g.top)>.22)return false;
+    }
   }
   return true;
 }
@@ -22,55 +26,93 @@ function grips(g,sample){
   }
   return true;
 }
-// Look a forearm ahead during flight. The grip solve takes over only
-// after reaching a real lip. No probes are added to ordinary walking.
+// Look a forearm ahead during flight. The grip takes over at the lip.
 export function seekEdge(body,place,floor,dir,sample){
   if(body.releaseTime||body.autoJump||body.vy< -12||!dry(floor))return;
   const d=.58,p=sample(...along(place,dir,d));
   const gap=p.height-floor.height-body.lift;
-  if(!dry(p)||gap<1.44||gap>3.25||p.height-floor.height<2.24)return;
+  if(!dry(p)||gap<1.44||gap>3.25||p.height-floor.height<minRise)return;
   body.reach={gap,d,weight:ease((3.25-gap)/.56)};
 }
 
-export function catchEdge(body,place,floor,next,dir,d,sample){
-  const gap=next.height-floor.height-body.lift;
-  if(!dry(next)||!dry(floor)||body.releaseTime>0||body.autoJump||body.vy< -12||
-     body.lift<.12||gap<1.72||gap>2.61||next.height-floor.height<2.24||
-     (body.vy>0&&gap<1.85+body.vy**2/30))return false;
+function edgeAt(place,next,dir,d,gap,sample){
   let lo=0,hi=d;
   for(let j=0;j<4;j++){
     const mid=.5*(lo+hi),s=sample(...along(place,dir,mid));
     if(s.height>=next.height-.1)hi=mid;else lo=mid;
   }
-  const [lon,lat]=along(place,dir,hi+.055);
-  const g={lon,lat,dir,top:next.height,age:0,progress:0,reach:hi+.055,
-    gap,initial:gap,offset:0};
-  const lip=sample(lon,lat);
-  if(!dry(lip)||Math.abs(lip.height-g.top)>.13||!grips(g,sample))return false;
+  function anchor(angle){
+    const reach=hi*Math.cos(angle)+.055;
+    const [lon,lat]=along(place,dir+angle,reach);
+    const g={lon,lat,dir:dir+angle,top:next.height,age:0,progress:0,reach,
+      gap,initial:gap,offset:0};
+    const lip=sample(lon,lat);
+    if(dry(lip)&&Math.abs(lip.height-g.top)<=.13&&grips(g,sample))return g;
+  }
+  const straight=anchor(0);
+  if(straight)return straight;
+  // On oblique approaches estimate the wall normal from the two palm
+  // lanes. Never rotate onto a different platform around a corner.
+  function edgeDistance(side){
+    const [x,y]=along(place,dir+Math.PI/2,side);
+    let a=hi-.46,b=hi+.46;
+    const onTop=d=>sample(...destination(x,y,dir,d)).height>=next.height-.1;
+    if(onTop(a)||!onTop(b))return NaN;
+    for(let i=0;i<6;i++){
+      const m=(a+b)/2;
+      if(onTop(m))b=m;else a=m;
+    }
+    return b;
+  }
+  const angle=Math.atan2(edgeDistance(-.29)-edgeDistance(.29),.58);
+  if(Number.isFinite(angle)&&Math.abs(angle)>.05)return anchor(angle);
+}
+function hold(body,place,g){
   body.ledge=g;
   body.vy=body.speed=body.grace=body.buffer=0;
-  body.action='Fall';body.direction=place.travel=dir;
+  body.action='Fall';body.direction=place.travel=g.dir;
   return true;
+}
+
+// A short wall can be gripped directly. On taller ones, jump just high
+// enough for the palms to reach, then let the airborne solver take over.
+export function approachEdge(body,place,floor,next,dir,d,sample,apex){
+  const rise=next.height-floor.height;
+  if(!dry(next)||!dry(floor)||body.releaseTime||body.onBed||rise<minRise||
+     rise>apex+armReach-.04||floor.ceiling<next.height+2.32)return false;
+  const g=edgeAt(place,next,dir,d,rise,sample);
+  if(!g||!landing(g,sample))return false;
+  if(rise<=armReach)return hold(body,place,g);
+  body.vy=Math.sqrt(30*Math.min(apex,rise-2.14));
+  body.buffer=body.grace=0;
+  body.direction=place.travel=g.dir;
+  return true;
+}
+export function catchEdge(body,place,floor,next,dir,d,sample){
+  const gap=next.height-floor.height-body.lift;
+  if(!dry(next)||!dry(floor)||body.releaseTime>0||body.autoJump||body.vy< -12||
+     body.lift<.12||gap<1.72||gap>armReach||next.height-floor.height<minRise||
+     (body.vy>0&&gap<1.85+body.vy**2/30))return false;
+  const g=edgeAt(place,next,dir,d,gap,sample);
+  return !!g&&hold(body,place,g);
 }
 
 export function traverse(body,place,input,dt,sample,floor){
   const g=body.ledge;
-  const forward=input.strength*Math.cos(input.direction-g.dir);
   const lip=sample(g.lon,g.lat);
   g.age+=dt;
   const interrupted=input.canGrip===false||!dry(lip)||Math.abs(lip.height-g.top)>.13||
-    !grips(g,sample)||input.dodge||forward<-.45;
+    !grips(g,sample)||input.dodge;
   if(interrupted||floor.height>=g.top-.15){
     body.ledge=null;body.releaseTime=.48;body.vy=-.45;
     body.lift=Math.max(0,g.top-g.gap-floor.height);
     return false;
   }
-  if(input.jump)g.request=true;
-  if(g.age>.15&&(g.request||forward>.18||g.progress)){
+  if(g.age>.15){
     if(landing(g,sample)&&!(floor.ceiling<g.top+2.32)){
       g.progress=Math.min(1,g.progress+dt*(.92+.23*(input.mobility??1)));
     }else{
-      g.progress=Math.max(0,g.progress-dt*2);g.request=false;
+      g.progress=Math.max(0,g.progress-dt*2);
     }
   }
   const t=g.progress;

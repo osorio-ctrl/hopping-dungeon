@@ -33,7 +33,7 @@ export function controls(begin,doubleTap,urgent){
  stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===id)release()};
  function request(key){
    begin();
-   if(hanging){if(key==='jump')leap=true;else roll=true;return}
+   if(hanging){if(key==='dodge')roll=true;return}
    if(urgent())roll=true;
    else if(key==='jump')leap=true;
  }
@@ -61,7 +61,8 @@ export function controls(begin,doubleTap,urgent){
    const water=body.swimming&&!flying;
    panel.classList.toggle('swimming',!!water);panel.classList.toggle('soaring',flying);
    stick.classList.toggle('guarding',guard);sink.hidden=walking||(!water&&!flying&&!hanging);
-   const label=hanging?'Trepar':walking?'Despegar':urgent()?'Esquivar':flying||water?'Subir':'Saltar';
+   jump.hidden=hanging;
+   const label=walking?'Despegar':urgent()?'Esquivar':flying||water?'Subir':'Saltar';
    const down=hanging?'Soltar':'Bajar';
    if(sink.lastElementChild.textContent!==down)sink.lastElementChild.textContent=down;
    const title=down+(flying?' (Q)':' (C)');

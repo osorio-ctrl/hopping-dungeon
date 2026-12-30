@@ -389,7 +389,7 @@ body:has(#guardLife:not([hidden])) #injuries{top:calc(85px + env(safe-area-inset
 
 #mageStick.guarding{border-color:#9ffbe6;box-shadow:0 0 18px #5be8d8ac,inset 0 0 15px #5be8d880}
 #mageStick.fast i{background:#ffda83}
-#moves #sink[hidden]{display:none}
+#moves #jump[hidden],#moves #sink[hidden]{display:none}
 #movement.soaring #sink{color:#b0edff}
 #frameMeter{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;pointer-events:none;background:#061321d9;color:#d9ffed;padding:6px 10px;font:600 13px monospace;border-radius:6px}
 .in-menu #frameMeter{display:none}
