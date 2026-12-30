@@ -1,5 +1,5 @@
 import {attention,tresses} from './attention.js';
-import {stance,hold,balanceArms} from './stance.js';
+import {stance,hold,balanceArms,swimBow} from './stance.js';
 import {drape} from './drape.js';
 import {hairDynamics} from './hair.js';
 import {drawStaff,sampleAction,staffPhase} from './handling.js';
@@ -154,8 +154,8 @@ export function pose(C,actor,rig,hair=hairDynamics()){
  const stanceJoints=[1,3,4,7,8,9,11,12,13,14,19,20,21,23,24,25,26];
  const solved=stanceJoints.map(i=>m[i].slice()),startPose=solved.map(a=>a.slice());
  let previousMode,elapsed=1;
- function transitionStance(tool,dt){
-   const mode=tool?.block?'guard':tool?.perch?'perch':'free';
+ function transitionStance(tool,dt,swimDraw){
+   const mode=tool?.block?'guard':tool?.perch?'perch':swimDraw?'swimBow':'free';
    if(previousMode&&mode!==previousMode){
      elapsed=0;
      for(let j=0;j<stanceJoints.length;j++)startPose[j].set(solved[j]);
@@ -259,11 +259,15 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      for(let i=33;i<=40;i++)for(let j=0;j<12;j++)m[i][j]*=.00001;
    }
    for(let i=0;i<33;i++)last[i].set(m[i]);
+   const swimDraw=action==='Swim'&&focus.tool?.id==='bow'&&!focus.tool.block;
    let eyes;
    if(cloth){
      m[4][13]+=.046;
-     stance(m,focus.tool,action,twist);
-     eyes=track(dt,focus.lookAt,focus.tool,m,twist);
+     if(swimDraw)eyes=swimBow(m,focus.tool,twist);
+     else{
+       stance(m,focus.tool,action,twist);
+       eyes=track(dt,focus.lookAt,focus.tool,m,twist);
+     }
    }
    const head=world(4),local=localVector(head,[lateral*(s*u-c*v),0,c*u+s*v]);
    const kick=motion?.kick||0;
@@ -315,8 +319,8 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      align(world(i+1),m[i+2],[sole[4],sole[5],sole[6]],[-sin(q.roll*weight),1,sin(q.pitch*weight)]);
    }
    if(cloth){
-     hold(m,world,focus.tool);
-     transitionStance(focus.tool,dt);
+     hold(m,world,focus.tool,swimDraw);
+     transitionStance(focus.tool,dt,swimDraw);
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
        swimming:action==='Swim',vy:action==='Fall'?-8:0};
      hairTips(m,head,dt,local,preview,facing);

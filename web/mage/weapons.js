@@ -155,8 +155,8 @@ export function weaponMesh(capacity=9800){
    segment(at(-1.21),at(-1.025),.14,.035,0x53caba,up,.42);
    segment(at(-1.21),at(-1.025),.036,.134,0xf3cb79,up,.42);
  }
- function bow(grip,draw,axis,loaded=true){
-   const side=unit(cross(axis,up)),vertical=unit(add(cross(side,axis),side,-.14));
+ function bow(grip,draw,axis,loaded=true,cant=-.14){
+   const side=unit(cross(axis,up)),vertical=unit(add(cross(side,axis),side,cant));
    for(const s of [-1,1]){
      let last=grip;
      for(const [h,f,w,tint] of [[.17,0,.119,0x493927],[.23,.015,.142,0xeac17c],[.56,.055,.093,0xab6939],[.88,-.061,.079,0x895437],[1.04,-.19,.063,0x966342],[1.14,-.16,.056,0xe4be7a]]){
@@ -169,6 +169,7 @@ export function weaponMesh(capacity=9800){
  }
  return {clear(){used=0},array:()=>vertices.subarray(0,used),sword,bow,arrow,shield,flute,segment};
 }
+const prepared=new WeakSet();
 export function weaponRenderer(C,scene,capacity=9800,radius=420){
  const mesh=weaponMesh(capacity),context=scene.context;
  const buffer=C.Buffer.createVertexBuffer({context,sizeInBytes:capacity*24,usage:C.BufferUsage.DYNAMIC_DRAW});
@@ -179,11 +180,23 @@ export function weaponRenderer(C,scene,capacity=9800,radius=420){
    fragmentShaderSource:'in vec3 rgb;void main(){out_FragColor=vec4(rgb,1.);}'});
  const command=new C.DrawCommand({vertexArray,shaderProgram,pass:C.Pass.OPAQUE,
    renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true}),boundingVolume:new C.BoundingSphere()});
+ // Submit a zero-vertex draw under the loading screen. Cesium prepares
+ // its log-depth shader once instead of blocking on the first weapon.
  let destroyed=false;
  scene.primitives.add({isDestroyed:()=>destroyed,destroy(){destroyed=true;vertexArray.destroy();shaderProgram.destroy()},
    update(frame){
      const data=mesh.array();
-     if(!frame.passes.render||!data.length||!command.modelMatrix)return;
+     if(!frame.passes.render)return;
+     if(!prepared.has(context)){
+       prepared.add(context);
+       if(!data.length){
+         const setup=C.DrawCommand.shallowClone(command);
+         setup.count=0;setup.boundingVolume=undefined;
+         frame.commandList.push(setup);
+         return;
+       }
+     }
+     if(!data.length||!command.modelMatrix)return;
      buffer.copyFromArrayView(data);command.count=data.length/6;
      frame.commandList.push(command);
    }});

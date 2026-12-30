@@ -46,6 +46,21 @@ export function balanceArms(m,world,rise){
    limb(m,world,i,hand,[side*.28,-1,-.53],up);
  }
 }
+// Keep the kick from Swim, but tread water while drawing. The usual
+// prone swim already extends the neck. Applying a second standing draw
+// on top would roll the head through the shoulder.
+export function swimBow(m,tool,twist){
+ const yaw=(tool.x||0)*.65,pitch=tool.pitch||0,pull=tool.pull||0;
+ const hips=.46-.15*pull,shoulders=.48+.14*pull;
+ const chest=.12-pitch*.28;
+ identity(m[1]);twist(m[1],0,hips);
+ identity(m[3]);twist(m[3],0,chest-hips);twist(m[3],1,yaw-shoulders);
+ // Undo the shoulder turn before lifting the chin. Use one gaze target
+ // for both eyes and head, leaving the last part of the arc to the eyes.
+ identity(m[4]);twist(m[4],1,shoulders-yaw);
+ twist(m[4],0,-chest);twist(m[4],1,yaw*.86);twist(m[4],0,-pitch*.63);
+ return {x:yaw*.14,y:pitch*.37};
+}
 export function stance(m,tool,action,twist){
  if(!tool||(!tool.block&&tool.id==='none'))return;
  const x=tool.x||0,y=tool.y||0,force=tool.force||0;
@@ -75,7 +90,7 @@ export function stance(m,tool,action,twist){
  twist(m[4],0,-lean*.73-(bow?(tool.pitch||0)*.55:.13*y));
  twist(m[4],1,-yaw*.83);
 }
-export function hold(m,world,tool){
+export function hold(m,world,tool,swimming=false){
  if(!tool||(!tool.block&&tool.id==='none'))return;
  const R=pos(world(11)),L=pos(world(23)),center=add(R,sub(L,R),.5);
  const x=tool.x||0,y=tool.y||0,force=tool.force||0;
@@ -85,7 +100,7 @@ export function hold(m,world,tool){
    const axis=direction(yaw,tool.pitch||0),side=direction(yaw+Math.PI/2,0);
    // The bow shoulder, arrow rest and string share one shooting plane.
    const rise=unit(cross(axis,side));
-   const grip=add(add(add(L,axis,.296),side,-.211),rise,.073);
+   const grip=add(add(add(L,axis,swimming ? .28 : .296),side,swimming ? -.264 : -.211),rise,.073);
    const nock=add(grip,axis,-.235-.183*pull);
    limb(m,world,23,grip,add([0,-.55,0],side,1),up);
    limb(m,world,11,nock,add(add([0,.17,0],side,-1),axis,-.5),up);

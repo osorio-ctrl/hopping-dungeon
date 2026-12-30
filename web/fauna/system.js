@@ -50,6 +50,9 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
   function localGround(p){
     const g=ground(p);
     if(!g)return;
+    // Far offshore, the animal's support is chart depth, never a
+    // triangle pick on the zero-height surface tile above the animal.
+    if(g.water&&!g.lake&&g.depth>35&&!field.edits.length)return g;
     const h=exact(p.lon,p.lat);
     if(Number.isFinite(h)){
       g.h=h;g.water=g.lake||h<.2;

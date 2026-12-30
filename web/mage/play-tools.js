@@ -158,7 +158,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    }else if(tool.id==='bow'){
      const {grip,nock,dir}=heldBow(hands,heading,tool.guardMix);
      tool.lastAxis=dir;
-     mesh.bow(grip,nock,dir,!tool.fire&&!tool.block&&tool.guardMix<.02);
+     mesh.bow(grip,nock,dir,!tool.fire&&!tool.block&&tool.guardMix<.02,-.14+.68*(body.immersionBlend||0));
      const tip=M.multiplyByPoint(frame,new V(...add(grip,dir,24)),new V());
      const mark=C.SceneTransforms.worldToWindowCoordinates(scene,tip);
      if(mark&&!tool.block&&tool.guardMix<.02&&V.dot(V.subtract(tip,scene.camera.positionWC,new V()),scene.camera.directionWC)>0){

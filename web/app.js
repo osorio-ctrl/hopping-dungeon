@@ -117,6 +117,9 @@ async function boot(){
   globe.depthTestAgainstTerrain=true;
   globe.enableLighting=false;
   globe.showGroundAtmosphere=false;
+  // Our dive pass owns attenuation. A wave crossing the eye must not
+  // synchronously compile a second copy of the full globe material.
+  globe.undergroundColor=undefined;
   terrain.limitRefinement(globe);
   globe.preloadAncestors=true;
   globe.preloadSiblings=false;
@@ -368,7 +371,10 @@ async function boot(){
     const tool=state.tool,aim=tool?.aim||0;
     const delta=(tool?.aimBearing??state.heading)-state.heading;
     const yaw=state.heading+aim*Math.atan2(Math.sin(delta),Math.cos(delta));
-    const pitch=state.tilt*rad*(1-aim)+aim*clamp(.084-(tool?.pitch||0),-.53,.55);
+    // At the waterline, keep the eye clear of wave crests while the
+    // reticle follows the actual arrow. Release the limit on descent.
+    const surfaceAim=state.body.swimming?clamp(1-(state.body.depth||0)/2,0,1):0;
+    const pitch=state.tilt*rad*(1-aim)+aim*clamp(.084-(tool?.pitch||0),-.53+.50*surfaceAim,.55);
     const distance=state.range+(6.45-state.range)*aim;
     const view=chase(followRig,dt,yaw,pitch,distance,blocked,aim>0);
     // Test the shoulder offset as well as the centre ray near door frames.
@@ -812,8 +818,11 @@ async function boot(){
     const landError=(mobile?10:9)-(mobile?6:5.5)*clamp((range-30000)/120000,0,1);
     // The zoom is relative to the moving bridge, not the Earth below it.
     const earthRange=state.deck?Math.max(900,Math.abs(camera.positionCartographic.height-floor)):range;
-    const blueWater=state.body.swimming&&!state.deck&&!state.map&&h<.2&&range<130&&shore.shoreDistance(observer)>225;
-    globe.maximumScreenSpaceError=state.deck?(mobile?6:4):blueWater?(mobile?4:3):landError;
+    const blueWater=state.body.swimming&&!state.deck&&!state.map&&!state.free&&!state.scout&&h<.2&&range<130&&shore.shoreDistance(observer)>225;
+    // Below the waves the globe shader discards the entire ocean surface.
+    // Keep the height tiles resident without refining that invisible skin.
+    const deepWater=blueWater&&state.body.depth>12;
+    globe.maximumScreenSpaceError=state.deck?(mobile?6:4):deepWater?18:blueWater?(mobile?4:3):landError;
     if(t-lastPlan>(state.deck?1100:250)){
       const key=[lon,lat,range,heading,delta<-.03].join('/');
       if(key!==planKey){
@@ -835,7 +844,7 @@ async function boot(){
         }
         state.walkZ=supportHeight+(state.body.swimming&&!pond?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)-(state.body.depth||0)+(state.body.swimming&&water.height?0:state.body.bob||0);
       }
-      const target=(state.map?supportHeight:state.walkZ)+clamp((32-range)/16,0,1)*(1.86+.68*state.body.lift);
+      const target=(state.map?supportHeight:state.walkZ)+clamp((32-range)/16,0,1)*(1.86+.68*state.body.lift-.59*(state.tool?.aim||0)*(state.body.immersionBlend||0));
       // The chase camera chooses a clear shoulder line before floor damping.
       const pitch=state.follow?.pitch??cameraPitch(range,state.tilt+Math.max(0,12-state.tilt)*clamp((range-playRange)/120,0,1))*rad;
       let viewPitch=pitch;
@@ -843,7 +852,8 @@ async function boot(){
         C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,0),C.Ellipsoid.WGS84,frame);
         const inside=!state.map&&passage(field.cuts,state,surface,state.walkZ);
         const immersed=!state.map&&state.body.swimming&&(state.body.depth||0)>0;
-        const span=immersed?range+(Math.min(range,8)-range)*clamp(state.body.depth*.45,0,1):(state.follow?.range??range);
+        const zoomRange=state.follow?.range??range;
+        const span=immersed?zoomRange+(Math.min(zoomRange,8)-zoomRange)*clamp(state.body.depth*.45,0,1):zoomRange;
         const divePitch=immersed?pitch+(Math.min(pitch,Math.max(.03,(state.body.depth-1.85)/span))-pitch)*clamp(state.body.depth*.65,0,1):pitch;
         // A terrain tile can replace a provisional height by hundreds of metres.
         if(Math.abs(target-rig.pivot)>7)rig={map:state.map};
@@ -867,7 +877,8 @@ async function boot(){
       const yaw=Math.atan2(Math.sin(side),Math.cos(side));
       camera.lookRight(tool.aim*(-yaw*.72+tool.aimOffset*.22-view.offset/29));
       const pitch=state.deck?view.pitch:state.aimView.pitch;
-      camera.lookUp(tool.aim*(pitch*.75+tool.pitch*.64));
+      const look=pitch*.75+tool.pitch*.64;
+      camera.lookUp(tool.aim*(state.body.swimming?clamp(look,-.22,.22):look));
     }
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck)boss.draw(playing?state:null,dt);
@@ -894,7 +905,11 @@ async function boot(){
     const lakeHere=lakes.contains(lon,lat);
     // In London the camera follows the bridge at a few metres, even when
     // the seabed is kilometres away. Only build a reef within visual range.
-    const bedVisible=!state.deck||Math.abs(geo.height-(lakeHere?floor:0)+scene.waterDepth(sampleEye,lakeHere))<78;
+    // Underwater transmission reaches zero at 62 m. Keep a margin for
+    // relief and hysteresis, including on the return from the abyss.
+    const offshore=!lakeHere&&h<.2&&shore.shoreDistance(observer)>225&&!boss.tracking;
+    const bedVisible=(!state.deck&&!offshore)||
+      Math.abs(geo.height-(lakeHere?floor:0)+scene.waterDepth(sampleEye,lakeHere))<(bed.active?104:90);
     const visibleBed=bedVisible&&range<80&&!state.map&&(lakeHere||h<.2||shore.shoreDistance(observer)<18);
     bed.tick(observer,lakeHere?floor:0,inPool||!bedVisible?0:eyeDepth,t,lakeHere,visibleBed&&!inPool);
     const depthLabel=$('diveGauge');
