@@ -36,7 +36,7 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
     }
   }
   let lastFocus;
-  function tick(state,h,t,dive=0){
+  function tick(state,h,t,dive=0,probe=null){
     lastFocus=state;contact.begin(state,t);
     const {lon,lat,range,lake}=state,dt=then==null?0:Math.min(.15,(t-then)*.001);
     then=t;output.slope.x=output.slope.y=0;
@@ -48,7 +48,7 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
     
     // Keep the near solver warm for resurfacing. Hysteresis avoids
     // repeatedly resetting the field at the transition depth.
-    active=close&&sea&&dive<(wasActive?1.8:1.35);
+    active=close&&sea&&(!!probe||dive<(wasActive?1.8:1.35));
     windOrigin=!active&&close&&sea?{lon,lat}:null;
     info.solving=active;
     // Both components are velocities toward east/north. Offshore wind
@@ -88,11 +88,11 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
       }
       // The globe discards the water surface during immersion. Upload
       // the first visible frame immediately, even on a rapid crossing.
-      const write=!dive&&(changed||!output.pixels||t-lastUpload>=(mobile||level===2?40:24));
-      if(dive)lastUpload=-Infinity;
+      const write=(!dive||probe)&&(changed||!output.pixels||t-lastUpload>=(mobile||level===2?40:24));
+      if(dive&&!probe)lastUpload=-Infinity;
       if(write){output.pixels=waves.encode();output.revision++}
-      const i=waves.index(state);
-      if(i>=0&&dive){
+      const i=waves.index(probe||state);
+      if(i>=0&&(dive||probe)){
         output.slope.x=(waves.h[i+1]-waves.h[i-1])/(2*cell);
         output.slope.y=(waves.h[i+size]-waves.h[i-size])/(2*cell);
       }

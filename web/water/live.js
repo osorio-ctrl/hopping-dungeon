@@ -1,3 +1,4 @@
+import {waterline,interfaceDepth} from './waterline.js'
 import {simulateWater} from './simulation.js'
 import {drawAir} from './bubbleBridge.js'
 import {createSea} from './renderer.js'
@@ -55,8 +56,13 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile,resi
    copy.enabled=false
    stage=scene.postProcessStages.add(copy)
  }
- function tick(state,h,t){
-   simulation.tick(state,h,t,scene.diveDepth||0)
+ const sampleLine=waterline(mobile)
+ function tick(state,h,t,probe){
+   // Keep the texture current on both sides of a crossing. Deep immersion
+   // still suspends the local solver and unnecessary uploads.
+   const crossing=probe&&stage&&!state.map&&!state.deck&&!u.airOverlay&&
+     probe.lake===!!state.lake&&Math.abs(probe.eye-(probe.lake?h:probe.base))<1.25
+   simulation.tick(state,h,t,scene.diveDepth||0,crossing?probe:null)
    scene.seaDetailReduction=output.detail
    scene.waterSlope.x=output.slope.x;scene.waterSlope.y=output.slope.y
    const a=output.anchor,w=output.swell
@@ -68,6 +74,13 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile,resi
    u.awCamera.x=view.eye[0]=V.dot(scratch,u.awEast)
    u.awCamera.y=V.dot(scratch,u.awSouth);view.eye[1]=-u.awCamera.y
    view.eye[2]=scratch.x*frame[8]+scratch.y*frame[9]+scratch.z*frame[10]
+   info.eyeLevel=null
+   if(crossing&&info.solving){
+     const elevation=sampleLine(view.eye[0],view.eye[1],output)
+     info.eyeLevel=probe.base+elevation+probe.eye-view.eye[2]
+     scene.diveDepth=interfaceDepth(view.eye[2],probe.base+elevation,probe.previous)
+     output.visible=!scene.diveDepth
+   }
    u.uTime=output.seconds;u.liveOrigin.x=w.ox;u.liveOrigin.y=w.oy;u.longPhase=w.c
    C.Cartesian4.fromElements(w.u,w.v,w.a,w.b,u.liveSwell)
    if(revision!==output.revision){
@@ -77,7 +90,7 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile,resi
      revision=output.revision
    }
    view.radius=output.lake?68:8000
-   const near=!!stage&&!scene.diveDepth&&view.eye[2]>-.2&&view.eye[2]<view.radius&&
+   const near=!!stage&&!scene.diveDepth&&(view.eye[2]>-.2||info.eyeLevel!==null)&&view.eye[2]<view.radius&&
      (!output.lake||output.visible&&texture)&&!state.deck&&!state.map&&!u.airOverlay
    if(near&&!renderer){
      renderer=createSea(context._gl,mobile)

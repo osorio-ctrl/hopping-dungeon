@@ -891,7 +891,7 @@ async function boot(){
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck)boss.draw(playing?state:null,dt);
     battle.camera(boss,camera);
-    let eyeDepth=0,inPool=false;
+    let eyeDepth=0,inPool=false,probe;
     const geo=camera.positionCartographic;
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
     if(state.deck)eyeDepth=immersion(geo.height,0,scene.diveDepth);
@@ -904,10 +904,22 @@ async function boot(){
       const level=pool?pool.ice<.02&&pool.depth>.04?pool.level:NaN:
         wet?(lake?top:boss.crest)+water.height(sampleEye):NaN;
       eyeDepth=immersion(geo.height,level,scene.diveDepth);
+      if(wet&&!pool)probe={...sampleEye,eye:geo.height,lake:!!lake,
+        base:lake?0:boss.crest,previous:scene.diveDepth};
       inPool=!!pool&&eyeDepth>0;
     }
-    if(state.free)state.free.immersion=eyeDepth;
+    // Decide the waterline once, after advancing this frame's waves and
+    // before drawing the ocean, seabed, whale, sky or underwater filter.
     scene.diveDepth=eyeDepth;
+    terrainState.step(dt,observer);
+    lakes.update(state.deck?{lon,lat,range:earthRange}:observer);
+    observer.lake=lakes.contains(lon,lat);
+    climate.tick(observer,floor,t);
+    const earth=state.deck?{...observer,range:earthRange}:observer;
+    shore.tick(earth,h,t);
+    if(Number.isFinite(h)){water.tick(earth,h,t,probe);if(boss.visible)scene.waterContact.whale(boss.pose,boss.spine)}
+    eyeDepth=scene.diveDepth;
+    if(state.free)state.free.immersion=eyeDepth;
     boss.drawWater();
     mat.uniforms.submerged=eyeDepth;
     const lakeHere=lakes.contains(lon,lat);
@@ -923,14 +935,7 @@ async function boot(){
     const depthLabel=$('diveGauge');
     depthLabel.hidden=eyeDepth<.1||!!state.free&&mobile;
     if(!depthLabel.hidden&&frames%4===0)depthLabel.value=eyeDepth.toFixed(1)+' m';
-    terrainState.step(dt,observer);
-    lakes.update(state.deck?{lon,lat,range:earthRange}:observer);
-    observer.lake=lakes.contains(lon,lat);
-    climate.tick(observer,floor,t);
     dome.tick(t,view,observer);
-    const earth=state.deck?{...observer,range:earthRange}:observer;
-    shore.tick(earth,h,t);
-    if(Number.isFinite(h)){water.tick(earth,h,t);if(boss.visible)scene.waterContact.whale(boss.pose,boss.spine)}
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
     const ready=!first||Number.isFinite(h)&&readyAt(lon,lat,range,t);

@@ -3,15 +3,13 @@ import {spectrum} from './coast.js'
 
 // Metres, east/north/up. Concentrate vertices near swimmers. A single
 // continuous index buffer spans both the fine and coarse displacement.
+export function gridCoordinate(x,regional=false){
+ const t=Math.max(0,(Math.abs(x)-.6)/.4)
+ return regional?x*(180+7820*x*x):x*(16+30*x*x+7954*t**5)
+}
 export function seaGrid(mobile=false,regional=false){
  const mesh=grid(regional?49:mobile?121:193)
- for(let i=0;i<mesh.points.length;i++){
-   const x=mesh.points[i]/16
-   // Keep 60% of samples in the interaction zone. The last spans
-   // follow the planet to 8 km without increasing the vertex budget.
-   const t=Math.max(0,(Math.abs(x)-.6)/.4)
-   mesh.points[i]=regional?x*(180+7820*x*x):x*(16+30*x*x+7954*t**5)
- }
+ for(let i=0;i<mesh.points.length;i++)mesh.points[i]=gridCoordinate(mesh.points[i]/16,regional)
  return mesh
 }
 const waves=spectrum.map(([a,deg,l])=>{
@@ -61,6 +59,9 @@ void main(){
  slope=vec3(-gradient*roll-g*mask,1.);
  breaking=vec2(delta.z*roll,a.b*mask);
  gl_Position=clip*vec4(site,1.);
+ // Depth is tested against the scene explicitly in the fragment stage.
+ // Keep the water between the eye and the world camera's near plane.
+ gl_Position.z=0.;
 }`
 
 export const fragment=`#version 300 es
