@@ -5,8 +5,8 @@ import {size} from './waves.js'
 
 // Planet adapter. The only renderer-specific handles are borrowed for the
 // duration of a single post-process pass. There is no second WebGL context.
-export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
- const simulation=simulateWater({ground,lakes,shore,runoff,mobile})
+export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile,residentHeight){
+ const simulation=simulateWater({ground,lakes,shore,runoff,mobile,residentHeight})
  const {info,output,flags,contact,air}=simulation
  scene.waterEffects=flags;scene.waterContact=contact
  const mist=drawAir(C,scene,air,mobile)
@@ -15,7 +15,7 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
  scene.waterSlope=new C.Cartesian2()
  u.liveSwell??=new C.Cartesian4()
  const view={clip:new Float32Array(16),depth:new Float32Array(3),eye:new Float32Array(3),
-   sun:new Float32Array(3),moon:new Float32Array(3),radius:mobile?46:60}
+   sun:new Float32Array(3),moon:new Float32Array(3),radius:8000}
  let frame,texture,renderer,stage,sky,revision=0
  const sampler=Object.keys(material._uniforms).find(k=>k.startsWith('uDisp0_'))
  if(sampler)material._uniforms[sampler]=()=>texture??context.defaultTexture
@@ -41,7 +41,7 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
    }
    copy.execute=function(ctx,color,depth,id){
      execute.call(this,ctx,color,depth,id)
-     if(!u.localSea||!this.ready||!this.enabled||!depth||!this._command?.framebuffer)return
+     if(!view.radius||!this.ready||!this.enabled||!depth||!this._command?.framebuffer)return
      const cam=scene.camera,us=ctx.uniformState,frustum=us.currentFrustum
      M.multiply(cam.viewMatrix,frame,mv)
      M.multiply(cam.frustum.projectionMatrix,mv,vp)
@@ -49,7 +49,7 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
      view.depth[0]=frustum.x;view.depth[1]=frustum.y
      view.depth[2]=scene.logarithmicDepthBuffer?us.log2FarDepthFromNearPlusOne:0
      project(sky.solarDisk,view.sun);project(sky.lunarDisk,view.moon)
-     renderer.draw(view,output,color._texture,depth._texture,texture._texture)
+     info.triangles=renderer.draw(view,output,color._texture,depth._texture,(texture??context.defaultTexture)._texture)
      info.draws=(info.draws||0)+1
    }
    copy.enabled=false
@@ -76,15 +76,18 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile){
      else texture=new C.Texture({context,source,flipY:false})
      revision=output.revision
    }
-   const near=!!stage&&output.visible&&texture&&state.range<70&&view.eye[2]>-.2&&!state.deck&&!state.map&&!u.airOverlay
+   view.radius=output.lake?68:8000
+   const near=!!stage&&!scene.diveDepth&&view.eye[2]>-.2&&view.eye[2]<view.radius&&
+     (!output.lake||output.visible&&texture)&&!state.deck&&!state.map&&!u.airOverlay
    if(near&&!renderer){
      renderer=createSea(context._gl,mobile)
      info.triangles=renderer.triangles
    }
    if(stage)stage.enabled=!!near
-   u.localSea=near&&stage.ready?view.radius:0
+   // Expose the seabed only behind the fully opaque wave field.
+   u.localSea=near&&stage.ready&&output.visible&&view.eye[2]<48?44:0
    u.localLake=output.lake?1:0
-   info.localRadius=u.localSea
+   info.localRadius=near&&stage.ready?view.radius:0
    u.awLive=output.visible&&!u.localSea?2:3
    u.parcelWeight=output.weight
    mist(output.close&&flags.bubbles&&!!context.webgl2)

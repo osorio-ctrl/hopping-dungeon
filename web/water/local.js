@@ -3,11 +3,14 @@ import {spectrum} from './coast.js'
 
 // Metres, east/north/up. Concentrate vertices near swimmers. A single
 // continuous index buffer spans both the fine and coarse displacement.
-export function seaGrid(mobile=false){
- const mesh=grid(mobile?121:193)
+export function seaGrid(mobile=false,regional=false){
+ const mesh=grid(regional?49:mobile?121:193)
  for(let i=0;i<mesh.points.length;i++){
    const x=mesh.points[i]/16
-   mesh.points[i]=x*(15+51*x*x*x*x)
+   // Keep 60% of samples in the interaction zone. The last spans
+   // follow the planet to 8 km without increasing the vertex budget.
+   const t=Math.max(0,(Math.abs(x)-.6)/.4)
+   mesh.points[i]=regional?x*(180+7820*x*x):x*(16+30*x*x+7954*t**5)
  }
  return mesh
 }
@@ -18,7 +21,8 @@ const waves=spectrum.map(([a,deg,l])=>{
 
 export const vertex=`#version 300 es
 precision highp float;
-layout(location=0) in vec2 tile;
+layout(location=0) in vec2 gridPoint;
+vec2 tile;
 uniform mat4 clip;
 uniform highp sampler2D parcels;
 uniform vec2 shift;
@@ -37,19 +41,23 @@ void band(vec2 dir,float k,float a){
 }
 float level(vec4 v){return (dot(v.rg,vec2(256.,1.))*255.-32768.)/18000.;}
 void main(){
- ${waves}
+ // At altitude the eye can be kilometres from the orbit target.
+ tile=gridPoint+camera.xy*smoothstep(65.,120.,camera.z);
  float d=length(tile);
- float roll=energy*(1.-smoothstep(15.,58.,d));
+ if(d<58.){
+   ${waves}
+ }
+ float roll=energy*(1.-smoothstep(15.,58.,d))*(1.-smoothstep(55.,110.,camera.z));
  vec2 uv=.5+tile/32.25;
  vec4 a=textureLod(parcels,uv,0.);
- float mask=weight*a.a*(1.-smoothstep(13.,16.,max(abs(tile.x),abs(tile.y))));
+ float mask=(1.-smoothstep(55.,110.,camera.z))*weight*a.a*(1.-smoothstep(13.,16.,max(abs(tile.x),abs(tile.y))));
  vec2 g=vec2(0.);
  if(mask>.001){
    vec2 h=vec2(1./129.,0.);
    g=2.*vec2(level(textureLod(parcels,uv+h,0.))-level(textureLod(parcels,uv-h,0.)),
              level(textureLod(parcels,uv+h.yx,0.))-level(textureLod(parcels,uv-h.yx,0.)));
  }
- site=vec3(tile+roll*delta.xy,delta.z*roll+level(a)*mask);
+ site=vec3(tile+roll*delta.xy,delta.z*roll+level(a)*mask-dot(tile,tile)/12742000.);
  slope=vec3(-gradient*roll-g*mask,1.);
  breaking=vec2(delta.z*roll,a.b*mask);
  gl_Position=clip*vec4(site,1.);
@@ -63,7 +71,7 @@ uniform mat4 clip;
 uniform vec2 shift;
 uniform vec3 camera,solar,lunar;
 uniform vec3 depthParams;
-uniform float clock,radius;
+uniform float clock,radius,energy;
 in vec3 site;
 in vec3 slope;
 in vec2 breaking;
@@ -108,23 +116,48 @@ vec3 reflection(vec3 R,vec3 sky,float limit){
 }
 void main(){
  float d=length(site.xy);
- if(d>radius+2.)discard;
- if(lake&&textureLod(mask,.5+site.xy/130.,0.).r<.48)discard;
+ vec3 ray=camera-site;
+ float range=length(ray);
+ vec2 footprint=fwidth(site.xy);
+ if(range>=radius)discard;
+ if(lake&&(d>=61.||textureLod(mask,.5+site.xy/130.,0.).r<.48))discard;
  vec2 size=vec2(textureSize(bed,0)),uv=gl_FragCoord.xy/size;
  float z=1./gl_FragCoord.w;
  float front=distanceAt(uv)-z;
- if(front<=.006)discard;
- vec3 V=normalize(camera-site);
- float path=min(60.,front*length(camera-site)/z);
+ // In the distance the globe supplies a coincident sea-level depth.
+ float vertical=front*max(.001,ray.z/z);
+ if(range<40.?front<=.006:vertical<-(.18+.00004*range))discard;
+ vec3 V=ray/range;
+ float path=clamp(front*range/z,0.,60.);
  vec2 p=site.xy+shift;
- float fine=1.-smoothstep(14.,47.,z);
- vec2 flow=ripples(p*.16,clock*.36);
- vec2 r=ripples(p*.84+flow*.46,clock)+.44*ripples(p*1.8,-clock*.79);
- vec3 N=normalize(slope+vec3(.10*r*fine,0.));
+ float fine=1.-smoothstep(14.,41.,range);
  float day=smoothstep(-.14,.32,solar.z);
  vec3 L=normalize(mix(lunar,solar,smoothstep(-.09,.03,solar.z))+vec3(.0001));
  vec3 lighting=mix(vec3(.17,.27,.48),vec3(1.),day);
  vec3 sky=mix(vec3(.79,.94,1.),vec3(.43,.73,.96),clamp(V.z,0.,1.))*lighting;
+ // Suppress subpixel waves before computing specular highlights.
+ float pixel=max(footprint.x,footprint.y);
+ vec2 drift=sin(mat2(.019,.038,-.024,.028)*p-vec2(.43,.57)*clock);
+ vec2 longWave=sin(mat2(.021,-.053,.037,.011)*p+1.6*drift.yx-vec2(.6,.75)*clock);
+ vec2 midWave=sin(mat2(.23,.096,.11,-.29)*p+longWave*2.8+1.8*drift-clock*1.63);
+ vec2 chop=vec2(0.);
+ if(pixel<3.)chop=sin(mat2(1.18,-.71,.69,1.43)*p+midWave*2.7+longWave-clock*3.75);
+ vec2 swell=energy*(.045*longWave*(1.-smoothstep(22.,78.,pixel))+
+    .074*midWave*(1.-smoothstep(3.,16.,pixel))+.092*chop*(1.-smoothstep(.6,3.,pixel)));
+ if(pixel<1.15)swell+=.058*energy*(1.-smoothstep(.15,1.15,pixel))*ripples(p*.74+midWave,clock);
+ vec3 normal=normalize(vec3(swell+slope.xy,1.));
+ float grazing=1.-clamp(dot(normal,V),0.,1.);
+ float sun=max(0.,dot(normal,normalize(V+L)));
+ vec3 ocean=mix(vec3(.10,.51,.59)*lighting*(1.+dot(swell,vec2(.32,.43))),sky,.101+.84*pow(grazing,4.));
+ ocean+=vec3(1.,.955,.83)*lighting*(.58*pow(sun,420.)+.045*pow(sun,48.));
+ vec3 background=textureLod(bed,uv,0.).rgb;
+ float distant=lake?max(smoothstep(45.,61.,d),smoothstep(45.,68.,range)):
+   smoothstep(0.,1.,log2(max(1.,range/100.))/log2(radius/100.));
+ ocean=mix(ocean,background,distant);
+ if(range>=41.){color=vec4(ocean,1.);return;}
+ vec2 flow=ripples(p*.16,clock*.36);
+ vec2 r=ripples(p*.84+flow*.46,clock)+.44*ripples(p*1.8,-clock*.79);
+ vec3 N=normalize(slope+vec3(.10*r*fine+swell*(1.-fine),0.));
  float facing=clamp(dot(N,V),0.,1.);
  float fresnel=.026+.84*pow(1.-facing,4.);
  vec3 R=reflect(-V,N);
@@ -148,20 +181,5 @@ void main(){
  col=mix(col,vec3(.98,1.,.99)*lighting,clamp(foam,0.,1.)*.91);
  float flash=pow(clamp(.16+.32*r.y+.28*a+.28*b+.31*breaking.x,0.,1.),5.);
  col+=vec3(1.,.955,.83)*lighting*(.66*pow(spec,440.)+.044*pow(spec,48.)+flash*(.16+.7*edge)*fine);
- // At grazing angles the ray can hit the far sea instead of sand.
- // Blend into its already-lit radiance before reaching the perimeter.
- float horizon=smoothstep(.45*radius,radius,d);
- if(horizon>0.){
-   vec2 dir=normalize(site.xy-camera.xy);
-   float base=dot(dir,camera.xy);
-   float t=sqrt(max(0.,base*base+pow(radius+4.,2.)-dot(camera.xy,camera.xy)))-base;
-   vec3 farPoint=vec3(camera.xy+dir*t,0.);
-   vec2 farUV=clamp(screen(farPoint),.001,.999);
-   float expected=(clip*vec4(farPoint,1.)).w;
-   if(abs(distanceAt(farUV)-expected)<max(4.,expected*.27)){
-     vec2 jitter=vec2(.006,.002)*r;
-     col=mix(col,textureLod(bed,clamp(farUV+jitter,.001,.999),0.).rgb,.91*horizon);
-   }
- }
- color=vec4(mix(col,textureLod(bed,uv,0.).rgb,smoothstep(radius,radius+2.,d)),1.);
+ color=vec4(mix(col,ocean,smoothstep(17.,41.,range)),1.);
 }`

@@ -87,7 +87,7 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   // The independent water mesh needs opaque colour and depth behind it.
   if(localSea>0.&&original>.5&&abs(lake-localLake)<.5){
     vec2 local=awCamera-vec2(dot(eyeWorld,awEast),dot(eyeWorld,awSouth));
-    if(length(local)<localSea)discard;
+    if(dist<localSea&&(localLake<.5||length(local)<44.))discard;
   }
   vec4 fluid=vec4(0.);
   float cover=original;

@@ -8,7 +8,7 @@ import {aeration} from './aeration.js';
 
 // Physics runs in metres in a moving tangent frame. Inputs are callbacks and
 // plain data. An arbitrary host can consume the snapshots without a GPU.
-export function simulateWater({ground,lakes,shore,runoff,mobile=false,flags=waterFlags()}){
+export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,mobile=false,flags=waterFlags()}){
   const contact=contacts(disturb),waves=waveField(),air=aeration(Math.random,mobile?430:850);
   const output={slope:{x:0,y:0},revision:0,pixels:null};
   let sample=0,windOrigin,spinUp=0,active=false,then,lastUpload=-Infinity,lastMask=-Infinity,prior;
@@ -59,12 +59,13 @@ export function simulateWater({ground,lakes,shore,runoff,mobile=false,flags=wate
     if(active){
       if(!wasActive)waves.reset();
       const changed=waves.center(state,surface,q=>{
-        const z=ground(q.lon,q.lat);
+        // The 33 x 33 wet mask needs only the loaded height field.
+        // A full raycast per sample stalls an entire frame on coarse tiles.
+        const z=residentHeight(q.lon,q.lat)??h;
         return Number.isFinite(z)&&(lake?lakes.contains(q.lon,q.lat)&&Math.abs(z-surface)<.6:z<.2);
       },t-lastMask>850);
       if(changed)lastMask=t;
       waves.step(dt,state,state.windAt,lake,lake?null:shore.sampleFlow,wind,level===2?2:3);
-      output.energy=lake?.23:Math.min(.93,.42+.064*waves.sea.state.speed)
       if(lake&&(changed||!output.mask)){
         const mask=output.mask??=new Uint8Array(65*65)
         for(let y=0;y<65;y++)for(let x=0;x<65;x++){
@@ -106,6 +107,8 @@ export function simulateWater({ground,lakes,shore,runoff,mobile=false,flags=wate
       }
     }
     const swell=output.swell=waves.sea.state;
+    output.energy=lake?.23:Math.min(.93,.42+.064*swell.speed)
+    if(!lake)output.mask=null
     output.anchor=active?waves.anchor:state;
     // A new set of parcels starts flat. Fade in the solved perturbations
     // only after they have had time to take up the wind forcing.

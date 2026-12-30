@@ -606,5 +606,5 @@ export function hydraulics(model,deck=null){
      y(k+width+1)*(a+b-1)+(1-b)*y(k+1)+(1-a)*y(k+width);
    return [level,blend(sea.u),blend(sea.v)];
  }
- return {update,receive,inventory,stats,deck,patches,parts,sea,seaAt,vehicleWake,set force(v){force=v},get version(){return version}};
+ return {update,receive,inventory,stats,deck,patches,parts,sea,seaAt,vehicleWake,get remainder(){return max(0,elapsed)},set force(v){force=v},get version(){return version}};
 }

@@ -283,6 +283,7 @@ export function worldBoss(C,scene,water,env){
  const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
  const centres=vectors(),tangents=vectors(),dorsals=vectors();
  const localSpine=new Float32Array(count*16);
+ let drawFluid=false;
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
  let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
@@ -352,10 +353,11 @@ export function worldBoss(C,scene,water,env){
      }
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },
-   drawWater(){ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,true)},
+   // Both spectator and rider need the final camera after combat shake.
+   drawWater(){if(drawFluid)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,!!rider)},
    draw(player,dt){
      rider=player?.deck;
-     ink.hide();boss.spine=null;
+     drawFluid=false;ink.hide();boss.spine=null;
      boss.crest=0;
      if(boss.dead)return;
      mend(boss,dt);
@@ -422,7 +424,7 @@ export function worldBoss(C,scene,water,env){
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
      boss.chart=cmd.modelMatrix;
      effects.draw(active,p,boss.chart,arena,wave,env.cinema);
-     if(!rider&&range<56000&&!(active?.dissolve>.56))ink.draw(cmd.gardens.flow,course,cmd.modelMatrix);
+     drawFluid=!!rider||range<56000&&!(active?.dissolve>.56);
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);

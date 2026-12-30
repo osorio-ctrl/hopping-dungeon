@@ -16,13 +16,17 @@ export function createSea(gl,mobile=false){
  compile(gl.VERTEX_SHADER,vertex);compile(gl.FRAGMENT_SHADER,fragment)
  gl.linkProgram(program)
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
- const {points,index}=seaGrid(mobile),vao=gl.createVertexArray()
- const vb=gl.createBuffer(),ib=gl.createBuffer()
- gl.bindVertexArray(vao)
- gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,points,gl.STATIC_DRAW)
- gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,8,0)
- gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,index,gl.STATIC_DRAW)
- gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null)
+ function mesh(regional){
+   const {points,index}=seaGrid(mobile,regional),vao=gl.createVertexArray()
+   const vb=gl.createBuffer(),ib=gl.createBuffer()
+   gl.bindVertexArray(vao)
+   gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,points,gl.STATIC_DRAW)
+   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,8,0)
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,index,gl.STATIC_DRAW)
+   gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null)
+   return {vao,vb,ib,index}
+ }
+ const near=mesh(false),far=mesh(true)
  let mask,revision=-1
  const u={}
  for(const key of ['bed','lake','mask','depthMap','parcels','clip','shift','camera','solar','lunar','clock','depthParams','energy','weight','radius'])
@@ -58,11 +62,15 @@ export function createSea(gl,mobile=false){
    gl.uniform1f(u.energy,state.energy)
    gl.uniform1f(u.weight,state.weight)
    gl.uniform1f(u.radius,view.radius)
+   const {vao,index}=view.eye[2]>120?far:near
    gl.bindVertexArray(vao)
    gl.drawElements(gl.TRIANGLES,index.length,gl.UNSIGNED_SHORT,0)
    gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0)
+   return index.length/3
  }
- return {draw,triangles:index.length/3,destroy(){
-   if(mask)gl.deleteTexture(mask);gl.deleteProgram(program);gl.deleteVertexArray(vao);gl.deleteBuffer(vb);gl.deleteBuffer(ib)
+ return {draw,triangles:near.index.length/3,destroy(){
+   if(mask)gl.deleteTexture(mask)
+   gl.deleteProgram(program)
+   for(const {vao,vb,ib} of [near,far]){gl.deleteVertexArray(vao);gl.deleteBuffer(vb);gl.deleteBuffer(ib)}
  }}
 }

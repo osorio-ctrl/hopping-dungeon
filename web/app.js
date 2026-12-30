@@ -177,10 +177,11 @@ async function boot(){
     return heights.get(work,q.z-r-edit)+edit;
   };
   // Avoid hundreds of whole-mesh raycasts for each local weather refresh.
-  const climate=weather(C,scene,mat,data,buffers,(lon,lat)=>{
+  const residentHeight=(lon,lat)=>{
     work.longitude=lon*rad;work.latitude=lat*rad;
     return surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
-  },query,(air,lon,lat)=>{
+  };
+  const climate=weather(C,scene,mat,data,buffers,residentHeight,query,(air,lon,lat)=>{
     shore.breeze(air,lon,lat);
     field.affect(air,lon,lat);
   });
@@ -216,7 +217,7 @@ async function boot(){
     $('spin').setAttribute('aria-pressed',String(on));
     $('spin').title=on?'Detener el giro':'Girar la cámara';
   }
-  const water=liveOcean(C,scene,mat,ground,lakes,shore,runoff,mobile);
+  const water=liveOcean(C,scene,mat,ground,lakes,shore,runoff,mobile,residentHeight);
   field.disturb=water.disturb;
   field.waveHeight=water.height;
   const battle=battleWorld(scene,field,state,ground,data,lakes,water,flora,scree);
@@ -835,7 +836,7 @@ async function boot(){
     }
     if(state.free)state.free.immersion=eyeDepth;
     scene.diveDepth=eyeDepth;
-    if(state.deck)boss.drawWater();
+    boss.drawWater();
     mat.uniforms.submerged=eyeDepth;
     const lakeHere=lakes.contains(lon,lat);
     // In London the camera follows the bridge at a few metres, even when

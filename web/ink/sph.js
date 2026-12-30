@@ -14,6 +14,7 @@ export class SPH extends Ink {
     const n=this.x.length;
     this.buf=new Float32Array((n+whiteLimit)*4);
     for(const key of ['px','py','pz','rho','near','turb','ax','ay','az'])this[key]=new Float32Array(n);
+    this.whiteBudget=whiteLimit;
     this.white=new Float32Array(whiteLimit*8);
     this.pairs=new Uint16Array(n*40);
     this.dist=new Float32Array(n*20);
@@ -96,7 +97,7 @@ export class SPH extends Ink {
   // UpdateWhiteParticles. White water is secondary, never counted as mass.
   updateWhite(dt){
     const {n,x,y,z,u,v,w,px,py,pz,turb,first,next,white:a}=this;
-    for(let i=0;i<n&&this.whiteN<whiteLimit;i++){
+    for(let i=0;i<n&&this.whiteN<min(whiteLimit,this.whiteBudget);i++){
       const speed2=u[i]**2+v[i]**2+w[i]**2;
       const chance=dt*6*saturate((turb[i]-95)/375)*saturate((speed2-2250)/27500);
       if(chance<=0||this.random()>=chance)continue;
