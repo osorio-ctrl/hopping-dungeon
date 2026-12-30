@@ -1,0 +1,208 @@
+import {deformation} from './render.js';
+import {MothBack,Steering} from './steering.js';
+import {poseState,poseJob} from './wild-pose.js';
+import {size} from './range.js';
+import {delta} from '../fauna/ecology.js';
+import {clamp} from '../world.js';
+
+const vs=`
+in vec3 corner, face, startPos, startA, startB, startC, endPos, endA, endB, endC;
+in vec4 pigment;
+uniform float tween,scaleMetres,bank;
+uniform vec2 bearing;
+uniform vec3 footprint, heights[27];
+out vec3 surfaceNormal;
+flat out float fine;
+float groundAt(int i){return heights[i/3][i%3];}
+float sampleFloor(vec2 q){
+  vec2 uv=clamp(4.+4.*(q+footprint.xy)/footprint.z,0.,7.999);
+  ivec2 ij=ivec2(uv);
+  int j=ij.x+9*ij.y;
+  vec2 f=fract(uv);
+  return mix(mix(groundAt(j),groundAt(j+1),f.x),mix(groundAt(j+9),groundAt(j+10),f.x),f.y);
+}
+#define origin mix(startPos,endPos,tween)
+#define a mix(startA,endA,tween)
+#define b mix(startB,endB,tween)
+#define c mix(startC,endC,tween)
+`+deformation+`
+  p.xy=rot(bank)*p.xy;
+  n.xy=rot(bank)*n.xy;
+  mat2 yaw=mat2(bearing.y,-bearing.x,bearing.x,bearing.y);
+  vec3 local=vec3(yaw*p.xz,p.y)*scaleMetres;
+  float contactHeight=mix(-13.,0.,isRabbit);
+  float weight=(1.-smoothstep(contactHeight,contactHeight+13.,p.y))*(1.-flight);
+  float support=sampleFloor(local.xy);
+  local.z=max(support,local.z+weight*(support-contactHeight*scaleMetres));
+  surfaceNormal=mat3(czm_model)*vec3(yaw*n.xz,n.y);
+  color=ao*pigment.rgb;
+  fine=(id==3||id==7)?1.:0.;
+  gl_Position=czm_modelViewProjection*vec4(local,1.);
+}`;
+const fs=`
+in vec3 surfaceNormal;
+in vec3 color;
+flat in float fine;
+uniform vec4 lightDir;
+uniform vec2 coverage;
+void main(){
+  float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
+  if(mask>=coverage.x*mix(1.,coverage.y,fine))discard;
+  float sun=max(0.,dot(normalize(surfaceNormal),lightDir.xyz));
+  float lit=clamp(lightDir.w,.13,1.);
+  vec3 light=vec3(.4,.48,.62)*(.59+.64*lit)+vec3(.65,.57,.45)*sun*lit;
+  out_FragColor=vec4(color*light,1.);
+}`;
+const names=['corner','face','startPos','startA','startB','startC','pigment','endPos','endA','endB','endC'];
+const locations=Object.fromEntries(names.map((n,i)=>[n,i]));
+function corners(){
+  const cube=[];
+  for(let i=0;i<3;i++)for(const s of [-1,1])for(const k of [0,1,2,2,1,3]){
+    const v=[0,0,0],n=[0,0,0];n[i]=s;v[i]=s*.5;
+    v[(i+1)%3]=s*((k&1)-.5);v[(i+2)%3]=(k>>1)-.5;
+    cube.push(...v,...n);
+  }
+  return new Float32Array(cube);
+}
+export function wildView(C,scene,mobile){
+  const {context}=scene,live=new Map(),active=[];
+  const V=C.Cartesian3;
+  const shader=C.ShaderProgram.fromCache({context,vertexShaderSource:vs,fragmentShaderSource:fs,attributeLocations:locations});
+  const state=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
+  const buffer=(typedArray,dynamic=false)=>C.Buffer.createVertexBuffer({context,typedArray,
+    usage:dynamic?C.BufferUsage.DYNAMIC_DRAW:C.BufferUsage.STATIC_DRAW});
+  const box=buffer(corners());
+  box.vertexArrayDestroyable=false;
+  let worker,destroyed=false,light;
+  function receive({data}){
+    const v=live.get(data.id);
+    if(v){v.pending=false;v.ready=data}
+  }
+  try{
+    worker=new Worker(new URL('./wild-worker.js',import.meta.url),{type:'module'});
+    worker.onmessage=receive;
+    worker.onerror=()=>{
+      worker.terminate();worker=null;
+      for(const v of live.values())v.pending=false;
+    };
+  }catch{worker=null}
+  function stream(v,pose,moving){
+    const {data,core}=pose;
+    const buffers=[buffer(data,moving)];
+    if(moving)buffers.push(buffer(data,true));
+    for(const b of buffers)b.vertexArrayDestroyable=false;
+    function array(i){
+      const attr=(vertexBuffer,index,n,stride,offset,instanceDivisor=1)=>({vertexBuffer,index,
+        componentsPerAttribute:n,componentDatatype:C.ComponentDatatype.FLOAT,
+        strideInBytes:stride*4,offsetInBytes:offset*4,instanceDivisor});
+      const start=buffers[i],end=buffers[1-i]||start;
+      return new C.VertexArray({context,attributes:[attr(box,0,3,6,0,0),attr(box,1,3,6,3,0),
+        ...[0,1,2,3].map(j=>attr(start,2+j,3,16,j*3)),attr(start,6,4,16,12),
+        ...[0,1,2,3].map(j=>attr(end,7+j,3,16,j*3))]});
+    }
+    const arrays=buffers.map((_,i)=>array(i));
+    const draw=new C.DrawCommand({vertexArray:arrays[0],shaderProgram:shader,pass:C.Pass.OPAQUE,
+      renderState:state,boundingVolume:v.bounds,count:36,primitiveType:C.PrimitiveType.TRIANGLES,
+      uniformMap:v.uniformMap});
+    let current=0;
+    return {
+      upload(next){
+        current=1-current;
+        buffers[current].copyFromArrayView(next);
+        draw.vertexArray=arrays[1-current];
+      },
+      submit(frame){
+        draw.instanceCount=v.u.coverage.y>0?data.length/16:core;
+        draw.modelMatrix=v.matrix;frame.commandList.push(draw);
+      },
+      destroy(){for(const a of arrays)a.destroy();for(const b of buffers)b.destroy()}
+    };
+  }
+  const vectors=n=>Array.from({length:n},()=>new V());
+  function start(a){
+    const spine=new Steering();spine.yaws.fill(a.heading);spine.rebuild();
+    const u={floorY:-100,wallZ:120,perched:0,habit:new V(),frames:vectors(28),sleep:0,isRabbit:+a.rabbit,
+      clock:0,flight:0,fold:0,pitch:0,breath:0,openPose:0,tween:0,bank:0,scaleMetres:1,
+      bearing:new C.Cartesian2(),footprint:new V(),heights:vectors(27),coverage:new C.Cartesian2()};
+    const uniformMap=Object.fromEntries(Object.keys(u).map(key=>[key,()=>u[key]]));
+    uniformMap.lightDir=()=>light;
+    const v={u,uniformMap,spine,back:new MothBack(),bounds:new C.BoundingSphere(),
+      matrix:new C.Matrix4(),next:a.clock,opacity:0,last:a.clock,rig:{},interval:.1};
+    live.set(a.id,v);return v;
+  }
+  function release(id,v){
+    v.body?.destroy();v.dynamic?.destroy();live.delete(id);
+    worker?.postMessage({release:true,id});
+  }
+  function tick(list,beam){
+    light=beam;active.length=0;
+    const keep=new Set();
+    const jobs=[];
+    const camera=scene.camera;
+    const frustum=camera.frustum.computeCullingVolume(camera.positionWC,camera.directionWC,camera.upWC);
+    for(const {a,s,d,fade} of list){
+      keep.add(a.id);
+      const v=live.get(a.id)||start(a),{u,spine,back}=v;
+      const dt=clamp(a.clock-v.last,0,.25);v.last=a.clock;
+      spine.step(dt,a.heading);
+      const k=u.scaleMetres=size(a);
+      const p=V.fromDegrees(a.lon,a.lat,a.z,undefined,v.bounds.center);
+      v.bounds.radius=(a.rabbit?91:115)*k;
+      if(frustum.computeVisibility(v.bounds)===C.Intersect.OUTSIDE)continue;
+      if(v.ready&&(!v.dynamic||u.tween>=1)){
+        const pose=v.ready;v.ready=null;
+        if(pose.body)v.body=stream(v,pose.body,false);
+        if(!v.dynamic)v.dynamic=stream(v,pose,true);
+        else v.dynamic.upload(pose.data);
+        u.tween=0;
+      }
+      u.tween=Math.min(1,u.tween+dt/v.interval);
+      if(a.clock>=v.next&&!v.pending&&!v.ready)jobs.push({a,v,d,priority:a.clock-v.next+(v.dynamic?0:1)});
+      if(!v.dynamic)continue;
+      C.Transforms.eastNorthUpToFixedFrame(p,undefined,v.matrix);
+      C.Cartesian2.fromElements(Math.sin(spine.yaw),Math.cos(spine.yaw),u.bearing);
+      const offset=delta(s,a);
+      V.fromElements(offset.dx,offset.dy,s.r,u.footprint);
+      for(let i=0;i<27;i++)V.fromElements(s.grid[3*i]-a.z,s.grid[3*i+1]-a.z,s.grid[3*i+2]-a.z,u.heights[i]);
+      u.clock=a.clock;
+      if(!a.rabbit){
+        const {idle,habit,breath}=poseState(a);
+        u.flight=a.air;u.fold=1-a.air;u.sleep=idle.sleep;u.perched=u.fold*(1-u.sleep);
+        u.bank=-a.turn*.62*a.air;u.breath=breath;
+        u.pitch=Math.atan2(a.vz||0,170)*a.air;
+        V.fromArray(habit,0,u.habit);
+        const frames=back.step(dt,a.clock,{spine,air:a.air,pitch:u.pitch,lean:u.bank},false,u.sleep);
+        for(let i=0;i<28;i++)V.fromArray(frames,3*i,u.frames[i]);
+      }
+      v.opacity=Math.min(1,v.opacity+dt*.58);
+      C.Cartesian2.fromElements(v.opacity*fade,clamp((4200-d)/1700,0,1),u.coverage);
+      active.push(v);
+    }
+    // Oldest due pose first so low frame rates cannot starve distant herds.
+    jobs.sort((a,b)=>b.priority-a.priority);
+    for(const {a,v,d} of jobs.slice(0,worker?2:1)){
+      v.interval=(mobile?1.5:1)*(d<1500?.055:d<4500?.105:.21);
+      v.next=a.clock+v.interval;v.pending=true;
+      const task={...a,body:!a.rabbit&&!v.body,links:v.spine.links};
+      if(worker)worker.postMessage(task);
+      else receive({data:{id:a.id,...poseJob(task,v.rig)}});
+    }
+    for(const [id,v] of live)if(!keep.has(id))release(id,v);
+  }
+  scene.primitives.add({
+    isDestroyed:()=>destroyed,
+    update(frame){
+      if(!frame.passes.render)return;
+      for(const v of active){
+        if(frame.cullingVolume.computeVisibility(v.bounds)===C.Intersect.OUTSIDE)continue;
+        v.body?.submit(frame);v.dynamic.submit(frame);
+      }
+    },
+    destroy(){
+      destroyed=true;
+      for(const [id,v] of live)release(id,v);
+      worker?.terminate();shader.destroy();box.destroy();
+    }
+  });
+  return {tick};
+}

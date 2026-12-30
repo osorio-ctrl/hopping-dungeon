@@ -1,0 +1,59 @@
+import {makeRabbit} from './rabbit.js';
+import {behavior} from './bounds.js';
+import {buildMoth,boxes,dressLeg,varieties} from './model.js';
+import {legs,plus,minus} from './steps.js';
+import {habits,clean,idleUniforms} from './habits.js';
+
+const modes={sleep:7,groom:6,graze:4,scratch:3};
+export function poseState(a){
+  const mode=modes[a.mode]||0,t=a.time;
+  const idle=habits(mode,t);
+  const habit=idleUniforms(idle);
+  if(a.mode==='nectar')habit[0]=-.35*(1+.12*Math.sin(4*t))*(1-a.air);
+  const breath=.24*Math.sin(a.clock*2.6)-idle.sleep*3.85-a.air*1.72*Math.sin(a.clock*4.4-.65);
+  return {mode,t,idle,habit,breath};
+}
+export function animate(a,rig){
+  const {mode,t,idle,breath}=poseState(a);
+  if(a.rabbit){
+    const motion=behavior(5,mode?t:a.clock,{phase:a.phase,action:mode,
+      leap:a.leap,speed:mode?0:a.speed,spine:{links:a.links}});
+    return makeRabbit(a.variant,a.clock,motion).model;
+  }
+  const body=[0,13,0],cast=(p,v,max)=>{
+    if(v[1]>=0)return;
+    const d=-p[1]/v[1];
+    if(d>=0&&d<=max)return {point:plus(p,v,d),n:[0,1,0]};
+  };
+  rig.legs??=legs();
+  const dt=Math.min(.35,a.clock-(rig.last??a.clock-.033));
+  rig.last=a.clock;
+  const feet=rig.legs(dt,plus(body,[0,breath,0]),0,a.air<.07?cast:null,a.clock,idle.sleep);
+  clean(feet,body,idle);
+  const g=boxes();
+  for(const f of feet) dressLeg(g,minus(f.hip,body),minus(f.knee,body),minus(f.foot,body),f.n,varieties[a.variant].palette);
+  return new Float32Array(g.data);
+}
+// Omit only subpixel fur at long range. Body, ears, eyes, paws and both
+// pairs of wings retain the original topology at every distance.
+export function sortDetail(data){
+  let n=0;
+  const packed=new Float32Array(data.length);
+  for(let i=0;i<data.length;i+=16){
+    const part=data[i+15];
+    if(part===3||part===7)continue;
+    packed.set(data.subarray(i,i+16),n);n+=16;
+  }
+  const core=n/16;
+  for(let i=0;i<data.length;i+=16){
+    const part=data[i+15];
+    if(part!==3&&part!==7)continue;
+    packed.set(data.subarray(i,i+16),n);n+=16;
+  }
+  return {data:packed,core};
+}
+export function poseJob(a,rig){
+  const result=sortDetail(animate(a,rig));
+  if(a.body)result.body=sortDetail(buildMoth(a.variant));
+  return result;
+}

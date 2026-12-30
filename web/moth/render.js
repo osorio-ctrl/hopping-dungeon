@@ -1,5 +1,5 @@
 // One instanced box stream for the coat and wings, one for legs and terrain.
-const vertex=`#version 300 es
+const inputs=`#version 300 es
 precision highp float;
 layout(location=0) in vec3 corner;
 layout(location=1) in vec3 face;
@@ -9,6 +9,9 @@ layout(location=4) in vec3 b;
 layout(location=5) in vec3 c;
 layout(location=6) in vec4 pigment;
 uniform vec3 right,up,eye,focus;
+`;
+// Also used in the globe pass, before its world-space projection.
+export const deformation=`
 uniform float floorY,wallZ,perched;
 uniform vec3 habit,frames[28];
 uniform bool wingPass;
@@ -106,6 +109,8 @@ void main(){
    n.yz=rot(-tilt)*n.yz;
    if(id==5)p.z=min(p.z,wallZ);
  }
+`;
+const vertex=inputs+deformation+`
  // Look up from beneath the animal to capture the nearest wing surface.
  // This pass never changes the flight pose or any leg target.
  if(wingPass){

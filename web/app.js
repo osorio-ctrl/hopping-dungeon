@@ -26,6 +26,7 @@ import {seabed} from './anywater/bed.js';
 import {species,worldScale} from './fauna/species.js';
 import {shift} from './fauna/ecology.js';
 import {wildlife} from './fauna/system.js';
+import {giantPrey} from './moth/wild.js';
 import {wingWind} from './fauna/wing-wind.js';
 import {characterShadow} from './mage/shadows.js';
 import {placeWindow} from './mage/visibility.js';
@@ -209,6 +210,7 @@ async function boot(){
   const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains,field,runoff);
   grass.ready.catch(failure);
   const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains,field);
+  const giants=scene.giantPrey=giantPrey(C,scene,mobile,residentHeight,lakes,flora,scree);
   const shadows=characterShadow(C,scene,mat.uniforms,flora.lighting);
   flora.ready.catch(e=>console.warn('Atlas botánico',e));
   installGuide(help,flora.info);
@@ -297,6 +299,7 @@ async function boot(){
     const pos={lon,lat},pond=terrainState.simulation.water.at(pos);
     const stone=scree?.top(lon,lat,base)??base;
     const height=flora.top(lon,lat,stone);
+    if(check&&giants.solid(state,pos,height+state.body.lift))return {height:Infinity};
     if(check&&flora.blocked({lon,lat,z:height+state.body.lift},state))return {height:Infinity};
     const pad={height,water:false,terrain:height===stone};
     if(pond?.ice>=.04)return {...pad,height:Math.max(height,pond.level)};
@@ -1044,6 +1047,7 @@ async function boot(){
     scene.wingWind.begin(boss.frozen?0:dt);
     if(!ready||state.deck){field.dens.clear();fauna.hideNests()}
     const animalsReady=ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
+    if(ready)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],playing&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // Keep the player's floor if the scout or DEV camera evicts the local tile.
