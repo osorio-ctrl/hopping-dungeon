@@ -1,8 +1,7 @@
 import {waterScreen} from '../water/screen.js';
 import {lightUniforms,fireSource} from './surface.js';
-import {offset,point} from './field.js';
+import {offset} from './field.js';
 import {flameAlpha} from './combustion.js';
-import {clamp} from '../world.js';
 
 // Premultiplied alpha permits dark soot and luminous fire in one draw.
 // The water normals are reconstructed on the surface of each drop.
@@ -122,7 +121,7 @@ export function sprites(C,scene,simulation){
       cmd.count=count;buffer.copyFromArrayView(data.subarray(0,count*8));frame.commandList.push(cmd);
     }
   },destroy(){va.destroy();program.destroy()}});
-  return function render(focus,h,casts,glow){
+  return function render(focus,h){
     count=0;
     const smooth=renderLiquid(focus);
     const anchor=simulation.anchor;
@@ -152,17 +151,10 @@ export function sprites(C,scene,simulation){
             bed[i]+depth[i]+ice[i]+.04,.71*cell,1,0,.68,i*.17);
       }
     }
-    let lamp;
-    for(const {x,y,z,n,value} of simulation.wizard.visible){
-      // Keep a budget for the jet's individual drops and wind streaks.
-      if(count>=2200)break;
-      add(x,y,z,.38,7+n,value,.79,x*3.4+y*1.9+z);
-    }
     for(const p of simulation.particles){
       const {x,y,z,r,kind}=p,f=p.age/p.life,m=1-f;
       const phase=p.life%1;
       if(kind==='flame')add(x,y,z,r*(1.4-.45*f),0,p.heat*.91,flameAlpha(f)*1.29,phase*12);
-      else if(kind==='spark')glow(x+ox,y+oy,z-h,r*3,[1,.21+.45*m,.025],1.8*m);
       else if(kind==='chip')add(x,y,z,r,3,f,m,phase);
       else if(kind==='drop'){
         if((smooth||scene.diveDepth)&&p.m3)continue;
@@ -182,30 +174,5 @@ export function sprites(C,scene,simulation){
         }
       }else add(x,y,z,r*(1+f*2.5),kind==='dust'?4:kind==='smoke'?5:6,f,.57*m,phase*18);
     }
-    for(const e of casts){
-      const b=e.ball;
-      if(!b)continue;
-      const {x,y,z,r,op}=b;
-      if(op==='fire'){
-        const intensity=e.struck?Math.max(0,1-(e.age-e.hit)*1.9):clamp(b.age*3,.16,1);
-        if(intensity>0){
-          if(!e.wall)lamp={q:point(anchor,x,y),rgb:[1,.29,.045],strength:intensity*(e.struck?1.8:.72),size:e.struck?62:18};
-          glow(x+ox,y+oy,z-h,e.struck?5:2.7*r,[1,.42,.06],intensity*.75);
-          if(!e.struck)add(x,y,z,r*.82,0,1.17,.95,b.age*5);
-        }
-      }
-      if(e.struck)continue;
-      if(op==='water'&&!scene.diveDepth&&!smooth&&b.liquid.length){
-        // Fit the specular surface to the confined particles. When the
-        // constraint breaks, only free droplets continue rendering.
-        let cx=0,cy=0,cz=0,spread=0;
-        for(const p of b.liquid){cx+=p.x;cy+=p.y;cz+=p.z}
-        const n=b.liquid.length;cx/=n;cy/=n;cz/=n;
-        for(const p of b.liquid)spread+=(p.x-cx)**2+(p.y-cy)**2+(p.z-cz)**2;
-        const size=Math.min(r,Math.sqrt(spread/n)*1.49);
-        add(cx,cy,cz,size,1,0,.97,b.age*4);
-      }
-    }
-    return lamp;
   };
 }

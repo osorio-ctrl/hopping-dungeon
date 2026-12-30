@@ -160,7 +160,6 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
     if(!a.dead){
       const cell=field.cell(a);
       let heat=a.alt<2.4?Math.max(0,cell.heat||0):0;
-      for(const e of field.walls)if(e.burn&&Math.hypot(delta(e,a).d,e.z-g.h-a.alt-r)<e.r+r)heat=Math.max(heat,e.burn);
       if(heat>.07&&!g.water){
         a.burning=Math.max(a.burning||0,heat*2.6);
         a.panic=2;a.escape=a.heading;

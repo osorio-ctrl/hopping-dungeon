@@ -1,6 +1,6 @@
-import {offset,point} from './field.js';
+import {offset,point} from '../../../web/magic/field.js';
 import {spring} from './walls.js';
-import {shadeMap,shadeHeader,shadeSource} from '../mage/shadows.js';
+import {shadeMap,shadeHeader,shadeSource} from '../../../web/mage/shadows.js';
 
 // One row per local stamp. Coordinates are relative to the spell field in
 // east/north metres with absolute altitude. A cut subtracts only its arch.

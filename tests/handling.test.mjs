@@ -6,7 +6,7 @@ import {pose,twist} from '../web/mage/procedural.js';
 import {actions,sampleAction} from '../web/mage/handling.js';
 import {actionGlb} from '../web/mage/export.js';
 import {size,column,describe,sub} from '../web/mage/matching.js';
-import {book,balls} from '../web/magic/book.js';
+import {book,balls} from './fixtures/elemental/book.js';
 
 const binary=readFileSync('web/mage/maga.glb');
 const scale=rig=>size(column(rig.bones[31].global,0));

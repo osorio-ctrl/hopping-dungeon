@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {S,divide} from '../web/magic/wizard/symbols.js';
-import {readRune,bearing,writing} from '../web/magic/writing.js';
+import {S,divide} from './fixtures/elemental/wizard/symbols.js';
+import {readRune,bearing,writing} from './fixtures/elemental/writing.js';
 import {Fluido} from '../web/magic/wizard/fluid.js';
 import {wizardVolume} from '../web/magic/wizard/volume.js';
-import {recipe} from '../web/magic/book.js';
+import {recipe} from './fixtures/elemental/book.js';
 import {rotationForTravel} from '../web/mage/world.js';
 
 test('16 elemental templates tolerate minor jitter in both directions',()=>{

@@ -1,10 +1,8 @@
-import {interiors} from './interior.js';
-import {traits} from './materials.js';
-import {N,offset,point} from './field.js';
+import {N,offset} from './field.js';
 export function uniforms(C){
- return {wallMap:C.Material.DefaultImageId,wallCount:0,fireOne:new C.Cartesian4(),fireTwo:new C.Cartesian4(),fireThree:new C.Cartesian4(),
+ return {fireOne:new C.Cartesian4(),fireTwo:new C.Cartesian4(),fireThree:new C.Cartesian4(),
    spellMap:C.Material.DefaultImageId,spellEast:new C.Cartesian3(),spellNorth:new C.Cartesian3(),
-   spellEye:new C.Cartesian3(),spellWave:new C.Cartesian4(),spellLamp:new C.Cartesian4(),spellTint:new C.Cartesian3()};
+   spellEye:new C.Cartesian3()};
 }
 // A bounded set of moving and burning light sources, in metres relative
 // to the terrain edits. The fourth component is radiant intensity.
@@ -48,7 +46,6 @@ export const groundColor=`
         color+=water*(vec3(.24,.45,.66)*fresnel+vec3(1.,.91,.7)*sunGlint*.6
           +(.14*light+warmth*.56)*focus);
       }
-      color+=spellTint*spellLamp.w*exp(-dot(sp-spellLamp.xy,sp-spellLamp.xy)/max(.2,spellLamp.z));
     }
   }`;
 export const plants=`
@@ -86,9 +83,8 @@ export function terrainEffects(C,scene,mat,field,height){
  u.spellMap=new C.Texture({context:scene.context,source,flipY:false});
  u.spellFocus=new V();
  let version=-1,frame;
- const walls=interiors(C,scene,u,field,height);
  const lights=[u.fireOne,u.fireTwo,u.fireThree];
- return function sync(observer,lamp,splash,casts,shield,simulation,time){
+ return function sync(observer,time){
    for(const light of lights)light.w=0;
    let n=0;
    function add(q,z,power){
@@ -97,39 +93,21 @@ export function terrainEffects(C,scene,mat,field,height){
      if(Math.hypot(x,y)>129)return;
      C.Cartesian4.fromElements(x,y,z,power*.24*(.95+.05*Math.sin(time*17+x)),lights[n++]);
    }
-   if(shield&&traits(shield.spell).fire)add(observer,1.5,1.9);
-   for(const e of casts){
-     if(e.wall||!traits(e.spell).fire||e.struck)continue;
-     const b=e.ball,p=b||e.lastPoint;
-     if(p&&simulation.anchor)add(point(simulation.anchor,p.x,p.y),1.8,1.4+.68*e.level);
-     else add(e.origin||observer,1.4,e.progress*3);
-   }
    for(let i=field.edits.length-1;i>=0&&n<lights.length;i--){
      const e=field.edits[i];
      if(e.burn>0&&!e.wall)add(e,1.1,e.burn*Math.min(3,e.r*.39)*(1-(field.cell(e).wet||0)));
    }
-   u.spellWave.w=0;
-   if(splash){
-     const [x,y]=offset(field.anchor,splash.target);
-     C.Cartesian4.fromElements(x,y,splash.age-splash.hit,splash.splash,u.spellWave);
-   }
-   const active=observer.range<4000&&(field.edits.length||field.damp||n||lamp||splash);
+   const active=observer.range<4000&&(field.edits.length||field.damp||n);
    u.spellFocus.z=u.spellEye.z=active?1:0;
-   if(!active){u.wallCount=0;return}
+   if(!active)return;
    if(version!==field.revision){
      version=field.revision;u.spellMap.copyFrom({source});
      frame=C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(field.anchor.lon,field.anchor.lat));
      V.fromElements(frame[0],frame[1],frame[2],u.spellEast);
      V.fromElements(frame[4],frame[5],frame[6],u.spellNorth);
    }
-   walls(frame,time);
    const a=C.Matrix4.multiplyByPoint(C.Matrix4.inverseTransformation(frame,new C.Matrix4()),scene.camera.positionWC,new V());
    [u.spellFocus.x,u.spellFocus.y]=offset(field.anchor,observer);
-   u.spellEye.x=a.x;u.spellEye.y=a.y;u.spellLamp.w=0;
-   if(lamp){
-     const [x,y]=offset(field.anchor,lamp.q);
-     C.Cartesian4.fromElements(x,y,lamp.size,lamp.strength*.18,u.spellLamp);
-     V.fromArray(lamp.rgb,0,u.spellTint);
-   }
+   u.spellEye.x=a.x;u.spellEye.y=a.y;
  };
 }

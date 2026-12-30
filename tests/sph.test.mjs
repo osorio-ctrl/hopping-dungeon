@@ -6,8 +6,8 @@ import {Basin} from '../web/water/basin.js';
 import {aeration} from '../web/water/aeration.js';
 import {immersion,surfaceCoupling} from '../web/water/immersion.js';
 import {landscape,point} from '../web/magic/field.js';
-import {elements} from '../web/magic/elements.js';
-import {recipe} from '../web/magic/book.js';
+import {elements} from './fixtures/elemental/elements.js';
+import {recipe} from './fixtures/elemental/book.js';
 const air={u:0,v:0,w:0,temp:17},origin={lon:-70,lat:16,air};
 const maxAbs=a=>a.reduce((x,y)=>Math.max(x,Math.abs(y)),0);
 

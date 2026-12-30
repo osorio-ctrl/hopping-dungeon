@@ -57,7 +57,7 @@ export const divePass=`  if(diveDepth>.001){
     float incidence=dot(ray,up);
     float daylight=.43+.57*smoothstep(-.16,.3,sun);
     float energy=daylight*(.08+.92*exp(-diveDepth*.014))+.16*deepView;
-    vec3 fog=blueScatter(diveDepth,incidence,daylight);
+    vec3 fog=blueScatter(diveDepth,incidence,daylight)*(1.-.76*caveAmbient);
     vec3 transmission=exp(-metres*vec3(.029,.020,.015));
     // Dissolve the finite seafloor into the same scattering colour as
     // open water before its shortest edge can enter the view.
@@ -92,7 +92,7 @@ export const divePass=`  if(diveDepth>.001){
       vec3 atten=exp(-path*vec3(.084,.049,.032));
       c=mix(c,through*atten+fog*(1.-atten),weight);
     }
-    float direct=weather.x>0.?transmittance(vec2(0.)):1.;
+    float direct=(weather.x>0.?transmittance(vec2(0.)):1.)*(1.-caveAmbient);
     c+=direct*seaBeam(ray,up,solarDisk.xyz,vec3(.38,.65,.67),reach,t);
     if(nightPower>.001)c+=direct*nightPower*seaBeam(ray,up,lunarDisk.xyz,vec3(.14,.28,.52),reach,t);
     // Suspended particles drift at different rates in the local current.

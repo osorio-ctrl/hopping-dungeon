@@ -1,11 +1,10 @@
 import {clamp} from '../world.js';
 import {point,offset} from '../magic/coordinates.js';
-import {archHeight} from '../magic/walls.js';
 
-// A bored tunnel only removes the support if its roof opens at the surface.
+// Only an opening removes a surface stone's support.
 export function rockFloor(field,p,z){
-  for(const cut of field.cuts)if(z>cut.z&&archHeight(cut,p)>z)return cut.z;
-  return z;
+  const room=field.caves?.locate(p,z);
+  return room?.cell.open?room.height:z;
 }
 export function stoneBody(p,r,angle,z){
   return {lon:p.lon,lat:p.lat,r,angle,z,u:0,v:0,w:0,sleep:0,grounded:false,travelled:0,hitSpeed:0,hitAge:Infinity};

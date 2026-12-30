@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {landscape,point,offset} from '../web/magic/field.js';
-import {passage,traceWall,wallMark} from '../web/magic/walls.js';
-import {lining} from '../web/magic/interior.js';
-import {recipe,balls} from '../web/magic/book.js';
+import {passage,traceWall,wallMark} from './fixtures/elemental/walls.js';
+import {lining} from './fixtures/elemental/interior.js';
+import {recipe,balls} from './fixtures/elemental/book.js';
 import {advance,locomotion} from '../web/mage/motion.js';
-import {bearing} from '../web/magic/writing.js';
+import {bearing} from './fixtures/elemental/writing.js';
 
 const origin={lon:6,lat:45},base=2200;
 const ridge=(x,y)=>{
@@ -29,29 +29,19 @@ test('A lateral scan stops at the near face. A gentle hill is not a wall',()=>{
   assert(mesh.some((v,i)=>i%5===2&&v>base+3));
 });
 
-test('Fire and water on the cliff affect only local 3D marks, including after reload',()=>{
-  let saved;
-  const storage={setItem:(k,data)=>saved=data,getItem:()=>saved};
+test('legacy scorches, tunnels, displaced water and craters disappear on startup, other saves survive',()=>{
+  const old=JSON.stringify([{...origin,h:-6,r:7,burn:1},{...origin,h:3,r:4,wall:true,length:12}]);
+  const records=new Map([['hd:elemental:2',old],['hopping.water.1','[[6,45,7,0]]'],['hd-sky-v1','sky'],['hopping.london.cuts.1','city']]);
+  const storage={getItem:k=>records.get(k),setItem:(k,v)=>records.set(k,v),removeItem:k=>records.delete(k)};
   const field=landscape(storage);
   field.tick(0,origin);
-  const before=field.pixels.slice(),q=first();
-  field.impact(q,balls[0],2,0);
-  for(let i=0;i<12;i++)field.tick(.35,origin,{rh:30,u:2,v:1,temp:25},()=>true);
-  assert.equal(field.walls.length,1);
-  assert.equal(field.walls[0].z,q.h);
-  assert.ok(field.walls[0].burn>0);
+  assert.equal(field.delta(origin),0);
+  assert.equal(field.edits.length,0);
   assert.equal(field.fires.length,0);
-  field.impact({...q,h:q.h+10},balls[1],2,0);
-  assert.ok(field.walls[0].burn>0);
-  field.impact(q,balls[1],2,0);
-  assert.equal(field.walls[0].burn,0);
-  field.impact(q,balls[2],2,0);
-  assert.deepEqual(field.pixels,before);
+  assert.deepEqual([...records.values()],['sky','city']);
+  field.quarry(origin,{angle:0,radius:.55,mesh:1});
   field.save();
-  const restored=landscape(storage);
-  restored.tick(0,origin);
-  assert.deepEqual(restored.cuts,field.cuts);
-  restored.clear();assert.equal(restored.cuts.length,0);
+  assert.equal(landscape(storage).edits.length,1);
 });
 
 test('A second hit on the end wall extends the opening without changing the summit',()=>{
@@ -87,18 +77,11 @@ test('The horizon and low camera angles preserve the horizontal swipe axes',()=>
   }
 });
 
-test('A tile refinement moves the bore and the player together but not the summit geometry',()=>{
-  const field=landscape();
+test('a retired wall hit cannot open a bore and a locked browser cannot restore old edits',()=>{
+  const field=landscape({removeItem(){throw Error()},getItem:k=>k==='hd:elemental:2'?'[{"lon":6,"lat":45,"h":-2,"r":3}]':null});
   field.tick(0,origin);
-  const q=first();
-  q.pin.h=base;
-  field.impact(q,balls[2],2,0);
-  const actor={...point(origin,0,8),walkZ:base};
   const before=field.pixels.slice();
-  field.alignWalls(()=>base+74,actor);
-  assert.equal(actor.walkZ,base+74);
-  assert.equal(field.cuts[0].z,actor.walkZ);
+  field.impact(first(),balls[2],2,0);
+  assert.equal(field.edits.length,0);
   assert.deepEqual(field.pixels,before);
-  field.alignWalls(()=>base+74,actor);
-  assert.equal(actor.walkZ,base+74);
 });

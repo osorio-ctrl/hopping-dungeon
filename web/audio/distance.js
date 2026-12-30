@@ -1,4 +1,3 @@
-import {passage} from '../magic/walls.js';
 import {offset,point} from '../magic/coordinates.js';
 import {clamp} from './bank.js';
 
@@ -55,12 +54,12 @@ export function pathFor(world,source,range=65,reference=9){
      if(city.contact(from.x+x*t,from.y+z*t,from.z-y*t,.08,false)){blocked=true;break}
    }
  }else if(world.ground&&!sub&&d<180&&eye){
-   const cuts=world.field?.cuts;
-   if(cuts?.length&&Number.isFinite(passage(cuts,eye,world.ground(eye.lon,eye.lat),eye.z)?.ceiling))echo=.078;
+   const caves=world.field?.caves;
+   if(Number.isFinite(caves?.locate(eye,eye.z)?.ceiling))echo=.078;
    if(d>6)for(const t of [.25,.5,.75]){
      const p=point(ear,x*t,y*t);
      const terrain=world.ground(p.lon,p.lat),height=eye.z+z*t;
-     if(terrain>height+.45&&!(cuts?.length&&passage(cuts,p,terrain,height))){blocked=true;break}
+     if(terrain>height+.45&&!caves?.locate(p,height)){blocked=true;break}
    }
  }
  if(blocked)gain*=.38;

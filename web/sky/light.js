@@ -8,7 +8,7 @@ import {common} from './volume.js';
 // Surface models are evaluated only inside their projected sphere.
 export const lightSource=common+whaleLight+`
 uniform sampler2D colorTexture;
-uniform float diveDepth;
+uniform float diveDepth,caveAmbient;
 uniform vec2 waterSlope;
 uniform float deepView;
 uniform float magicLight;
@@ -205,7 +205,8 @@ ${divePass}
   }
   float direct;
   col=aerialLight(col,cloud,ray,distanceKm,alt,direct);
-  col=shafts(col,ray,distanceKm*1000.,sun,direct);
+  col=shafts(col,ray,distanceKm*1000.,sun,direct*(1.-caveAmbient));
+  col*=mix(vec3(1.),vec3(.76,.73,.77),caveAmbient);
   float d=float((int(gl_FragCoord.x)%2)*2+(int(gl_FragCoord.y)%2)-1)*.10;
   col=max(col,incandescent*.96);
   // Preserve gradients in the blue end of the night palette.

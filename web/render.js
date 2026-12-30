@@ -1,6 +1,6 @@
+import {portalSource,portalUniforms} from './caves/portal.js';
 import {denUniforms,landCut} from './fauna/den-view.js';
 import {shadeUniforms,shadeSource} from './mage/shadows.js';
-import {volumeSource} from './magic/interior.js';
 import {uniforms,groundColor,fireSource} from './magic/surface.js';
 import {wallSource} from './rocks/walls.js';
 import {mineralSource} from './rocks/stone.js';
@@ -28,12 +28,12 @@ export function appearance(C,scene,atlas,data,rocks=false,walls=false){
   const material=new C.Material({
     translucent:false,
     fabric:{type:'HoppingSurface',uniforms:{
-      ...denUniforms(C),...uniforms(C),...shadeUniforms(C),submerged:0,localSea:0,localLake:0,mageWindow:new C.Cartesian4(),mageFloor:new C.Cartesian2(),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
+      ...portalUniforms(C),...denUniforms(C),...uniforms(C),...shadeUniforms(C),submerged:0,localSea:0,localLake:0,mageWindow:new C.Cartesian4(),mageFloor:new C.Cartesian2(),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
       airWind:new C.Cartesian2(),airEye:new C.Cartesian2(),airOverlay:0,microWeight:0,
       airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
       coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,sunWorld:new C.Cartesian3(1,0,0),meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
       coastOffset:new C.Cartesian2(),coastEast:new C.Cartesian3(),coastNorth:new C.Cartesian3(),...seaUniforms(C)},source:`
-${volumeSource}
+${portalSource}
 ${fireSource}
 ${scene.context._gl.getParameter(scene.context._gl.MAX_TEXTURE_IMAGE_UNITS)<18?'#define HD_COMPACT_SEA':''}
 ${waterSource}
@@ -63,6 +63,7 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   normal=hdJoined(normal,east,north,up,inputData.st);
   float h=inputData.height;
   vec3 eyeWorld=czm_inverseViewRotation*eye;
+  if(caveEye.w>0.&&caveOpen(-eyeWorld))discard;
   ${landCut}
   vec2 pos=coastOffset-vec2(dot(eyeWorld,coastEast),dot(eyeWorld,coastNorth));
   float lake=0.;
@@ -150,13 +151,6 @@ czm_material czm_getMaterial(czm_materialInput inputData){
       breaker=vec3(clamp(level*(4./6.),-.55,.55)*weight,weight);
     }
     float sprayCover=0.;
-    if(awLive<1.5&&spellWave.w>0.&&spellEye.z>.5){
-      vec2 impact=spellEye.xy-vec2(dot(eyeWorld,spellEast),dot(eyeWorld,spellNorth))-spellWave.xy;
-      float radius=length(impact),front=radius-4.2*spellWave.z;
-      float power=spellWave.w*exp(-front*front*.6-spellWave.z*1.1)*(1.-smoothstep(1.6,2.5,spellWave.z));
-      breaker.xy+=vec2(impact.x,-impact.y)/max(.15,radius)*sin(front*6.)*power*.5;
-      sprayCover=clamp(power*(.52+.42*cos(front*6.)),0.,.85);
-    }
 
     float mu=clamp(dot(eyeWorld,up)/max(.01,dist),.18,1.);
     float depth=mix(19.,3.2,lake);
@@ -182,10 +176,6 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   color=mix(color,vec3(.26,.75,1.),orbit*pow(1.-facing,3.)*.8);
   color=atmosphereColor(color,up,east,north,czm_inverseViewRotation*eye,orbit);
   ${groundColor}
-  if(wallCount>.5){
-    vec2 xy=spellEye.xy-vec2(dot(eyeWorld,spellEast),dot(eyeWorld,spellNorth));
-    wallMaterial(color,vec3(xy,h),-1.,dot(up,normal),wallMap,wallCount,surfTime);
-  }
   color*=mix(groundShadow(-eyeWorld),1.,cover*.46);
   m.diffuse=clamp(color,0.,1.);
   m.alpha=1.;

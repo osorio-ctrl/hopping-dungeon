@@ -1,3 +1,4 @@
+import {portalHeader} from '../caves/portal.js';
 import {apertureHeader} from '../mage/visibility.js';
 import {brushingSource} from '../flora/contact.js';
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
@@ -7,6 +8,7 @@ import {groundSource} from './ground.js';
 // Beyond the Last Dawn · createGrassMaterial.js, TSL translated to GLSL ES 3.
 // Local frame has east, north and height axes. Beyond uses east, up and south.
 export const vertexShaderSource=`
+${portalHeader}
 ${shadeHeader}
 ${shadeSource}
 in vec4 corner;
@@ -39,6 +41,7 @@ flat out float bladeLight;
 out vec3 bladeColor;
 
 void main(){
+  if(caveEye.w>0.&&caveOpen(mat3(czm_model)*(grassRoot-czm_inverseModelView[3].xyz))){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec2 root=grassRoot.xy*vec2(1.,-1.);
   float seed=grassInfo.x, tier=grassInfo.z;
   vec2 offset=(grassRoot.xy-player.xy)*vec2(1.,-1.);

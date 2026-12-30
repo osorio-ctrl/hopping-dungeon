@@ -185,12 +185,32 @@ export function foliage(_source,spec,index,far){
   return finish();
 }
 
-// Distant masses use a few solid layers instead of camera-facing sprites.
-export function groveMesh(band){
+// One instanced mesh per distance band and crown family. Multiple heights,
+// irregular spacing and offsets keep the silhouette readable from above.
+export function groveMesh(band,conifer=false,mobile=false){
   const {box,finish}=builder();
-  for(let i=0;i<(band<2?4:3);i++){
-    const a=i*gold,z=.55+.13*Math.sin(a*3),r=.95-.08*i;
-    box(radial([0,0,z],a,i?.43:0,r*.03),r,r,z*1.36,[.14,.34+.067*i,.164],1,.93);
+  const count=band===0?(mobile?8:12):band===1?9:band===2?7:5;
+  const colors=(conifer?['155047','225e50','386e55','2d5748']:
+    ['296638','407a3c','598a40','327445','266648','618e39']).map(rgb);
+  for(let i=0;i<count;i++){
+    const a=i*gold,dist=.74*Math.sqrt(i/count);
+    const x=Math.cos(a)*dist,y=Math.sin(a)*dist;
+    const z=.83+.22*Math.sin(i*3.84+1)+.085*Math.cos(i*7.2);
+    const r=(.366+.071*Math.sin(i*7.81+.2))*Math.sqrt(12/count);
+    const leaf=colors[i%colors.length];
+    if(band===0){
+      box([x,y,z*.18],.041,.04,z*.83,[.255,.17,.125]);
+    }
+    const bottom=band===0?.32:.12;
+    box([x,y,z*(bottom+.8)*.5],r*.94,r*.84,z*(.8-bottom),tint(leaf,.76),1,.89);
+    const cap=conifer?.62:.79;
+    box([x+.09*r*Math.cos(a),y+.15*r*Math.sin(a),z*.77],
+      cap*r,.76*r,.37*z,tint(leaf,1.03),1,.64);
+    if(band===0){
+      const shift=conifer?.04:.19;
+      box([x+shift*r*Math.sin(a),y+shift*r*Math.cos(a),z*.97],
+        r*(conifer?.3:.53),r*(conifer?.31:.54),z*(conifer?.31:.18),tint(leaf,1.19),1,.39);
+    }
   }
   return finish();
 }

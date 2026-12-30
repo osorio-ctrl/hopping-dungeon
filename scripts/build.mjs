@@ -1,7 +1,11 @@
-import {cp,mkdir,readdir,readFile,writeFile} from 'node:fs/promises';
+import {cp,rm,mkdir,readdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const site='outputs/site';
 await mkdir(site,{recursive:true});
+// Incremental builds must also retire assets removed from the game.
+for(const file of ['book','effects','elements','interior','menu','patterns','system','walls','writing','wizard/symbols','wizard/trace']){
+  await rm(site+'/magic/'+file+'.js',{force:true});
+}
 await cp('web',site,{
   recursive:true,
   filter:path=>!path.endsWith('.test.mjs')&&!path.endsWith('.md')&&!/[\\/]tiles$/.test(path)

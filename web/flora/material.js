@@ -1,3 +1,4 @@
+import {portalHeader} from '../caves/portal.js';
 import {apertureHeader} from '../mage/visibility.js';
 import {brushingSource} from './contact.js';
 import {optics} from './optics.js';
@@ -5,6 +6,7 @@ import {plants} from '../magic/surface.js';
 import {side,spacing} from '../weather/air.js';
 
 export const vertexShaderSource=`
+${portalHeader}
 in vec3 point;
 in vec4 pigment;
 in vec4 root;
@@ -23,10 +25,12 @@ uniform float seconds;
 uniform float visibility;
 uniform vec4 crownPressure;
 out vec3 leafColor;
+out vec3 canopyUV;
 out vec3 facet;
 out vec3 woodPoint;
 out vec3 lightDir;
 void main(){
+  if(caveEye.w>0.&&caveOpen(mat3(czm_model)*(root.xyz-czm_inverseModelView[3].xyz))){gl_Position=vec4(2.,2.,2.,1.);return;}
   float angle=traits.x,part=pigment.w;
   bool detached=traits.z>=4.;
   bool dry=detached?traits.z>4.5:traits.z>.5,fallen=!detached&&traits.z>1.5;
@@ -78,6 +82,14 @@ void main(){
   vec3 sun=sunWorld*mat3(czm_model);
   vec3 pos=root.xyz+p*size;pos.z+=traceGround.x;
   if(grove)pos.z=root.z+point.z*traits.w*visibility;
+  // Anchor the leaf pattern to the grove itself, independent of camera
+  // movement and local-origin changes.
+  canopyUV=vec3(0.);
+  if(part==1.&&!detached){
+    if(grove)canopyUV=vec3(point.xy*24.,point.z*14.+30.);
+    else if(root.w>3.&&distance(root.xyz,eyeLocal)>45.)
+      canopyUV=point*21.+vec3(0.,0.,30.);
+  }
   // Bend from the root on shrubs and at the touched leaves on trees.
   // Skip the pressure calculation entirely outside the local interaction ring.
   if(!grove&&!fallen&&!detached&&(size<2.5||part>.5)){
@@ -108,6 +120,7 @@ export const fragmentShaderSource=`
 ${apertureHeader}
 uniform bool treeBatch;
 in vec3 leafColor;
+in vec3 canopyUV;
 in vec3 facet;
 in vec3 woodPoint;
 in vec3 lightDir;
@@ -118,6 +131,14 @@ void main(){
   float scattered=facet.y*max(-sun,0.)*${optics.scatter}+facet.z*.43;
   vec3 ambient=vec3(.55,.61,.67)+.24*facet.x;
   vec3 col=leafColor*(ambient+vec3(1.,.93,.71)*(.53*diffuse+scattered));
+  if(canopyUV.z>0.){
+    float footprint=length(fwidth(canopyUV));
+    vec3 cell=floor(canopyUV);
+    float fleck=fract(52.982*fract(dot(cell,vec3(.06711,.00584,.0367))));
+    float contrast=1.-smoothstep(.45,1.6,footprint);
+    col*=1.+contrast*(fleck-.5)*.32;
+    col+=vec3(.043,.052,.009)*contrast*step(.87,fleck)*facet.x;
+  }
   if(treeBatch?hdForeground(mageWindow):hdBlocker(mageWindow,false))discard;
   out_FragColor=vec4(col,1.);
 }`;

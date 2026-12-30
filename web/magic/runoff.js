@@ -4,7 +4,7 @@ import {traits} from './materials.js';
 
 const n=161,r=n>>1,dx=.5,areaCell=dx*dx,step=1/32;
 const clamp=(a,b)=>Math.max(-b,Math.min(b,a));
-const key='hopping.water.1';
+const key='hopping.runoff.2';
 // Each active catchment is stored in geographical coordinates. Sleeping
 // catchments keep their inventory while Cesium unloads the local terrain.
 export function runoff(field,terrain,lake,storage){

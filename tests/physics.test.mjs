@@ -79,7 +79,7 @@ test('every animal rig falls with finite bone transforms and articulated flipper
 });
 test('excavation removes roots only at open surfaces and drops stones to their new bed',()=>{
   const cut={...origin,z:16,r:2,length:9,dir:0},p=shift(origin,0,1);
-  const field={cuts:[cut],delta:()=>0};
+  const field={caves:{locate:(_,z)=>z<19?{height:cut.z,cell:{open:true}}:undefined},delta:()=>0};
   assert.equal(uprooted(field,p,22),false);
   assert.equal(rockFloor(field,p,22),22);
   assert.equal(uprooted(field,p,17),true);
@@ -94,13 +94,10 @@ test('excavation removes roots only at open surfaces and drops stones to their n
   assert.ok(distance(p,b)>.02);
 });
 
-test('grass at an open portal is excluded while grass on the roof remains',async()=>{
-  const {visibleRoots}=await import('../web/grass/visibility.js');
-  const roots=new Float32Array(22);
-  roots.set([0,2,17]);roots.set([0,3,22],11);
-  const out=new Float32Array(22);
-  assert.equal(visibleRoots(roots,{x:0,y:0},100,[],out,1,[{x:0,y:0,z:16,c:1,s:0,length:9,r:2}]),11);
-  assert.equal(out[2],22);
+test('grass checks open cave cells on the GPU, not the retired arch list',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const src=await readFile(new URL('../web/grass/material.js',import.meta.url),'utf8');
+  assert.match(src,/caveOpen\(.*grassRoot/);
 });
 test('loose leaf litter does not attract marine predators on shore',()=>{
   const c=seedCell(origin,{biome:5,realm:'P'},22,0,false,utc),a=make();

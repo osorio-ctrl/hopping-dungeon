@@ -230,14 +230,15 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       const env=lookup(lng,phi),h=height(lng,phi);
       if(!Number.isFinite(h)){plan.missing=true;continue;}
       if(!env.cover||env.cover>5||density(env,true,phi,h)<=seed(i,j,220)*.8)continue;
-      const key=-1-band;
-      if(!groups.has(key))groups.set(key,{band,values:[]});
+      const conifer=env.biome===5||env.biome===6;
+      const key=-1-band-(conifer?6:0);
+      if(!groups.has(key))groups.set(key,{band,conifer,values:[]});
       const radius=step*edge*(.85+seed(i,j,223)*.46);
       C.Cartesian3.fromDegrees(lng,phi,h,C.Ellipsoid.WGS84,point);
       C.Matrix4.multiplyByPoint(inverse,point,point);
       const tall=([1,4,5].includes(env.biome)?29:19)*(.72+.55*seed(i,j,222));
       groups.get(key).values.push(point.x,point.y,point.z,radius,seed(i,j,225)*6.28,
-        .72+.53*seed(i,j,226),-1,tall*edge);
+        .79+.39*seed(i,j,226),-1,tall*edge);
       counts.groves++;
     }
   }
@@ -253,7 +254,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     const prepared=new Map();
     let until=performance.now()+1.8;
     try{
-      for(const [key,{variant,biome,values,band,ids}] of plan.groups){
+      for(const [key,{variant,biome,values,band,conifer,ids}] of plan.groups){
         if(performance.now()>until){
           await new Promise(resolve=>requestAnimationFrame(resolve));
           if(plan!==pending||destroyed)return;
@@ -261,7 +262,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         }
         const rec={ids,roots:new Float32Array(values),packed:new Float32Array(values.length)};
         if(!batches.has(key)||batches.get(key).instances.sizeInBytes<values.length*4){
-          const vertices=key<0?groveMesh(band):foliage(null,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
+          const vertices=key<0?groveMesh(band,conifer,mobile):foliage(null,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
           rec.fresh=batch(vertices,values.length/8,key<0||variant%10<5);
         }
         prepared.set(key,rec);

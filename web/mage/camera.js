@@ -2,7 +2,7 @@ import {clamp} from '../world.js';
 
 // Analytic critical damping. The anchor is in world metres, independent of the
 // character's collision capsule, animation and the zoom controller.
-function follow(s,key,goal,dt,w){
+export function follow(s,key,goal,dt,w){
   const v=key+'Velocity';
   if(!Number.isFinite(s[key])){s[v]=0;return s[key]=goal}
   const x=s[key]-goal,b=s[v]+w*x,decay=Math.exp(-w*dt);

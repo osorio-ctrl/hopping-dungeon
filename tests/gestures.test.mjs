@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {decode} from '../web/mage/skin.js';
 import {pose} from '../web/mage/procedural.js';
 import {styleOf} from '../web/mage/gestures.js';
-import {book} from '../web/magic/book.js';
+import {book} from './fixtures/elemental/book.js';
 import {point} from '../web/magic/field.js';
 import {pos,sub,size,cross,unit,column,add} from '../web/mage/matching.js';
 

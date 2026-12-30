@@ -1,5 +1,6 @@
 import {sandContacts} from './magic/sand.js';
 import {footing} from './mage/wading.js';
+import {caveWorld,destination as caveDestination} from './caves/world.js';
 import {restraint} from './fauna/contact.js';
 import {playTools} from './mage/play-tools.js';
 import {chase,cameraTravel,minTilt,orbitCamera,swimPitch} from './mage/camera.js';
@@ -22,7 +23,6 @@ import {shift} from './fauna/ecology.js';
 import {wildlife} from './fauna/system.js';
 import {wingWind} from './fauna/wing-wind.js';
 import {characterShadow} from './mage/shadows.js';
-import {passage} from './magic/walls.js';
 import {placeWindow} from './mage/visibility.js';
 import {landscape} from './magic/field.js';
 import {environment} from './environment.js';
@@ -150,6 +150,16 @@ async function boot(){
   scree?.ready.catch(failure);
   const state={travel:0,lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',11,MIN,followLimit),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,-89.95,89.95)};
+  const startingCave=caveDestination(query.get('cueva'));
+  if(startingCave){
+    Object.assign(state,startingCave,{heading:0,tilt:6,range:query.get('cueva')==='gruta'?6:11});
+    diveStart=query.get('cueva')==='marina';
+  }
+  const caves=scene.caves=caveWorld(C,scene,mat.uniforms,ground,p=>depthAt(data,p,false,shore));
+  field.caves=caves;
+  function cavern(lon,lat,z=state.walkZ){
+    return !state.map&&!state.deck&&!state.free&&caves.net&&!caves.net.marine&&caves.locate({lon,lat},z,.23);
+  }
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
   let last=0,lastPlan=-Infinity,first=true,frames=0;
   let planKey,firstTile,relocating=false;
@@ -252,18 +262,22 @@ async function boot(){
     C.Matrix4.multiplyByPoint(frame,eyeOffset,eyeWorld);
     C.Cartographic.fromCartesian(eyeWorld,C.Ellipsoid.WGS84,eyeGeo);
     const lon=eyeGeo.longitude/rad,lat=eyeGeo.latitude/rad;
-    const top=ground(lon,lat),cut=!state.map&&passage(field.cuts,{lon,lat},top,state.walkZ);
+    const room=cavern(lon,lat,z);
+    if(room)return {height:room.height,ceiling:room.ceiling,solid:false};
+    const top=ground(lon,lat);
     const lake=lakes.contains(lon,lat);
-    if(!cut&&(top<.2||lake)&&!(field.cell({lon,lat}).heat<-.1)){
+    if((top<.2||lake)&&!(field.cell({lon,lat}).heat<-.1)){
       const rock=bed.passage({lon,lat},z-top,.21);
-      return {height:top+Math.max(-scene.waterDepth({lon,lat},lake),rock.floor),ceiling:top+rock.ceiling,solid:false};
+      return {height:top+(rock.cave?rock.floor:Math.max(-scene.waterDepth({lon,lat},lake),rock.floor)),ceiling:top+rock.ceiling,solid:false};
     }
-    const height=cut?.height??scree?.top(lon,lat,top)??top;
-    return {height:Number.isFinite(height)?height:z,ceiling:cut?.ceiling,solid:!cut&&height>state.walkZ+1};
+    const height=scree?.top(lon,lat,top)??top;
+    return {height:Number.isFinite(height)?height:z,solid:height>state.walkZ+1};
   }
   function stepHeight(x,y){
-    const z=ground(x,y),cut=passage(field.cuts,{lon:x,lat:y},z,state.walkZ,.3);
-    return cut?.height??flora.top(x,y,scree?.top(x,y,z)??z);
+    const room=cavern(x,y);
+    if(room)return room.height;
+    const z=ground(x,y);
+    return flora.top(x,y,scree?.top(x,y,z)??z);
   }
   function deckStep(lon,lat){
     const q=state.deck,dy=(lat-state.lat)*111195;
@@ -272,23 +286,24 @@ async function boot(){
     return state.walkZ+(Number.isFinite(h)&&Math.abs(h-q.y)<=.8?h-q.y:0);
   }
   function support(lon,lat,check=true,base=ground(lon,lat)){
+    const room=cavern(lon,lat);
+    if(room)return room;
     const pos={lon,lat},pond=terrainState.simulation.water.at(pos);
-    const cut=field.cuts.length?passage(field.cuts,pos,base,state.walkZ,.3):null;
-    const stone=cut?base:scree?.top(lon,lat,base)??base;
-    const height=cut?.height??flora.top(lon,lat,stone);
+    const stone=scree?.top(lon,lat,base)??base;
+    const height=flora.top(lon,lat,stone);
     if(check&&flora.blocked({lon,lat,z:height+state.body.lift},state))return {height:Infinity};
-    const pad={height,water:false,ceiling:cut?.ceiling,terrain:!cut&&height===stone};
+    const pad={height,water:false,terrain:height===stone};
     if(pond?.ice>=.04)return {...pad,height:Math.max(height,pond.level)};
     if(pond?.depth>0&&pond.level>height)
       return Object.assign(pad,footing(pond.level,Math.min(pond.depth,pond.level-height),state.body.swimming),{pond:true});
-    if(cut||height>base+.001)return pad;
+    if(height>base+.001)return pad;
     const lake=lakes.contains(lon,lat);
     if((base<.2||lake)&&!(field.cell(pos).heat<-.1)){
       const column=scene.waterDepth(pos,lake);
       Object.assign(pad,footing(base,column,state.body.swimming&&(lake||state.body.charted)));
       if(check&&pad.water&&state.body.swimming&&state.body.depth>.5){
         const z=-state.body.depth,rock=bed.passage(pos,z,.41);
-        if(rock.floor>z-1.28||rock.ceiling<z+1.48)pad.ceiling=pad.height;
+        if((!rock.cave&&caves.net?.marine&&column<-z+1.28)||rock.floor>z-1.28||rock.ceiling<z+1.48)pad.ceiling=pad.height;
       }
     }
     return pad;
@@ -386,6 +401,9 @@ async function boot(){
         const rock=bed.passage({lon,lat},h,r);
         return rock.floor>h-r||rock.ceiling<h+r;
       }
+      const room=cavern(lon,lat,h);
+      if(room)return room.height>h-r||room.ceiling<h+r;
+      if(cavern(state.lon,state.lat)&&h<ground(lon,lat))return true;
       const rise=stepHeight(lon,lat)-h+r;
       if(rise>0)return rise;
       // Foreground trees fade in the shader instead of pumping the zoom.
@@ -575,6 +593,11 @@ async function boot(){
     }
     diveAt(p.lon,p.lat);diveStart=false;state.heading=p.heading+Math.PI;
   };
+  for(const button of document.querySelectorAll('[data-cave]'))button.onclick=()=>{
+    const kind=button.dataset.cave,p=caveDestination(kind);
+    diveAt(p.lon,p.lat);diveStart=kind==='marina';
+    state.tilt=6;state.range=kind==='gruta'?6:11;zoom(Math.log(state.range));
+  };
   $('visitReef').onclick=()=>diveAt(-38.6,-3.5);
   $('visitDeep').onclick=()=>diveAt(-70,16);
   $('far').onclick=()=>zoom(Math.log(followLimit));
@@ -746,7 +769,7 @@ async function boot(){
       const body=state.body;
       body.charted=shore.info.active;
       if(aiming&&!body.ledge&&!body.ragdoll)state.travel=state.tool.aimBearing;
-      if(!body.lift&&!body.swimming)wounds.land(down);
+      if(!body.lift&&!body.swimming){wounds.land(down);if(down>7)caves.disturb(state,state.walkZ,down)}
       const dive=(Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' ')))*mobility(state)*hold;
       // After an intentional dive settle into neutral trim when the input
       // is released. Passive immersion after jumping retains its buoyancy.
@@ -755,7 +778,7 @@ async function boot(){
       if(entering&&body.swimming&&body.sink>.1)terrainState.simulation.displace(state,.075,body.sink);
       const waterDepth=body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0;
       const rock=bed.passage(state,-(body.depth||0),.41);
-      buoyancy(body,dive,Math.min(waterDepth,-rock.floor),dt,input.run||keys.has('shift'));
+      buoyancy(body,dive,rock.cave?-rock.floor:Math.min(waterDepth,-rock.floor),dt,input.run||keys.has('shift'));
       if(body.swimming&&body.depth<1.52-rock.ceiling){
         body.depth=1.52-rock.ceiling;body.sink=Math.max(0,body.sink);
       }
@@ -786,7 +809,6 @@ async function boot(){
     }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
     const playing=inGame();
     if(!playing)walking=null;
-    if(playing&&field.walls.length)field.alignWalls(ground,state);
     if(menu.open||help.open){
       pad.read();
       if(playing&&!boss.frozen&&!state.deck)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
@@ -839,6 +861,7 @@ async function boot(){
     const view=dome.start(t);
     const {lon,lat}=observer,heading=state.follow?.heading??observer.heading;
     const h=ground(lon,lat);
+    caves.tick(state,t,!first||Number.isFinite(h)&&readyAt(lon,lat,observer.range,t),dome.info.shared.beam);
     if(state.scout)equipment.pet.camera();
     else if(state.free){
       const lake=lakes.contains(lon,lat);
@@ -881,7 +904,8 @@ async function boot(){
       const supportHeight=state.map?floor:supportHere.height+((supportHere.level??supportHere.height)-supportHere.height)*(state.body.immersionBlend||0);
       if(!state.map){
         if(diveStart&&state.body.swimming&&readyAt(lon,lat,range,t)){
-          state.body.depth=Math.max(0,scene.waterDepth(state,lakes.contains(lon,lat))-6);
+          const inlet=caves.net?.marine&&caves.locate(state,0);
+          state.body.depth=Math.max(0,inlet?-inlet.height-1.7:scene.waterDepth(state,lakes.contains(lon,lat))-6);
           state.body.holdDepth=true;diveStart=false;rig={};$('action').value='';
         }
         state.walkZ=supportHeight+(state.body.swimming&&!supportHere.pond?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)-(state.body.depth||0)+(state.body.swimming&&water.height?0:state.body.bob||0);
@@ -894,7 +918,7 @@ async function boot(){
       let viewPitch=pitch;
       if(range<=3000){
         C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,0),C.Ellipsoid.WGS84,frame);
-        const inside=!state.map&&passage(field.cuts,state,surface,state.walkZ);
+        const inside=cavern(lon,lat);
         const depth=!state.map&&state.body.swimming?state.body.depth||0:0;
         const zoomRange=state.follow?.range??range;
         const divePitch=swimPitch(pitch,zoomRange,depth);
@@ -1037,7 +1061,7 @@ async function boot(){
     if(state.deck)placeWindow(C,scene,mat.uniforms,state,state.walkZ,!!state.deck.focus&&!state.dead);
   });
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={equipment,wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={caves,equipment,wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   if(query.get('fps')==='1'){
     const meter=frameBudget(),counter=document.createElement('output');
     counter.id='frameMeter';

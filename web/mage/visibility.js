@@ -1,3 +1,4 @@
+import {portalMap} from '../caves/portal.js';
 // Opaque voxel materials share a stable screen-door fade. Reject only
 // foreground fragments, keeping the normal depth buffer behind the opening.
 export const apertureSource=`
@@ -27,6 +28,7 @@ bool hdBlocker(vec4 focus,bool wall){
 }`;
 export const apertureHeader='uniform vec4 mageWindow;\n'+apertureSource;
 export const apertureMap=scene=>({
+  ...portalMap(scene.globe.material.uniforms),
   mageWindow:()=>scene.globe.material.uniforms.mageWindow,
   mageCover:()=>scene.mageCover??scene.globe.material.uniforms.mageWindow
 });

@@ -1,0 +1,131 @@
+import {nearby,network,fracture,profiles,stops} from './network.js';
+import {shell,vertex,fragment} from './mesh.js';
+import {point} from '../magic/coordinates.js';
+
+export function destination(kind){
+  if(!Object.hasOwn(stops,kind))return;
+  const {step,run}=profiles[kind];
+  return point(stops[kind],0,(run-(kind==='gigante'?12:kind==='gruta'?4:kind==='marina'?3:6))*step);
+}
+
+export function caveWorld(C,scene,u,ground,depth){
+  const {context}=scene,M=C.Matrix4,V=C.Cartesian3,D=C.Cartesian4;
+  const inverse=new M(),eye=new V(),probe=new V();
+  let net,frame,cmd,shader,dark=0,rejected,last=-Infinity,clock=0,sun=1,destroyed=false,stats;
+  const changes=new Map();
+  function release(){
+    cmd?.vertexArray.destroy();cmd=null;net=null;stats=null;dark=0;u.caveEye.w=0;
+  }
+  function build(){
+    const {vertices,indices,drips,columns,pools,breakdown}=shell(net);
+    stats={kind:net.kind,cells:net.cells.size,columns,drips,pools,breakdown,triangles:indices.length/3};
+    const usage=C.BufferUsage.STATIC_DRAW;
+    const vertexBuffer=C.Buffer.createVertexBuffer({context,usage,typedArray:vertices});
+    const indexBuffer=C.Buffer.createIndexBuffer({context,usage,typedArray:indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT});
+    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[0,1].map(index=>({
+      index,vertexBuffer,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:12*index}))});
+    shader??=C.ShaderProgram.fromCache({context,attributeLocations:{rockPosition:0,detail:1},
+      vertexShaderSource:vertex,fragmentShaderSource:fragment});
+    cmd?.vertexArray.destroy();
+    const bounds=C.BoundingSphere.fromVertices(vertices,C.Cartesian3.ZERO,6);
+    cmd=new C.DrawCommand({vertexArray,modelMatrix:frame,shaderProgram:shader,pass:C.Pass.OPAQUE,
+      boundingVolume:C.BoundingSphere.transform(bounds,frame),
+      renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}}),
+      uniformMap:{caveTime:()=>clock,caveSun:()=>sun,subsea:()=>net.marine?1:0}});
+  }
+  scene.primitives.add({update(f){if(cmd&&f.passes.render)f.commandList.push(cmd)},
+    isDestroyed:()=>destroyed,destroy(){destroyed=true;release();shader?.destroy()}});
+  function load(site){
+    const sea=site.kind==='marina';
+    const measure=(x,y)=>{
+      const p=point(site,x,y);
+      return sea?-depth(p):ground(p.lon,p.lat);
+    };
+    const surface=ground(site.lon,site.lat);
+    if(!Number.isFinite(surface)||sea!==(surface<.2))return;
+    const {step,rows}=profiles[site.kind],spacing=step*4,cache=new Map();
+    function height(x,y){
+      // Keep the surface seam exact. Interpolate buried rock between probes.
+      if(y<=(profiles[site.kind].run+1)*step||Math.abs(x)<3*step)return measure(x,y);
+      const i=Math.floor(x/spacing),j=Math.floor(y/spacing),u=x/spacing-i,v=y/spacing-j;
+      const at=(a,b)=>{
+        const k=b*1024+a;
+        if(!cache.has(k))cache.set(k,measure(a*spacing,b*spacing));
+        return cache.get(k);
+      };
+      return (1-v)*((1-u)*at(i,j)+u*at(i+1,j))+v*((1-u)*at(i,j+1)+u*at(i+1,j+1));
+    }
+    if(!site.featured)for(let j=0;j<=8;j++){
+      const z=measure(0,rows*step*j/8);
+      if(!Number.isFinite(z)||(sea?z> -6||z< -65:z<4)||Math.abs(z-(sea?-depth(site):surface))>8+j*rows*.08)return;
+    }
+    const model=network(site,height);
+    if(!model?.cells.size||!model.sample(0,.1))return;
+    // Never strand an entrance where the local DEM is too steep.
+    if(!site.featured&&(Math.abs(model.sample(0,.1).floor-model.datum)>1||
+      model.centres.some((x,j)=>!model.sample(x*model.step,(j+.5)*model.step))))return;
+    release();net=model;
+    for(const index of changes.get(site.id)??[]){
+      const cell=net.cells.get(index);
+      if(fracture(cell,20))cell.broken=.001;
+    }
+    frame=C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(site.lon,site.lat,0));
+    M.inverseTransformation(frame,inverse);
+    V.fromElements(frame[0],frame[1],frame[2],u.caveSide);
+    V.fromElements(frame[4],frame[5],frame[6],u.caveAlong);
+    D.fromArray(net.mouth,0,u.caveMouth);D.fromArray(net.sky??[0,0,0,0],0,u.caveShaft);
+    build();
+  }
+  function tick(state,t,ready,beam){
+    clock=t*.001;
+    if(!ready||state.deck||state.map||state.range>1450){if(net)release();last=-Infinity;return}
+    const p=state.free??state;
+    if(clock-last>.55){
+      last=clock;
+      const pinned=net&&locate(p,state.walkZ);
+      const site=pinned?net.site:nearby(p,ground(p.lon,p.lat)<.2);
+      if(net&&(!site||site.id!==net.site.id))release();
+      if(site&&(!net||!pinned&&Math.abs((net.marine?-depth(site):ground(site.lon,site.lat))-net.datum)>1.25)
+          &&(rejected?.id!==site.id||clock>=rejected.retry)){
+        load(site);
+        rejected=net?null:{id:site.id,retry:clock+6};
+      }
+    }
+    if(!net)return;
+    M.multiplyByPoint(inverse,scene.camera.positionWC,eye);
+    const room=net.sample(eye.x,eye.y);
+    const shade=room&&eye.z<room.ceiling?1-room.light:0;
+    dark+=(shade-dark)*.19;
+    D.fromElements(eye.x,eye.y,eye.z,net.marine?-1:net.kind==='barranco'?2:1,u.caveEye);
+    sun=beam.w;
+  }
+  function locate(p,z,r=0){
+    if(!net)return;
+    V.fromDegrees(p.lon,p.lat,0,undefined,probe);
+    M.multiplyByPoint(inverse,probe,probe);
+    const {x,y}=probe,c=net.sample(x,y);
+    if(!c||!c.open&&(!Number.isFinite(z)||z>=c.ceiling))return;
+    let floor=c.floor,ceiling=c.ceiling;
+    if(c.radius&&Math.max(Math.abs(x-c.x),Math.abs(y-c.y))<c.radius+r){
+      floor+=c.spire;ceiling-=c.pendant;
+    }
+    return {height:floor,ceiling,terrain:true,water:net.marine,cell:c};
+  }
+  function disturb(p,z,shock){
+    if(!net||shock<7)return;
+    const hit=locate(p,z);
+    if(!hit)return;
+    const c=hit.cell;
+    let count=0;
+    for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
+      const at=net.sample(c.x+i*net.step,c.y+j*net.step);
+      if(count>=4||!fracture(at,shock-.45*Math.hypot(i,j)))continue;
+      at.broken=Math.max(.001,clock);
+      if(!changes.has(net.site.id))changes.set(net.site.id,new Set());
+      changes.get(net.site.id).add(at.j*1024+at.i);
+      count++;
+    }
+    if(count)build();
+  }
+  return {tick,locate,disturb,get dark(){return dark},get stats(){return stats},get net(){return net}};
+}

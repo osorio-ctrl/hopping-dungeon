@@ -1,3 +1,4 @@
+import {portalMap,portalHeader} from '../caves/portal.js';
 import {shadeMap,shadeSource,shadeHeader} from '../mage/shadows.js';
 import {bedUniforms,bedCut,bedCuts} from '../fauna/den-view.js';
 import {sandBed,stoneReef} from './reef.js';
@@ -54,6 +55,7 @@ void main(){
   gl_Position=czm_modelViewProjection*vec4(p,1.);
 }`;
 const fs=`
+${portalHeader}
 ${shadeHeader}
 ${shadeSource}
 in vec3 bedFromEye;
@@ -108,6 +110,7 @@ void main(){
   float deep=smoothstep(25.,92.,-local.z);
   col=mix(col,col*vec3(.51,.64,.79),deep);
   col*=.94+.42*(1.-deep)*caustic+.11*abs(dot(n,normalize(vec3(.52,.46,1.))));
+  if(caveEye.w<0.&&caveOpen(bedFromEye))discard;
   if(leaf.y==0.){${bedCut}}
   out_FragColor=vec4(col*mix(groundShadow(bedFromEye),1.,.25+.72*deep),1.);
 }`;
@@ -144,7 +147,7 @@ export function seabed(C,scene,data,mobile,shore){
     cmd=new C.DrawCommand({vertexArray,modelMatrix:frame,shaderProgram:shader,pass:C.Pass.OPAQUE,cull:false,
       boundingVolume:C.BoundingSphere.transform(bounds,frame),
       renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}}),
-      uniformMap:{...shadeMap(scene.globe.material.uniforms),...bedCuts(C,scene,frame),seconds:()=>clock,bedOffset:()=>offset}});
+      uniformMap:{...portalMap(scene.globe.material.uniforms),...shadeMap(scene.globe.material.uniforms),...bedCuts(C,scene,frame),seconds:()=>clock,bedOffset:()=>offset}});
     coastFrame=shore.coastFrame;
   }
   scene.primitives.add({update(f){if(active&&cmd&&f.passes.render)f.commandList.push(cmd);},
@@ -156,6 +159,8 @@ export function seabed(C,scene,data,mobile,shore){
   }
   function passage(p,z,r=0){
     if(!active||!reef||lakeHere)return {floor:-Infinity,ceiling:Infinity};
+    const room=scene.caves?.net?.marine&&scene.caves.locate(p,z,r);
+    if(room)return {floor:room.height,ceiling:room.ceiling,cave:true};
     const [x,y]=offsetFrom(anchor,p);
     return reef.passage(x,y,z,r);
   }

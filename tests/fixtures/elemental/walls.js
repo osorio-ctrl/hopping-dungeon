@@ -1,6 +1,6 @@
-import {offset,point} from './coordinates.js';
-import {traits} from './materials.js';
-import {clamp} from '../world.js';
+import {offset,point} from '../../../web/magic/coordinates.js';
+import {traits} from '../../../web/magic/materials.js';
+import {clamp} from '../../../web/world.js';
 
 // A tunnel is an oriented, finite arch. Its floor and the original summit
 // coexist at the same longitude/latitude. Heights are absolute metres.

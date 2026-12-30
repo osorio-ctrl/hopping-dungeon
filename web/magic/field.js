@@ -1,5 +1,4 @@
 import {burrows} from '../fauna/burrows.js';
-import {wallMark,archHeight} from './walls.js';
 import {profile} from './relief.js';
 import {traits} from './materials.js';
 import {offset,point} from './coordinates.js';
@@ -11,16 +10,24 @@ export function impactRadius({family,op},level,jet=false,area=1){
  const r=jet?1.45:family==='lava'?15:large(op)?12:family==='void'||family==='stone'?8:6;
  return r*(.6+.2*level)*area;
 }
-const key='hd:elemental:2';
+const key='hd:terrain:3';
+// Never read old spell saves, even in storage that disallows removal.
+// Old tools, craters, scorches and tunnels shared one untagged journal.
+export function retireSpells(storage){
+ for(const id of ['hd:elemental:2','hopping.water.1']){
+   try{storage?.removeItem(id)}catch{}
+ }
+}
 const smooth=x=>x*x*(3-2*x);
 // Georeferenced edits stay separate from streamed DEMs. Only rebuild the nearby
 // one-metre field on simulation steps, never on a camera turn.
 export function landscape(storage,fields){
+ retireSpells(storage);
  const dens=burrows();
  let edits=[],sources=[],anchor,dirty=true,elapsed=0,saveIn=0,time=0,revision=0,saved=true;
- try{edits=JSON.parse(storage?.getItem(key)||'[]').filter(e=>Number.isFinite(e.lon+e.lat+e.r+e.h)).slice(-256)}catch{}
+ try{edits=JSON.parse(storage?.getItem(key)||'[]').filter(e=>!e.wall&&Number.isFinite(e.lon+e.lat+e.r+e.h)).slice(-256)}catch{}
  const pixels=new Uint8Array(N*N*4);
- const fires=[],flying=[],walls=[],cuts=[];
+ const fires=[],flying=[];
  const shapes=new WeakMap();
  function samples(e,cx,cy){
    const old=shapes.get(e);
@@ -97,21 +104,6 @@ export function landscape(storage,fields){
    s.age=0;
    [s.dx,s.dy]=offset(s,to);return s;
  }
- // Keep cuts registered to the unedited DEM as the streamed mesh refines.
- function alignWalls(height,actor){
-   let changed=false,carried=false;
-   for(const e of walls){
-     if(!e.pin)continue;
-     const z=height(e.pin.lon,e.pin.lat)-delta(e.pin)+e.pin.dz;
-     if(!Number.isFinite(z)||Math.abs(e.z-z)<.015)continue;
-     if(!carried&&actor&&e.length&&Math.abs(actor.walkZ-e.z)<.15&&
-       Number.isFinite(archHeight(e,actor,.3))){
-       actor.walkZ=z;carried=true;
-     }
-     e.z=z;changed=true;
-   }
-   if(changed)revision++;
- }
  function save(){
    saveIn=0;
    try{storage?.setItem(key,JSON.stringify(edits));saved=!!storage}catch{saved=false}
@@ -134,15 +126,11 @@ export function landscape(storage,fields){
    return {char:pixels[i+1]/255,wet:pixels[i+2]/255,heat:(pixels[i+3]-128)/127};
  }
  function rebuild(){
-   fires.length=walls.length=cuts.length=0;
+   fires.length=0;
    new Uint32Array(pixels.buffer).fill(0x80000060);
    for(const e of edits){
      const [cx,cy]=offset(anchor,e),r=e.r;
      if(Math.abs(cx)>half+r||Math.abs(cy)>half+r)continue;
-     if(e.wall){
-       walls.push(e);if(e.length)cuts.push(e);
-       continue;
-     }
      const cells=samples(e,cx,cy);
      for(let i=0;i<cells.length;i+=4){
        const k=cells[i],w=cells[i+1],shape=cells[i+2],lava=cells[i+3];
@@ -180,16 +168,7 @@ export function landscape(storage,fields){
  }
  function impact(q,p,level,dir,water=false,jet=false,area=1){
    if(dens.active.size)dens.disturb(q,impactRadius(p,level,jet,area));
-   if(q.wall&&Number.isFinite(q.h)&&Number.isFinite(q.base)){
-     const mark=wallMark(q,p,level,dir,area);
-     if(Number.isFinite(q.pin?.h))mark.pin={...q.pin,dz:mark.z-q.pin.h};
-     if(mark.stain===2||mark.stain===3){
-       for(const e of walls)if(e.burn&&Math.hypot(...offset(q,e),q.h-e.z)<mark.r+e.r)e.burn=0;
-     }
-     write(mark);
-     if(anchor)rebuild();
-     return mark.r;
-   }
+   if(q.wall)return 0;
    const {family:f,op}=p, scale=.6+.2*level;
    const hot=['fire','light','lava'].includes(f)||['meteor','asteroid','doom','star','comet','shower','inferno','ash','thunder'].includes(op);
    const wet=['water','mud','mist','ice'].includes(f)||['waterspout','cyclone'].includes(op);
@@ -242,10 +221,6 @@ export function landscape(storage,fields){
      }
 
      for(const e of edits.slice()){
-       if(e.wall){
-         if(e.burn){e.burn=Math.max(0,e.burn-t*.085);dirty=true;if(!saveIn)saveIn=2}
-         continue;
-       }
        if(!e.burn&&!e.wet&&!e.cold)continue;
        e.age+=t;
        const wind=air||{u:0,v:0,rh:50},d=Math.hypot(wind.u,wind.v);
@@ -306,7 +281,7 @@ export function landscape(storage,fields){
    a.u*=k;a.v*=k;a.w=clamp(a.w,-9,12);a.pressure=clamp(a.pressure,250,1100);
    a.speed=Math.hypot(a.u,a.v);return a;
  }
- return {dens,squall,soak,wake,walls,cuts,alignWalls,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
+ return {dens,squall,soak,wake,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
   get edits(){return edits},get sources(){return sources},get saved(){return saved},
-  clear(){dens.clear();walls.length=cuts.length=0;films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
+  clear(){dens.clear();films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
 }

@@ -13,7 +13,7 @@ import {visibleRoots} from '../web/grass/visibility.js';
 import {terrainPlan} from '../web/terrain/terrain-stream.js';
 import {profile} from '../web/sky/weather.js';
 import {landscape} from '../web/magic/field.js';
-import {balls} from '../web/magic/book.js';
+import {balls} from './fixtures/elemental/book.js';
 
 test('Panning across the dateline preserves mage position, facing and support',()=>{
   const state={lon:179.9999,lat:1,range:282,walkZ:2200,travel:1.9,heading:0};

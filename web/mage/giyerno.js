@@ -5,6 +5,7 @@ import {Steering,MothBack,bendMoth,wingPoint} from '../moth/steering.js';
 import {solve} from '../moth/steps.js';
 import {toolbelt} from './toolbelt.js';
 import {clamp} from '../world.js';
+import {follow} from './camera.js';
 const {sin,cos,sqrt,abs,min,max,exp,hypot,PI}=Math;
 
 // White underfur, black guard hairs on ears, primaries and tail.
@@ -251,6 +252,31 @@ function fly(a,dt,keys,ground){
  }
 }
 
+// The hop belongs to the paws. Follow the tread change, without its
+// ballistic arc or the wing tuck. Carry intentional climbs at flight speed.
+export function scoutView(a,dt){
+ const j=a.walking&&a.hop;
+ const target=j?j.base+j.rise*smooth(clamp(j.age/j.duration,0,1)):a.altitude;
+ if(!Number.isFinite(a.viewHeight)||abs(target-a.viewHeight)>40+dt*a.speed){
+   a.viewHeight=target;a.viewHeightVelocity=0;
+ }
+ if(!a.walking&&!a.takeoff&&a.moving)
+   a.viewHeight+=dt*a.speed*sin(a.pitch);
+ follow(a,'viewHeight',target,dt,a.walking?9:12);
+ const margin=(a.zoom??1)*(a.walking?1.13:1.48);
+ const gap=a.altitude-a.viewHeight;
+ if(abs(gap)>margin){
+   a.viewHeight=a.altitude-Math.sign(gap)*margin;
+   a.viewHeightVelocity=0;
+ }
+ follow(a,'viewFold',a.walking?1:0,dt,10);
+ const heading=a.walking?(a.groundYaw??a.heading):a.heading,pitch=a.walking?(a.groundPitch??-.18):a.pitch;
+ a.viewHeading??=heading;
+ a.viewHeading+=angleDelta(a.viewHeading,heading)*(1-exp(-dt*9));
+ follow(a,'viewPitch',pitch,dt,15);
+ a.viewDt=dt;
+}
+
 export function giyerno(C,scene,state,tool,ground){
  const render=weaponRenderer(C,scene,15000),mesh=render.mesh;
  const V=C.Cartesian3,M=C.Matrix4,cam=scene.camera;
@@ -331,29 +357,23 @@ export function giyerno(C,scene,state,tool,ground){
    if(!state.scout)return;
    const a=state.scout;
    flightStep(a,dt,input,ground);
-   const k=1-exp(-dt*9);
-   const heading=a.walking?a.groundYaw:a.heading,pitch=a.walking?a.groundPitch:a.pitch;
-   a.viewHeading??=heading;
-   a.viewHeading+=angleDelta(a.viewHeading,heading)*k;
-   a.viewPitch=(a.viewPitch??pitch)+(pitch-(a.viewPitch??pitch))*k;
-   const last=a.viewHeight??a.altitude;
-   a.viewHeight=a.walking?clamp(last+(a.altitude-last)*k,a.altitude-.17,a.altitude+.17):a.altitude;
-   a.viewDt=dt;
+   scoutView(a,dt);
  }
  function camera(){
    const a=state.scout;
    if(!a)return;
    const heading=a.viewHeading??a.heading;
    const p=V.fromDegrees(a.lon,a.lat,a.viewHeight??a.altitude);
-   const dist=(5.3+(cinema.checked?1.65*a.cloud:0)-.95*(a.fold||0))*(a.zoom??1);
+   const dist=(5.3+(cinema.checked?1.65*a.cloud:0)-.95*(a.viewFold||0))*(a.zoom??1);
    const back=destination(a.lon,a.lat,heading+PI,dist);
    const floor=ground(...back);
-   const limit=Math.asin(clamp(((a.viewHeight??a.altitude)-(Number.isFinite(floor)?max(0,floor):a.floor)-.85)/dist,-1,1));
-   // Follow a ridge immediately, but ease out when it drops behind the camera.
-   const desired=(a.viewPitch??a.pitch)-.19-.11*(a.fold||0);
-   const correction=min(0,limit-desired),previous=a.floorPitch??0;
-   a.floorPitch=min(correction,previous*exp(-5*(a.viewDt||0)));
-   const pitch=desired+a.floorPitch;
+   const groundZ=Number.isFinite(floor)?max(0,floor):a.floor;
+   const limit=clearance=>Math.asin(clamp(((a.viewHeight??a.altitude)-groundZ-clearance)/dist,-1,1));
+   const desired=(a.viewPitch??a.pitch)-.19-.11*(a.viewFold||0);
+   // Smooth out steps at the eye too. Only intervene immediately if the
+   // boom would actually enter terrain, rather than for every stair.
+   const pitch=min(limit(.28),follow(a,'viewBoom',min(desired,limit(.85)),a.viewDt||0,14));
+   if(pitch<a.viewBoom){a.viewBoom=pitch;a.viewBoomVelocity=0}
    cam.lookAt(p,new C.HeadingPitchRange(heading,pitch,dist));
    cam.lookUp(.078);
  }

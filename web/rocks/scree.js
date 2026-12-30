@@ -1,3 +1,4 @@
+import {portalHeader} from '../caves/portal.js';
 import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {corners,faces,quad} from '../blocks.js';
 import {harvestLog,splinters} from '../combat/harvest.js';
@@ -14,6 +15,7 @@ import {mineralSource} from './stone.js';
 
 const rad=Math.PI/180;
 const vertexShaderSource=`
+${portalHeader}
 in vec3 vertex;
 in vec4 root;
 in vec4 style;
@@ -21,6 +23,7 @@ out vec3 local;
 out vec3 rock;
 out vec3 traits;
 void main(){
+  if(caveEye.w>0.&&caveOpen(mat3(czm_model)*(root.xyz-czm_inverseModelView[3].xyz))){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 p=vertex;
   p.xy=mat2(style.x,style.y,-style.y,style.x)*p.xy;
   local=p;

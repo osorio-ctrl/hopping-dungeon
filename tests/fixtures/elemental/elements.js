@@ -1,14 +1,14 @@
-import {runoff} from './runoff.js';
-import {project} from '../water/density.js';
-import {entry} from '../water/basin.js';
+import {runoff} from '../../../web/magic/runoff.js';
+import {project} from '../../../web/water/density.js';
+import {entry} from '../../../web/water/basin.js';
 import {passage} from './walls.js';
-import {wizardVolume} from './wizard/volume.js';
+import {wizardVolume} from '../../../web/magic/wizard/volume.js';
 import {ballRelease,ballDuration} from './book.js';
-import {offset,point} from './field.js';
-import {clamp} from '../world.js';
-import {traits} from './materials.js';
-import {liquid,airVolume,sweep} from './flow.js';
-import {ignite,burn} from './combustion.js';
+import {offset,point} from '../../../web/magic/field.js';
+import {clamp} from '../../../web/world.js';
+import {traits} from '../../../web/magic/materials.js';
+import {liquid,airVolume,sweep} from '../../../web/magic/flow.js';
+import {ignite,burn} from '../../../web/magic/combustion.js';
 
 const {sin,cos,sqrt,hypot,PI}=Math,tau=PI*2;
 const ease=x=>x*x*(3-2*x);

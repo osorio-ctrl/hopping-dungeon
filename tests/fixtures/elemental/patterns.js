@@ -1,6 +1,6 @@
 // Formation geometry in ground coordinates. A second or third glyph form
 // can split the discharge, change material, or leave a moving source.
-import {point} from './field.js';
+import {point} from '../../../web/magic/field.js';
 import {recipe} from './book.js';
 export function formation(p,l,dir,q,area=1){
  const shots=[],op=p.op;

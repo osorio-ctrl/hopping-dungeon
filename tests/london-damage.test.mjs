@@ -14,7 +14,7 @@ import {scars} from '../web/leviatham/scars.js';
 import {cityDamage} from '../web/leviatham/damage.js';
 import {locomotion} from '../web/mage/motion.js';
 import {strideOnDeck} from '../web/leviatham/footing.js';
-import {balls} from '../web/magic/book.js';
+import {balls} from './fixtures/elemental/book.js';
 
 test('Every address has a plan and its ground-floor routes clear the player',()=>{
  let furnished=0;
