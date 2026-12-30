@@ -127,7 +127,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const trunks=[],plants=[],cuts=harvestLog('flora');
   // Index the same roots used for harvest and camera occlusion. A root is
   // registered in all bins overlapped by its full collision radius.
-  const bins=new Map(),leafBins=new Map();
+  const bins=new Map(),leafBins=new Map(),weaponBins=new Map();
   let binOrigin;
   function region(a,r){
     if(!binOrigin)return [];
@@ -285,7 +285,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     terrainRevision=field.revision;
     let dust=0;
     trunks.length=plants.length=0;
-    bins.clear();leafBins.clear();binOrigin=current;
+    bins.clear();leafBins.clear();weaponBins.clear();binOrigin=current;
     const center={lon:current.lon,lat:current.lat};
     for(const [key,b] of batches){
       const roots=b.roots,old=b.gone,tree=key>=0&&key%10<5;
@@ -319,7 +319,13 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
             if(roots[i+5]>=.902)a.flower=b.flower;
           }
           if(tree&&mark?.stump==null&&roots[i+6]<1.5)trunks.push(a);
+          a.weaponOrder=plants.length;
           plants.push(a);
+          // Weapons can intersect the full crown, not just the trunk.
+          for(const key of region(a,a.reach*1.02)){
+            if(!weaponBins.has(key))weaponBins.set(key,[]);
+            weaponBins.get(key).push(a);
+          }
           if(x*x+y*y<(60+a.reach)**2)for(const key of region(a,a.reach*1.02)){
             if(!leafBins.has(key))leafBins.set(key,[]);
             leafBins.get(key).push(a);
@@ -507,7 +513,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       if(!state.passes.render)return;
       if(pendingCuts.size)flushCuts();
       info.submitted=0;
-      if(!enabled)return;
+      if(!enabled||scene.onLeviathan)return;
       // Wind is animated in the shader. Reuse uploaded roots for a stationary camera.
       wood.draw(state);
       for(const [id,e] of pieces){upload(e.part,id);state.commandList.push(e.part.draw)}
@@ -528,5 +534,5 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     bends=branches(enabled?paths:[],(q,r)=>nearbyPlants(q,r,leafBins),dt);
     info.bending=bends.size;
   }
-  return {ready,tick,react,pulverize,updateCover,info,trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:(q,r)=>plants.filter(a=>Math.abs(a.lat-q.lat)*111195<=a.reach+r&&distance(a,q)<=a.reach+r),lighting:light.uniforms,get lookup(){return lookup;}};
+  return {ready,tick,react,pulverize,updateCover,info,suspendLighting:()=>light.hide(),trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:(q,r)=>(r>40?plants.slice():Array.from(nearbyPlants(q,r,weaponBins)).sort((a,b)=>a.weaponOrder-b.weaponOrder)).filter(a=>Math.abs(a.lat-q.lat)*111195<=a.reach+r&&distance(a,q)<=a.reach+r),lighting:light.uniforms,get lookup(){return lookup;}};
 }

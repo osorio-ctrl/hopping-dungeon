@@ -43,16 +43,18 @@ export function fly(a,dt,wind,hit){
  if(a.stuck)return;
  const steps=max(1,Math.ceil(dt*hypot(...a.v)/.14)),h=dt/steps;
  for(let i=0;i<steps;i++){
-   const dv=add(wind,a.v,-1),drag=arrowDrag*hypot(...dv);
-   const acc=add([0,0,-arrowGravity],dv,drag);
-   const p=add(add(a.p,a.v,h),acc,.5*h*h);
-   a.v=add(a.v,acc,h);a.axis=unit(a.v);
+   const vx=a.v[0],vy=a.v[1],vz=a.v[2];
+   const dx=wind[0]-vx,dy=wind[1]-vy,dz=wind[2]-vz,drag=arrowDrag*hypot(dx,dy,dz);
+   const ax=dx*drag,ay=dy*drag,az=-arrowGravity+dz*drag,hh=.5*h*h;
+   const p=[a.p[0]+vx*h+ax*hh,a.p[1]+vy*h+ay*hh,a.p[2]+vz*h+az*hh];
+   a.v=[vx+ax*h,vy+ay*h,vz+az*h];
    if(hit(p,a.p,a.v)){
      // Keep the rendered tip at the sample that actually hit the voxel.
-     a.p=p;a.stuck=true;a.age=0;return;
+     a.p=p;a.axis=unit(a.v);a.stuck=true;a.age=0;return;
    }
    a.p=p;
  }
+ a.axis=unit(a.v);
 }
 const mix=(a,b,t)=>add(a,add(b,a,-1),t);
 export function perchPoint(joints){

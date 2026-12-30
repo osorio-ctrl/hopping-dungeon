@@ -2,7 +2,7 @@
 // viewpoint crosses a tile. Each LOD samples the same physical height field.
 export const rings=[[0,.5,48],[48,2,144],[144,4,320],[320,8,640]];
 export const reach=rings.at(-1)[2];
-const {abs,min,max,floor}=Math;
+const {abs,min,max,floor}=Math, sides=[[1,0],[-1,0],[0,1],[0,-1]];
 export function hills(chart,layers,hash,shade){
  let tiles=new Map();
  const index=(x,z)=>floor(x/16)*1000+floor(z/16);
@@ -28,11 +28,11 @@ export function hills(chart,layers,hash,shade){
    return {step,n,data,rim};
  }
  function height(x,z){
-   const tile=tiles.get(index(x,z));
+   const tx=floor(x/16),tz=floor(z/16),tile=tiles.get(tx*1000+tz);
    if(!tile)return chart.sample(x,z).height;
    if(!tile.data)return 0;
    const {n,step,data}=tile;
-   return data[6*(floor((z-floor(z/16)*16)/step)*n+floor((x-floor(x/16)*16)/step))+1];
+   return data[6*(floor((z-tz*16)/step)*n+floor((x-tx*16)/step))+1];
  }
  function update(cx,cz,wide){
    const next=new Map(),joins=[];
@@ -61,7 +61,7 @@ export function hills(chart,layers,hash,shade){
      for(let k=0;k<n;k++)for(let j=0;j<n;j++){
        if(j&&k&&j<n-1&&k<n-1)continue;
        const p=offset+(k*n+j)*6,x=data[p],z=data[p+2],h=data[p+1];
-       for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){
+       for(const [a,b] of sides){
          if(a>0&&j!==n-1||a<0&&j||b>0&&k!==n-1||b<0&&k)continue;
          const u=x+a*(step*.5+.125),v=z+b*(step*.5+.125);
          const adjacent=tiles.get(index(u,v)),s=adjacent?.step??16;

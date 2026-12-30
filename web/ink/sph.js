@@ -19,10 +19,24 @@ export class SPH extends Ink {
     this.pairs=new Uint16Array(n*40);
     this.dist=new Float32Array(n*20);
     this.generation=0;
+    // Hash addresses depend only on the cell coordinates, not on time or
+    // the particles in them. Small direct-mapped cache, validated on hit.
+    this.cellKeys=new Int32Array(8192*3);
+    this.cellValid=new Uint8Array(8192);
+    this.cellHashes=new Uint16Array(8192*27);
   }
   reset(){
     super.reset();
     this.whiteN=0;this.generation=(this.generation||0)+1;
+  }
+  cellAddress(a,b,c){
+    const slot=hash(a,b,c)&8191,key=slot*3,base=slot*27;
+    const {cellKeys:k,cellValid:v,cellHashes:h}=this;
+    if(v[slot]&&k[key]===a&&k[key+1]===b&&k[key+2]===c)return base;
+    v[slot]=1;k[key]=a;k[key+1]=b;k[key+2]=c;
+    let i=base;
+    for(let l=a-1;l<=a+1;l++)for(let m=b-1;m<=b+1;m++)for(let o=c-1;o<=c+1;o++)h[i++]=hash(l,m,o);
+    return base;
   }
   // Linked 3D grid, valid both for calculating SPH and transporting foam.
   indexGrid(pairs){
@@ -34,8 +48,9 @@ export class SPH extends Ink {
       const a=floor(X/R),b=floor(Y/R),c=floor(Z/R);
       if(pairs){
         rho[i]=K2;near[i]=K3;
-        for(let l=a-1;l<=a+1;l++)for(let m=b-1;m<=b+1;m++)for(let o=c-1;o<=c+1;o++){
-          for(let j=first[hash(l,m,o)];j>=0;j=next[j]){
+        const base=this.cellAddress(a,b,c),end=base+27;
+        for(let t=base;t<end;t++){
+          for(let j=first[this.cellHashes[t]];j>=0;j=next[j]){
             const dx=X-px[j],dy=Y-py[j],dz=Z-pz[j],r2=dx*dx+dy*dy+dz*dz;
             if(r2>=R*R)continue;
             const d=sqrt(r2),q=1-d/R,density=K2*q*q,densityNear=K3*q*q*q;
@@ -110,8 +125,9 @@ export class SPH extends Ink {
       const X=a[p],Y=a[p+1],Z=a[p+2];
       const l=floor(X/R),m=floor(Y/R),o=floor(Z/R);
       let total=0,vx=0,vy=0,vz=0,num=0;
-      for(let i=l-1;i<=l+1;i++)for(let j=m-1;j<=m+1;j++)for(let k=o-1;k<=o+1;k++){
-        for(let t=first[hash(i,j,k)];t>=0;t=next[t]){
+      const base=this.cellAddress(l,m,o),end=base+27;
+      for(let k=base;k<end;k++){
+        for(let t=first[this.cellHashes[k]];t>=0;t=next[t]){
           const q=1-((X-px[t])**2+(Y-py[t])**2+(Z-pz[t])**2)/(R*R);
           if(q<=0)continue;
           const wt=q*q*q;total+=wt;vx+=wt*u[t];vy+=wt*v[t];vz+=wt*w[t];num++;

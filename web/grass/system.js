@@ -372,7 +372,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     update(state){
       if(!state.passes.render)return;
       info.submitted=0;
-      if(!enabled)return;
+      if(!enabled||scene.onLeviathan)return;
       // Transform just the four side planes to the same ENU frame as the roots.
       C.Matrix4.transpose(frame,transpose);
       const planes=state.cullingVolume.planes;

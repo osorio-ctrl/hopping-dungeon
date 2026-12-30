@@ -93,3 +93,38 @@ test('cached forecasts preserve gusts and spell changes and refresh when the mod
     assert.deepEqual(air.cells,fresh.cells);
   }
 });
+
+import {meadowView} from '../web/leviatham/streetView.js';
+import {frameProfile} from '../web/frame-profile.js';
+import {fly,shot} from '../web/mage/weapons.js';
+
+test('Leviathan meadow culling is reversible and leaves roots untouched',()=>{
+  const roots=new Float32Array(512*6);
+  for(let i=0;i<512;i++)roots.set([i<256?-2000:2000,900,0,1,0,-1],i*6);
+  const saved=roots.slice(),patch={roots,instances:512,revision:1,mesh:{points:new Float32Array([0,1,0,1,1,1,35,0,0,0,0])}};
+  const view=meadowView(patch);
+  assert.equal(view.update((x,y,z,r)=>x+r>0),true);
+  assert.equal(view.count,256);
+  assert.deepEqual(view.data.slice(0,256*6),saved.slice(256*6));
+  assert.equal(view.update((x,y,z,r)=>x+r>0),false);
+  assert.equal(view.update((x,y,z,r)=>x-r<0),true);
+  assert.deepEqual(view.data.slice(0,256*6),saved.slice(0,256*6));
+  assert.equal(view.update(null),true);assert.equal(view.count,512);
+  assert.deepEqual(roots,saved);
+});
+test('phase timings report per-frame CPU wall time independently of the FPS meter',()=>{
+  let t=0;const profile=frameProfile(()=>t);
+  profile.begin();t=3;profile.mark('a');t=6;profile.end();
+  profile.begin();t=8;profile.mark('a');t=10;profile.end();
+  const q=profile.sample();
+  assert.equal(q.frames,2);assert.deepEqual(q.phases.a,{meanMs:2.5,maxMs:3});
+  assert.equal(q.phases.total.meanMs,5);assert.equal(profile.sample().frames,0);
+});
+test('eighteen arrows keep all collision substeps and stop on the contact sample',()=>{
+  for(let j=0;j<18;j++){
+    const a=shot([j*.2,0,4],[.3,1,.1],1);
+    let checks=0,sample;
+    fly(a,1/20,[3,1,0],(p,last,v)=>{assert.ok(Math.hypot(...p.map((x,i)=>x-last[i]))<.15);sample=p;return ++checks===6});
+    assert.equal(checks,6);assert.equal(a.stuck,true);assert.deepEqual(a.p,sample);
+  }
+});

@@ -428,6 +428,7 @@ export function worldBoss(C,scene,water,env){
      rider=player?.deck;boss.touch=null;
      const previous=boss.approach;boss.approach=null;
      drawFluid=false;ink.hide();cmd?.gardens.sea.hide();boss.spine=null;
+     if(cmd)cmd.gardens.flow.stats.surfaceParticles=0;
      boss.crest=0;
      if(boss.dead||boss.pass?.inspect)return;
      mend(boss,dt);
@@ -437,6 +438,13 @@ export function worldBoss(C,scene,water,env){
      const wasVisible=visible;
      visible=!!player?.deck||range<370000;
      if(!visible)return;
+     if(!cmd&&range>56000&&!active&&!boss.tracking&&!rider){
+       const {camera}=scene;
+       const volume=camera.frustum.computeCullingVolume(camera.positionWC,camera.directionWC,camera.upWC);
+       if(volume.computeVisibility(new C.BoundingSphere(centre,15600))===C.Intersect.OUTSIDE){
+         visible=false;return;
+       }
+     }
      if(!cmd&&!populate){
        if(!loading)loading=loadDorsal().then(make=>{populate=make}).catch(error=>{
          console.error('Leviatham · No se pudo cargar el valle',error);
@@ -582,6 +590,7 @@ export function worldBoss(C,scene,water,env){
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};
  scene.primitives.add({update(frame){if(boss.visible&&cmd&&frame.passes.render){
+     if(!rider&&frame.cullingVolume.computeVisibility(cmd.boundingVolume)===C.Intersect.OUTSIDE)return;
      boss.streets.damage.mask.sync(C,scene.context);
      const [inside,depth,skin]=cmd.commands;
      if(rider){
@@ -600,7 +609,7 @@ export function worldBoss(C,scene,water,env){
      const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
      if(cityRange<5800&&cmd.props[0])frame.commandList.push(cmd.props[0]);
      if(cityRange<2100&&cmd.props[1])frame.commandList.push(cmd.props[1]);
-     if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance,null,null,exterior,delta);
+     if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance,null,streetView(C,boss,frame),exterior,delta);
      frame.commandList.push(depth,skin);
      if(cityRange<2100&&cmd.props[2])frame.commandList.push(cmd.props[2]);
    }},

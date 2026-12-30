@@ -22,6 +22,12 @@ test('Globe uses the approved SPH solver, spills freely and recharges on emersio
  }
  advance(6000,270);
  assert(deck.stats.white>0&&deck.free.n>0);
+ // The transparent deck must not submit its water, but attacks remain.
+ const course={x:0,y:1},spray=[{x:5200,y:2500,z:0,u:0,v:0,w:0,m3:2000,stream:'pressure'}];
+ const packed=deck.pack(course,spray).slice(),attack=packed.subarray(deck.end);
+ assert.ok(deck.end>0&&attack.length===5);
+ assert.deepEqual(deck.pack(course,spray,0,false),attack);
+ assert.equal(deck.end,0);assert(Math.abs(flow.inventory())<.01);
  advance(-5500,90);assert.equal(deck.water.n,0);
  advance(6000,60);assert(deck.water.n>3000&&deck.stats.filled>0);
 });

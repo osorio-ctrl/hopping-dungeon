@@ -9,6 +9,7 @@ import {organs,fins,lighting} from './appearance.js';
 import {waves} from './waves.js';
 import {sub,unit,cross} from './geometry.js';
 import {count} from './motion.js';
+import {streetFrame} from './footing.js';
 
 const camera=`
 precision highp float;
@@ -271,7 +272,17 @@ export function renderer(canvas,model){
    }
    }
    pass(0);
-   const pending=gardens(use,station,range,actor,cut,eye,dt,across);gl.useProgram(voxel);
+   const tx=zoom*canvas.width/canvas.height,ty=zoom;
+   const sideX=Math.hypot(1,tx),sideY=Math.hypot(1,ty);
+   const visible=(x,y,z,r)=>{
+     const p=streetFrame(actor.spine,x,y,z).pos;
+     const dx=p[0]-eye[0],dy=p[1]-eye[1],dz=p[2]-eye[2];
+     const forward=dx*look[0]+dy*look[1]+dz*look[2];
+     if(forward+r<0)return false;
+     return Math.abs(dx*right[0]+dy*right[1]+dz*right[2])<=forward*tx+r*sideX&&
+       Math.abs(dx*up[0]+dy*up[1]+dz*up[2])<=forward*ty+r*sideY;
+   };
+   const pending=gardens(use,station,range,actor,cut,eye,dt,across,visible);gl.useProgram(voxel);
    // Resolve the nearest shell fragment first. No accumulation across
    // overlapping courses, internal faces or the far side of the whale.
    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);

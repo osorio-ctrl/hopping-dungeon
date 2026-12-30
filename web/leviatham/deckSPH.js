@@ -20,10 +20,12 @@ function sample(b,x,j){
 // Convert from the dorsal chart to the horizontal course frame in metres.
 // The third coordinate is across the whale. The second is sea-relative.
 function place(out,b,x,y,z,base,c,s){
- const a=sample(b,x,12)+sample(b,x,4)*y+sample(b,x,8)*z;
- const h=sample(b,x,13)+sample(b,x,5)*y+sample(b,x,9)*z;
+ const f=min(72,max(0,x*.005)),i=min(71,floor(f))*16,t=f-i/16;
+ const ax=b[i+12]+b[i+4]*y+b[i+8]*z,ay=b[i+13]+b[i+5]*y+b[i+9]*z,az=b[i+14]+b[i+6]*y+b[i+10]*z;
+ const a=ax+t*(b[i+28]+b[i+20]*y+b[i+24]*z-ax);
+ const h=ay+t*(b[i+29]+b[i+21]*y+b[i+25]*z-ay);
  out[0]=a*c+h*s;out[1]=base+h*c-a*s;
- out[2]=sample(b,x,14)+sample(b,x,6)*y+sample(b,x,10)*z;
+ out[2]=az+t*(b[i+30]+b[i+22]*y+b[i+26]*z-az);
 }
 export function deckSPH(model){
  const map=chart(model);
@@ -165,6 +167,19 @@ export function deckSPH(model){
    erase(a,i);
  }
  let wx=0,wz=0,phase=0;
+ const projected=new Float64Array(73*3);
+ function gravityAt(x,axis){
+   const f=min(72,max(0,x*.005)),n=min(71,floor(f)),i=n*3+axis;
+   return projected[i]+(projected[i+3]-projected[i])*(f-n);
+ }
+ function projectGravity(){
+   for(let i=0;i<73;i++){
+     const j=i*16,k=i*3;
+     projected[k]=spine[j+1]*c-spine[j]*s;
+     projected[k+1]=spine[j+9]*c-spine[j+8]*s;
+     projected[k+2]=spine[j+5]*c-spine[j+4]*s;
+   }
+ }
  function tick(hit){
    // Once clear of the deck, solve in the sea frame. A tail movement
    // must not pull a falling drop back toward the spine.
@@ -185,7 +200,7 @@ export function deckSPH(model){
    // Tangential gravity from the moving spine. The solver integrates
    // the normal component, contacts, pressure, viscosity and white water.
    for(let i=0;i<water.n;i++){
-     const x=water.x[i],slope=sample(spine,x,1)*c-sample(spine,x,0)*s;
+     const x=water.x[i],slope=gravityAt(x,0);
      if(power>0&&water.life[i]<.23){
        const angle=((x-7240)*dx+water.z[i]*dz)*.0112-phase;
        const pressure=power*(Math.sin(angle)+.23*Math.sin(2*angle+.4));
@@ -195,14 +210,14 @@ export function deckSPH(model){
      }
      // Project gravity onto the rolled lateral axis too. Otherwise a
      // sideways lake keeps clinging to the street at ninety degrees.
-     water.w[i]-=530*step*(sample(spine,x,9)*c-sample(spine,x,8)*s);
+     water.w[i]-=530*step*gravityAt(x,1);
      water.u[i]-=530*step*slope;
-     water.v[i]+=530*step*(1-sample(spine,x,5)*c+sample(spine,x,4)*s);
+     water.v[i]+=530*step*(1-gravityAt(x,2));
    }
    water.step(step);
    for(let i=water.n-1;i>=0;i--){
      const x=water.x[i],y=water.y[i],z=water.z[i];
-     const inverted=sample(spine,x,5)*c-sample(spine,x,4)*s<0;
+     const inverted=gravityAt(x,2)<0;
      // Detach at the edge, not after a long fall in the bending chart.
      // Keep the spring and short hops above real terrain in the solver.
      const floorY=water.life[i]>.1?map.height(x,z):y;
@@ -218,6 +233,7 @@ export function deckSPH(model){
  }
  function update(dt,bones,pose,wind,hit){
    spine=bones;base=pose.z;c=cos(pose.pitch);s=sin(pose.pitch);
+   projectGravity();
    moveFrame(pose,dt,hit);
    const gain=1-Math.exp(-1.65*dt);
    wx+=(wind[0]-wx)*gain;wz+=(wind[1]-wz)*gain;
@@ -243,8 +259,8 @@ export function deckSPH(model){
  }
  // ENU data for the globe, including the separate displaced ocean spray.
  let freeIndex=0,end=0;
- function pack(course,spray,remainder=0){
-   count=0;
+ function pack(course,spray,remainder=0,includeDeck=true){
+   count=freeIndex=0;
    const focus=detail?.focus;
    function write(x,y,z,r,f){
      if(y<0||count>=30000)return;
@@ -252,10 +268,10 @@ export function deckSPH(model){
      data[j]=-course.x*x-course.y*z;data[j+1]=-course.y*x+course.x*z;
      data[j+2]=y-base;data[j+3]=r;data[j+4]=f;
    }
-   if(focus)detail.draw((x,y,z,r,f)=>{
+   if(includeDeck&&focus)detail.draw((x,y,z,r,f)=>{
      frame(x,y,z);write(at[0],at[1],at[2],r,f);
    });
-   for(const sim of [water,free]){
+   for(const sim of includeDeck?[water,free]:[]){
      if(sim===free)freeIndex=count*5;
      const a=sim.pack();
      for(let j=0;j<a.length;j+=4){

@@ -57,14 +57,14 @@ function reefBoxes(p,side){
 
 export function harvest(chart,meadow){
  const edits=journal('dorsal'),batch=parts(),logs=[],changed=new Set();
- const slots=new Map();
+ const slots=new Map(),cells=new Map();
  const {trees,distant,herbs,grass,thickets}=meadow;
  const groups=[...trees,...distant,...herbs,...thickets,grass,...chart.reef];
  let generation,dirty=false,pending=false,depthBand;
  function restore(){
    // The plant buffers can move every 16 m. Bucket packed indices only,
    // materialising colliders solely on a query or a saved edit.
-   changed.clear();slots.clear();
+   changed.clear();slots.clear();cells.clear();
    const touched=new Set();
    for(const id of edits.keys()){
      const [,x,z]=id.split('/');
@@ -78,7 +78,12 @@ export function harvest(chart,meadow){
      for(let i=0;i<(p.instances??v.length/6)*6;i+=6){
        const key=cell(v[i],v[i+2]);
        let bin=bins.get(key);
-       if(!bin)bins.set(key,bin=[]);
+       if(!bin){
+         bins.set(key,bin=[]);
+         let groups=cells.get(key);
+         if(!groups)cells.set(key,groups=[]);
+         groups.push({p,bin,reef});
+       }
        bin.push(i);
        if(!touched.has(key))continue;
        const a=read(p,i),mark=edits.get(address(a));
@@ -126,7 +131,7 @@ export function harvest(chart,meadow){
    if(generation!==meadow.generation){
      generation=meadow.generation;
      if(edits.size)restore();
-     else slots.clear();
+     else{slots.clear();cells.clear()}
    }
    if(pending){edits.flush();pending=false}
    const band=floor((q?.y||0)/32);
@@ -154,9 +159,8 @@ export function harvest(chart,meadow){
    const out=logs.slice();
    for(let i=floor((x-r-15)/8);i<=floor((x+r+15)/8);i++)
    for(let j=floor((z-r-15)/8);j<=floor((z+r+15)/8);j++){
-     for(const [p,{bins,reef}] of slots){
-       const v=p.roots,bin=bins.get(i*1024+j);
-       if(!bin)continue;
+     for(const {p,bin,reef} of cells.get(i*1024+j)||[]){
+       const v=p.roots;
        for(const k of bin){
          const d=abs(v[k+3])*(reef?7:1.65)+r;
          if(abs(v[k]-x)>d||abs(v[k+2]-z)>d||abs(v[k+1]-y)>d)continue;

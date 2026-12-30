@@ -16,6 +16,7 @@ import {battleWorld} from './leviatham/encounter.js';
 import {arsenal} from './leviatham/battle.js';
 import {spiritWorld} from './leviatham/spiritWorld.js';
 import {frameBudget} from './water/budget.js';
+import {frameProfile} from './frame-profile.js';
 import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
 import {mountainPass,passDisplay} from './leviatham/pass.js';
@@ -823,7 +824,9 @@ async function boot(){
     return false;
   }
   let clockLag=0;
+  const profile=query.get('fps')==='1'?frameProfile():null;
   function update(t){
+    profile?.begin();
     const realDt=Math.max(0,(t-last)/1000);last=t;
     const focusDt=Math.min(.1,realDt);
     const rate=Math.min(belt.focus(focusDt),equipment.pet.belt.focus(focusDt))*boss.slowdown;
@@ -944,7 +947,7 @@ async function boot(){
     const deepWater=blueWater&&state.body.depth>12;
     globe.maximumScreenSpaceError=state.deck?(mobile?6:4):deepWater?18:blueWater?(mobile?4:3):landError;
     if(t-lastPlan>(state.deck?1100:250)){
-      const key=[lon,lat,range,heading,delta<-.03].join('/');
+      const key=[lon,lat,earthRange,heading,delta<-.03].join('/');
       if(key!==planKey){
         terrain.plan(lon,lat,earthRange,heading,!state.deck&&delta<-.03);
         planKey=key;
@@ -1038,6 +1041,7 @@ async function boot(){
     // Decide the waterline once, after advancing this frame's waves and
     // before drawing the ocean, seabed, whale, sky or underwater filter.
     scene.diveDepth=eyeDepth;
+    profile?.mark('movement, camera and Leviathan simulation');
     terrainState.step(dt,observer);
     lakes.update(state.deck?{lon,lat,range:earthRange}:observer);
     observer.lake=lakes.contains(lon,lat);
@@ -1054,6 +1058,7 @@ async function boot(){
     eyeDepth=scene.diveDepth;
     if(state.free)state.free.immersion=eyeDepth;
     const rider=state.deck;
+    scene.onLeviathan=!!rider;
     if(rider)rider.wildlife=rider.frame&&boss.streets?.chart&&!rider.flank?
       localFauna(boss.streets.chart,rider,boss.frozen?0:dt,t,view.utc,mobile):[];
     boss.drawWater(dome.info.shared,t,state.body);
@@ -1074,7 +1079,9 @@ async function boot(){
     dome.tick(t,view,observer);
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
+    profile?.mark('terrain, ocean, water particles and atmosphere');
     const ready=!first||Number.isFinite(h)&&readyAt(lon,lat,range,t);
+    if(state.deck)flora.suspendLighting();
     if(ready&&!state.deck){
       scree.tick(observer,floor,t,state,dt);
       if(range<130)for(const rock of scree.bodies){
@@ -1091,6 +1098,7 @@ async function boot(){
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],playing&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // Keep the player's floor if the scout or DEV camera evicts the local tile.
+    profile?.mark('vegetation, rocks and ecology');
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,boss.frozen?0:dt,state.deck?deckStep:footProbe,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
@@ -1124,6 +1132,7 @@ async function boot(){
       shore,waterState:terrainState.simulation.water
     });
     cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
+    profile?.mark('character, combat, arrows and shadows');
     if(frames++%3===0){
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
       $('elevation').textContent='COTA '+Math.round(observer!==state?floor:standing)+' m';
@@ -1161,6 +1170,7 @@ async function boot(){
     document.body.appendChild(counter);
     let lastReport=0;
     scene.postRender.addEventListener(()=>{
+      profile.end();
       if(first||document.hidden)return;
       const now=performance.now();
       meter.update(now,true);
@@ -1168,6 +1178,10 @@ async function boot(){
       lastReport=now;
       const {fps,p95}=meter.stats;
       counter.textContent=Math.round(fps)+' FPS   ·   p95 '+p95.toFixed(1)+' ms';
+      window.hoppingPerf={fps,p95,budgetMs:1000/120,...profile.sample(),
+        zone:state.deck?'Leviathan':'Earth',arrows:equipment.arrows.length,
+        grassSubmitted:grass.info.submitted,floraSubmitted:flora.info.submitted,
+        waterParticles:boss.hydraulics?.surfaceParticles??0};
     });
   }
   widget.useDefaultRenderLoop=true;

@@ -27,7 +27,8 @@ function patch(name,mesh,capacity){
 }
 function root(p,x,y,z,size,angle){
  if(p.instances*6>=p.roots.length)return;
- p.roots.set([x,y,z,size,angle,-1],p.instances++*6);
+ const r=p.roots,k=p.instances++*6;
+ r[k]=x;r[k+1]=y;r[k+2]=z;r[k+3]=size;r[k+4]=angle;r[k+5]=-1;
 }
 function plant(id,capacity,far=false){
  const spec=biomes[floor(id/10)].species[id%10];
@@ -70,13 +71,32 @@ export function meadows(chart){
  const layers=[ground,grass,...herbs,...trees,...distant,...land.slice(1),...thickets,tussocks];
  let generation=0;
  const center=[-20000,0],chunks=new Map();
- let enabled,lastMode;
+ let enabled,lastMode,idle=false;
  function lawn(cx,cz){
    const heights=new Float32Array(17*17);
    for(let i=0;i<289;i++)heights[i]=chart.elevation(cx*16+i%17,-cz*16-floor(i/17))||NaN;
    const points=plantBuffer({cx,cy:cz,tier:2,heights},noise,(x,y)=>town.occupied(x,-y)||chart.surface(x,-y)!==undefined);
    for(let k=0;k<points.length;k+=11)points[k+2]=chart.elevation(points[k],-points[k+1]);
    return points;
+ }
+ // Prepare one surrounding exact grass tile when the browser has idle
+ // time. Generation stays deterministic; if the player arrives first
+ // the synchronous fall-through is still used.
+ function prefetch(){
+   if(idle||typeof requestIdleCallback!=='function'||lastMode!==1)return;
+   const cx=center[0]/16,cz=-center[1]/16;
+   let next;
+   for(let i=cx-3;i<cx+3&&!next;i++)for(let j=cz-3;j<cz+3;j++)
+     if(!chunks.has(i*1000+j)){next=[i,j];break}
+   if(!next)return;
+   idle=true;
+   requestIdleCallback(deadline=>{
+     idle=false;
+     if(deadline.timeRemaining()<4||lastMode!==1||enabled!==townEnabled||center[0]/16!==cx||-center[1]/16!==cz)return;
+     const [i,j]=next,key=i*1000+j;
+     if(!chunks.has(key))chunks.set(key,lawn(i,j));
+     prefetch();
+   });
  }
  // Keep the same addresses and species when changing tree meshes. One
  // deterministic subset remains visible across the entire back.
@@ -113,14 +133,14 @@ export function meadows(chart){
  function update(x,z,active,range=0){
    const wide=active&&range>340,mode=active?(wide?2:1):0;
    const cx=round(x/16)*16,cz=round(z/16)*16;
-   if(lastMode===mode&&(!active||center[0]===cx&&center[1]===cz&&enabled===townEnabled))return;
+   if(lastMode===mode&&(!active||center[0]===cx&&center[1]===cz&&enabled===townEnabled)){prefetch();return}
    if(enabled!==townEnabled)chunks.clear();
    generation++;
    lastMode=mode;enabled=townEnabled;
    center[0]=active?cx:-20000;center[1]=cz;
    for(const p of layers){p.instances=0;p.revision++}
    if(active)terrain.update(cx,cz,wide);
-   else terrain.clear();
+   else{terrain.clear();chunks.clear()}
    forest(cx,cz,active,wide);
    if(!active||wide)return;
    const keep=new Set();
@@ -134,7 +154,11 @@ export function meadows(chart){
        root(grass,x,y-.032,z,pts[k+3],pts[k+8]*6.28);
      }
    }
-   for(const key of chunks.keys())if(!keep.has(key))chunks.delete(key);
+   for(const key of chunks.keys()){
+     const i=round(key/1000),j=key-i*1000;
+     if(!keep.has(key)&&(i<cx/16-3||i>=cx/16+3||j<-cz/16-3||j>=-cz/16+3))chunks.delete(key);
+   }
+   prefetch();
    // Extend the sward with sparse broad tufts and the same alpine
    // flowers. Anchor each root on the tread actually drawn underneath.
    for(let i=cx-160;i<cx+160;i++)for(let j=cz-160;j<cz+160;j++){

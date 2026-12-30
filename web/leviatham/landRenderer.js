@@ -3,7 +3,7 @@ import {meadows} from './meadow.js';
 import {londonDeck,drawTown} from './londonDeck.js';
 import {dorsal} from './voxelHull.js';
 import {whaleViewer} from '../water/whaleViewer.js';
-import {districts,visibleDistricts,localPlants} from './streetView.js';
+import {districts,visibleDistricts,localPlants,meadowView} from './streetView.js';
 import {castsIsland} from './shadow.js';
 import {deckSea,globeSea} from './deckSea.js';
 import {deckFade} from './deckFade.js';
@@ -82,9 +82,9 @@ export function gardenViewer(gl,model,program,camera,bones){
    });
    if(mesh.indices)buffer(mesh.indices,gl.ELEMENT_ARRAY_BUFFER);
    gl.bindVertexArray(null);
-   return {p,vao,near:p.name==='lakeReef'?roots.slice():null};
+   return {p,vao,meadow:p.meadow?meadowView(p):null,near:p.name==='lakeReef'?roots.slice():null};
  });
- const render=(use,station,range,actor,cut,eye,dt,across)=>{
+ const render=(use,station,range,actor,cut,eye,dt,across,visible)=>{
 
    if(cut)return;
    const opacity=fade.update(actor.spine,eye,null,false,dt);
@@ -110,10 +110,15 @@ export function gardenViewer(gl,model,program,camera,bones){
      }
      if(p.town&&!drawTown(p,station,range))continue;
      if(!withinPatch(p,station,range)||p.count===0||p.instances===0)continue;
-     if(p.meadow&&p.uploaded!==p.revision){
-       gl.bindBuffer(gl.ARRAY_BUFFER,instances.get(p.roots));
-       gl.bufferSubData(gl.ARRAY_BUFFER,0,p.roots,0,p.instances*6);
-       p.uploaded=p.revision;
+     if(batch.meadow){
+       if(batch.meadow.update(visible)){
+         batch.count=batch.meadow.count;
+         if(batch.count){
+           gl.bindBuffer(gl.ARRAY_BUFFER,instances.get(p.roots));
+           gl.bufferSubData(gl.ARRAY_BUFFER,0,batch.meadow.data,0,batch.count*6);
+         }
+       }
+       if(!batch.count)continue;
      }
      if(p.motor){
        gl.bindBuffer(gl.ARRAY_BUFFER,instances.get(p.roots));
@@ -128,7 +133,7 @@ export function gardenViewer(gl,model,program,camera,bones){
      if(water){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}
      gl.bindVertexArray(vao);
      if(p.mesh.indices)gl.drawElementsInstanced(gl.TRIANGLES,p.mesh.indices.length,gl.UNSIGNED_INT,0,batch.count??p.instances??p.roots.length/6);
-     else gl.drawArraysInstanced(gl.TRIANGLES,0,p.count??p.mesh.points.length/11,p.instances??p.roots.length/6);
+     else gl.drawArraysInstanced(gl.TRIANGLES,0,p.count??p.mesh.points.length/11,batch.count??p.instances??p.roots.length/6);
      if(water&&!blend)gl.disable(gl.BLEND);
    }
    const pending=drawWater(use,opacity,dt);
@@ -186,7 +191,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor||p.town||p.fragments?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
    const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees'},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:p.town?p.instances:roots.length/6});
-   return {p,cmd,tiles,runs:[],plants:plant?instances:null,x:Infinity,y:Infinity,z:Infinity};
+   return {p,cmd,tiles,runs:[],meadow:p.meadow?meadowView(p):null,plants:plant?instances:null,x:Infinity,y:Infinity,z:Infinity};
  });
  return {
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>p.name!=='lakeReef'&&!p.meadow&&!p.fragments&&castsIsland(p)).map(b=>b.cmd)},
@@ -204,12 +209,18 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        const {p,cmd,plants,tiles,runs}=batch;
        if(p.town&&!drawTown(p,station,distance,q))continue;
        if(p.count===0||p.instances===0)continue;
-       if((p.meadow||p.fragments)&&p.uploaded!==p.revision){
+       if(batch.meadow){
+         if(batch.meadow.update(visible)){
+           cmd.instanceCount=batch.meadow.count;
+           if(cmd.instanceCount)buffers.get(p.roots).copyFromArrayView(batch.meadow.data.subarray(0,cmd.instanceCount*6));
+         }
+         if(!cmd.instanceCount)continue;
+       }else if(p.fragments&&p.uploaded!==p.revision){
          cmd.instanceCount=p.instances;
-         buffers.get(p.roots).copyFromArrayView(p.roots.subarray(0,p.instances*(p.fragments?motorStride:6)));
+         buffers.get(p.roots).copyFromArrayView(p.roots.subarray(0,p.instances*motorStride));
          p.uploaded=p.revision;
        }
-       if(q&&tiles){
+       if(visible&&tiles){
          let i=0;
          visibleDistricts(tiles,visible,(offset,count)=>{
            const run=runs[i++]??=C.DrawCommand.shallowClone(cmd);

@@ -468,7 +468,7 @@ export function rubble(C,scene,inLake,field,ground){
   scene.primitives.add({
     isDestroyed:()=>destroyed,
     update(frame){
-      if(!enabled||!frame.passes.render)return;
+      if(!enabled||scene.onLeviathan||!frame.passes.render)return;
       const changed=view.update(origin.frame,frame.cullingVolume.planes)||changedStones;changedStones=false;
       info.submitted=0;
       for(const group of unique.size?[...groups,...unique.values()]:groups){

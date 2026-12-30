@@ -89,3 +89,48 @@ export function localPlants(p,q,output){
  }
  return n/6;
 }
+
+// Cull contiguous blocks of the instance stream in the moving chart. No
+// per-root test in the frame loop and no edits to world/collision data.
+// Conservative margins cover the bent spine, plant sway and blade cards.
+export function meadowView(p){
+ const {roots,mesh}=p;
+ const rock=mesh.points[6]===35;
+ let extent=0;
+ for(let i=0;i<mesh.points.length;i+=11)
+   extent=Math.max(extent,Math.hypot(mesh.points[i],mesh.points[i+1],mesh.points[i+2]));
+ const spread=rock?extent:extent*1.5+.2;
+ const data=new Float32Array(roots.length),parts=[];
+ let revision=-1,count=0;
+ function rebuild(){
+   parts.length=0;
+   for(let begin=0;begin<p.instances*6;begin+=256*6){
+     const end=Math.min(begin+256*6,p.instances*6);
+     let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+     for(let k=begin;k<end;k+=6){
+       const x=roots[k],y=roots[k+1],z=roots[k+2],size=Math.abs(roots[k+3]),r=rock?spread:spread*size;
+       x0=Math.min(x0,x-r);x1=Math.max(x1,x+r);
+       z0=Math.min(z0,z-r);z1=Math.max(z1,z+r);
+       y0=Math.min(y0,y-(rock?size:r));y1=Math.max(y1,y+(rock?0:r));
+     }
+     parts.push({begin,end,x:(x0+x1)*.5,y:(y0+y1)*.5,z:(z0+z1)*.5,
+       r:12+.85*Math.hypot(x1-x0,y1-y0,z1-z0),seen:undefined});
+   }
+ }
+ return {
+   data,get count(){return count},
+   update(visible){
+     let changed=revision!==p.revision;
+     if(changed){revision=p.revision;rebuild()}
+     for(const a of parts){
+       const seen=!visible||visible(a.x,a.y,a.z,a.r);
+       if(seen!==a.seen){a.seen=seen;changed=true}
+     }
+     if(!changed)return false;
+     let n=0;
+     for(const a of parts)if(a.seen){data.set(roots.subarray(a.begin,a.end),n);n+=a.end-a.begin}
+     count=n/6;
+     return true;
+   }
+ };
+}

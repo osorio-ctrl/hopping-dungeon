@@ -10,7 +10,7 @@ export function deckDrops(data,end,amount){
 export function inkSurface(C,scene){
  const {context,camera}=scene;
  const localEye=new C.Matrix4(),projection=new C.Matrix4(),texelSize=new C.Cartesian2();
- let pixels,seconds,deckCount=0,opacity=1,street=0,stage,width,height,va,vb,targets=[],passes=[];
+ let pixels,seconds,deckCount=0,opacity=1,street=0,stage,width,height,va,vb,targets=[],passes=[],clears=[];
  function init(){
    vb=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STREAM_DRAW,sizeInBytes:30000*20});
    va=new C.VertexArray({context,attributes:[4,1].map((componentsPerAttribute,index)=>({
@@ -40,6 +40,7 @@ export function inkSurface(C,scene){
      const depthRenderbuffer=i===1?new C.Renderbuffer({context,width:w,height:h,format:C.RenderbufferFormat.DEPTH_COMPONENT16}):undefined;
      targets[i]=new C.Framebuffer({context,colorTextures:[color],depthRenderbuffer});
      passes[i].framebuffer=targets[i];
+     if(i<2)clears[i]=new C.ClearCommand({framebuffer:targets[i],color:i?C.Color.RED:C.Color.TRANSPARENT,depth:i?1:undefined});
      passes[i].renderState=C.RenderState.fromCache({viewport:new C.BoundingRectangle(0,0,w,h),
        depthTest:{enabled:i===1},depthMask:i===1,
        blending:i===0?{...C.BlendingState.ADDITIVE_BLEND,functionSourceRgb:C.BlendFunction.ONE,
@@ -50,10 +51,9 @@ export function inkSurface(C,scene){
  function draw(flow,course,matrix,onDeck=false,deckOpacity=1){
    if(scene.diveDepth){hide();return}
    street=onDeck?1:0;
-   let data=flow.deck.pack(course,flow.parts,flow.remainder);
+   let data=flow.deck.pack(course,flow.parts,flow.remainder,deckOpacity>0);
    // pack() returns transient draw data. Leave the displaced ocean and
    // pressure jets after deck.end intact, even when the passenger boards.
-   data=deckDrops(data,flow.deck.end,deckOpacity);
    C.Matrix4.multiply(camera.viewMatrix,matrix,localEye);
    C.Matrix4.clone(camera.frustum.projectionMatrix,projection);
 
@@ -75,7 +75,7 @@ export function inkSurface(C,scene){
    pixels=h*projection[5];seconds=flow.deck.water.time;
    vb.copyFromArrayView(data);
    for(let i=0;i<2;i++){
-     new C.ClearCommand({framebuffer:targets[i],color:i?C.Color.RED:C.Color.TRANSPARENT,depth:i?1:undefined}).execute(context);
+     clears[i].execute(context);
      passes[i].count=data.length/5;
    }
    for(let i=0;i<2;i++){
