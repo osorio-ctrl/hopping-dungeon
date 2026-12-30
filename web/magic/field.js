@@ -1,3 +1,4 @@
+import {excavations} from '../combat/earth.js';
 import {burrows} from '../fauna/burrows.js';
 import {profile} from './relief.js';
 import {traits} from './materials.js';
@@ -23,7 +24,7 @@ const smooth=x=>x*x*(3-2*x);
 // one-metre field on simulation steps, never on a camera turn.
 export function landscape(storage,fields){
  retireSpells(storage);
- const dens=burrows();
+ const dens=burrows(),earth=excavations(storage);
  let edits=[],sources=[],anchor,dirty=true,elapsed=0,saveIn=0,time=0,revision=0,saved=true;
  try{edits=JSON.parse(storage?.getItem(key)||'[]').filter(e=>!e.wall&&Number.isFinite(e.lon+e.lat+e.r+e.h)).slice(-256)}catch{}
  const pixels=new Uint8Array(N*N*4);
@@ -109,7 +110,7 @@ export function landscape(storage,fields){
    try{storage?.setItem(key,JSON.stringify(edits));saved=!!storage}catch{saved=false}
  }
  function delta(q){
-   return relief(q)+(dens.active.size?dens.delta(q):0);
+   return earth.delta(q)+relief(q)+(dens.active.size?dens.delta(q):0);
  }
  function relief(q){
    if(!anchor||!edits.length)return 0;
@@ -207,6 +208,7 @@ export function landscape(storage,fields){
    return r;
  }
  function tick(dt,focus,air,canBurn){
+   earth.select(focus);
    time+=dt;elapsed+=dt;
    if(saveIn&&(saveIn-=dt)<=0)save();
    if(!anchor||Math.hypot(...offset(anchor,focus))>32)recenter(focus);
@@ -281,7 +283,7 @@ export function landscape(storage,fields){
    a.u*=k;a.v*=k;a.w=clamp(a.w,-9,12);a.pressure=clamp(a.pressure,250,1100);
    a.speed=Math.hypot(a.u,a.v);return a;
  }
- return {dens,squall,soak,wake,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision},
+ return {dens,earth,squall,soak,wake,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision+earth.version},
   get edits(){return edits},get sources(){return sources},get saved(){return saved},
-  clear(){dens.clear();films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
+  clear(){earth.clear();dens.clear();films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
 }

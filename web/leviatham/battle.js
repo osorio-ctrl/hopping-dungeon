@@ -118,7 +118,16 @@ function coast(e,p,a,dt,heading,pitch,env){
  const run=e.run??={at:geo(p,e.offset),heading:p.heading,pitch:p.pitch,elapsed:0};
  const speed=hypot(p.speed??660,p.vertical||0);
  let v=speed;
- if(ram){
+ if(run.impact){
+   const impact=run.impact;
+   impact.left-=dt;
+   const blend=Math.min(1,Math.max(0,impact.left*2.5));
+   run.heading+=impact.turn*.34*dt*blend;
+   if(impact.turn)run.pitch+=clamp(.43-run.pitch,.28*dt*blend);
+   v*=1-impact.brake*blend;
+   p.heading=run.heading;p.pitch=run.pitch;
+   if(impact.left<=0)delete run.impact;
+ }else if(ram){
    run.elapsed=0;run.aligned=false;run.heading=p.heading;
    run.pitch+=clamp(p.pitch-run.pitch,dt*1.25);
    v+=5250*a.strength;

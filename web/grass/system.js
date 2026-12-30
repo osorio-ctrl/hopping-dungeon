@@ -20,6 +20,9 @@ const attributes={corner:0,grassRoot:1,grassSize:2,groundNormal:3,grassInfo:4};
 const rad=Math.PI/180;
 export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   const {context,globe}=scene;
+  const key='hd.grass.cuts.1';
+  let scars=[];
+  try{scars=JSON.parse(localStorage.getItem(key)||'[]').slice(-384)}catch{}
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
   const material=globe.material,reach=mobile?72:96;
@@ -203,6 +206,36 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     waiting.set(c.key,c);tasks.set(id,c);
     worker.postMessage({id,patch});
   }
+  function clip(c,local,r,emit){
+    if(!c.roots||Math.abs(local.x-c.x)>S*.5+r||Math.abs(local.y-c.y)>S*.5+r)return 0;
+    const a=c.roots;
+    let count=0;
+    for(let i=0;i<a.length;i+=11){
+      const z=local.z-a[i+2],span=r+Math.min(.08,a[i+3]*.16);
+      if(z< -r||z>a[i+4]+r||a[i+4]<=0||(a[i]-local.x)**2+(a[i+1]-local.y)**2>span*span)continue;
+      const left=Math.max(0,Math.floor((z-r)*16)/16);
+      if(left>=a[i+4])continue;
+      if(emit&&count<4)scene.fragment?.(emit,.058,0x81ae38,[1,0,2]);
+      a[i+4]=left;
+      if(left===0){a[i+3]=0;a[i+7]=-1}
+      count++;
+    }
+    if(count)c.selection=null;
+    return count;
+  }
+  const localCut=q=>C.Matrix4.multiplyByPoint(inverse,C.Cartesian3.fromDegrees(q.lon,q.lat,q.z),new C.Cartesian3());
+  function strike(q,r,weapon){
+    if(!enabled||!inverse)return false;
+    const radius=Math.max(r,weapon==='arrow'?.09:.26),p=localCut(q);
+    let count=0;
+    for(const c of chunks.values())count+=clip(c,p,radius,q);
+    if(!count)return false;
+    scars.push({lon:q.lon,lat:q.lat,z:q.z,r:radius});
+    if(scars.length>384)scars.shift();
+    try{localStorage.setItem(key,JSON.stringify(scars))}catch{}
+    return true;
+  }
+  field.grassStrike=strike;
   function install(c,values){
     const old=chunks.get(c.key);
     if(old?.draw)info.instances-=old.roots.length/11;
@@ -213,6 +246,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
       if(Number.isFinite(h))values[i+2]=h-.032;
     }
     c.draw=values?command(c,values,old):null;
+    if(c.draw)for(const q of scars)clip(c,localCut(q),q.r);
     if(old?.draw&&old.draw!==c.draw)old.draw.vertexArray.destroy();
     delete c.patch;
     delete c.values;
@@ -341,5 +375,5 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     },
     destroy(){destroyed=true;clear();worker?.terminate();corners?.destroy();indices?.destroy();current?.destroy();wind?.destroy();shader?.destroy();}
   });
-  return {tick,info,ready};
+  return {tick,info,ready,strike};
 }

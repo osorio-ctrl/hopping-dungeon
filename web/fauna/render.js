@@ -262,7 +262,7 @@ export function renderer(C,scene,mobile,info){
         scene.wingWind.emit(a,frame,tips,[sn,cs,0],size,power);
       }
       p[l+12]=s.habit?coatIndex(s.id,a,maturity(a,utc)<1,season(utc,a.lat)):coatIndex(s.id,a);p[l+13]=coatCount(s.id);
-      if(a.actor&&s.body!=='fungus'){
+      if(a.actor){
         if(a.actor.wound){cuts.sync(a.actor.wound,i);p[l+13]*=-1}
         bindWildlife(a,model,s,chosen[i].height,size,h,tilt,p[l+6],data.subarray(i*bones*12),scene.fragment);
       }

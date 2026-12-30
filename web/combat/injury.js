@@ -23,7 +23,7 @@ export function bodyFrame(a){
     return frame;
   }
   const s=species[a.kind];
-  if(!s||s.body==='fungus')return;
+  if(!s)return;
   if(!fallback.has(s.id))fallback.set(s.id,wildlifeGrid(s));
   const grid=fallback.get(s.id),scale=a.size??s.size*worldScale;
   const h=a.heading||0,c=Math.cos(h),t=Math.sin(h);
@@ -102,6 +102,7 @@ export function damage(a,hit,power=1,impulse=[0,0,0]){
   const {frame,cell}=hit,{grid:g,emit,scale}=frame;
   const w=a.wound??={holes:new Set(),queue:[],lost:{},heart:true,version:0};
   if(!w.heart)return false;
+  if(species[a.kind]?.body==='fungus')w.fungus=true;
   const step=g.step,heart=g.heart;
   const radius=Math.min(5.2,1.05+power*3.2);
   const dist=c=>((c.x-cell.x)**2+(c.y-cell.y)**2+(c.z-cell.z)**2)/(step*step);
@@ -125,7 +126,7 @@ export function damage(a,hit,power=1,impulse=[0,0,0]){
   for(const [part,lost] of Object.entries(w.lost))if(lost)
     for(const c of g.cells.values())if(c.part===part)drop(c);
   if(!w.heart){
-    emit?.(worldCell(frame,heart),step*scale*1.65,0xff2348,impulse,true);
+    if(!w.fungus)emit?.(worldCell(frame,heart),step*scale*1.65,0xff2348,impulse,true);
     for(const c of g.cells.values())if(c.id%7===0)candidates.push(c);
   }
   const stride=Math.max(1,Math.ceil(candidates.length/(w.heart?42:92)));
@@ -144,6 +145,28 @@ export function damage(a,hit,power=1,impulse=[0,0,0]){
   w.delay=3;w.credit=0;
   refresh(a,g);
   return !w.heart;
+}
+// Exposed walls are part of the moving model, independent of flying debris.
+// Cache by wound revision. No scan of intact actors or complete meshes.
+const linings=new WeakMap();
+export function lining(grid,w){
+ const old=linings.get(w);
+ if(old?.version===w.version&&old.grid===grid)return old.cells;
+ const cells=[],seen=new Set();
+ const step=grid.step;
+ for(const id of w.holes){
+   const c=grid.cells.get(id);
+   if(!c)continue;
+   for(const stride of [1,grid.width,grid.width*grid.depth])for(const sign of [-1,1]){
+     const key=id+stride*sign;
+     if(seen.has(key)||w.holes.has(key))continue;
+     const b=grid.cells.get(key);
+     if(!b||b===grid.heart||Math.abs(c.x-b.x)+Math.abs(c.y-b.y)+Math.abs(c.z-b.z)>step*1.01)continue;
+     seen.add(key);cells.push(b);
+   }
+ }
+ linings.set(w,{grid,version:w.version,cells});
+ return cells;
 }
 export function mend(a,dt){
   const w=a.wound;

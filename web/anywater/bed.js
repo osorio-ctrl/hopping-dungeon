@@ -3,6 +3,7 @@ import {shadeMap,shadeSource,shadeHeader} from '../mage/shadows.js';
 import {bedUniforms,bedCut,bedCuts} from '../fauna/den-view.js';
 import {sandBed,stoneReef} from './reef.js';
 import {offset as offsetFrom} from '../magic/coordinates.js';
+import {marineCuts} from './cuts.js';
 import {plantReef} from './kelp.js';
 import {seed} from '../world.js';
 import {distance,shift} from '../fauna/ecology.js';
@@ -119,6 +120,9 @@ export function seabed(C,scene,data,mobile,shore){
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource:vs,fragmentShaderSource:fs,
     attributeLocations:{bedPosition:0,plant:1}});
   const offset=new C.Cartesian2();
+  const cuts=marineCuts();
+  let support;
+  scene.reefStrike=(q,r,weapon)=>active&&support&&cuts.strike(q,r,weapon,support);
   let reef,coastFrame,anchor,cmd,clock=0,active=false,destroyed=false,level,lakeHere,count=0;
   function rebuild(p,h,lake){
     const cy=Math.round(p.lat*111195/12)*12,lat=cy/111195;
@@ -127,15 +131,17 @@ export function seabed(C,scene,data,mobile,shore){
     offset.x=cx%4096;offset.y=cy%4096;
     const frame=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(anchor.lon,lat,h));
     const verts=[],indices=[],step=mobile?2:1.5,half=mobile?44:64;
-    const floor=(x,y)=>-depthAt(data,shift(anchor,x,y),lake,shore);
+    cuts.reset(anchor,h,step);
+    const floor=(x,y)=>-depthAt(data,shift(anchor,x,y),lake,shore)-cuts.depth(x,y);
     const bed=sandBed(verts,indices,floor,step,half),sandEnd=verts.length;
-    reef=stoneReef(verts,indices,anchor,bed,mobile,lake);
+    support=bed;
+    reef=stoneReef(verts,indices,anchor,bed,mobile,lake,cuts);
     const items=reefAt(data,anchor,lake,shore).filter(p=>{
       const [x,y]=offsetFrom(anchor,p);
       return reef.passage(x,y,0,.16).floor===-Infinity;
     });
     reef.contacts(sandEnd,items);
-    count=plantReef(verts,indices,anchor,items.concat(reef.gardens),step,half,mobile,bed);
+    count=plantReef(verts,indices,anchor,items.concat(reef.gardens),step,half,mobile,bed,cuts);
     reef.stats.triangles=indices.length/3;
     const vertexBuffer=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,typedArray:new Float32Array(verts)});
     const indexBuffer=C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,typedArray:new Uint32Array(indices),indexDatatype:C.IndexDatatype.UNSIGNED_INT});
@@ -154,7 +160,7 @@ export function seabed(C,scene,data,mobile,shore){
     isDestroyed:()=>destroyed,destroy(){destroyed=true;cmd?.vertexArray.destroy();shader.destroy();}});
   function tick(p,h,depth,t,lake,visible=false){
     active=visible||depth>.001;clock=t*.001;
-    if(active&&(!anchor||distance(anchor,p)>18||Math.abs(h-level)>.35||lakeHere!==lake||coastFrame!==shore.coastFrame))rebuild(p,h,lake);
+    if(active&&(cuts.dirty||!anchor||distance(anchor,p)>18||Math.abs(h-level)>.35||lakeHere!==lake||coastFrame!==shore.coastFrame))rebuild(p,h,lake);
     scene.reefCount=active?count:0;
   }
   function passage(p,z,r=0){
@@ -164,5 +170,5 @@ export function seabed(C,scene,data,mobile,shore){
     const [x,y]=offsetFrom(anchor,p);
     return reef.passage(x,y,z,r);
   }
-  return {tick,passage,get stats(){return reef?.stats},get active(){return active},get count(){return count}};
+  return {tick,passage,extraDepth:cuts.extra,get stats(){return reef?.stats},get active(){return active},get count(){return count}};
 }

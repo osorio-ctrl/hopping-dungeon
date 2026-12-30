@@ -14,15 +14,16 @@ const airAt=(field,a)=>field.affect({u:0,v:0,w:0,temp:15,rh:60,pressure:1000,clo
 // to the articulated skeleton. Repeated gusts cannot reset the recovery clock.
 export function strike(a,u,v,w,power,utc,hit){
   const s=species[a.kind];
-  if(s.body==='fungus'||a.dead&&opacity(a)===0)return false;
+  if(a.dead&&opacity(a)===0)return false;
   if(!a.dead){
     if(power>0){
-      a.retaliate=5;
+      if(s.body!=='fungus')a.retaliate=5;
       const f=bodyFrame(a),q=worldCell(f,f.grid.heart);
       const k=s.size/Math.max(.001,Math.hypot(u,v,w));
       const source={...shift(q,-k*u,-k*v),z:q.z-k*w};
       if(damage(a,hit||contact(a,source),power,[u,v,w]))die(a,utc);
     }
+    if(s.body==='fungus')return true;
     if(power<1&&!a.dead&&!a.ragdoll&&Math.hypot(u,v,w)<resistance(s)){
       a.panic=1.8;a.escape=Math.atan2(u,v);return false;
     }

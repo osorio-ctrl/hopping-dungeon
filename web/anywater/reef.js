@@ -3,13 +3,13 @@ import {offset,point} from '../magic/coordinates.js';
 
 // Each column is an interval, not a height map. A suspended interval
 // leaves room for a swimmer under the cap or through the arch.
-export function stoneReef(verts,indices,anchor,bed,mobile,lake){
+export function stoneReef(verts,indices,anchor,bed,mobile,lake,cuts){
   const gardens=[],cells=new Map(),stats={arch:0,mesa:0,terrace:0,columns:0};
   const stride=256,key=(x,y)=>Math.floor(x)+stride*Math.floor(y);
-  function register(x,y,lo,hi){
-    const column={x,y,lo,hi};
+  function register(x,y,lo,hi,w=1,d=1){
+    const column={x,y,lo,hi,w,d};
     for(let i=0;i<=1;i++)for(let j=0;j<=1;j++){
-      const k=key(x+i-.5,y+j-.5);
+      const k=key(x+(i-.5)*w,y+(j-.5)*d);
       if(!cells.has(k))cells.set(k,[]);
       cells.get(k).push(column);
     }
@@ -21,7 +21,7 @@ export function stoneReef(verts,indices,anchor,bed,mobile,lake){
       const columns=cells.get(i+j*stride);
       if(!columns)continue;
       for(const c of columns){
-        if(Math.abs(c.x-x)>.5+r||Math.abs(c.y-y)>.5+r)continue;
+        if(Math.abs(c.x-x)>c.w*.5+r||Math.abs(c.y-y)>c.d*.5+r)continue;
         if(z<c.lo)ceiling=Math.min(ceiling,c.lo);
         else floor=Math.max(floor,c.hi);
       }
@@ -121,6 +121,19 @@ export function stoneReef(verts,indices,anchor,bed,mobile,lake){
       stats[type]++;
       for(const [index,c] of columns){
         const {x,y,top,bottom,tone,k,ground}=c;
+        const pieces=cuts?.split([x,y,(bottom+top)/2,1,1,top-bottom,0]);
+        if(pieces){
+          for(const [u,v,t,w,d,h] of pieces){
+            const a=u-w/2,b=v-d/2,z=t-h/2;
+            register(u,v,z,z+h,w,d);
+            for(const s of [0,1]){
+              face(a,b,z+h*s,w,0,0,0,d,0,tone);
+              face(a+w*s,b,z,0,d,0,0,0,h,tone);
+              face(a,b+d*s,z,w,0,0,0,0,h,tone);
+            }
+          }
+          continue;
+        }
         register(x,y,bottom,top);
         shadeAt(x,y,3.6,bottom<ground?.74:.48);
         face(x-.5,y-.5,top,1,0,0,0,1,0,tone);

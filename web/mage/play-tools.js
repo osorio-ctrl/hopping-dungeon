@@ -126,21 +126,30 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      const X=deck.x+x,Y=origin.z+z,Z=deck.z-y;
      const material=city.contact(X,Y,Z,r,false);
      if(!material)return false;
-     if(sword)city.breakAt(X,Y,Z,.43,material);
+     city.breakAt(X,Y,Z,sword?.43:.17,material);
      return impact(material.car?'shield':sword?'stone':'arrowRock');
    }
    const q=geographic(p);
-   const plant=(flora.logs.length||near?.plants?.length!==0)&&flora.strike(q,r,sword,near?.plants,velocity);
-   if(plant)return impact(plant.tree||plant.va?(sword?'chop':'arrowWood'):'leaf');
-   if(near?.rocks?.length!==0&&scree?.strike(q,r,sword,near?.rocks))return impact(sword?'stone':'arrowRock');
-   const floor=ground.collision?ground.collision(q,r):ground(q.lon,q.lat);
-   if(Number.isFinite(floor)&&q.z<=floor+r){
-     if(sword&&hypot(x,y)>.76&&floor>.2){
-       field.quarry({lon:q.lon,lat:q.lat},{angle:state.heading,radius:.55,mesh:1});
+   const weapon=sword?'sword':'arrow';
+   const plant=(flora.logs.length||near?.plants?.length!==0)&&flora.strike(q,r,weapon,near?.plants,velocity);
+   if(plant)return impact(!plant.leaf&&(plant.tree||plant.va)?(sword?'chop':'arrowWood'):'leaf');
+   if(near?.rocks?.length!==0&&scree?.strike(q,r,weapon,near?.rocks))return impact(sword?'stone':'arrowRock');
+   if(field.grassStrike?.(q,r,weapon)&&!sword)return impact('leaf');
+   const marine=scene.reefStrike?.(q,r,weapon);
+   if(marine)return impact(marine==='leaf'?'leaf':sword?'stone':'arrowRock');
+   const cave=field.caves?.locate(q,q.z,r);
+   const floor=cave?cave.height:ground.collision?ground.collision(q,r):ground(q.lon,q.lat);
+   const submerged=!cave&&floor<.2&&q.z>floor-scene.waterDepth(q,false)+r;
+   if(!submerged&&Number.isFinite(floor)&&q.z<=floor+r){
+     if(cave)field.caves.disturb(q,q.z,sword?11:8);
+     else if(hypot(x,y)>.76&&floor>.2){
+       field.dens.disturb(q,.42);
+       field.earth.dig(q,floor,sword);
        splinters(scene,q,false,10);
      }
      return impact(floor<.2?'splash':sword?'stone':'arrowRock',.45+.55*Math.abs(velocity[2])/max(.01,speed));
    }
+   if(boss.hit?.(q,r,sword?.4:.22,undefined,near?.actors?.index))return impact('skin');
    if(near?.actors&&!near.actors.animals.length&&!near.actors.spirits.length)return false;
    return wounds.weaponHit(q,r,velocity,sword,near?.actors)&&impact('skin');
  }

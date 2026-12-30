@@ -142,7 +142,7 @@ async function boot(){
   let storage;
   try{storage=localStorage}catch{}
   const field=landscape(storage,fields);
-  scene.waterDepth=(p,lake)=>depthAt(data,p,lake,shore)-(field.dens.active.size?field.dens.delta(p,true):0);
+  scene.waterDepth=(p,lake)=>depthAt(data,p,lake,shore)+bed.extraDepth(p)-(field.dens.active.size?field.dens.delta(p,true):0);
   window.addEventListener('pagehide',field.save);
   const heights=heightSampler(C,globe);
   const character=mage(C,scene,query,widget,lakes.contains);
@@ -675,7 +675,7 @@ async function boot(){
     }else if(tap&&!state.free){
       const ray=camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY));
       let point=ray&&globe.pick(ray,scene);
-      if(point&&(field.edits.length||field.dens.active.size)&&scene.pickPositionSupported&&state.range<300){
+      if(point&&(field.edits.length||field.earth.holes.length||field.earth.pits.length||field.dens.active.size)&&scene.pickPositionSupported&&state.range<300){
         const hit=scene.pickPosition(new C.Cartesian2(e.clientX,e.clientY));
         if(hit)point=hit;
       }
@@ -1063,7 +1063,7 @@ async function boot(){
     if(state.deck)placeWindow(C,scene,mat.uniforms,state,state.walkZ,!!state.deck.focus&&!state.dead);
   });
   scene.renderError.addEventListener((_,e)=>failure(e));
-  if(query.has('debug'))window.hopping={caves,equipment,wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
+  if(query.has('debug'))window.hopping={field,caves,equipment,wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   if(query.get('fps')==='1'){
     const meter=frameBudget(),counter=document.createElement('output');
     counter.id='frameMeter';

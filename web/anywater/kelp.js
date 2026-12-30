@@ -1,7 +1,7 @@
 import {offset} from '../magic/coordinates.js';
 
 // Callers supplying a continuous test or preview grid may omit the sampler.
-export function plantReef(verts,indices,anchor,items,step,half,mobile,surface){
+export function plantReef(verts,indices,anchor,items,step,half,mobile,surface,cuts){
   const row=half*2+1;
   function sample(x,y){
     const u=x/step+half,v=y/step+half,i=Math.floor(u),j=Math.floor(v);
@@ -31,6 +31,22 @@ export function plantReef(verts,indices,anchor,items,step,half,mobile,surface){
     function block(dx,dy,base,w,d,top,tint=0){
       const k=verts.length/6,cx=x+cell*(swap?dy:dx),cy=y+cell*(swap?dx:dy);
       const a=cell*(swap?d:w)/2,b=cell*(swap?w:d)/2;
+      if(cuts){
+        const scale=p.form?cell:h;
+        const boxes=cuts.split([cx,cy,z+scale*(base+top)/2,a*2,b*2,(top-base)*scale,1]);
+        if(boxes){
+          for(const [u,v,t,w,d,e] of boxes){
+            const start=verts.length/6;
+            for(const l of [t-e/2,t+e/2]){
+              const f=(l-z)/scale,lift=p.form?f/units:f,ink=p.form?tint+.15*Math.cos(p.phase):shade+tint;
+              for(const [dx,dy] of [[-1,-1],[1,-1],[1,1],[-1,1]])
+                verts.push(u+dx*w/2,v+dy*d/2,l,lift,material,ink);
+            }
+            for(const index of faces)indices.push(start+index);
+          }
+          return;
+        }
+      }
       for(const f of [base,top]){
         const height=z+(p.form?cell:h)*f;
         const lift=p.form?f/units:f,ink=p.form?tint+.15*Math.cos(p.phase):shade+tint;

@@ -43,6 +43,21 @@ function builder(){
   return {box,finish};
 }
 
+export function plantSolids(vertices,tree,dry=false){
+  const boxes=[];
+  vertices.blocks.forEach((b,i)=>{
+    if(dry&&b[6])return;
+    const k=i*396+3;
+    boxes.push([...b,[vertices[k]/.78,vertices[k+1]/.78,vertices[k+2]/.78],tree&&!b[6]&&i<7]);
+  });
+  return boxes;
+}
+export function plantGeometry(boxes){
+  const m=builder();
+  for(const [x,y,z,w,d,h,part,density,color] of boxes)m.box([x,y,z],w,d,h,color,part,density);
+  return m.finish();
+}
+
 export function foliage(_source,spec,index,far){
   const {box,finish}=builder();
   let seed=index*86561+773;

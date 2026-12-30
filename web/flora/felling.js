@@ -1,3 +1,5 @@
+import {plantGeometry,plantSolids} from './particles.js';
+import {closest,carve,notch,section,splitWood} from '../combat/carve.js';
 import {timber,attachCanopy,advanceWood,nearestWood,kickWood,sampleWood,trunkFrame} from './timber.js';
 import {point,offset} from '../magic/coordinates.js';
 import {splinters} from '../combat/harvest.js';
@@ -5,21 +7,22 @@ import {splinters} from '../combat/harvest.js';
 export function felling(C,scene,mobile,batch,ground){
   const logs=[],limit=mobile?8:16;
   const remove=i=>logs.splice(i,1)[0].part.draw.vertexArray.destroy();
-  function fell(a,velocity){
+  function fell(a,velocity,remaining){
     const {batch:src,i}=a;
     const [angle,light,kind]=src.roots.subarray(i+4,i+7);
     const log=timber(a,angle,velocity,kind<1.5);
     // The first boxes are the taper of the trunk, before the roots and branches.
-    const boxes=src.blocks.slice(0,src.detailed?7:1);
-    const end=boxes.at(-1);
-    log.length=a.height*(end[2]+end[5]*.5);
+    log.boxes=remaining||plantSolids(src.vertices,true,kind!==0);
+    log.height=a.height;log.light=light;log.kind=kind;
+    log.length=a.height*Math.max(.01,...log.boxes.filter(b=>b[9]).map(b=>b[2]+b[5]/2));
+    log.mass=Math.PI*log.r**2*log.length*510;
     const axis=kind<1.5?[0,0,1]:[Math.cos(angle),Math.sin(angle),0];
     log.b=axis.map((v,k)=>log.a[k]+v*log.length);
-    log.part=batch(src.vertices,1);
+    log.part=batch(remaining?plantGeometry(remaining):src.vertices,1);
     log.part.instances.copyFromArrayView(new Float32Array([0,0,0,a.height,angle,light,kind===0?4:5,0]));
     const {draw}=log.part;
     draw.instanceCount=1;
-    if(kind===0)attachCanopy(log,src.blocks,a.height);
+    if(kind===0)attachCanopy(log,log.boxes,a.height);
     if(log.crown){
       log.pressure=new C.Cartesian4();
       draw.uniformMap={...draw.uniformMap,crownPressure:()=>log.pressure};
@@ -39,18 +42,48 @@ export function felling(C,scene,mobile,batch,ground){
     const at=k=>b.a[k]+(b.b[k]-b.a[k])*f;
     return {...point(b,at(0),at(1)),z:at(2)};
   }
+  function remesh(b){
+    b.part=batch(plantGeometry(b.boxes),1);
+    b.part.instances.copyFromArrayView(new Float32Array([0,0,0,b.height,b.angle,b.light,b.kind===0?4:5,0]));
+    b.part.draw.instanceCount=1;
+    delete b.crown;delete b.pressure;
+    if(!b.kind)attachCanopy(b,b.boxes,b.height);
+    if(b.crown){
+      b.pressure=new C.Cartesian4();
+      b.part.draw.uniformMap={...b.part.draw.uniformMap,crownPressure:()=>b.pressure};
+    }
+    b.part.draw.modelMatrix=trunkFrame(C,b,b.frame,new C.Matrix4());
+  }
   function hit(q,r,damage,v){
     for(let i=logs.length-1;i>=0;i--){
       const b=logs[i],p=nearestWood(b,q);
-      if(p.d>b.r+r)continue;
-      if(damage){
-        kickWood(b,p.f,v||[1,0,1]);
-        splinters(scene,q,true,6);
-        if(--b.hp<=0){
-          for(let j=0;j<6;j++)splinters(scene,location(b,j/5),true,5);
-          remove(i);
+      if(p.d>b.height+r)continue;
+      const inv=C.Matrix4.inverseTransformation(b.part.draw.modelMatrix,new C.Matrix4());
+      const u=C.Matrix4.multiplyByPoint(inv,C.Cartesian3.fromDegrees(q.lon,q.lat,q.z),new C.Cartesian3());
+      const c=Math.cos(b.angle),s=Math.sin(b.angle);
+      const at=[c*u.x+s*u.y,c*u.y-s*u.x,u.z].map(x=>x/b.height);
+      const h=closest(b.boxes,at,r/b.height);
+      if(!h)continue;
+      if(!damage)return b;
+      kickWood(b,p.f,v||[1,0,1]);
+      const cut=notch(h.at,b.height,damage,h.box[6]>0);
+      b.boxes=carve(b.boxes,cut);
+      splinters(scene,q,!h.box[6],5);
+      const z=h.at[2],fraction=z*b.height/b.length;
+      if(!b.boxes.length){remove(i);return b}
+      b.part.draw.vertexArray.destroy();
+      if(h.box[9]&&fraction>.07&&fraction<.93&&section(b.boxes,z)<.24*Math.PI*(b.r/b.height)**2){
+        const {stump,trunk}=splitWood(b.boxes,z);
+        if(stump.length&&trunk.length){
+          const mid=b.a.map((x,k)=>x+(b.b[k]-x)*fraction);
+          const speed=b.va.map((x,k)=>x+(b.vb[k]-x)*fraction);
+          const second={...b,a:mid.slice(),va:speed.slice(),length:b.length*(1-fraction),mass:b.mass*(1-fraction),boxes:trunk};
+          b.b=mid;b.vb=speed;b.length*=fraction;b.mass*=fraction;b.boxes=stump;
+          remesh(second);logs.push(second);
         }
       }
+      remesh(b);
+      if(logs.length>limit)remove(0);
       return b;
     }
   }

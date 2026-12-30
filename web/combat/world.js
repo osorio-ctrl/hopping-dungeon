@@ -54,7 +54,7 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
     const start=coord(0),end=coord(range),path=[...offset(start,end),end.z-start.z];
     let first,hit;
     for(const a of fauna.actors){
-      if(a.dead||species[a.kind].body==='fungus'||Math.hypot(...offset(start,a))>range+species[a.kind].size*2.5)continue;
+      if(a.dead||Math.hypot(...offset(start,a))>range+species[a.kind].size*2.5)continue;
       const h=contact(a,end,.035,path);
       if(h&&(!hit||h.time<hit.time)){first=a;hit=h}
     }
@@ -116,7 +116,7 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
   function weaponHit(q,r,v,sword,near){
     const reach=sword?.62:.48;
     for(const a of near?.animals??fauna.actors){
-      if(a.dead||species[a.kind].body==='fungus')continue;
+      if(a.dead)continue;
       const limit=species[a.kind].size*2.5+1;
       if(Math.abs(a.lat-q.lat)*111195>limit||Math.hypot(...offset(q,a))>limit)continue;
       const frame=bodyFrame(a);

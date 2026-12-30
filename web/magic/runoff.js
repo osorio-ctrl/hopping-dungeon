@@ -5,9 +5,22 @@ import {traits} from './materials.js';
 const n=161,r=n>>1,dx=.5,areaCell=dx*dx,step=1/32;
 const clamp=(a,b)=>Math.max(-b,Math.min(b,a));
 const key='hopping.runoff.2';
+// Old deposits from elemental play can survive in a copied catchment.
+// Migrate only the spawn clearing, once, leaving other basins intact.
+export function cleanSpawn(storage){
+ const flag='hd.spawn.drained.1';
+ try{
+   if(!storage?.removeItem||storage.getItem(flag)==='1')return;
+   const old=JSON.parse(storage.getItem(key)||'[]');
+   const keep=old.filter(a=>!Array.isArray(a)||Math.hypot(...offset({lon:6.911,lat:45.926},{lon:a[0],lat:a[1]}))>85);
+   if(old.length!==keep.length)storage.setItem(key,JSON.stringify(keep));
+   storage.setItem(flag,'1');
+ }catch{}
+}
 // Each active catchment is stored in geographical coordinates. Sleeping
 // catchments keep their inventory while Cesium unloads the local terrain.
 export function runoff(field,terrain,lake,storage){
+ cleanSpawn(storage);
  const grid=new Basin(n,n,dx),{h,ice,bed,u,v,drag,foam}=grid;
  grid.rapid=true;
  const pressure=grid.pressure=new Float32Array(h.length);

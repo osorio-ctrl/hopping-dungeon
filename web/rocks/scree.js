@@ -1,5 +1,6 @@
 import {portalHeader} from '../caves/portal.js';
 import {apertureHeader,apertureMap} from '../mage/visibility.js';
+import {closest,carve,notch,journal} from '../combat/carve.js';
 import {corners,faces,quad} from '../blocks.js';
 import {harvestLog,splinters} from '../combat/harvest.js';
 import {stoneBody,moveStone,rockFloor,shove} from './dynamics.js';
@@ -96,9 +97,22 @@ function stoneMesh(mesh,step){
       side(Math.max(low,near[3]),high);
     }
   }
-  return out.length?new Float32Array(out):mesh;
+  if(!out.length)return mesh;
+  const result=new Float32Array(out);
+  result.solids=Array.from(columns.values(),([i,j,lo,hi])=>[i*step,j*step,(lo+hi)/2,step,step,hi-lo]);
+  return result;
 }
 
+export function stoneGeometry(boxes){
+  const vertices=[];
+  for(const b of boxes){
+    const v=corners(...b);
+    for(const face of faces)quad(vertices,v,face);
+  }
+  const mesh=new Float32Array(vertices);
+  mesh.solids=boxes;
+  return mesh;
+}
 export function decodeScree(buffer){
   const view=new DataView(buffer),meshes=[];
   for(let pos=0;pos<buffer.byteLength;){
@@ -222,7 +236,9 @@ export function rubble(C,scene,inLake,field,ground){
     if(destroyed)return;
     const source=decodeScree(buffer);
     const full=source.map(mesh=>voxelStone(mesh));
-    groups=[...full,...source.map(mesh=>stoneMesh(mesh,.56))].map((mesh,index)=>{
+    groups=[...full,...source.map(mesh=>stoneMesh(mesh,.56))].map((mesh,index)=>makeGroup(mesh,full[index%full.length]));
+  });
+  function makeGroup(mesh,collision){
       const {vertex:shape,indexBuffer}=meshBuffers(C,context,mesh,3);
       const instances=C.Buffer.createVertexBuffer({context,sizeInBytes:32*1296,usage:C.BufferUsage.DYNAMIC_DRAW});
       const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[
@@ -233,9 +249,21 @@ export function rubble(C,scene,inLake,field,ground){
         primitiveType:C.PrimitiveType.TRIANGLES,count:mesh.length/3,instanceCount:0,
         uniformMap:{...apertureMap(scene),...shadeMap(u),...lightUniforms(u),spellMap:()=>u.spellMap,spellEye:()=>u.spellEye,spellEast:()=>u.spellEast,spellNorth:()=>u.spellNorth,
           sunWorld:()=>u.sunWorld,detailPhase:()=>u.detailPhase}});
-      return {mesh:full[index%full.length],command,instances,magic:new Float32Array(272*8),extra:0};
-    });
-  });
+      return {mesh:collision,command,instances,magic:new Float32Array(272*8),extra:0};
+  }
+  const chips=journal('stone'),unique=new Map();
+  function release(id){
+    unique.get(id)?.command.vertexArray.destroy();
+    unique.delete(id);
+  }
+  function cutGroup(id,boxes,row,source){
+    release(id);
+    const mesh=stoneGeometry(boxes),g=makeGroup(mesh,mesh);
+    g.data=row;g.command.modelMatrix=source.modelMatrix;g.command.boundingVolume=source.boundingVolume;
+    unique.set(id,g);
+    changedStones=true;
+    return g;
+  }
   // The jet checks hundreds of positions per step. Index the same rendered
   // triangles used by the feet in 4 m cells, including overlapping stones.
   const nearby=new Map(),deposited=new Map(),motions=new Map(),bodies=[];
@@ -249,17 +277,27 @@ export function rubble(C,scene,inLake,field,ground){
       if(!b.r||Math.abs(b.lat-q.lat)*111195>b.r*3.5+r||!Number.isFinite(b.z)||q.z<b.z-r||q.z>b.z+3*b.r+r||distance(b,q)>b.r*3.5+r)continue;
       const [dx,dy]=offset(b,q),c=Math.cos(b.angle),s=Math.sin(b.angle);
       const x=(c*dx+s*dy)/b.r,y=(c*dy-s*dx)/b.r;
-      const f=Math.max(0,1-r/(Math.hypot(dx,dy)||.001));
-      const top=stoneTop(group.mesh,x*f,y*f);
-      if(!Number.isFinite(top)||q.z>b.z+b.r*top+r)continue;
+      const boxes=group.mesh.solids;
+      if(!boxes)continue;
+      const hit=closest(boxes,[x,y,(q.z-b.z)/b.r],r/b.r);
+      if(!hit)continue;
       if(damage){
-        const left=cuts.cut(id,Math.min(1,.64/ent.original));
-        b.r=left*ent.original;
-        if(b.r<.12){cuts.cut(id,1);b.r=0}
-        group.data[i+3]=b.r;changedStones=true;
+        const cut=notch(hit.at,b.r,damage);
+        const rest=carve(boxes,cut);
+        const row=group.data.slice(i,i+8);
+        group.data[i+3]=0;changedStones=true;
+        if(rest.length){
+          chips.save(id,[...(chips.get(id)||[]),cut]);
+          ent.group=cutGroup(id,rest,row,group.command);ent.i=0;
+          surfaces.set(b,ent.group.mesh);
+          indexRock(nearby,ent.group.mesh,row,0);
+        }else{
+          cuts.cut(id,1);chips.save(id,null);release(id);
+          b.r=0;motions.delete(id);
+          const j=bodies.indexOf(b);if(j>=0)bodies.splice(j,1);
+        }
         job=null;changed=true;
-        splinters(scene,q,false,b.r?9:17);
-        if(!b.r){motions.delete(id);const j=bodies.indexOf(b);if(j>=0)bodies.splice(j,1)}
+        splinters(scene,q,false,damage==='arrow'?3:9);
       }
       return b;
     }
@@ -351,12 +389,27 @@ export function rubble(C,scene,inLake,field,ground){
     }
     const bounds=new C.BoundingSphere(center,1920);
     dynamic=tracked;nearby.clear();
+    const touched=new Set();
     groups.forEach(({command},i)=>{
       const a=new Float32Array(positions[i]);
       groups[i].data=a;
       for(let j=0;j<a.length;j+=8)if(Math.abs(a[j])<84&&Math.abs(a[j+1])<84)indexRock(nearby,groups[i].mesh,a,j);
       command.modelMatrix=frame;command.boundingVolume=bounds;command.instanceCount=a.length/8;
     });
+    for(const ent of tracked){
+      const marks=chips.get(ent.id);
+      if(!marks)continue;
+      touched.add(ent.id);
+      const {group:g,i,id}=ent,row=g.data.slice(i,i+8);
+      g.data[i+3]=0;
+      let part=unique.get(id);
+      if(!part)part=cutGroup(id,marks.reduce(carve,g.mesh.solids),row,g.command);
+      part.data.set(row);part.command.modelMatrix=frame;part.command.boundingVolume=bounds;
+      ent.group=part;ent.i=0;
+      indexRock(nearby,part.mesh,part.data,0);
+    }
+    for(const id of unique.keys())if(!touched.has(id))release(id);
+    changedStones=true;
     Object.assign(info,{count,largest,smallest:count?smallest:0});
     origin={...focus,inverse,frame};
   }
@@ -416,7 +469,7 @@ export function rubble(C,scene,inLake,field,ground){
       if(!enabled||!frame.passes.render)return;
       const changed=view.update(origin.frame,frame.cullingVolume.planes)||changedStones;changedStones=false;
       info.submitted=0;
-      for(const group of groups){
+      for(const group of unique.size?[...groups,...unique.values()]:groups){
         const {command,instances,magic,extra}=group;
         if(changed){
           group.used=visibleStones(group.data,view.planes,visible);
@@ -429,6 +482,7 @@ export function rubble(C,scene,inLake,field,ground){
       }
     },
     destroy(){
+      for(const id of unique.keys())release(id);
       destroyed=true;off();shader.destroy();
       for(const g of groups??[])g.command.vertexArray.destroy();
     }

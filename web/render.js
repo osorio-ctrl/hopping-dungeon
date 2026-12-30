@@ -1,4 +1,5 @@
 import {portalSource,portalUniforms} from './caves/portal.js';
+import {earthUniforms,earthCut} from './combat/earth-view.js';
 import {denUniforms,landCut} from './fauna/den-view.js';
 import {shadeUniforms,shadeSource} from './mage/shadows.js';
 import {uniforms,groundColor,fireSource} from './magic/surface.js';
@@ -28,7 +29,7 @@ export function appearance(C,scene,atlas,data,rocks=false,walls=false){
   const material=new C.Material({
     translucent:false,
     fabric:{type:'HoppingSurface',uniforms:{
-      ...portalUniforms(C),...denUniforms(C),...uniforms(C),...shadeUniforms(C),submerged:0,localSea:0,localLake:0,mageWindow:new C.Cartesian4(),mageFloor:new C.Cartesian2(),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
+      ...portalUniforms(C),...denUniforms(C),...earthUniforms(C),...uniforms(C),...shadeUniforms(C),submerged:0,localSea:0,localLake:0,mageWindow:new C.Cartesian4(),mageFloor:new C.Cartesian2(),lakeMap:C.Material.DefaultImageId,lakeWindow:new C.Cartesian4(),surfTime:0,
       airWind:new C.Cartesian2(),airEye:new C.Cartesian2(),airOverlay:0,microWeight:0,
       airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
       coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,sunWorld:new C.Cartesian3(1,0,0),meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
@@ -65,6 +66,7 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   vec3 eyeWorld=czm_inverseViewRotation*eye;
   if(caveEye.w>0.&&caveOpen(-eyeWorld))discard;
   ${landCut}
+  ${earthCut}
   vec2 pos=coastOffset-vec2(dot(eyeWorld,coastEast),dot(eyeWorld,coastNorth));
   float lake=0.;
   if(lakeWindow.w>0.){

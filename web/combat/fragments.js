@@ -1,5 +1,5 @@
 import {offset,point} from '../magic/coordinates.js';
-import {bodyFrame,worldCell} from './injury.js';
+import {bodyFrame,worldCell,lining} from './injury.js';
 
 export function integrate(p,dt,probe){
   const count=Math.ceil(dt*90);
@@ -38,7 +38,7 @@ void main(){
 }`;
 const fragment=`in vec3 color;void main(){out_FragColor=vec4(color,1.);}`;
 export function fragments(C,scene,mobile,probe){
-  const limit=mobile?160:384,live=[],data=new Float32Array((limit+64)*8),{context}=scene;
+  const limit=mobile?160:384,live=[],data=new Float32Array((limit+(mobile?640:1792))*8),{context}=scene;
   const cube=[];
   for(let k=0;k<3;k++)for(const s of [-1,1])
     for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
@@ -88,9 +88,19 @@ export function fragments(C,scene,mobile,probe){
       data.set([x,y,z,size,(color>>16)/255,((color>>8)&255)/255,(color&255)/255,angle],n++*8);
     };
     for(const p of live)add(p,p.size*Math.min(1,p.life*3),p.color,p.angle);
-    for(const a of targets)if(!a.dead&&a.wound?.exposed){
+    for(const a of targets)if(!a.dead&&a.wound?.exposed&&!a.wound.fungus){
       const f=bodyFrame(a);
       if(f)add(worldCell(f,f.grid.heart),f.grid.step*f.scale*(1.38+.16*Math.sin(clock*8)),0xff2449,0);
+    }
+    for(const a of targets)if(!a.dead&&a.wound?.heart&&a.wound.holes.size){
+      const f=bodyFrame(a);
+      if(!f||Math.hypot(...offset(eye,f.anchor))>Math.max(350,f.scale*f.grid.step*360))continue;
+      const size=f.scale*f.grid.step;
+      for(const cell of lining(f.grid,a.wound)){
+        if(n*8>=data.length)break;
+        const core=cell.part==='body'||cell.part==='chest';
+        add(worldCell(f,cell),size*1.015,a.wound.fungus?0xe6cea1:core?(cell.id%7?0x994852:0xc17f69):0xba7665,0);
+      }
     }
     draw.boundingVolume.radius=max;
   }};

@@ -17,7 +17,7 @@ export function battleWorld(scene,field,state,ground,data,lakes,water,flora,scre
      if(cache.has(key))return cache.get(key);
      const h=ground(q.lon,q.lat),lake=lakes.contains(q.lon,q.lat);
      const depth=chartDepth(data,q),wet=lake||(Number.isFinite(h)?h<.2:depth>=0);
-     const bed={wet,z:wet?lake&&Number.isFinite(h)?h:0:Number.isFinite(h)?h:-depth,
+     const bed={wet,z:wet?lake&&Number.isFinite(h)?h:0:Number.isFinite(h)?h:-depth+field.earth.delta(q),
        depth:wet?scene.waterDepth(q,lake):0};
      cache.set(key,bed);return bed;
    },

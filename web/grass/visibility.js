@@ -5,6 +5,7 @@ const margin=5.5;
 export function visibleRoots(values,player,reach,planes,out,scale=1){
   let count=0;
   outer:for(let i=0;i<values.length;i+=11){
+    if(values[i+4]===0&&values[i+3]===0&&values[i+7]===-1)continue;
     const x=values[i],y=values[i+1],z=values[i+2];
     const dx=x-player.x,dy=y-player.y;
     const limit=(values[i+10]===2?24*scale:values[i+10]===1?48*scale:reach)+1.01;

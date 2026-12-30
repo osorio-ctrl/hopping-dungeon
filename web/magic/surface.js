@@ -59,6 +59,7 @@ export const plants=`
    return vec4((s.r*255.-96.)*.125,s.gba);
  }`;
 export const plantUniforms=u=>({...lightUniforms(u),spellMap:()=>u.spellMap,spellFocus:()=>u.spellFocus});
+import {earthView,basinShader} from '../combat/earth-view.js';
 export function terrainEffects(C,scene,mat,field,height){
  const u=mat.uniforms,V=C.Cartesian3;
  const sources=scene.globe._surfaceShaderSet.baseVertexShaderSource.sources;
@@ -67,7 +68,8 @@ export function terrainEffects(C,scene,mat,field,height){
  const names=['spellMap','spellEye','spellEast','spellNorth'].map(id=>Object.keys(mat._uniforms).find(k=>k.startsWith(id+'_')));
  if(i<0||names.includes(undefined))throw Error('El material de terreno no admite desplazamiento');
  const [map,eye,east,north]=names;
- sources[i]='uniform highp sampler2D '+map+';\nuniform vec3 '+names.slice(1).join(',')+';\n'+sources[i].replace(marker,`
+ const basin=basinShader(mat),excavate=earthView(C,scene,field.earth,u);
+ sources[i]=basin.uniforms+'uniform highp sampler2D '+map+';\nuniform vec3 '+names.slice(1).join(',')+';\n'+sources[i].replace(marker,`
     if(${eye}.z>.5){
       vec3 rel=czm_inverseViewRotation*(u_modifiedModelView*vec4(position,1.)).xyz;
       vec2 xy=${eye}.xy+vec2(dot(rel,${east}),dot(rel,${north}));
@@ -78,6 +80,7 @@ export function terrainEffects(C,scene,mat,field,height){
         height+=dh;
       }
     }
+    ${basin.body}
     ${marker}`);
  const source={arrayBufferView:field.pixels,width:N,height:N};
  u.spellMap=new C.Texture({context:scene.context,source,flipY:false});
@@ -85,6 +88,7 @@ export function terrainEffects(C,scene,mat,field,height){
  let version=-1,frame;
  const lights=[u.fireOne,u.fireTwo,u.fireThree];
  return function sync(observer,time){
+   excavate();
    for(const light of lights)light.w=0;
    let n=0;
    function add(q,z,power){

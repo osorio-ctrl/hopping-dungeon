@@ -1,3 +1,5 @@
+import {collideHull} from './collision.js';
+import {offset,point} from '../magic/coordinates.js';
 import {ghostMeshes,spiritDepth} from './ghostMesh.js';
 import {courseVector} from './footing.js';
 import {contact} from '../combat/injury.js';
@@ -77,7 +79,33 @@ export function spiritWorld(C,scene,field){
    if(boss.dead){active=false;hud.hidden=true;return}
    if(!spine&&!active){hud.hidden=true;return}
    if(boss.frozen)dt=0;
-   else realm.update(p,spine,animals,player,ground,dt,utc,boss.streets);
+   else{
+     // Only the large, independently moving hunters have enough momentum
+     // to excavate rock. Orbiting escorts share the host's course.
+     const mobile=group.filter(a=>a.size>=12&&a.mode==='chase'&&!a.resident&&a.hp>0);
+     for(const a of mobile)a.previous={lon:a.lon,lat:a.lat,z:a.z};
+     realm.update(p,spine,animals,player,ground,dt,utc,boss.streets);
+     if(dt>0&&!boss.previewing)for(const a of mobile){
+       if(a.mode!=='chase'||!a.hp)continue;
+       const from=a.previous,[dx,dy]=offset(from,a),dz=a.z-from.z;
+       const speed=Math.hypot(dx,dy,dz)/dt;
+       if(speed>3){
+         const hit=collideHull(a,{speed,heading:a.heading},{field,strike:wound,surface:q=>{
+           const z=ground(q).h;
+           return {wet:!(z>.2),z};
+         }},dt);
+         if(hit&&!hit.fatal)a.avoid={time:.8,turn:hit.turn,brake:hit.brake};
+       }
+       if(!a.avoid)continue;
+       const k=a.avoid.time/.8,turn=k*a.avoid.turn*.95,c=Math.cos(turn),s=Math.sin(turn);
+       const f=1-a.avoid.brake*k;
+       Object.assign(a,point(from,(dx*c+dy*s)*f,(dy*c-dx*s)*f));
+       a.z=from.z+f*dz+Math.abs(turn)*dt*3;
+       a.heading+=turn*dt;
+       a.avoid.time-=dt;
+       if(a.avoid.time<=0)delete a.avoid;
+     }
+   }
    active=!!spine||group.some(a=>a.mode==='chase'||a.mode==='burst');
    const locked=group.filter(a=>a.hp&&(a.mode==='chase'&&a.target===player||a.resident&&a.pursuing&&player?.deck));
    hud.hidden=!player||!locked.length||!!player.dead;

@@ -97,7 +97,7 @@ export function wildlifeGrid(s,model){
     for(let x=-rx;x<=rx;x+=grid.step)for(let y=-ry;y<=ry;y+=grid.step)
       for(let z=0;z<h;z+=grid.step)if((x/rx)**2+(y/ry)**2+(z*2/h-1)**2<=1)add(x,y,z,0);
   }
-  const core=model&&anatomy(s,model,true);
+  const core=model&&s.body!=='fungus'&&anatomy(s,model,true);
   return grid.finish(core||[0,long?.15:0,model?.rig.marine?model.rig.joints[0].z-.017:h*.52]);
 }
 export function leviathamGrid(model){

@@ -7,6 +7,7 @@ import {streetGlass} from './streets.js';
 import {glazing,surfaceLight} from './glazing.js';
 import {streetView,streetBlocks} from './streetView.js';
 import {streetMap,streetFrame,passengerSpine,courseVector} from './footing.js';
+import {collideHull,deflect} from './collision.js';
 import {leviathamGrid} from '../combat/volume.js';
 import {cutSheet,cutGLSL} from '../combat/skin.js';
 import {bindBody,contact,damage,mend,mobility} from '../combat/injury.js';
@@ -326,9 +327,9 @@ export function worldBoss(C,scene,water,env){
      }
      return shadowTexture;
    },
-   hit(q,r,power,path){
+   hit(q,r,power,path,cache){
      if(!visible||!grid||boss.dead||Math.abs(q.z-boss.pose.z)>16500||Math.hypot(...offset(boss.pose,q))>16500)return false;
-     const h=contact(boss,q,r,path);
+     const h=contact(boss,q,r,path,cache);
      if(!h)return false;
      if(damage(boss,h,power,[0,0,24])){
        boss.dead=true;boss.pose.stage='Corazón arrancado';visible=false;ink.hide();boss.crest=0;
@@ -436,6 +437,14 @@ export function worldBoss(C,scene,water,env){
      cmd.gardens.flow.force=funnel&&Math.hypot(...offset(p,funnel.at))<4200?
        {id:'vortex',f:power,beam:[],heading:p.heading,z:p.z,beat}:null;
      attach(wave,p);
+     if(!previewing&&wasVisible&&dt>0){
+       const hit=collideHull(boss,p,env,dt);
+       if(hit){
+         if(hit.fatal){boss.dead=true;visible=false;ink.hide();boss.crest=0;return}
+         deflect(arena,p,hit);
+         sheet.sync(boss.wound);
+       }
+     }
      // Rebuild even when the passenger's city coordinates have not changed.
      // The next camera, traffic, residents and draw calls share this frame.
      const spine=boss.spine=rider?passengerSpine(wave,rider.x,localSpine):wave;
