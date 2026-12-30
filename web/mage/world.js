@@ -141,7 +141,7 @@ export function mage(C,scene,query,widget,inLake){
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;
     const target=tool?.id==='bow'&&tool.aim>0&&(tool.down||tool.fire)?tool.aimBearing:state.steering??travel??bearing;
-    bearing=swivel(bearing,Number.isFinite(target)?target:heading,dt,11);
+    bearing=body?.ledge?.dir??body?.ragdoll?.dir??swivel(bearing,Number.isFinite(target)?target:heading,dt,11);
     const facing=rotationForTravel(bearing,heading,action);
     state.bearing=bearing;
     if(tool){

@@ -113,9 +113,11 @@ export function strideOnDeck(map,q,body,input,dt){
  const probe=(u,v)=>{
    const h=map.sample(q.x+u*metre,q.z-v*metre,q.y+body.lift);
    if(h.height<q.y-3&&!h.broken||h.height===Infinity)return {height:q.y+100};
-   return {...h,ceiling:h.ceiling-1.4};
+   return {...h,grippable:true,ceiling:h.ceiling-1.4};
  };
  const moved=advance(body,place,input,dt,probe);
+ // Deck probes are expressed relative to this frame's starting point.
+ if(body.ledge){body.ledge.lon-=place.lon;body.ledge.lat-=place.lat}
  q.x+=place.lon*metre;q.z-=place.lat*metre;q.travel=place.travel;
  const next=map.sample(q.x,q.z,q.y+body.lift);
  if(Number.isFinite(next.height))q.y=next.height;

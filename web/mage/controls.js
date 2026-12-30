@@ -9,6 +9,7 @@ export function controls(begin,doubleTap,urgent){
  const el=id=>document.getElementById(id);
  const stick=el('mageStick'),knob=stick.firstElementChild;
  const jump=el('jump'),sink=el('sink'),panel=el('movement');
+ let hanging=false;
  let id,start,previous=-Infinity,fast=false,leap=false,roll=false,x=0,y=0,dive=false,rise=false;
  function release(){
    id=undefined;x=y=0;fast=false;knob.style.transform='';stick.classList.remove('fast');
@@ -32,6 +33,7 @@ export function controls(begin,doubleTap,urgent){
  stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===id)release()};
  function request(key){
    begin();
+   if(hanging){if(key==='jump')leap=true;else roll=true;return}
    if(urgent())roll=true;
    else if(key==='jump')leap=true;
  }
@@ -39,7 +41,8 @@ export function controls(begin,doubleTap,urgent){
    b.onpointerdown=e=>{
      if(e.button)return;
      e.preventDefault();b.setPointerCapture(e.pointerId);
-     if(b===sink)dive=true;
+     if(b===sink&&hanging)request('dodge');
+     else if(b===sink)dive=true;
      else{rise=true;request('jump')}
    };
    b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(b===sink)dive=false;else rise=false};
@@ -54,11 +57,12 @@ export function controls(begin,doubleTap,urgent){
      if(!on)reset();
    }
    if(!on)return;
+   hanging=!!body.ledge&&!flying;
    const water=body.swimming&&!flying;
    panel.classList.toggle('swimming',!!water);panel.classList.toggle('soaring',flying);
-   stick.classList.toggle('guarding',guard);sink.hidden=walking||(!water&&!flying);
-   const label=walking?'Despegar':urgent()?'Esquivar':flying?(moving?'Parar':'Avanzar'):water?'Subir':'Saltar';
-   const down=flying?'Aterrizar':'Bajar';
+   stick.classList.toggle('guarding',guard);sink.hidden=walking||(!water&&!flying&&!hanging);
+   const label=hanging?'Trepar':walking?'Despegar':urgent()?'Esquivar':flying?(moving?'Parar':'Avanzar'):water?'Subir':'Saltar';
+   const down=hanging?'Soltar':flying?'Aterrizar':'Bajar';
    if(sink.lastElementChild.textContent!==down){sink.lastElementChild.textContent=down;sink.title=down+' (C)'}
    if(jump.lastElementChild.textContent!==label){jump.title=label;jump.lastElementChild.textContent=label}
    jump.disabled=!water&&!flying&&body.roll>0;

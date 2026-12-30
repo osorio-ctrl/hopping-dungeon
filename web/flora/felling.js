@@ -1,4 +1,4 @@
-import {timber,advanceWood,nearestWood,kickWood,sampleWood,trunkFrame} from './timber.js';
+import {timber,attachCanopy,advanceWood,nearestWood,kickWood,sampleWood,trunkFrame} from './timber.js';
 import {point,offset} from '../magic/coordinates.js';
 import {splinters} from '../combat/harvest.js';
 
@@ -19,10 +19,14 @@ export function felling(C,scene,mobile,batch,ground){
     log.part.instances.copyFromArrayView(new Float32Array([0,0,0,a.height,angle,light,kind===0?4:5,0]));
     const {draw}=log.part;
     draw.instanceCount=1;
+    if(kind===0)attachCanopy(log,src.blocks,a.height);
+    if(log.crown){
+      log.pressure=new C.Cartesian4();
+      draw.uniformMap={...draw.uniformMap,crownPressure:()=>log.pressure};
+    }
     log.frame=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(a.lon,a.lat,0));
     draw.modelMatrix=trunkFrame(C,log,log.frame,new C.Matrix4());
     log.ground=sampleWood(log,ground);
-    log.woodCount=boxes.length*36;
     if(logs.length>=limit){
       const old=logs.findIndex(b=>b.still>.65);
       const index=old<0?0:old;
@@ -75,14 +79,6 @@ export function felling(C,scene,mobile,batch,ground){
       if(b.still>.65||!dt)continue;
       if(advanceWood(b,dt,b.ground)){
         scene.foley?.('fallWood',Math.min(1,b.r+.35));
-        // Break the crown at contact. Retain the original trunk vertices,
-        // including their bark and taper, for every subsequent rotation.
-        b.part.draw.count=b.woodCount;
-        for(let j=0;j<18;j++){
-          const p=location(b,.57+.43*Math.random());
-          scene.fragment?.(p,.09+Math.random()*.14,j%3?0x568739:0x845434,
-            [Math.random()*6-3,Math.random()*6-3,1+Math.random()*5]);
-        }
       }
       trunkFrame(C,b,b.frame,b.part.draw.modelMatrix);
     }

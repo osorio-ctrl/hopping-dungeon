@@ -37,6 +37,51 @@ function constrain(a,b,length){
     a[i]+=correction;b[i]-=correction;
   }
 }
+// Two compliant canopy volumes extracted once from the rendered leaves.
+// Contact impulses act on the trunk, with the same lever arm as the foliage.
+export function attachCanopy(log,blocks,height){
+  const lobes=[];
+  for(const upper of [false,true]){
+    const leaves=blocks.filter(b=>b[6]===1&&(b[2]>.78)===upper);
+    if(!leaves.length)continue;
+    let radius=0,z=0,weight=0;
+    for(const [x,y,h,w,d,l] of leaves){
+      const volume=w*d*l;
+      z+=h*volume;weight+=volume;
+      radius=Math.max(radius,Math.hypot(x,y)+.48*Math.max(w,d));
+    }
+    if(weight>0)lobes.push({f:clamp(z*height/(weight*log.length),.35,1.35),radius:radius*height*.85});
+  }
+  if(lobes.length)log.crown={lobes,compression:0,rate:0};
+}
+
+function cushion(log,ground,h,horizontal){
+  const {a,b,va,vb,crown,length}=log;
+  const spread=clamp(horizontal/length,0,1);
+  let pressure=0,touched=false;
+  for(const {f,radius} of crown.lobes){
+    const u=1-f;
+    const x=u*a[0]+f*b[0],y=u*a[1]+f*b[1];
+    const depth=ground(x,y)+radius*spread-(u*a[2]+f*b[2]);
+    if(!(depth>0))continue;
+    touched=true;
+    const speed=u*va[2]+f*vb[2];
+    const ratio=clamp(depth/radius,0,1);
+    pressure=Math.max(pressure,ratio);
+    const force=clamp(32*ratio-4.2*speed,0,72)/crown.lobes.length;
+    const impulse=h*force/(u*u+f*f);
+    va[2]+=u*impulse;vb[2]+=f*impulse;
+    for(let j=0;j<2;j++){
+      const drag=(u*va[j]+f*vb[j])*h*ratio*1.8;
+      va[j]-=drag*u;vb[j]-=drag*f;
+    }
+    log.spin*=Math.exp(-h*ratio*2.4);
+  }
+  crown.rate+=h*(195*(pressure-crown.compression)-15*crown.rate);
+  crown.compression=clamp(crown.compression+h*crown.rate,0,1);
+  return touched;
+}
+
 export function advanceWood(log,dt,ground){
   if(dt<=0||log.still>.65)return false;
   const {a,b,va,vb,r,length}=log;
@@ -60,7 +105,8 @@ export function advanceWood(log,dt,ground){
     const sideY=horizontal>.001?(b[0]-a[0])/horizontal:1;
     // A vertical cut rests at the stump. Its side takes over as it tips.
     const clearance=r*horizontal/length;
-    let contact=false,tip=false;
+    const soft=log.crown&&cushion(log,ground,t,horizontal);
+    let contact=false,tip=!!soft;
     for(let i=0;i<=6;i++){
       const f=i/6,h=1-f,x=h*a[0]+f*b[0],y=h*a[1]+f*b[1];
       const bed=ground(x,y);
@@ -76,7 +122,7 @@ export function advanceWood(log,dt,ground){
     constrain(a,b,length);
     if(tip&&!log.grounded){log.grounded=true;landed=true;}
     if(contact){
-      if(!log.grounded){
+      if(!log.grounded&&!soft){
         va[0]*=.12;va[1]*=.12;
       }else{
         // Roll across the axis. Use samples on either side of the log to
@@ -97,7 +143,8 @@ export function advanceWood(log,dt,ground){
       }
     }
     log.roll+=log.spin*t;
-    log.still=contact&&log.grounded&&Math.hypot(...va,...vb)<.12?log.still+t:0;
+    log.still=(contact||soft)&&log.grounded&&Math.hypot(...va,...vb)<.12&&
+      Math.abs(log.crown?.rate||0)<.12?log.still+t:0;
   }
   return landed;
 }
@@ -112,6 +159,10 @@ export function trunkFrame(C,log,frame,out){
   const rot=C.Matrix3.fromRotationZ(roll-heading);
   const basis=new C.Matrix3(x.x,y.x,up.x,x.y,y.y,up.y,x.z,y.z,up.z);
   C.Matrix3.multiply(basis,rot,rot);
+  if(log.pressure){
+    log.pressure.x=rot[2];log.pressure.y=rot[5];log.pressure.z=rot[8];
+    log.pressure.w=log.crown.compression;
+  }
   M.fromRotationTranslation(rot,new V(...a),out);
   return M.multiplyTransformation(frame,out,out);
 }

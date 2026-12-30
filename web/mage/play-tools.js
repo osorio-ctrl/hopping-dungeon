@@ -79,7 +79,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  function cancel(){draw=0;belt.cancel();blade=prior=null}
  function begin(dt,playing){
-   active=!!playing&&!state.dead&&state.body.action!=='Sit';
+   active=!!playing&&!state.dead&&!state.body.ragdoll&&!state.body.ledge&&state.body.action!=='Sit';
    if(state.deck!==lastDeck){arrows.length=0;cancel();lastDeck=state.deck}
    if(!active){cancel();tool.aim=tool.aimTime=tool.guardMix=tool.guardMixTime=0;sight.hidden=true;belt.show(false);state.tool=null;return}
    if(tool.id!=='none'&&(!hasArm(state,'R')||!hasArm(state,'L')))belt.select(0);
@@ -142,7 +142,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function finish(dt,visible){
    posed.clear();mesh.clear();hitBox=null;sight.hidden=flash.hidden=true;
    if(state.scout||pet.phase==='released'||(!active&&pet.phase!=='away'&&(state.free||state.dead)))pet.draw(dt);
-   if(!active||!visible||!character.debug?.joints){belt.show(false);blade=prior=null;return}
+   if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){belt.show(false);blade=prior=null;return}
    const {deck,body}=state;
    const z=deck?deck.y+body.lift+.025:character.debug.height;
    origin=deck?{x:deck.x,y:-deck.z,z}:{lon:state.lon,lat:state.lat,z};

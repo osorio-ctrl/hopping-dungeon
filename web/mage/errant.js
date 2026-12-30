@@ -250,7 +250,7 @@ function garments(mesh,parts){
  }
 }
 export const actions={Idle:'Reposo',Walk:'Caminar',Run:'Correr',Jump:'Saltar',Fall:'Caer',Dodge:'Esquivar',Sit:'Sentarse',Swim:'Nadar'};
-export const duration=(rig,name)=>name==='Walk'?.88:rig.clips[name].duration;
+export const duration=(rig,name)=>({Walk:.88,Jump:16/15,Fall:.8,Swim:1.18})[name]??rig.clips[name].duration;
 export function errantGlb(source,compact=false){
  const length=new DataView(source.buffer,source.byteOffset).getUint32(12,true),offset=28+length;
  const d=JSON.parse(new TextDecoder().decode(source.subarray(20,20+length)));

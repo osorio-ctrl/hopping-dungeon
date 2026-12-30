@@ -17,7 +17,7 @@ function orient(m,rest,to,ref){
 function reach(m,i){
  return size(pos(m[i+1]))+size(pos(m[i+2]))+size(pos(m[i+3]))-.003;
 }
-function limb(m,world,i,target,pole,grip){
+export function limb(m,world,i,target,pole,grip){
  const shoulder=pos(world(i)),upper=pos(m[i+1]),lower=pos(m[i+2]),palm=pos(m[i+3]);
  const a=size(upper),b=size(lower)+size(palm),v=sub(target,shoulder);
  const d=clamp(size(v),abs(b-a)+.008,a+b-.002),axis=unit(v);
@@ -38,11 +38,16 @@ function limb(m,world,i,target,pole,grip){
 }
 // Give both free hands a balance target on the outside of the torso.
 // The same two-link solver as the tool grips keeps wrists attached.
-export function balanceArms(m,world,rise){
+export function balanceArms(m,world,rise,edge,speed=0){
  for(const i of [11,23]){
    const side=i===11?-1:1;
    const p=pos(world(i)),lead=side*rise;
-   const hand=add(p,[side*(.31-.095*rise),.018+.068*rise+.026*lead,.105+.115*lead]);
+   const drive=clamp(speed/6,0,1);
+   const hand=add(p,[side*(.31-.095*rise-.08*drive),.018+.068*rise+.026*lead,.105+.115*lead+side*.13*drive]);
+   if(edge){
+     const lip=[side*.29/2.15,edge.gap/2.15,edge.d/2.15];
+     for(let j=0;j<3;j++)hand[j]+=(lip[j]-hand[j])*edge.weight;
+   }
    limb(m,world,i,hand,[side*.28,-1,-.53],up);
  }
 }

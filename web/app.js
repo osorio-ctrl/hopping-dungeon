@@ -5,7 +5,7 @@ import {floorMap} from './leviatham/floorMap.js';
 import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
-import {mobility} from './combat/injury.js';
+import {mobility,hasArm} from './combat/injury.js';
 import {battleWorld} from './leviatham/encounter.js';
 import {arsenal} from './leviatham/battle.js';
 import {spiritWorld} from './leviatham/spiritWorld.js';
@@ -712,7 +712,7 @@ async function boot(){
       if(strength||input.jump||input.dodge)$('action').value='';
       if(state.deck){
         if(!boss.streets)return false;
-        const moved=strideOnDeck(boss.streets,state.deck,state.body,{...input,direction,strength,remaining,
+        const moved=strideOnDeck(boss.streets,state.deck,state.body,{...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),direction,strength,remaining,
           run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace},dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
         if(aiming)state.deck.travel=state.tool.aimBearing;
@@ -721,13 +721,16 @@ async function boot(){
       }
       const hold=restraint(state,dt);
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
-      const moved=advance(state.body,state,{...input,jump:state.body.swimming?input.dodge:input.jump,direction,strength,remaining,
+      const moved=advance(state.body,state,{...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),jump:state.body.swimming?input.dodge:input.jump,direction,strength,remaining,
         run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace*hold},dt,support);
       const body=state.body;
-      if(aiming)state.travel=state.tool.aimBearing;
+      if(aiming&&!body.ledge&&!body.ragdoll)state.travel=state.tool.aimBearing;
       if(!body.lift&&!body.swimming)wounds.land(down);
       const dive=(Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' ')))*mobility(state)*hold;
-      if(dive||moved)body.holdDepth=false;
+      // After an intentional dive settle into neutral trim when the input
+      // is released. Passive immersion after jumping retains its buoyancy.
+      if(dive)body.holdDepth=(body.depth||0)>1.5;
+      if((body.depth||0)<.6)body.holdDepth=false;
       if(entering&&body.swimming&&body.sink>.1)terrainState.simulation.displace(state,.075,body.sink);
       buoyancy(body,dive,body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0,dt,input.run||keys.has('shift'));
       if(walking&&(!moved&&!body.autoJump||remaining<=state.body.speed*dt+.05))walking=null;
@@ -857,7 +860,9 @@ async function boot(){
         }
         state.walkZ=supportHeight+(state.body.swimming&&!pond?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)-(state.body.depth||0)+(state.body.swimming&&water.height?0:state.body.bob||0);
       }
-      const target=(state.map?supportHeight:state.walkZ)+clamp((32-range)/16,0,1)*(1.86+.68*state.body.lift-.59*(state.tool?.aim||0)*(state.body.immersionBlend||0));
+      const submerged=clamp((state.body.depth||0)*.65,0,1);
+      const trim=(state.body.immersionBlend||0)*(.59*(state.tool?.aim||0)+1.18*submerged*(1-.42*(state.tool?.aim||0)));
+      const target=(state.map?supportHeight:state.walkZ)+clamp((32-range)/16,0,1)*(1.86+.68*state.body.lift-trim);
       // The chase camera chooses a clear shoulder line before floor damping.
       const pitch=state.follow?.pitch??cameraPitch(range,state.tilt+Math.max(0,12-state.tilt)*clamp((range-playRange)/120,0,1))*rad;
       let viewPitch=pitch;

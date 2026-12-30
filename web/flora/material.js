@@ -21,6 +21,7 @@ uniform vec3 eyeLocal;
 uniform vec3 sunWorld;
 uniform float seconds;
 uniform float visibility;
+uniform vec4 crownPressure;
 out vec3 leafColor;
 out vec3 facet;
 out vec3 woodPoint;
@@ -40,6 +41,13 @@ void main(){
   if(fallen)p.xz=vec2(p.z,-p.x+.05+p.z*traits.w);
   mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
   p.xy=turn*p.xy;
+  if(detached&&part>.5){
+    // Compress the lower half toward the woody axis, preserving attachment
+    // to branches. The normal is up in the rolling log's frame.
+    vec3 up=crownPressure.xyz;
+    float sag=max(0.,-dot(p.xy,up.xy));
+    p+=up*(sag*.86*crownPressure.w);
+  }
   float phase=angle*1.27+seconds*2.38;
   if(!fallen&&!grove&&!detached){
     vec2 uv=.5+(root.xy-focus.xy+airShift)/${(side*spacing).toFixed(1)};

@@ -1,3 +1,5 @@
+import {swimming} from './aquatic.js';
+import {climbPose,loosePose} from './freefall.js';
 import {attention,tresses} from './attention.js';
 import {stance,hold,balanceArms,swimBow} from './stance.js';
 import {drape} from './drape.js';
@@ -13,6 +15,7 @@ const sub=(a,b)=>add(a,b,-1);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const unit=a=>a.map(v=>v/(hypot(...a)||1));
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 const pos=m=>[m[12],m[13],m[14]];
 // Parent-space composition, column-major like glTF.
 function mul(a,b){
@@ -72,6 +75,13 @@ export function pose(C,actor,rig,hair=hairDynamics()){
  // The inspection shader maps local X to screen right. In the globe,
  // glTF Y-up + Z-forward becomes (z,x,y) before geographic rotation.
  const lateral=actor?-1:1;
+ const swim=swimming();
+ function leg(i,target,pole){
+   const hip=pos(world(i)),knee=pos(world(i+1)),ankle=pos(world(i+2));
+   const [k,f]=solveKnee(hip,hip,target,pole,hypot(...sub(knee,hip)),hypot(...sub(ankle,knee)));
+   align(world(1),m[i],sub(knee,hip),sub(k,hip));
+   align(world(i),m[i+1],sub(pos(world(i+2)),k),sub(f,k));
+ }
  const track=attention(),hairTips=tresses();
  const cloth=rig.bones.length>41?drape(rig):null;
  const gesture=cloth?null:casting(rig,world,twist);
@@ -92,8 +102,20 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    }
    const t=body&&gait?stride:phase,w=t*2*Math.PI;
    phaseOfStep=w;
-   const flight=body&&(action==='Jump'||action==='Fall');
-   rig.sample(gait||flight?'Idle':action,flight?0:t);
+   const flight=action==='Jump'||action==='Fall';
+   const water=action==='Swim';
+   if(!flight&&!water)rig.sample(gait?'Idle':action,t);
+   else{
+     // Start directly from bind translations, independent of clip data.
+     const joints=rig.data.skins[0].joints;
+     for(let i=0;i<m.length;i++){
+       m[i].set(identity);
+       m[i].set(rig.data.nodes[joints[i]].translation,12);
+     }
+     m[1][13]=restHip;
+     if(water){swim(m,world,twist,body,dt,phase);return}
+     if(body?.ledge||body?.ragdoll)return;
+   }
    if(gait){m[6][5]=1;m[6][13]=.15;}
    if(gait||action==='Idle'){
      const amplitude=gait?clamp(speed/2,.16,1)*(.43+.46*run):0;
@@ -134,12 +156,13 @@ export function pose(C,actor,rig,hair=hairDynamics()){
        twist(m[i+5],2,sign*.08);
      }
    }else if(flight){
-     const rise=clamp((body.vy||0)/8,-1,1);
+     const vy=body?.vy??(action==='Jump'?8-16*phase:-8*phase);
+     const rise=clamp(vy/8,-1,1);
+     if(!body&&action==='Jump')m[1][13]+=(64-vy*vy)/(30*2.15);
      const tuck=1-rise*rise;
-     m[1][13]=restHip;
-     twist(m[3],0,.065+.10*rise);
+     twist(m[3],0,.065+.10*rise+.06*clamp(speed/5,0,1));
      for(const i of [7,19]){
-       const lead=i===7?1:-1;
+       const lead=(i===7?1:-1)*(cos(stride*2*Math.PI)>0?1:-1);
        const bend=.34+.81*tuck+.12*lead;
        for(let j=i;j<=i+2;j++)m[j].set([1,0,0,0,0,1,0,0,0,0,1,0]);
        const thigh=-bend*.58-lead*(.16+.23*tuck);
@@ -147,7 +170,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
        twist(m[i+1],0,bend);
        twist(m[i+2],0,.15*tuck-thigh-bend);
      }
-     balanceArms(m,world,rise);
+     balanceArms(m,world,rise,body?.reach,speed);
    }
  }
  // Preserve the last *solved* arm pose, including IK, when changing guard.
@@ -173,8 +196,8 @@ export function pose(C,actor,rig,hair=hairDynamics()){
  const last=m.map(x=>x.slice()),from=m.map(x=>x.slice());
  return function step(action,phase,dt,focus,facing,base,sample,air,cast,body){
    time+=dt;
-   // The glTF jump contains its own rise. Let physics carry the body
-   // once and retain the authored tuck, arm swing and staff motion.
+   // In game the root follows physics. The inspector integrates the same
+   // ballistic arc locally, without sampling a jump or swim track.
    let staff=true;
    if(cloth){
      cast=null;staff=false;
@@ -192,13 +215,28 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      else staff=sampleAction(rig,m,action,phase,twist,body?.action==='Walk');
      if(gait)legs.forEach((i,j)=>m[i].set(gait[j]));
    }
-   const state=cloth&&body&&(action==='Jump'||action==='Fall')?'air':cast?'magic':action==='Charge'?'Charge':body?.action||action;
+   const controlled=cloth&&(body?.ledge||body?.ragdoll);
+   const state=body?.ledge?'ledge':body?.ragdoll?'tumble':cloth&&body&&(action==='Jump'||action==='Fall')?'air':cast?'magic':action==='Charge'?'Charge':body?.action||action;
+   if(prior==='ledge'&&!controlled&&!body?.lift){
+     // The anchored pelvis offset now lives in the world position.
+     // Do not apply it a second time during the release blend.
+     last[1][14]=solved[0][14]=0;
+   }
    if(state!==prior){
      if(prior&&(cloth||cast||prior==='magic'||prior==='Charge'||state==='Charge')){
        transition=true;changeTime=0;
        last.forEach((p,i)=>from[i].set(p));
      }else transition=false;
      prior=state;
+   }
+   if(controlled){
+     transition=false;
+     if(body.ledge)climbPose(m,world,twist,body.ledge,restHip,leg);
+     else loosePose(m,world,twist,body,dt,restHip,leg,(x,z)=>{
+       const q=point(focus,(lateral*sin(facing)*x+cos(facing)*z)*2.15,(-lateral*cos(facing)*x+sin(facing)*z)*2.15);
+       const h=sample(q.lon,q.lat);
+       return Number.isFinite(h)?clamp((h-base+body.lift)/2.15,-.28,.28):0;
+     });
    }
    if(transition){
      changeTime+=dt;
@@ -218,7 +256,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      }
      m[1][13]=restHip*.55+m[1][13]*.45;
    }
-   if(body&&(action==='Jump'||action==='Fall'))m[1][13]=restHip;
+   if(body&&!cloth&&(action==='Jump'||action==='Fall'))m[1][13]=restHip;
    if(body&&action==='Dodge')m[0][14]=0;
    const scale=2.15,c=cos(facing),s=sin(facing);
    const at=(x,z)=>point(focus,(lateral*s*x+c*z)*scale,(-lateral*c*x+s*z)*scale);
@@ -263,7 +301,8 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    let eyes;
    if(cloth){
      m[4][13]+=.046;
-     if(swimDraw)eyes=swimBow(m,focus.tool,twist);
+     if(controlled)eyes={x:0,y:0};
+     else if(swimDraw)eyes=swimBow(m,focus.tool,twist);
      else{
        stance(m,focus.tool,action,twist);
        eyes=track(dt,focus.lookAt,focus.tool,m,twist);
@@ -319,15 +358,16 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      align(world(i+1),m[i+2],[sole[4],sole[5],sole[6]],[-sin(q.roll*weight),1,sin(q.pitch*weight)]);
    }
    if(cloth){
-     hold(m,world,focus.tool,swimDraw);
-     transitionStance(focus.tool,dt,swimDraw);
+     if(!controlled)hold(m,world,focus.tool,swimDraw);
+     if(!controlled)transitionStance(focus.tool,dt,swimDraw);
+     else{previousMode='grip';stanceJoints.forEach((i,j)=>solved[j].set(m[i]))}
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
        swimming:action==='Swim',vy:action==='Fall'?-8:0};
      hairTips(m,head,dt,local,preview,facing);
      cloth(dt,lateral*(s*u-c*v),c*u+s*v,preview,facing);
    }
    nodes?.forEach((node,i)=>{node.matrix=C.Matrix4.fromArray(m[i])});
-   const socket=([x,y,z])=>({...at(x,z),h:base+.025+y*scale});
+   const socket=([x,y,z])=>({...at(x,z),h:base+.025-.805*(body?.immersionBlend||0)+y*scale});
    if(cloth){
      const joints={};
      for(const i of [1,3,4,7,8,9,11,12,13,14,19,20,21,23,24,25,26]){

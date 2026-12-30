@@ -1,3 +1,5 @@
+import {catchEdge,traverse,seekEdge} from './ledge.js';
+import {knockdown,tumble} from './impact.js';
 import {clamp} from '../world.js';
 import {destination} from '../terrain/terrain-stream.js';
 
@@ -32,6 +34,11 @@ export function locomotion(){
 export function advance(body,place,input,dt,sample){
   const start=sample(place.lon,place.lat);
   if(!Number.isFinite(start.height))return false;
+  body.reach=null;
+  body.releaseTime=Math.max(0,(body.releaseTime||0)-dt);
+  body.recoverLock=Math.max(0,(body.recoverLock||0)-dt);
+  if(body.ragdoll)return tumble(body,place,dt,sample,start);
+  if(body.ledge)return traverse(body,place,input,dt,sample,start);
   let floor=start,travelled=0;
   const water=start.water&&body.lift===0;
   const factor=input.mobility??1;
@@ -81,6 +88,13 @@ export function advance(body,place,input,dt,sample){
   }else if(!water||burst)body.entry=null;
   body.direction=direction;
   const length=Math.min(speed*dt,input.remaining??Infinity);
+  // A blocked step has zero horizontal speed. Keep looking for the lip
+  // when the key is released during flight, including on the way down.
+  if(body.lift>0&&factor>=.46&&input.canGrip!==false&&!body.autoJump&&!body.releaseTime){
+    seekEdge(body,place,floor,direction,sample);
+    const lip=sample(...destination(place.lon,place.lat,direction,.19));
+    if(catchEdge(body,place,floor,lip,direction,.19,sample))return true;
+  }
   // Bound the distance between collision probes even on a slow frame.
   const count=Math.max(1,Math.ceil(length/.28));
   for(let i=0;i<count;i++){
@@ -93,7 +107,7 @@ export function advance(body,place,input,dt,sample){
       for(const angle of turns){
         // Sliding along the riser on takeoff can move the feet away from
         // the landing we just probed. Keep steering but skip assisted turns.
-        if(angle&&body.autoJump&&body.vy>0)break;
+        if(angle&&(body.autoJump&&body.vy>0||body.reach))break;
         const dir=direction+angle*side;
         if(Math.abs(angle)===Math.PI/2){
           // Only sidestep a head-on obstacle when a route past its edge is
@@ -116,6 +130,10 @@ export function advance(body,place,input,dt,sample){
             break;
           }
         }
+        if(!angle&&airborne&&input.canGrip!==false&&factor>=.46&&rise>body.lift+1.7&&
+           catchEdge(body,place,floor,next,dir,stride,sample))return true;
+        if(!angle&&airborne&&!body.autoJump&&next.terrain&&rise>2.23&&rise<4.8&&
+          input.canGrip!==false&&!body.releaseTime)break;
         if(head>next.ceiling||rise>body.lift+(airborne?.08:reach))continue;
         place.lon=lon;place.lat=clamp(lat,-89.99999,89.99999);
         place.travel=dir-(body.roll?Math.PI:0);
@@ -137,7 +155,9 @@ export function advance(body,place,input,dt,sample){
           body.sink=-body.vy;
           body.depth=Math.max(0,-body.lift);
         }
+        const impact=-body.vy;
         body.lift=body.vy=0;body.autoJump=false;
+        if(!floor.water&&impact>=15.5&&knockdown(body,[0,0,0],impact))return travelled>0;
       }
     }
   }

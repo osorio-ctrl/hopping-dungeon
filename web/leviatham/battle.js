@@ -208,7 +208,9 @@ function hit(e,player,at,power,env){
  const [x,y]=offset(player,at),h=atan2(x,y);
  if(guarded(player,h)){player.parry=.21;return}
  e.nextHit=e.time+.53;
- env.hurt?.(power,[-sin(h)*9,-cos(h)*9,4]);
+ // Only a heavy collision carries enough momentum for a knockdown.
+ const impulse=power>=.55?power*22:9;
+ env.hurt?.(power,[-sin(h)*impulse,-cos(h)*impulse,4]);
 }
 function surface(env,q){
  const h=env.surface?.(q);
