@@ -37,7 +37,7 @@ export function advance(body,place,input,dt,sample){
   body.reach=null;
   body.releaseTime=Math.max(0,(body.releaseTime||0)-dt);
   body.recoverLock=Math.max(0,(body.recoverLock||0)-dt);
-  if(body.ragdoll)return tumble(body,place,dt,sample,start);
+  if(body.ragdoll)return tumble(body,place,dt,sample,start,input);
   if(body.ledge)return traverse(body,place,input,dt,sample,start);
   let floor=start,travelled=0;
   const water=start.water&&body.lift===0;
@@ -179,7 +179,7 @@ export function advance(body,place,input,dt,sample){
         const impact=-body.vy;
         body.landing={speed:Math.max(0,impact)};
         body.lift=body.vy=0;body.autoJump=false;
-        if(!floor.water&&impact>=15.5&&knockdown(body,[0,0,0],impact))return travelled>0;
+        if(!floor.water&&impact>=15.5&&knockdown(body,[0,0,0],impact,place.bearing??place.travel))return travelled>0;
       }
     }
   }

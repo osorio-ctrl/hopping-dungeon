@@ -199,6 +199,11 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    // In game the root follows physics. The inspector integrates the same
    // ballistic arc locally, without sampling a jump or swim track.
    let staff=true;
+   let initial;
+   if(cloth&&prior&&body?.ragdoll&&!body.ragdoll.links){
+     initial={};
+     for(const i of [7,19,11,23])initial[i]=pos(world(i+(i===11||i===23?3:2))).map(x=>x*2.15);
+   }
    if(cloth){
      cast=null;staff=false;
      move(action,phase,dt,body,facing);
@@ -233,10 +238,9 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    if(controlled){
      transition=false;
      if(body.ledge)climbPose(m,world,twist,body.ledge,restHip,leg);
-     else loosePose(m,world,twist,body,dt,restHip,leg,(x,z)=>{
-       const q=point(focus,(lateral*sin(facing)*x+cos(facing)*z)*2.15,(-lateral*cos(facing)*x+sin(facing)*z)*2.15);
-       const h=sample(q.lon,q.lat);
-       return Number.isFinite(h)?clamp((h-base+body.lift)/2.15,-.28,.28):0;
+     else loosePose(m,world,twist,body,dt,leg,initial,i=>{
+       const sole=world(i+2);
+       align(world(i+1),m[i+2],[sole[4],sole[5],sole[6]],[0,1,0]);
      });
    }
    if(transition){

@@ -104,18 +104,20 @@ test('only a severe impulse or a long dry fall causes a short ragdoll with a fin
    assert.equal(knockdown(b,[4,1,2]),false);
    if(mode==='hit')assert.ok(knockdown(b,[14,0,5]));
    else b.lift=mode==='step'?2:12;
-   let spin=0,water=false;
+   let lean=0,water=false;
    for(let i=0;i<210;i++){
      advance(b,p,{direction:0,strength:0},1/60,()=>({height:0,water:mode==='dive'}));
      if(b.ragdoll){
-       spin=Math.max(spin,Math.abs(b.ragdoll.roll));
+       lean=Math.max(lean,b.ragdoll.lean);
+       assert.ok(b.ragdoll.lean>=0&&b.ragdoll.lean<=Math.PI/2);
+       assert.equal(b.ragdoll.spin,undefined);
        step(b.action,0,1/60,p,0,b.lift,()=>0,{},null,b);
        assert.equal(Object.keys(b.ragdoll.links).length,4);
        assert.ok(rig.palette().every(Number.isFinite));
      }
      water||=b.swimming;
    }
-   assert.equal(spin>1,mode==='fall'||mode==='hit');
+   assert.equal(lean>1,mode==='fall'||mode==='hit');
    assert.equal(water,mode==='dive');
    if(mode==='hit')assert.ok(offset(origin,p)[0]>2);
    assert.ok(!b.ragdoll&&!b.lift);

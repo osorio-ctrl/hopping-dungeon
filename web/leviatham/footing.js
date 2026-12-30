@@ -143,9 +143,9 @@ export function strideOnDeck(map,q,body,input,dt){
    body.lift+=q.y-support.height;q.y=support.height;
  }
  const probe=(u,v)=>{
-   const h=map.sample(q.x+u*metre,q.z-v*metre,q.y+body.lift);
+   const h=map.sample(q.x+u*metre,q.z-v*metre,q.y+body.lift,body.ragdoll?.07:undefined);
    if(h.height<q.y-3&&!h.broken||h.height===Infinity)return {height:q.y+100};
-   return {...h,water:!!q.submerged,grippable:!q.submerged,ceiling:h.ceiling-1.4};
+   return {...h,water:!!q.submerged,grippable:!q.submerged,ceiling:body.ragdoll?h.ceiling:h.ceiling-1.4};
  };
  const moved=advance(body,place,input,dt,probe);
  // Deck probes are expressed relative to this frame's starting point.

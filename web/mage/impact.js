@@ -1,63 +1,188 @@
 import {clamp} from '../world.js';
-import {destination} from '../terrain/terrain-stream.js';
+import {point} from '../magic/coordinates.js';
 
-// Root impulses in ENU m/s. A normal jump returns at 8 m/s, well below
-// the knockdown threshold. Water entry stays with the buoyancy solver.
-export function knockdown(b,push,fall=0){
-  const speed=Math.hypot(...push);
+const {sin,cos,hypot,exp,min,max,abs}=Math;
+const standingHip=1.252,headOffset=1.45,skull=.52;
+const standingHeight=standingHip+headOffset+skull;
+// Keep terrain callbacks out of the serializable locomotion state.
+export const contactSpace=new WeakMap();
+
+// The impulse moves the centre of mass. It never supplies a yaw or roll.
+export function knockdown(b,push,fall=0,bearing=b.direction){
+  const speed=hypot(...push);
   if(b.swimming||b.ragdoll||b.recoverLock>0||!Number.isFinite(speed)||
     (speed<11.5&&fall<15.5))return false;
-  const strength=Math.min(1.8,Math.max(speed/12,fall/16));
-  const dir=Math.hypot(push[0],push[1])>.2?Math.atan2(push[0],push[1]):b.direction||0;
-  const forward=fall?clamp(b.speed*.8+fall*.16,2.8,8):clamp(Math.hypot(push[0],push[1])*.68,1,15);
-  b.ragdoll={dir,vx:Math.sin(dir)*forward,vy:Math.cos(dir)*forward,
-    age:0,roll:0,spin:(fall?7:-4.3)*strength,energy:strength,recovery:0,contact:0};
-  b.vy=fall?Math.min(3.2,fall*.14):clamp(push[2]*.68+2.8,1.8,11);
+  const dir=bearing??0;
+  const angle=hypot(push[0],push[1])>.2?Math.atan2(push[0],push[1]):b.speed>.1?b.direction:dir;
+  const forward=fall?clamp(b.speed*.8+fall*.16,2.8,8):clamp(hypot(push[0],push[1])*.68,1,15);
+  const ex=sin(angle),ny=cos(angle);
+  b.ragdoll={dir,ex,ny,vx:ex*forward,vy:ny*forward,tilt:dir-angle,
+    lean:0,hip:standingHip,plant:0,extension:0,contact:0,recovery:0};
+  b.vy=fall?min(3.2,fall*.14):clamp(push[2]*.68+2.8,1.8,11);
   b.direction=dir;b.ledge=null;b.autoJump=false;
   b.roll=b.stroke=b.grace=b.buffer=0;b.action='Fall';
   return true;
 }
-export function tumble(b,p,dt,sample,floor){
-  const r=b.ragdoll,steps=Math.max(1,Math.ceil(dt*100)),h=dt/steps;
-  let moved=false;
-  for(let n=0;n<steps;n++){
-    r.age+=h;
-    const speed=Math.hypot(r.vx,r.vy);
-    const [lon,lat]=destination(p.lon,p.lat,Math.atan2(r.vx,r.vy),speed*h);
-    const next=sample(lon,lat),rise=next.height-floor.height;
-    if(Number.isFinite(rise)&&rise<=b.lift+.27&&!(next.ceiling<floor.height+b.lift+1.1)){
-      b.lift=Math.max(0,b.lift-rise);p.lon=lon;p.lat=lat;floor=next;
-      moved=moved||speed>.01;
-    }else{
-      r.vx*=-.27;r.vy*=-.27;r.spin*=-.46;
+
+// Critically damped joint drives. Progress follows the remaining distance
+// to support, including when a collision stops a joint before its goal.
+function drive(r,key,target,k,h){
+  const rate=key+'Rate',v=r[rate]||0,d=r[key]-target,f=exp(-k*h);
+  r[key]=target+(d+(v+k*d)*h)*f;
+  r[rate]=(v-k*(v+k*d)*h)*f;
+}
+
+// Sweep the hip, shoulders and skull in the direction of the fall.
+// A small per-frame cache shares samples between the sweep and the IK.
+function environment(sample,p){
+  const origin={lon:p.lon,lat:p.lat},cache=new Map();
+  return (x,y)=>{
+    const key=Math.round(x*1e5)*1e7+Math.round(y*1e5);
+    if(!cache.has(key)){
+      const q=point(origin,x,y);
+      cache.set(key,sample(q.lon,q.lat));
     }
+    return cache.get(key);
+  };
+}
+function clearance(r,at,x,y,base,lean,hip,normal){
+  const rise=cos(lean),reach=sin(lean);
+  let gap=Infinity;
+  function check(along,side,low,high){
+    const u=r.ex*along+r.ny*side,v=r.ny*along-r.ex*side;
+    const q=at(x+u,y+v);
+    if(!Number.isFinite(q.height)||q.height>base+low+.015){
+      if(normal){const d=hypot(u,v)||1;normal.x=-u/d;normal.y=-v/d}
+      return false;
+    }
+    gap=min(gap,(q.ceiling??Infinity)-base-high);
+    return true;
+  }
+  const head=hip+headOffset*rise,tip=headOffset*reach;
+  const chest=hip+.82*rise;
+  for(const side of [-1,1]){
+    // Clearance for the resting hands is relative to the facing, which
+    // can be perpendicular to the impulse when the hit comes from a flank.
+    const palm=side*.79;
+    if(!check(-sin(r.tilt)*palm,cos(r.tilt)*palm,hip-.08,hip+.35)||
+       !check(0,side*.38,.14,hip+.37)||
+       !check(.82*reach,side*.68,max(.02,chest-.49),chest+.49)||
+       !check(tip,side*.39,max(.02,head-skull),head+skull))return -Infinity;
+  }
+  if(!check(-.42,0,.14,hip+.36)||!check(0,0,.14,head+skull)||
+     !check(.8*reach,0,max(.02,chest-.43),chest+.43)||
+     !check(tip,0,max(.02,head-skull),head+skull)||
+     !check(tip+.49,0,max(.02,head-skull),head+skull))return -Infinity;
+  return gap;
+}
+
+// Find a reachable patch to get up under a low overhang. Never warp
+// directly to it: the same swept contacts apply to every centimetre.
+function seekRoom(r,at,x,y,floor){
+  for(const d of [.5,1,1.5,2])for(let i=0;i<8;i++){
+    const a=r.dir+i*Math.PI/4,u=sin(a),v=cos(a);
+    const q=at(x+d*u,y+d*v);
+    if(abs(q.height-floor.height)>.15||q.water||q.ceiling-q.height<standingHeight)continue;
+    if(clearance(r,at,x+d*u,y+d*v,q.height,0,standingHip)>=0){
+      r.vx=u*.85;r.vy=v*.85;return;
+    }
+  }
+}
+
+export function tumble(b,p,dt,sample,floor,input={}){
+  const r=b.ragdoll,steps=max(1,Math.ceil(dt*max(100,hypot(r.vx,r.vy)/.075))),h=dt/steps;
+  const at=environment(sample,p);
+  let x=0,y=0;
+  function slide(dx,dy){
+    const next=at(x+dx,y+dy),base=floor.height+b.lift;
+    if(!Number.isFinite(next.height)||next.height>base+.14||
+       clearance(r,at,x+dx,y+dy,max(base,next.height),r.lean,r.hip)<0)return false;
+    x+=dx;y+=dy;b.lift=max(0,base-next.height);floor=next;
+    return true;
+  }
+  for(let n=0;n<steps;n++){
+    if(hypot(r.vx,r.vy)>.012){
+      // Discard only the blocked component, preserving tangential travel.
+      if(r.vx&&!slide(r.vx*h,0))r.vx=0;
+      if(r.vy&&!slide(0,r.vy*h))r.vy=0;
+    }
+    // A hit can start closer to a wall than the outstretched body fits.
+    // Resolve that existing overlap gradually, even when a full step fails.
+    const normal={};
+    let room=clearance(r,at,x,y,floor.height,r.lean,r.hip,normal);
+    if(room===-Infinity&&clearance(r,at,x,y,floor.height+b.lift,r.lean,r.hip)<0){
+      const dx=normal.x*h*1.8,dy=normal.y*h*1.8,next=at(x+dx,y+dy);
+      if(Number.isFinite(next.height)&&abs(next.height-floor.height)<.16){
+        x+=dx;y+=dy;b.lift=max(0,b.lift+floor.height-next.height);floor=next;
+        room=clearance(r,at,x,y,floor.height,r.lean,r.hip);
+      }
+    }
+    const base=floor.height;
     b.lift+=b.vy*h-7.5*h*h;b.vy-=15*h;
-    if(floor.ceiling<floor.height+b.lift+1.1){
-      b.lift=Math.max(0,floor.ceiling-floor.height-1.1);b.vy=Math.min(0,-.2*b.vy);
+    if(room>=0&&b.lift>room){b.lift=room;b.vy=min(0,b.vy)}
+    else if(room<0&&Number.isFinite(floor.ceiling)){
+      const limit=max(0,floor.ceiling-base-r.hip-headOffset*cos(r.lean)-skull);
+      if(b.lift>limit){b.lift=limit;b.vy=min(0,b.vy)}
     }
     if(b.lift<=0){
       if(b.vy< -1.5)b.landing={speed:-b.vy};
       b.lift=0;
       if(floor.water){
-        b.entry={x:r.vx,y:r.vy,age:0};b.swimming=true;b.sink=Math.max(0,-b.vy);
+        Object.assign(p,point(p,x,y));
+        b.entry={x:r.vx,y:r.vy,age:0};b.swimming=true;b.sink=max(0,-b.vy);
         b.vy=0;b.ragdoll=null;b.action='Swim';return true;
       }
-      if(b.vy< -4.5){r.spin+=Math.min(6,-b.vy*.49);b.vy*=-.21}
-      else b.vy=0;
-      r.contact+=h;
-      const drag=Math.exp(-h*4.6);
+      b.vy=0;r.contact+=h;
+      const drag=exp(-h*6);
       r.vx*=drag;r.vy*=drag;
-      r.spin+=(speed*.91-r.spin)*(1-Math.exp(-h*9));
+    }else r.contact=0;
+    const settled=r.contact>.29&&hypot(r.vx,r.vy)<.6;
+    const clear=settled&&clearance(r,at,x,y,base,0,standingHip)>=0;
+    if(settled&&!clear&&n===0&&r.contact>=(r.searchAt||0)){
+      // In an enclosed passage keep low and let the player crawl out.
+      if(input.strength>.1&&Number.isFinite(input.direction)){
+        r.vx=sin(input.direction);r.vy=cos(input.direction);
+      }else seekRoom(r,at,x,y,floor);
+      r.searchAt=r.contact+.14;
     }
-    r.roll+=r.spin*h;
-    if(r.contact>.19&&r.age>.56&&!b.lift){
-      r.recovery=Math.min(1,r.recovery+h/.51);
-      r.vx*=.86;r.vy*=.86;
+    drive(r,'plant',settled?1:0,15,h);
+    const supported=clamp((r.plant-.42)/.56,0,1)*(r.support??1);
+    drive(r,'extension',clear?supported:0,11,h);
+    const lean=r.lean,hip=r.hip;
+    const target=(b.lift?.82:1.51)-.68*r.plant*r.plant;
+    drive(r,'lean',max(0,target)*(1-r.extension),r.plant?13:16,h);
+    const bent=.49+(standingHip-.49)*cos(r.lean);
+    const crouch=.57+(standingHip-.57)*r.extension;
+    drive(r,'hip',bent+(crouch-bent)*r.plant,18,h);
+    const gap=clearance(r,at,x,y,base+b.lift,r.lean,r.hip);
+    // Under an existing overhang allow motion that reduces penetration.
+    if(gap<0&&gap<=room-b.lift){
+      // A wall stops the tilt. The hips can still sink against it.
+      r.lean=lean;r.leanRate=0;
+      if(clearance(r,at,x,y,base+b.lift,lean,r.hip)<0){r.hip=hip;r.hipRate=0}
+    }
+    r.recovery=min(r.extension,clamp((r.hip-.57)/(standingHip-.57),0,1),1-r.lean/1.51);
+    if(clear&&r.recovery>.992){
+      b.ragdoll=null;b.recoverLock=.4;b.action='Idle';b.speed=b.vy=0;
+      break;
     }
   }
-  b.speed=Math.hypot(r.vx,r.vy);b.action='Fall';p.travel=r.dir;
-  if(r.recovery>=1&&!b.lift){
-    b.ragdoll=null;b.recoverLock=.4;b.action='Idle';b.speed=b.vy=0;
+  Object.assign(p,point(p,x,y));p.travel=r.dir;
+  if(b.ragdoll){
+    b.speed=hypot(r.vx,r.vy);b.action='Fall';
+    const c=cos(r.dir),s=sin(r.dir),base=floor.height+b.lift;
+    // Keep planted effectors fixed in the world as the pelvis slides.
+    if(r.links)for(const link of Object.values(r.links)){
+      if(link.anchor){
+        link.anchor[0]+=c*x-s*y;
+        link.anchor[2]-=s*x+c*y;
+        if(r.plant<.05&&b.speed>.6)link.anchor=null;
+      }
+    }
+    contactSpace.set(r,(u,v)=>{
+      const q=at(x-c*u+s*v,y+s*u+c*v);
+      return {lo:q.height-base,hi:(q.ceiling??Infinity)-base};
+    });
   }
-  return moved;
+  return !!(x||y);
 }

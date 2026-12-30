@@ -776,12 +776,13 @@ async function boot(){
         const moved=strideOnDeck(boss.streets,state.deck,state.body,{...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),direction,strength,remaining,
           run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace},dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
-        if(aiming)state.deck.travel=state.tool.aimBearing;
+        if(state.body.ragdoll){walking=null;state.steering=undefined}
+        else if(aiming)state.deck.travel=state.tool.aimBearing;
         state.travel=state.deck.travel;
         return moved;
       }
       const hold=restraint(state,dt);
-      const launch=state.body.onBed&&(input.jump||input.rise)&&mobility(state)*hold>0;
+      const launch=!state.body.ragdoll&&state.body.onBed&&(input.jump||input.rise)&&mobility(state)*hold>0;
       if(launch)pushOff(state.body);
       const walkingBed=state.body.onBed;
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
@@ -791,6 +792,7 @@ async function boot(){
       body.charted=shore.info.active;
       if(aiming&&!body.ledge&&!body.ragdoll)state.travel=state.tool.aimBearing;
       if(!body.lift&&!body.swimming){wounds.land(down);if(down>7)caves.disturb(state,state.walkZ,down)}
+      if(body.ragdoll){walking=null;state.steering=undefined;return moved}
       const dive=(Number(input.dive)-Number(input.rise))*mobility(state)*hold;
       // After an intentional dive settle into neutral trim when the input
       // is released. Passive immersion after jumping retains its buoyancy.

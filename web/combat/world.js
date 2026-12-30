@@ -29,7 +29,7 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
   field.hurtPlayer=(hit,power,push)=>{
     if(!hit||state.dead||safe>0||state.map||state.free)return;
     safe=.32;scene.foley?.('pain');
-    if(push)knockdown(state.body,push);
+    if(push)knockdown(state.body,push,0,state.bearing??state.travel);
     if(damage(state,hit,power,push)){
       state.dead=true;
       state.body.speed=state.body.roll=state.body.stroke=0;
