@@ -1,0 +1,138 @@
+import {buoyancy} from '../anywater/depth.js';
+import {footing,chest} from '../mage/wading.js';
+import {dot,sub} from './geometry.js';
+
+const {min,max,abs,sin,cos,sign}=Math;
+
+// Swim below a contiguous sheet or under the stone roof. Never pick a
+// higher surface just because it happens to share the diver's X/Z.
+export function pad(chart,q,x,z){
+ const h=chart.sample(x,z);
+ if(q.inside){
+   const room=chart.interior(x,z);
+   if(!Number.isFinite(room.height)||room.height>q.y||room.ceiling<q.y+2.35)return {height:Infinity};
+   return {...room,height:q.y,water:true,level:q.lake,column:q.lake-room.height};
+ }
+ if(h.level===undefined||h.height>=h.level)return h;
+ const f=footing(h.level,h.level-h.height,q.submerged);
+ if(f.water)f.height=max(h.height,f.height-(q.dive||0));
+ return {...h,...f};
+}
+export function trim(chart,q,body,input,dt){
+ const h=chart.sample(q.x,q.z);
+ const level=q.inside?q.lake:h.level;
+ const floor=q.inside?chart.interior(q.x,q.z):h;
+ const depth=level-floor.height;
+ if(!Number.isFinite(depth)||depth<chest-.32||body.ledge||body.lift){
+   q.lake=undefined;q.dive=q.sink=0;q.inside=false;
+   return;
+ }
+ q.lake=level;
+ const axis=(Number(!!input.dive)-Number(!!input.rise))*(input.mobility??1);
+ if(axis)body.holdDepth=true;
+ const b={swimming:true,speed:body.speed,depth:q.dive||0,sink:q.sink||0,holdDepth:body.holdDepth};
+ buoyancy(b,axis,depth-chest+1.5,dt,input.run);
+ const lower=max(0,level-chest+2.36-floor.ceiling);
+ q.dive=max(lower,b.depth);q.sink=b.depth<lower?0:b.sink;
+ if(!q.dive)body.holdDepth=false;
+ q.y=max(floor.height,level-chest-q.dive);
+ if(h.opening)q.inside=q.dive>32;
+}
+
+// Recover chart coordinates from the moving spine, not from camera yaw.
+export function localPoint(spine,point,frame){
+ let best=Infinity,x=0;
+ for(let i=0;i<spine.length;i+=16){
+   const d=(spine[i+12]-point[0])**2+(spine[i+13]-point[1])**2+(spine[i+14]-point[2])**2;
+   if(d<best){best=d;x=i/16*200}
+ }
+ for(let i=0;i<6;i++){
+   const f=frame(spine,x,0,0),v=sub(point,f.pos);
+   const dx=dot(v,f.X);
+   if(abs(dx)<.02)return {x,y:dot(v,f.Y),z:dot(v,f.Z)};
+   x+=dx;
+   if(x<0||x>13590)return;
+ }
+}
+function touch(chart,p){
+ const {x,y,z}=p,h=chart.sample(x,z);
+ if(!h.opening&&!(h.level>h.height)&&abs(y-h.height)<1.35)return {x,y:h.height,z};
+ const s=sign(z),r=chart.side(x,y,s);
+ if(r&&abs(abs(z)-r)<1.6)return {x,y,z:s*(r+.45),flank:s};
+}
+
+// The whale can move past a stationary player between two frames. Sweep
+// short physical steps only, never a spectator jump or a map teleport.
+export function contact(chart,p,prior){
+ if(!p||abs(p.z)>2500||abs(p.y)>2400)return;
+ if(prior){
+   const dx=p.x-prior.x,dy=p.y-prior.y,dz=p.z-prior.z;
+   const steps=Math.ceil(Math.hypot(dx,dy,dz)/1.5);
+   if(steps<=96)for(let k=1;k<steps;k++){
+     const t=k/steps;
+     const hit=touch(chart,{x:prior.x+dx*t,y:prior.y+dy*t,z:prior.z+dz*t});
+     if(hit)return hit;
+   }
+ }
+ return touch(chart,p);
+}
+
+// Step up a course, then along its ledge or the underside of the next
+// course. A single input tick can never skip across an overhang.
+export function climb(chart,q,body,input,dt){
+ const dir=input.direction,strength=min(1,input.strength||0);
+ if(!q.flank&&!q.wall){
+   if(!strength||body.ragdoll||body.ledge||input.canGrip===false||q.inside||q.dive>.4||body.releaseTime)return;
+   const x=q.x+sin(dir)*.54,z=q.z-cos(dir)*.54;
+   const next=pad(chart,q,x,z);
+   if(!Number.isFinite(next.height)||next.height<=q.y+body.lift+(body.swimming?.3:4.4))return;
+   q.wall={x,z,top:next.height,dir,base:q.y};
+   q.y+=body.lift;
+ }
+
+ const facing=q.flank?(q.flank>0?0:Math.PI):q.wall.dir;
+ const push=input.rise||input.jump?1:strength?strength*cos(dir-facing):0;
+ if(!q.flank&&(push<-.25||body.ragdoll||input.canGrip===false||input.dodge)){
+   if(q.wall.side){
+     q.flank=q.wall.side;q.wall=null;
+     return false;
+   }
+   body.lift=max(0,q.y-q.wall.base);q.y=q.wall.base;
+   q.wall=null;body.ledge=null;body.releaseTime=.35;return;
+ }
+ const speed=(input.run?12:5)*(input.mobility??1);
+ let step=dt*speed*(input.canGrip===false?0:push);
+ const grip=body.ledge??={offset:0,reach:.43,age:0,progress:0,gap:2.25};
+ grip.flank=!!q.flank;grip.age+=dt;grip.dir=body.direction=q.travel=facing;
+ grip.cycle=(grip.cycle||0)+step*3;
+ body.lift=body.vy=body.speed=body.roll=0;body.action='Fall';body.swimming=false;
+ q.lake=undefined;q.dive=0;
+ if(q.flank){
+   const s=q.flank;
+   if(input.dive)step=-dt*speed;
+   const target=chart.side(q.x,q.y+step,s);
+   if(!target)return false;
+   const dx=target+.45-abs(q.z);
+   if(abs(dx)>abs(step)+.001){
+     q.z+=s*sign(dx)*abs(step);
+     return !!step;
+   }
+   q.z=s*(target+.45);
+   q.y+=step;
+   const edge=chart.sample(q.x,s*(target-.1));
+   if(step>0&&edge.height-q.y<1.6&&edge.height>=q.y&&(edge.terrain||!chart.side(q.x,edge.height+.1,s))){
+     q.wall={x:q.x,z:s*(target-.5),top:edge.height,dir:facing,base:q.y,side:s};
+     q.flank=0;
+   }
+ }else{
+   const w=q.wall;
+   q.y=min(w.top,q.y+max(0,step));
+   grip.gap=min(2.25,w.top-q.y);
+   grip.progress=1-grip.gap/2.25;
+   if(q.y===w.top){
+     q.x=w.x;q.z=w.z;q.wall=null;
+     body.ledge=null;body.action='Idle';
+   }
+ }
+ return !!step;
+}

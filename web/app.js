@@ -405,7 +405,8 @@ async function boot(){
     function blocked(x,y,z,r){
       if(q){
         const u=q.x+x,v=q.z-y,h=q.y+lift+z;
-        const room=boss.streets?.sample(u,v,q.y+lift,.2);
+        if(q.flank||q.wall||boss.streets?.chart&&!q.inside)return false;
+        const room=q.inside?boss.streets.chart.interior(u,v):boss.streets?.sample(u,v,q.y+lift,.2);
         return room&&(room.height>h-r||room.ceiling<h+r||!!boss.streets.damage.contact(u,h,v,r,false));
       }
       if(!Number.isFinite(floor))return false;
@@ -446,14 +447,18 @@ async function boot(){
     view.offset=followRig.offset;
     return view;
   }
-  function boardCity(action){
+  function boardCity(action,touch){
     if(state.deck){unboard();if(menu.open)menu.toggle();return}
     if(boss.dead)return;
     const offset=action?nextPassage(Date.now(),action):watching?.offset||0;
     endScout();watching=null;flight.toggle(false);stopControls();dome.ui.reset();delete state.map;
     const {lon,lat,range,heading,tilt,walkZ,travel}=state;
-    state.deck={...passenger(offset),x:5100,z:655,home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
-    state.travel=state.heading=.188;state.tilt=16;state.range=11;zoom(Math.log(11));
+    state.deck={...passenger(offset),x:5100,z:645,home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
+    const q=state.deck;
+    if(touch)Object.assign(q,touch,{placed:true});
+    else if(query.get('zona')==='lago')Object.assign(q,{x:7310,z:0});
+    else if(query.get('zona')==='piel')Object.assign(q,{x:7310,z:0,flank:1});
+    state.travel=state.heading=q.flank?(q.flank>0?0:Math.PI):.188;state.tilt=16;state.range=11;zoom(Math.log(11));
     state.body=locomotion();diveStart=false;$('action').value='';
     $('boardCity').textContent='Volver a tierra';
     if(menu.open)menu.toggle();
@@ -837,7 +842,16 @@ async function boot(){
         return;
       }
       if(!state.deck.placed){
-        state.deck.y=boss.streets.sample(state.deck.x,state.deck.z).height;
+        const q=state.deck,chart=boss.streets.chart;
+        if(q.flank){
+          q.y=530;q.z=q.flank*(chart.side(q.x,q.y,q.flank)+.45);
+        }else{
+          const h=boss.streets.sample(q.x,q.z);
+          q.y=h.height;
+          if(h.level>q.y){
+            q.lake=h.level;q.y=footing(h.level,h.level-q.y).height;
+          }
+        }
         state.deck.placed=true;
       }
       deckCamera(C,camera,boss,state,state.tilt*rad,dt);
@@ -952,14 +966,21 @@ async function boot(){
       }
     }
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
-    if(!state.deck)boss.draw(playing?state:null,dt);
+    if(!state.deck){
+      boss.draw(playing?state:null,dt);
+      if(boss.touch&&playing&&!first&&!menu.open)boardCity(null,boss.touch);
+    }
     battle.camera(boss,camera);
     if(playing&&!state.deck&&!state.free&&!state.scout&&!boss.frozen)giants.shock.apply(camera);
     caves.updateEye();
     let eyeDepth=0,inPool=false,probe;
     const geo=camera.positionCartographic;
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
-    if(state.deck)eyeDepth=immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
+    if(state.deck){
+      const q=state.deck;
+      eyeDepth=immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
+      if(q.lake!==undefined)eyeDepth=Math.max(eyeDepth,immersion(q.y+q.cameraHeight,q.lake,scene.diveDepth));
+    }
     else if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
     else if((state.free||playing)&&geo.height<floor+3+Math.max(0,boss.crest)){
       const pool=runoff().at(sampleEye);

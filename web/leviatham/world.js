@@ -1,3 +1,4 @@
+import {localPoint,contact as hullContact} from './traversal.js';
 import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {arsenal,ramContact,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,geo} from './battle.js';
 import {phenomena} from './phenomena.js';
@@ -137,6 +138,7 @@ void main(){
  }
  bool cityLayer=deckLayer==6||(deckLayer>=14&&deckLayer<=20);
  if(cityLayer&&missingCity(cityPoint))discard;
+ if(!cityLayer&&!furniture&&visitor.x>0.&&deckHeight>visitor.y+.08&&hdForeground(mageWindow))discard;
  if((cityLayer||furniture)&&deckHeight>visitor.y+.08&&hdBlocker(mageWindow,!furniture))discard;
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
@@ -216,8 +218,8 @@ function buffers(C,scene,model,uniformMap){
  const rooms=[0,1,2].map(i=>({data:new Float32Array(19*1024),size:0,capacity:0}));
  let last=[Infinity,Infinity,Infinity];
  function drawRooms(q,homes,list){
+   C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,visitor);
    if(!homes)return;
-   C.Cartesian3.fromElements(q.x,q.y,q.z,visitor);
    if(Math.hypot(q.x-last[0],q.z-last[2])>3.8||Math.abs(q.y-last[1])>1.35){
      last=[q.x,q.y,q.z];
      for(const room of rooms)room.size=0;
@@ -414,7 +416,8 @@ export function worldBoss(C,scene,water,env){
      if(opacity>0||flow.parts.length)ink.draw(flow,course,cmd.modelMatrix,!!rider,opacity);
    },
    draw(player,dt){
-     rider=player?.deck;
+     rider=player?.deck;boss.touch=null;
+     const previous=boss.approach;boss.approach=null;
      drawFluid=false;ink.hide();cmd?.gardens.sea.hide();boss.spine=null;
      boss.crest=0;
      if(boss.dead||boss.pass?.inspect)return;
@@ -521,6 +524,14 @@ export function worldBoss(C,scene,water,env){
      else C.Cartesian3.clone(scene.camera.positionWC,target);
      C.Matrix4.multiplyByPoint(inverse,target,target);
      observer=toWhaleFrame(target,course);
+     if(player&&!rider&&!player.dead&&!player.free&&!player.scout&&!player.map&&range<20000&&boss.streets.chart){
+       const local=localPoint(spine,observer,streetFrame);
+       if(local){
+         local.y+=(player.body?.lift||0)-1.4;
+         boss.touch=hullContact(boss.streets.chart,local,previous);
+         boss.approach=local;
+       }
+     }
      gazeAt(wave,observer,offsets,wasVisible?dt:Infinity);
      // Boarding holds the fade even when zoomed out. Also check the actual
      // camera and player against the moving water when nobody is aboard.
@@ -550,6 +561,7 @@ export function worldBoss(C,scene,water,env){
        cmd.drawDebris(list);
        return;
      }
+     cmd.drawRooms(null,null,frame.commandList);
      frame.commandList.push(inside);
      const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
      if(cityRange<5800&&cmd.props[0])frame.commandList.push(cmd.props[0]);

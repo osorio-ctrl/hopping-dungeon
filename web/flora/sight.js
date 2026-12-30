@@ -14,24 +14,34 @@ export function intersects(box,x,y,z,u,v,w,pad){
   }
   return true;
 }
-export function forestCover(trunks,eye,target){
-  const [dx,dy]=offset(eye,target),dz=target.z-eye.z;
-  const length2=dx*dx+dy*dy;
+// Sample the image plane at the depth of the player. Count each covered
+// region once, even if several trees overlap along the same sightline.
+export function forestCover(trunks,eye,{forward,right,up},active=false){
+  const N=9,mask=new Uint8Array(N*N);
+  const threshold=Math.ceil(N*N*(active?.30:.42));
+  const radius=Math.hypot(...right)+Math.hypot(...up);
   let count=0;
   for(const a of trunks){
-    if(a.batch.gone.has(a.i)||a.z>Math.max(eye.z,target.z)+.3||
-      a.z+a.height*1.5<Math.min(eye.z,target.z)-.3)continue;
-    const [x,y]=offset(a,eye);
-    const t=Math.min(1,Math.max(0,-(dx*x+dy*y)/Math.max(.00001,length2)));
-    if((x+t*dx)**2+(y+t*dy)**2>(a.reach+.22)**2)continue;
+    if(a.batch.gone.has(a.i))continue;
+    const [x,y]=offset(a,eye),z=eye.z-a.z;
+    if(z>Math.max(0,-forward[2])+radius+a.height*1.5||z+Math.max(0,forward[2])+radius<0)continue;
+    const t=Math.min(1,Math.max(0,-(forward[0]*x+forward[1]*y)/Math.max(.00001,forward[0]**2+forward[1]**2)));
+    if((x+t*forward[0])**2+(y+t*forward[1])**2>(a.reach+radius)**2)continue;
     const c=Math.cos(a.angle)/a.height,s=Math.sin(a.angle)/a.height;
-    const u=x*c+y*s,v=y*c-x*s,w=(eye.z-a.z)/a.height;
-    const du=dx*c+dy*s,dv=dy*c-dx*s,dw=dz/a.height;
-    const dry=a.batch.roots[a.i+6]>.5;
-    for(const box of a.boxes??a.batch.blocks){
-      if(dry&&box[6]||box[6]===2&&a.batch.roots[a.i+5]<.902)continue;
-      if(intersects(box,u,v,w,du,dv,dw,.14/a.height)){
-        if(++count===2)return true;
+    const u=x*c+y*s,v=y*c-x*s,w=z/a.height,dry=a.batch.roots[a.i+6]>.5;
+    const extent=a.reach/a.height;
+    for(let k=0;k<mask.length;k++){
+      if(mask[k])continue;
+      const i=(k%N+.5)*2/N-1,j=(Math.floor(k/N)+.5)*2/N-1;
+      const dx=forward[0]+i*right[0]+j*up[0],dy=forward[1]+i*right[1]+j*up[1];
+      const du=dx*c+dy*s,dv=dy*c-dx*s,dw=(forward[2]+i*right[2]+j*up[2])/a.height;
+      const at=Math.max(0,Math.min(1,-(u*du+v*dv)/Math.max(.000001,du*du+dv*dv)));
+      if((u+at*du)**2+(v+at*dv)**2>extent*extent)continue;
+      for(const box of a.boxes??a.batch.blocks){
+        if(dry&&box[6]||box[6]===2&&a.batch.roots[a.i+5]<.902)continue;
+        if(!intersects(box,u,v,w,du,dv,dw,0))continue;
+        mask[k]=1;
+        if(++count>=threshold)return true;
         break;
       }
     }

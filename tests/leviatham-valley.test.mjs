@@ -40,7 +40,8 @@ test('the river follows the original banks, with continuous relief on both sides
    for(const z of [lo-240,hi+240]){
      const h=model.floor(x,z);
      assert.ok(h>1120);
-     assert.equal(map.sample(x,z).height,h);
+     const tread=map.sample(x,z);
+     assert.ok(tread.terrain&&tread.height>1110&&tread.height%2===0);
    }
    for(let z=-1240;z<=1240;z+=35)assert.ok(Number.isFinite(model.floor(x,z)));
  }
@@ -143,4 +144,84 @@ test('an intermediate zoom holds a partial opacity even with time paused',()=>{
  const value=fade.update(pose,eye,null,false,0);
  assert.ok(value>.3&&value<.7);
  assert.equal(fade.update(pose,eye,null,false,0),value);
+});
+
+import {locomotion} from '../web/mage/motion.js';
+import {chest} from '../web/mage/wading.js';
+import {strideOnDeck,deckImmersion} from '../web/leviatham/footing.js';
+import {contact,localPoint} from '../web/leviatham/traversal.js';
+
+const map=streetMap(model),chart=map.chart;
+function ride(q){
+ const body=locomotion();
+ function tick(input={},dt=1/30){
+   strideOnDeck(map,q,body,{direction:0,strength:0,run:true,...input},dt);
+   deckImmersion(q,body,0,7000,dt);
+   assert.ok(Number.isFinite(q.y+q.z+q.x+body.depth));
+ }
+ return {tick,body};
+}
+test('one welded Earth terrace mesh replaces every dry patch and shares its treads with collision',()=>{
+ const dry=deckLayers(model).filter(a=>a.mesh.points[6]===3);
+ assert.equal(dry.length,1);
+ assert.equal(dry[0].mesh,chart.mesh);
+ const {tiles,points,indices}=chart.mesh;
+ assert.equal(tiles.reduce((n,t)=>n+t.count,0),indices.length);
+ assert.ok(indices.every(i=>i*11<points.length));
+ for(let k=0;k<points.length/2;k+=44*197){
+   const {height,base}=chart.sample(points[k]+8,points[k+2]+8);
+   assert.equal(points[k+1],height);
+   assert.equal(base,points[k+points.length/2+1]);
+   assert.ok(base<height);
+ }
+});
+test('dive through the lake into the body, stop at skin and resurface',()=>{
+ const q={x:7310,z:0,y:948-chest,lake:948};
+ const {body,tick}=ride(q);
+ tick();
+ assert.equal(body.action,'Swim');
+ for(let k=0;k<7000;k++)tick({dive:true});
+ assert.ok(q.inside&&q.y< -750);
+ assert.equal(q.y,chart.interior(q.x,q.z).height);
+ for(let k=0;k<7000;k++)tick({rise:true});
+ assert.ok(!q.inside);
+ assert.equal(q.y,948-chest);
+ assert.equal(body.action,'Swim');
+});
+test('under a bank neither the rock ceiling nor the two skin walls can be crossed',()=>{
+ for(const side of [1,-1]){
+   const q={x:7310,z:0,y:0,dive:948-chest,inside:true,lake:948};
+   const {body,tick}=ride(q);body.holdDepth=true;
+   for(let k=0;k<3500;k++)tick({direction:side>0?Math.PI:0,strength:1},.1);
+   assert.ok(q.z*side>900&&q.z*side<1155);
+   const roof=chart.interior(q.x,q.z).ceiling;
+   assert.ok(Number.isFinite(roof));
+   for(let k=0;k<1200;k++)tick({rise:true},.1);
+   assert.ok(q.y<=roof-2.35&&q.inside);
+ }
+});
+test('attach at either outer skin face on a bent spine and climb across the overhang to the voxel rim',()=>{
+ for(const s of [1,-1]){
+   const x=7310,y=530,z=s*(chart.side(x,y,s)+.45);
+   const spine=migratingSpine()(1,.4);
+   const pos=streetFrame(spine,x,y,z).pos;
+   const local=localPoint(spine,pos,streetFrame);
+   assert.ok(local&&Math.abs(local.x-x)<.05);
+   const q=contact(chart,local);
+   assert.equal(q?.flank,s);
+   const {body,tick}=ride(q);
+   for(let k=0;k<5000&&(q.flank||q.wall);k++){
+     const {y,z}=q;
+     tick({strength:1,direction:s>0?0:Math.PI});
+     assert.ok(Math.hypot(q.y-y,q.z-z)<1.6);
+   }
+   assert.equal(q.y,chart.sample(q.x,q.z).height);
+   assert.ok(!body.ledge&&q.y>700);
+ }
+});
+test('a moving outer course catches the player between frames without catching teleports',()=>{
+ const x=7310,y=530,z=chart.side(x,y,1);
+ const end={x,y,z:z-9};
+ assert.equal(contact(chart,end,{x,y,z:z+11})?.flank,1);
+ assert.equal(contact(chart,end,{x,y,z:z+500}),undefined);
 });

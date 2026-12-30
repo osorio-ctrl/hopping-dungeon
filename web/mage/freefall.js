@@ -17,12 +17,13 @@ export function climbPose(m,world,twist,g,rest,leg){
  for(const i of [7,19]){
    const side=i===7?-1:1;
    const release=smooth((t-.65)/.26),step=smooth((t-(side<0?.45:.61))/.35);
-   const hand=[side*.29/S,g.gap/S,g.reach/S];
+   const stroke=g.cycle?side*.23*sin(g.cycle)*(1-press):0;
+   const hand=[side*.29/S,(g.gap+stroke)/S,g.reach/S];
    const shoulder=pos(world(i+4));
    limb(m,world,i+4,mix(hand,add(shoulder,[side*.14,-.31,.14]),release),
      [side*.64,-.53,-1],up);
    const brace=(g.reach-.30)/S;
-   const lift=(side<0?.43:.28)+.105*sin(t*3.14);
+   const lift=(side<0?.43:.28)+.105*sin(t*3.14)-stroke;
    const ankle=[side*.11,lift*(1-step)+step*.161+.16*sin(step*Math.PI),
      brace*(1-step)+step*g.offset/S];
    leg(i,ankle,[side*.65,0,1]);

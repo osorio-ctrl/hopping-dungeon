@@ -64,6 +64,7 @@ void main(){
       c+=fireLight(sp)*(.28+c*.43+wet*.16);
     }
   }
+  if(traits.z*gl_FragCoord.w*min(czm_projection[0][0],czm_projection[1][1])>.77&&hdForeground(mageWindow))discard;
   if(hdBlocker(mageWindow,false))discard;
   out_FragColor=vec4(c*groundShadow(rock),1.);
 }`;

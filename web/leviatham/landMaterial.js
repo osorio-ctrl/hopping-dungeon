@@ -203,6 +203,7 @@ export function landFragment(globe){
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
+   if(kind==3&&roomEye.x>0.&&chart.y>roomEye.y+.08&&hdForeground(mageWindow))discard;
    if(treeBatch?(forestDeck&&hdForeground(mageWindow)):((kind<4||kind==6||kind==33)&&hdBlocker(mageWindow,false)))discard;
    if(kind<30)col*=groundShadow(deckFromEye);
    out_FragColor=vec4(col,opacity);`:`

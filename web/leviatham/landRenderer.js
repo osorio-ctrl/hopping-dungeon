@@ -1,3 +1,4 @@
+import {dorsal} from './voxelHull.js';
 import {whaleViewer} from '../water/whaleViewer.js';
 import {districts,visibleDistricts,localPlants} from './streetView.js';
 import {castsIsland} from './shadow.js';
@@ -19,8 +20,14 @@ const isWater=p=>[4,5,30,32].includes(p.mesh.points[6])||p.name==='displacement'
 // SPH suppresses its seed surfaces. Draw the three continuous, unpinned
 // water meshes as well, without changing the solver's draw counts or buffers.
 export function deckLayers(model){
+ let terrain=dorsal(model)?.mesh;
  return model.landscape.flatMap(p=>{
    const kind=p.mesh.points[6];
+   if(kind===3&&model.wild){
+     if(!terrain)return [];
+     const mesh=terrain;terrain=null;
+     return [{...p,mesh,count:mesh.indices.length}];
+   }
    if(kind===4)return p.roots[5]<0&&p.mesh.indices?[{...p,count:p.mesh.indices.length}]:[];
    if(kind===5||p.name==='jet'||p.name==='falls')return [];
    return [p];
@@ -137,7 +144,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  }
  const batches=layers.map(p=>{
    const {mesh,roots}=p;
-   const tiles=p.name.startsWith('Barrios')?districts(mesh):null;
+   const tiles=mesh.tiles??(p.name.startsWith('Barrios')?districts(mesh):null);
    const plant=['trees','grass','understory'].includes(p.name);
    // Near and far trees share their original roots but need distinct
    // instance buffers when showing both levels at street height.

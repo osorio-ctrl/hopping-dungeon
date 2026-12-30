@@ -21,7 +21,7 @@ export function controls(begin,doubleTap,urgent){
  const el=id=>document.getElementById(id);
  const stick=el('mageStick'),knob=stick.firstElementChild;
  const jump=el('jump'),sink=el('sink'),panel=el('movement');
- let hanging=false;
+ let hanging=false,flank=false;
  let id,start,previous=-Infinity,fast=false,leap=false,roll=false,x=0,y=0,dive=false,rise=false;
  function release(){
    id=undefined;x=y=0;fast=false;knob.style.transform='';stick.classList.remove('fast');
@@ -53,7 +53,7 @@ export function controls(begin,doubleTap,urgent){
    b.onpointerdown=e=>{
      if(e.button)return;
      e.preventDefault();b.setPointerCapture(e.pointerId);
-     if(b===sink&&hanging)request('dodge');
+     if(b===sink&&hanging&&!flank)request('dodge');
      else if(b===sink)dive=true;
      else{rise=true;request('jump')}
    };
@@ -69,13 +69,13 @@ export function controls(begin,doubleTap,urgent){
      if(!on)reset();
    }
    if(!on)return;
-   hanging=!!body.ledge&&!flying;
+   hanging=!!body.ledge&&!flying;flank=hanging&&!!body.ledge.flank;
    const water=body.swimming&&!flying;
    panel.classList.toggle('swimming',!!water);panel.classList.toggle('soaring',flying);
    stick.classList.toggle('guarding',guard);sink.hidden=walking||(!water&&!flying&&!hanging);
    jump.hidden=hanging;
    const label=walking?'Despegar':urgent()?'Esquivar':flying||water?'Subir':'Saltar';
-   const down=hanging?'Soltar':'Bajar';
+   const down=hanging&&!flank?'Soltar':'Bajar';
    if(sink.lastElementChild.textContent!==down)sink.lastElementChild.textContent=down;
    const title=down+(flying?' (Q)':' (C)');
    if(sink.title!==title)sink.title=title;

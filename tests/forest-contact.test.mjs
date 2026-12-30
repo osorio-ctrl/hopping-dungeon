@@ -51,13 +51,18 @@ test('arrows cut a tunnel through overlapping foliage, stop only on wood',()=>{
  assert.ok(hits>1&&arrow.stuck&&arrow.p[1]>1.8);
  assert.equal(plantContact(boxes,[0,.8,0],.05),undefined);
 });
-test('the opening needs two distinct obstructing trees between camera and player',()=>{
- const eye={lon:0,lat:0,z:1.4},target={...point(eye,0,10),z:1.4};
+test('the aperture uses screen coverage even for a single close tree in portrait mode',()=>{
+ const eye={lon:0,lat:0,z:1.4},target={forward:[0,10,0],right:[3,0,0],up:[0,0,6]};
  const tree=(x,y)=>({...point(eye,x,y),angle:0,height:5,z:0,reach:3,i:0,
    batch:{roots:new Float32Array(8),gone:new Set(),blocks:[[0,0,.35,.1,.1,.7,0],[0,0,.3,.18,.1,.2,1]]}});
- const a=tree(0,2),b=tree(0,5);
- assert.equal(forestCover([a,tree(0,12),tree(1,5)],eye,target),false);
- assert.equal(forestCover([a,b],eye,target),true);
+ const a=tree(0,4),b=tree(0,6);
+ assert.equal(forestCover([a,tree(0,12),tree(3,5)],eye,target),false);
+ assert.equal(forestCover([a,b],eye,target),false);
+ const near=tree(0,1.42);
+ assert.equal(forestCover([near],eye,target),true);
+ assert.equal(forestCover([near],eye,{...target,right:[10,0,0]}),false);
+ near.batch.gone.add(0);
+ assert.equal(forestCover([near],eye,target),false);
  b.boxes=[];
  assert.equal(forestCover([a,b],eye,target),false);
 });

@@ -1,3 +1,4 @@
+import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {deformation} from './render.js';
 import {MothBack,Steering} from './steering.js';
 import {poseState,poseJob} from './wild-pose.js';
@@ -40,12 +41,14 @@ float sampleFloor(vec2 q){
   gl_Position=czm_modelViewProjection*vec4(local,1.);
 }`;
 const fs=`
+${apertureHeader}
 in vec3 surfaceNormal;
 in vec3 color;
 flat in float fine;
 uniform vec4 lightDir;
 uniform vec2 coverage;
 void main(){
+  if(hdForeground(mageWindow))discard;
   float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
   if(mask>=coverage.x*mix(1.,coverage.y,fine))discard;
   float sun=max(0.,dot(normalize(surfaceNormal),lightDir.xyz));
@@ -126,6 +129,7 @@ export function wildView(C,scene,mobile){
       bearing:new C.Cartesian2(),footprint:new V(),heights:vectors(27),coverage:new C.Cartesian2()};
     const uniformMap=Object.fromEntries(Object.keys(u).map(key=>[key,()=>u[key]]));
     uniformMap.lightDir=()=>light;
+    Object.assign(uniformMap,apertureMap(scene));
     const v={u,uniformMap,spine,back:new MothBack(),bounds:new C.BoundingSphere(),
       matrix:new C.Matrix4(),next:a.clock,opacity:0,last:a.clock,rig:{},interval:.1};
     live.set(a.id,v);return v;

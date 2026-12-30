@@ -40,14 +40,24 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
     attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4,touchPoint:5,leafTilt:6}});
   const renderState=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
-  let forest=0;
+  let forest=0,covered=false,elapsed=1;
   function updateCover(state,surface,dt){
-    const p=state.scout||state;
-    const pos=scene.camera.positionCartographic;
-    const z=state.scout?p.altitude:surface+(state.body.lift||0)+1.46;
-    const covered=enabled&&uniforms.mageWindow.z>0&&Number.isFinite(z)&&forestCover(trunks,
-      {lon:pos.longitude/rad,lat:pos.latitude/rad,z:pos.height},{lon:p.lon,lat:p.lat,z});
-    forest=covered?Math.min(1,forest+dt*6):0;
+    const cam=scene.camera,pos=cam.positionCartographic,focus=uniforms.mageWindow;
+    elapsed+=dt;
+    if(!enabled||state.deck||focus.z<=0||!Number.isFinite(surface)){
+      covered=false;elapsed=1;forest=0;
+    }else if(elapsed>=.06){
+      elapsed=0;
+      const M=C.Matrix4,V=C.Cartesian3,proj=cam.frustum.projectionMatrix;
+      const inv=M.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(cam.positionWC),new M());
+      function axis(v,scale=1){
+        const a=M.multiplyByPointAsVector(inv,v,new V());
+        return [a.x*focus.w/scale,a.y*focus.w/scale,a.z*focus.w/scale];
+      }
+      covered=forestCover(trunks,{lon:pos.longitude/rad,lat:pos.latitude/rad,z:pos.height},
+        {forward:axis(cam.directionWC),right:axis(cam.rightWC,proj[0]),up:axis(cam.upWC,proj[5])},covered);
+    }
+    forest=covered?Math.min(1,forest+dt*7):Math.max(0,forest-dt*6);
     info.treeCover=forest;
   }
   const breeze=new C.Cartesian2(),branches=branchMotion();

@@ -1,3 +1,5 @@
+import {dorsal} from './voxelHull.js';
+import {pad,trim,climb} from './traversal.js';
 import {swimDepth,chest} from '../mage/wading.js';
 import {add,mul,cross,unit} from './geometry.js';
 import {cityDamage} from './damage.js';
@@ -48,6 +50,7 @@ export function courseVector(p,[x,y,z]){
 // The same bridge slabs, pavements and railings the renderer instances.
 // Keep overhead spans separate so the player can pass through an arch.
 export function streetMap(model){
+ const chart=dorsal(model);
  const cells=new Map(),{city}=model;
  const damage=cityDamage(model);
  const homes=city.blocks&&interiors(city.blocks,damage);
@@ -70,7 +73,7 @@ export function streetMap(model){
    }
  }
  function sample(x,z,feet=1150,radius=.43,clearance=3.7){
-   if(model.wild)return {height:model.floor(x,z)??Infinity,ceiling:Infinity};
+   if(chart)return chart.sample(x,z);
    if(x<3001||x>5599||abs(z)>1299)return {height:Infinity};
    const room=homes?.sample(x,z,feet,radius);
    if(room)return room;
@@ -106,7 +109,7 @@ export function streetMap(model){
    const bank=j=>river[11*(i+131*j)+2]*(1-f)+river[11*(i+1+131*j)+2]*f;
    return z<bank(0)||z>bank(42)||!!city.obstacle?.(x,y,z);
  }
- return {damage,sample,homes,riverBlocked,lanes:city.lanes};
+ return {chart,damage,sample,homes,riverBlocked,lanes:city.lanes};
 }
 
 export function passenger(offset=0){
@@ -116,9 +119,11 @@ export function passenger(offset=0){
 // The passenger remains bound to the local street frame during a dive.
 // Immersion changes gait, stroke and trim, never the longitude of support.
 export function deckImmersion(q,body,level,altitude,dt){
- const column=max(0,level-altitude,q.flood||0);
+ const column=max(0,level-altitude,q.flood||0,(q.lake??-Infinity)-q.y);
  q.waterColumn=column;
- const wet=swimDepth(column,q.submerged);
+ // Subtracting two kilometre-scale chart heights can round a surface
+ // swimmer a fraction below the chest threshold.
+ const wet=!q.wall&&!q.flank&&swimDepth(column+1e-7,q.submerged);
  q.submerged=wet;
  if(wet&&body.lift&&column>=body.lift+chest){
    body.lift=body.vy=0;body.ledge=null;body.autoJump=false;
@@ -139,11 +144,22 @@ export function strideOnDeck(map,q,body,input,dt){
  // Reuse the mage's jump, gravity, wall sliding and dodge solver on a
  // tangent chart. A changing altitude or roll can never create a fall.
  const place={lon:0,lat:0,travel:q.travel};
- const support=map.sample(q.x,q.z,q.y+body.lift);
+ const chart=map.chart;
+ if(chart){
+   const held=climb(chart,q,body,input,dt);
+   if(held!==undefined)return held;
+ }
+ const support=chart?pad(chart,q,q.x,q.z):map.sample(q.x,q.z,q.y+body.lift);
  if(support.broken&&support.height<q.y&&Number.isFinite(support.height)){
    body.lift+=q.y-support.height;q.y=support.height;
  }
  const probe=(u,v)=>{
+   if(chart){
+     const h=pad(chart,q,q.x+u*metre,q.z-v*metre);
+     if(!Number.isFinite(h.height))return {height:Infinity};
+     if(q.dive>.4&&h.height>q.y+.05)return {height:Infinity};
+     return {...h,water:h.water||(!q.lake&&!!q.submerged),grippable:!h.water};
+   }
    const h=map.sample(q.x+u*metre,q.z-v*metre,q.y+body.lift,body.ragdoll?.07:undefined);
    if(h.height<q.y-3&&!h.broken||h.height===Infinity)return {height:q.y+100};
    return {...h,water:!!q.submerged,grippable:!q.submerged,ceiling:body.ragdoll?h.ceiling:h.ceiling-1.4};
@@ -152,8 +168,9 @@ export function strideOnDeck(map,q,body,input,dt){
  // Deck probes are expressed relative to this frame's starting point.
  if(body.ledge){body.ledge.lon-=place.lon;body.ledge.lat-=place.lat}
  q.x+=place.lon*metre;q.z-=place.lat*metre;q.travel=place.travel;
- const next=map.sample(q.x,q.z,q.y+body.lift);
+ const next=chart?pad(chart,q,q.x,q.z):map.sample(q.x,q.z,q.y+body.lift);
  if(Number.isFinite(next.height))q.y=next.height;
+ if(chart)trim(chart,q,body,input,dt);
  return moved;
 }
 export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
