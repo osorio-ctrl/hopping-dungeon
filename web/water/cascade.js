@@ -89,7 +89,11 @@ void main(){
  vec4 hit=sceneEye(bent,bd);
  if(texture(thicknessMap,bent).r>.015&&(bd<=0.||bd>=1.||-hit.z/hit.w+mix(2.,.02,streetScale)>z))behind=texture(colorTexture,bent).rgb;
  float fresnel=.026+.84*pow(1.-normal.z,4.);
- vec3 liquid=coastTint(behind,thick*2.4,.66*smoothstep(.36,1.,fluid.g/d),.65*pow(light,58.),fresnel,coastLens(p*.015,seconds));
+ // A distant parcel must not shine like a nearby breaking wave.
+ float farView=smoothstep(900.,9500.,z);
+ float sparkle=mix(1.,.13,farView);
+ vec3 liquid=coastTint(behind,thick*2.4,.66*smoothstep(.36,1.,fluid.g/d)*sparkle,.65*pow(light,58.)*sparkle,fresnel,coastLens(p*.015,seconds));
+ liquid=mix(liquid,mix(behind,vec3(.36,.56,.62),.26),.67*farView);
  out_FragColor=vec4(mix(sceneColor.rgb,liquid,smoothstep(.006,.11,d)),sceneColor.a);
 }`;
 

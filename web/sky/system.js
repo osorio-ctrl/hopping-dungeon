@@ -1,3 +1,4 @@
+import {courseVector} from '../leviatham/footing.js';
 import {geo} from '../leviatham/battle.js';
 import {lensSource,focusSettings} from './lens.js';
 import {whaleLighting} from '../leviatham/shadow.js';
@@ -34,8 +35,12 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const transmission=new C.PostProcessStage({name:'HDTransmission',fragmentShader:transmissionSource,
     textureScale:mobile?.24:.29,uniforms:{...link(shared),...link(cloud)}});
   scene.localLights=localLights(C,scene);
+  // Sample the actual articulated centreline, including bank and pitch.
+  // The moving passenger chart differs from the migration trail.
+  const spinePoints=Array.from({length:7},()=>new V());
+  const receivers=Object.fromEntries(spinePoints.map((p,i)=>['caster'+i,()=>p]));
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:(mobile?'#define HD_LIGHT_MOBILE\n':'')+lightSource,
-    uniforms:{...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),caveAmbient:()=>scene.caves?.dark??0,waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
+    uniforms:{...receivers,...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),bubbleMap:()=>scene.bubbleMap||scene.context.defaultTexture,caveAmbient:()=>scene.caves?.dark??0,waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
     stages:[volume,transmission,composite],inputPreviousStageTexture:false}));
   const focalPlane=new D();
@@ -113,6 +118,13 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     const source=sourceLight(elevation,lunar,phase);
     D.fromElements(...apparent[source.moon?9:0].direction,source.power,shared.beam);
     whale.update(shared.beam);
+    const boss=scene.boss;
+    if(boss?.visible&&boss.spine&&boss.chart)for(let i=0;i<spinePoints.length;i++){
+      const k=12+i*12*16,p=spinePoints[i];
+      V.fromArray(courseVector(boss.pose,boss.spine.subarray(k,k+3)),0,p);
+      C.Matrix4.multiplyByPoint(boss.chart,p,p);
+      V.multiplyByScalar(p,.001,p);
+    }
     info.source=source;
     const colors=[shared.upperTint,shared.horizonTint,shared.towardTint,shared.awayTint,shared.litTint,shared.shadeTint,shared.rimTint];
     for(let i=0;i<colors.length;i++)V.fromArray(p.tint[i],0,colors[i]);

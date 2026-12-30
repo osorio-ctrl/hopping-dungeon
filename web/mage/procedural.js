@@ -192,7 +192,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      solved[j].set(joint);
    }
  }
- let prior,transition,changeTime=1;
+ let prior,transition,changeTime=1,transitionTime=.19;
  const last=m.map(x=>x.slice()),from=m.map(x=>x.slice());
  return function step(action,phase,dt,focus,facing,base,sample,air,cast,body){
    time+=dt;
@@ -225,6 +225,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    if(state!==prior){
      if(prior&&(cloth||cast||prior==='magic'||prior==='Charge'||state==='Charge')){
        transition=true;changeTime=0;
+       transitionTime=state==='air'?.115:state==='Swim'||prior==='Swim'?.38:.19;
        last.forEach((p,i)=>from[i].set(p));
      }else transition=false;
      prior=state;
@@ -240,7 +241,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    }
    if(transition){
      changeTime+=dt;
-     const f=clamp(changeTime/(state==='air'?.115:.19),0,1);
+     const f=clamp(changeTime/transitionTime,0,1);
      for(const i of [1,2,3,4,7,8,9,10,11,12,13,19,20,21,22,23,24,25]){
        blend(m[i],from[i],1-f*f*(3-2*f));
      }

@@ -115,7 +115,8 @@ export function passenger(offset=0){
 // The passenger remains bound to the local street frame during a dive.
 // Immersion changes gait, stroke and trim, never the longitude of support.
 export function deckImmersion(q,body,level,altitude,dt){
- const column=max(level-altitude,q.flood||0);
+ const column=max(0,level-altitude,q.flood||0);
+ q.waterColumn=column;
  const wet=swimDepth(column,q.submerged);
  q.submerged=wet;
  if(wet&&body.lift&&column>=body.lift+chest){

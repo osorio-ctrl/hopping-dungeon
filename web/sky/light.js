@@ -9,6 +9,19 @@ import {common} from './volume.js';
 export const lightSource=common+whaleLight+`
 uniform sampler2D colorTexture;
 uniform float diveDepth,caveAmbient;
+uniform vec3 caster0,caster1,caster2,caster3,caster4,caster5,caster6;
+float segmentDistance(vec3 p,vec3 a,vec3 b){
+ vec3 v=b-a,d=p-a;
+ d-=v*clamp(dot(d,v)/max(dot(v,v),.00001),0.,1.);
+ return dot(d,d);
+}
+float externalReceiver(vec3 p){
+ float d=min(segmentDistance(p,caster0,caster1),segmentDistance(p,caster1,caster2));
+ d=min(d,segmentDistance(p,caster2,caster3));
+ d=min(d,segmentDistance(p,caster3,caster4));
+ float tail=min(segmentDistance(p,caster4,caster5),segmentDistance(p,caster5,caster6));
+ return smoothstep(5.76,8.41,d)*smoothstep(2.56,4.,tail);
+}
 uniform vec2 waterSlope;
 uniform float deepView;
 uniform float magicLight;
@@ -154,7 +167,10 @@ ${divePass}
       vec3 surface=skyEye+hit;
       // Exclude high-altitude flybys: the kilometre-scale map is too
       // coarse to use for contact shadows on a moving street.
-      if(length(surface*scaleEarth)-radius<10.)col*=1.-whaleShade(surface);
+      if(length(surface*scaleEarth)-radius<10.){
+        float receiver=externalReceiver(surface);
+        if(receiver>0.)col*=1.-receiver*whaleShade(surface);
+      }
     }
     vec3 baseColor=col;
     float day=smoothstep(-.16,.14,elevation);

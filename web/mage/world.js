@@ -1,3 +1,4 @@
+import {swimBearing} from './aquatic.js';
 import {errantGeometry} from './caster.js';
 import {batchMageJoints} from './joints.js';
 import {swivel} from './attention.js';
@@ -112,9 +113,10 @@ export function mage(C,scene,query,widget,inLake){
     const {lon,lat,range,heading,travel}=state,free=state.scout||state.free||state.map;
     if(!actor||failed)return false;
     const water=!!state.body.swimming;
-    const body=range<=playRange&&!free&&!menu.value?state.body:null;
+    const ridingWet=water&&!!state.deck;
+    const body=ridingWet||range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
-    const action=(water&&menu.value==='Idle'?'Swim':menu.value)||motion;
+    const action=ridingWet?'Swim':(water&&menu.value==='Idle'?'Swim':menu.value)||motion;
     const base=surface+(body?.lift??0);
     const immersion=body?.immersionBlend??(water&&action==='Swim'?1:0);
     const height=base+.025-.805*immersion;
@@ -144,7 +146,12 @@ export function mage(C,scene,query,widget,inLake){
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;
     const target=tool?.id==='bow'&&tool.aim>0&&(tool.down||tool.fire)?tool.aimBearing:state.steering??travel??bearing;
-    bearing=body?.ledge?.dir??body?.ragdoll?.dir??swivel(bearing,Number.isFinite(target)?target:heading,dt,11);
+    const aim=Number.isFinite(target)?target:heading;
+    if(body&&water)bearing=swimBearing(bearing,aim,body,dt);
+    else{
+      if(body)body.turnRate=0;
+      bearing=body?.ledge?.dir??body?.ragdoll?.dir??swivel(bearing,aim,dt,11);
+    }
     const facing=rotationForTravel(bearing,heading,action);
     state.bearing=bearing;
     if(tool){

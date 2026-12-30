@@ -1,5 +1,5 @@
 import {sandContacts} from './magic/sand.js';
-import {footing} from './mage/wading.js';
+import {footing,bedFooting,plantFeet,pushOff,swimOrigin,chest} from './mage/wading.js';
 import {caveWorld,destination as caveDestination} from './caves/world.js';
 import {restraint} from './fauna/contact.js';
 import {playTools} from './mage/play-tools.js';
@@ -302,6 +302,7 @@ async function boot(){
     if((base<.2||lake)&&!(field.cell(pos).heat<-.1)){
       const column=scene.waterDepth(pos,lake);
       Object.assign(pad,footing(base,column,state.body.swimming&&(lake||state.body.charted)));
+      if(state.body.onBed)return bedFooting(pad,bed.passage(pos,-state.body.depth+.38,.41));
       if(check&&pad.water&&state.body.swimming&&state.body.depth>.5){
         const z=-state.body.depth,rock=bed.passage(pos,z,.41);
         if((!rock.cave&&caves.net?.marine&&column<-z+1.28)||rock.floor>z-1.28||rock.ceiling<z+1.48)pad.ceiling=pad.height;
@@ -323,7 +324,7 @@ async function boot(){
   },storage);
   const sand=sandContacts(scene,field,shore,flora,ground,scree,lakes,runoff);
   const flight=freeCamera(C,camera,state,axis,()=>{
-    stopControls();if(!state.body.swimming)state.body=locomotion();
+    stopControls();if(!state.body.swimming&&!state.body.onBed)state.body=locomotion();
   },dome.ui);
   $('spin').onclick=()=>{dome.ui.cancel();setSpin(!rotating);};
   $('meadow').onclick=()=>{
@@ -399,7 +400,7 @@ async function boot(){
       if(!Number.isFinite(floor))return false;
       const lat=state.lat+y/111195,lon=state.lon+x/(111195*Math.max(.001,Math.cos(state.lat*rad)));
       const h=floor+lift+z;
-      if(state.body.swimming){
+      if(state.body.swimming||state.body.onBed){
         const rock=bed.passage({lon,lat},h,r);
         return rock.floor>h-r||rock.ceiling<h+r;
       }
@@ -765,9 +766,12 @@ async function boot(){
         return moved;
       }
       const hold=restraint(state,dt);
+      const launch=state.body.onBed&&(input.jump||input.rise||keys.has(' '))&&mobility(state)*hold>0;
+      if(launch)pushOff(state.body);
+      const walkingBed=state.body.onBed;
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
-      const moved=advance(state.body,state,{...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),jump:state.body.swimming?input.dodge:input.jump,direction,strength,remaining,
-        run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace*hold},dt,support);
+      const moved=advance(state.body,state,{...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),jump:!launch&&(state.body.swimming?input.dodge:input.jump),direction,strength,remaining,
+        run:!walkingBed&&(input.run||keys.has('shift')),mobility:mobility(state),factor:terrainState.speed*1.48*pace*hold*(walkingBed?.62:1)},dt,support);
       const body=state.body;
       body.charted=shore.info.active;
       if(aiming&&!body.ledge&&!body.ragdoll)state.travel=state.tool.aimBearing;
@@ -778,9 +782,24 @@ async function boot(){
       if(dive)body.holdDepth=(body.depth||0)>1.5;
       if((body.depth||0)<.6)body.holdDepth=false;
       if(entering&&body.swimming&&body.sink>.1)terrainState.simulation.displace(state,.075,body.sink);
+      if(walkingBed){
+        const supportHere=support(state.lon,state.lat,false);
+        if(supportHere.column>=chest&&!supportHere.pond){
+          if(body.lift>.02||body.autoJump)pushOff(body);
+          else{
+            body.depth=supportHere.column;
+            body.immersionBlend*=Math.exp(-dt*8);
+            if(walking&&(!moved||remaining<=body.speed*dt+.05))walking=null;
+            return moved;
+          }
+        }else{body.onBed=false;body.depth=body.immersionBlend=0}
+      }
       const waterDepth=body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0;
       const rock=bed.passage(state,-(body.depth||0),.41);
-      buoyancy(body,dive,rock.cave?-rock.floor:Math.min(waterDepth,-rock.floor),dt,input.run||keys.has('shift'));
+      const column=rock.cave?-rock.floor:Math.min(waterDepth,-rock.floor);
+      buoyancy(body,dive,column,dt,input.run||keys.has('shift'));
+      if(body.swimming&&!terrainState.simulation.water.at(state)&&!lakes.contains(state.lon,state.lat))
+        plantFeet(body,column,rock.ceiling,dive,dt);
       if(body.swimming&&body.depth<1.52-rock.ceiling){
         body.depth=1.52-rock.ceiling;body.sink=Math.max(0,body.sink);
       }
@@ -885,7 +904,7 @@ async function boot(){
     const landError=(mobile?10:9)-(mobile?6:5.5)*clamp((range-30000)/120000,0,1);
     // The zoom is relative to the moving bridge, not the Earth below it.
     const earthRange=state.deck?Math.max(900,Math.abs(camera.positionCartographic.height-floor)):range;
-    const blueWater=state.body.swimming&&!state.deck&&!state.map&&!state.free&&!state.scout&&h<.2&&range<130&&shore.shoreDistance(observer)>225;
+    const blueWater=(state.body.swimming||state.body.onBed)&&!state.deck&&!state.map&&!state.free&&!state.scout&&h<.2&&range<130&&shore.shoreDistance(observer)>225;
     // Below the waves the globe shader discards the entire ocean surface.
     // Keep the height tiles resident without refining that invisible skin.
     const deepWater=blueWater&&state.body.depth>12;
@@ -903,14 +922,14 @@ async function boot(){
     camera.frustum.near=range<3000?.10:1;
     if(!state.scout&&!state.free&&!state.deck){
       const supportHere=state.map?null:support(lon,lat,false,surface);
-      const supportHeight=state.map?floor:supportHere.height+((supportHere.level??supportHere.height)-supportHere.height)*(state.body.immersionBlend||0);
+      const supportHeight=state.map?floor:supportHere.height;
       if(!state.map){
         if(diveStart&&state.body.swimming&&readyAt(lon,lat,range,t)){
           const inlet=caves.net?.marine&&caves.locate(state,0);
           state.body.depth=Math.max(0,inlet?-inlet.height-1.7:scene.waterDepth(state,lakes.contains(lon,lat))-6);
           state.body.holdDepth=true;diveStart=false;rig={};$('action').value='';
         }
-        state.walkZ=supportHeight+(state.body.swimming&&!supportHere.pond?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)-(state.body.depth||0)+(state.body.swimming&&water.height?0:state.body.bob||0);
+        state.walkZ=swimOrigin(supportHere,state.body)+(state.body.swimming&&!supportHere.pond?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)+(state.body.swimming&&water.height?0:state.body.bob||0);
       }
       const submerged=clamp((state.body.depth||0)*.65,0,1);
       const trim=(state.body.immersionBlend||0)*(.59*(state.tool?.aim||0)+1.18*submerged*(1-.42*(state.tool?.aim||0)));
@@ -921,7 +940,7 @@ async function boot(){
       if(range<=3000){
         C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,0),C.Ellipsoid.WGS84,frame);
         const inside=cavern(lon,lat);
-        const depth=!state.map&&state.body.swimming?state.body.depth||0:0;
+        const depth=!state.map&&(state.body.swimming||state.body.onBed)?state.body.depth||0:0;
         const zoomRange=state.follow?.range??range;
         const divePitch=swimPitch(pitch,zoomRange,depth);
         const lookPitch=Math.min(divePitch,state.follow?.lookPitch??divePitch);
@@ -956,7 +975,7 @@ async function boot(){
     let eyeDepth=0,inPool=false,probe;
     const geo=camera.positionCartographic;
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
-    if(state.deck)eyeDepth=immersion(geo.height,0,scene.diveDepth);
+    if(state.deck)eyeDepth=immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
     else if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
     else if((state.free||playing)&&geo.height<floor+3+Math.max(0,boss.crest)){
       const pool=runoff().at(sampleEye);

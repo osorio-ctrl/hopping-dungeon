@@ -1,5 +1,6 @@
 import {underwater} from './underwater.js';
-export const diveFunctions=underwater+`// Trace an underwater sightline through a moving water/air interface.
+export const diveFunctions=underwater+`uniform sampler2D bubbleMap;
+// Trace an underwater sightline through a moving water/air interface.
 // Use exactly the same ephemeris, lunar texture and premultiplied cloud
 // buffer as the dry camera. Reproject the refracted direction into vapor.
 vec3 outsideSea(vec3 rd,vec3 up,float sun,float phase){
@@ -101,6 +102,15 @@ export const divePass=`  if(diveDepth>.001){
     float rnd=fract(52.982*fract(dot(cell,vec2(.06711,.00584))));
     float fleck=1.-smoothstep(.008,.055,length(fract(drift)-vec2(rnd,fract(rnd*13.))));
     c+=vec3(.21,.41,.42)*fleck*smoothstep(.81,.96,rnd)*energy;
+    vec4 air=texture(bubbleMap,uv);
+    float front=64.*(air.r+air.g/255.);
+    float solid=distanceEye>99999.?1.e6:-q.z/q.w;
+    if(air.a>0.&&front<64.&&front<solid){
+      float d=front/max(.01,-(czm_viewRotation*ray).z);
+      float coverage=air.a*exp(-.026*d)*(1.-smoothstep(42.,62.,d));
+      vec3 shell=mix(vec3(.24,.67,.86),vec3(.94,1.,1.),air.b);
+      c=mix(c,shell*(.32+.68*energy),coverage);
+    }
     out_FragColor=vec4(c,1.);return;
   }
 `;

@@ -29,12 +29,65 @@ void main(){
   }
   out_FragColor=vec4(col,alpha*state.x);
 }`;
+// The underwater pass replaces pixels with open-water scattering. Store
+// bubble depth separately from opaque terrain so it can composite them
+// at their own distance, without writing a false solid surface.
+const airVS=`
+in vec4 center;
+in vec3 detail;
+uniform mat4 eyeFrame,clipFrame;
+uniform float screenHeight;
+out vec3 bubble;
+void main(){
+ vec4 eye=eyeFrame*vec4(center.xyz,1.);
+ gl_Position=clipFrame*eye;
+ gl_PointSize=clamp(screenHeight*clipFrame[1][1]*center.w/max(.12,-eye.z),1.,145.);
+ bubble=vec3(-eye.z,center.w,detail.x);
+}`;
+const airFS=`
+in vec3 bubble;
+void main(){
+ vec2 p=gl_PointCoord*2.-1.;
+ float r=dot(p,p);
+ if(r>=1.)discard;
+ float z=sqrt(1.-r);
+ float distanceZ=bubble.x-bubble.y*z;
+ if(distanceZ<=.06||distanceZ>=64.)discard;
+ float fres=pow(1.-z,2.);
+ float gleam=pow(max(0.,dot(vec3(p,z),vec3(-.48,-.6,.64))),22.);
+ float depth=distanceZ/64.;
+ float f=fract(depth*255.);
+ gl_FragDepth=depth;
+ out_FragColor=vec4(depth-f/255.,f,fres+gleam,(.14+.84*fres+gleam)*bubble.z);
+}`;
 export function drawAir(C,scene,pool,mobile){
   const data=new Float32Array((mobile?430:850)*7),context=scene.context;
-  let cmd,active=false;
+  let cmd,active=false,air,target,width,height;
+  let eyeFrame;
+  function submerged(n){
+    if(!air){
+      eyeFrame=new C.Matrix4();
+      const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:airVS,fragmentShaderSource:airFS,
+        attributeLocations:{center:0,detail:1}});
+      air=new C.DrawCommand({vertexArray:cmd.vertexArray,shaderProgram,primitiveType:C.PrimitiveType.POINTS,
+        uniformMap:{eyeFrame:()=>eyeFrame,clipFrame:()=>scene.camera.frustum.projectionMatrix,screenHeight:()=>height}});
+    }
+    const w=context.drawingBufferWidth,h=context.drawingBufferHeight;
+    if(w!==width||h!==height){
+      target?.destroy();width=w;height=h;
+      const color=new C.Texture({context,width,height,sampler:C.Sampler.NEAREST});
+      const depthRenderbuffer=new C.Renderbuffer({context,width,height,format:C.RenderbufferFormat.DEPTH_COMPONENT16});
+      air.framebuffer=target=new C.Framebuffer({context,colorTextures:[color],depthRenderbuffer});
+      air.renderState=C.RenderState.fromCache({viewport:new C.BoundingRectangle(0,0,w,h),depthTest:{enabled:true},depthMask:true});
+    }
+    C.Matrix4.multiply(scene.camera.viewMatrix,cmd.modelMatrix,eyeFrame);
+    new C.ClearCommand({framebuffer:target,color:C.Color.TRANSPARENT,depth:1}).execute(context);
+    air.count=n;air.execute(context);scene.bubbleMap=target.getColorTexture(0);
+  }
   scene.primitives.add({update(f){if(active&&f.passes.render)f.commandList.push(cmd)},
-    isDestroyed:()=>false,destroy(){cmd?.vertexArray.destroy();cmd?.shaderProgram.destroy()}});
+    isDestroyed:()=>false,destroy(){scene.bubbleMap=null;target?.destroy();air?.shaderProgram.destroy();cmd?.vertexArray.destroy();cmd?.shaderProgram.destroy()}});
   return function update(close){
+    scene.bubbleMap=null;
     active=close&&pool.particles.length>0;
     if(!active)return;
     if(!cmd){
@@ -59,5 +112,8 @@ export function drawAir(C,scene,pool,mobile){
     if(!i){active=false;return}
     cmd.vertexArray.getAttribute(0).vertexBuffer.copyFromArrayView(data.subarray(0,i));
     cmd.count=i/7;
+    if(scene.diveDepth>.001&&scene.waterEffects?.immersion!==false){
+      active=false;submerged(cmd.count);
+    }
   };
 }

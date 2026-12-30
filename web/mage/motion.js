@@ -86,6 +86,14 @@ export function advance(body,place,input,dt,sample){
     if(speed>.001)direction=Math.atan2(v.x,v.y);
     if(v.age>1.7)body.entry=null;
   }else if(!water||burst)body.entry=null;
+  // Thrust redirects existing momentum over a short arc. Retain the
+  // original entry impulse and let a deliberate boost override steering.
+  if(water&&!body.entry&&!burst&&body.speed>.05&&strength>.01){
+    const old=body.direction??direction;
+    const error=Math.atan2(Math.sin(direction-old),Math.cos(direction-old));
+    direction=old+clamp(error,-4.15*dt,4.15*dt);
+    speed*=1-.37*Math.min(1,Math.abs(error)/Math.PI);
+  }
   body.direction=direction;
   const length=Math.min(speed*dt,input.remaining??Infinity);
   // A blocked step has zero horizontal speed. Keep looking for the lip

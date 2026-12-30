@@ -138,7 +138,12 @@ vec4 spiritColor(){
    vec3 normal=cross(dFdx(eyeVector),dFdy(eyeVector));
    float facing=abs(dot(normal,eyeVector))*inversesqrt(max(1.e-22,dot(normal,normal)*dot(eyeVector,eyeVector)));
    float edge=1.-clamp(facing,0.,1.);
-   return ghostSurface(col,edge*edge,ghostPhase,ghostDive);
+   vec4 shell=ghostSurface(col,edge*edge,ghostPhase,ghostDive);
+   // The far school uses enlarged silhouettes. Fade premultiplied
+   // emission together with opacity before the atmospheric light pass.
+   float farSchool=smoothstep(900.,8700.,length(eyeVector));
+   shell.rgb*=1.-.38*farSchool;
+   return shell*(1.-.52*farSchool);
  }
  if(dotSize>1.){
    float r=length(gl_PointCoord-.5);

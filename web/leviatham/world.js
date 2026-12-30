@@ -475,7 +475,8 @@ export function worldBoss(C,scene,water,env){
        if(Math.abs(level)>=.2)boss.crest=level;
        if(rider){
          const [a,b,d]=streetFrame(spine,rider.x,rider.y,rider.z).pos;
-         rider.seaLevel=cmd.gardens.flow.seaAt(a*course.w+b*course.z,d)[0];
+         // A simulated trough cannot remove the underlying globe ocean.
+         rider.seaLevel=Math.max(0,cmd.gardens.flow.seaAt(a*course.w+b*course.z,d)[0]);
        }
      }
      station=along+7000;

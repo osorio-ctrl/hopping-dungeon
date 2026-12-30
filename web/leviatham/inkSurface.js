@@ -1,7 +1,7 @@
 import {visibleDrops,vertex,splat,bilateral,compose} from '../water/cascade.js';
 export {visibleDrops} from '../water/cascade.js';
 const lens=compose(`
-float readSceneDepth(highp sampler2D source,vec2 uv){return czm_unpackDepth(texture(source,uv));}
+float readSceneDepth(highp sampler2D source,vec2 uv){return texture(source,uv).r;}
 vec4 sceneEye(vec2 uv,float depth){return czm_windowToEyeCoordinates(uv*czm_viewport.zw,depth);}
 `);
 export function inkSurface(C,scene){
