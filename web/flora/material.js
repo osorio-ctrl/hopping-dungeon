@@ -1,3 +1,4 @@
+import {apertureHeader} from '../mage/visibility.js';
 import {brushingSource} from './contact.js';
 import {optics} from './optics.js';
 import {plants} from '../magic/surface.js';
@@ -12,6 +13,7 @@ in vec4 spray;
 uniform sampler2D localMap;
 ${plants}
 uniform vec2 airShift;
+uniform vec2 airWind;
 ${brushingSource}
 uniform float baseAltitude;
 uniform vec3 focus;
@@ -38,18 +40,25 @@ void main(){
   if(fallen)p.xz=vec2(p.z,-p.x+.05+p.z*traits.w);
   mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
   p.xy=turn*p.xy;
-  float phase=angle*2.+seconds*1.83;
+  float phase=angle*1.27+seconds*2.38;
   if(!fallen&&!grove&&!detached){
     vec2 uv=.5+(root.xy-focus.xy+airShift)/${(side*spacing).toFixed(1)};
     vec2 wind=(textureLod(localMap,uv,0.).rg*255.-128.)/3.;
-    vec2 direction=wind/max(1.,length(wind));
-    float speed=min(length(wind)*.095,1.);
-    float gust=.72+.28*sin(phase+3.*p.z);
-    float flex=mix(.18,.04,smoothstep(1.,5.,size));
-    p.xy+=direction*speed*gust*flex*p.z*p.z;
+    // Keep the roots still. A moving gust crosses neighbouring crowns.
+    // Use the unquantized observation for breezes below one texture step.
+    wind=mix(wind,airWind,.32*(1.-smoothstep(.15,.8,length(wind))));
+    float magnitude=length(wind);
+    vec2 direction=wind/max(.06,magnitude);
+    float speed=sqrt(min(1.,magnitude*.16));
+    phase-=dot(root.xy-focus.xy,direction)*.61;
+    float gust=.54+.54*sin(phase+1.5*p.z)+.19*sin(phase*1.81+.9*p.z);
+    float flex=mix(.35,.109,smoothstep(1.,5.,size));
+    vec2 side=vec2(-direction.y,direction.x);
+    p.xy+=speed*flex*p.z*p.z*(direction*gust+side*(.28*cos(phase*.81)));
     if(part>.5){
-      float flutter=speed*sin(phase*2.1+dot(p.xy,vec2(19.,13.)));
-      p.z+=flutter*.009;
+      float flutter=speed*sin(phase*2.34+dot(p.xy,vec2(10.,7.)));
+      p.xy+=side*flutter*.024*max(0.,p.z);
+      p.z+=flutter*.017*max(0.,p.z);
       if(part>2.){
         float age=fract(seconds*.195+part*.031+angle);
         p.xy+=direction*age*5.*speed*min(10./size,1.)+vec2(sin(age*18.),cos(age*21.))*.025;
@@ -88,6 +97,7 @@ void main(){
   gl_Position=czm_projection*ec;
 }`;
 export const fragmentShaderSource=`
+${apertureHeader}
 in vec3 leafColor;
 in vec3 facet;
 in vec3 woodPoint;
@@ -99,5 +109,6 @@ void main(){
   float scattered=facet.y*max(-sun,0.)*${optics.scatter}+facet.z*.43;
   vec3 ambient=vec3(.55,.61,.67)+.24*facet.x;
   vec3 col=leafColor*(ambient+vec3(1.,.93,.71)*(.53*diffuse+scattered));
+  if(hdForeground(mageWindow))discard;
   out_FragColor=vec4(col,1.);
 }`;

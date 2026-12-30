@@ -1,4 +1,5 @@
 import {bedUniforms,bedCut,bedCuts} from '../fauna/den-view.js';
+import {plantReef} from './kelp.js';
 import {seed} from '../world.js';
 import {distance,shift} from '../fauna/ecology.js';
 import {depthAt} from './depth.js';
@@ -30,12 +31,16 @@ export function reefAt(data,p,lake=false,shore){
 const vs=`
 in vec3 bedPosition;
 in vec3 plant;
+uniform vec2 bedOffset;
 uniform float seconds;
 out vec3 local;
 out vec3 leaf;
 void main(){
   vec3 p=bedPosition;
-  p.xy+=plant.x*plant.x*vec2(.19*sin(seconds*1.1+p.x*.4+p.y*.29),.12*cos(seconds+p.y*.3));
+  if(plant.y>0.){
+    vec2 q=(p.xy+bedOffset)*.00153398079;
+    p.xy+=plant.x*plant.x*vec2(.21*sin(seconds*1.1+q.x*158.+q.y*91.),.13*cos(seconds+q.y*120.));
+  }
   local=p;leaf=plant;
   gl_Position=czm_modelViewProjection*vec4(p,1.);
 }`;
@@ -57,7 +62,10 @@ void main(){
   float slope=1.-abs(n.z);
   vec3 sand=vec3(.69,.61,.44)*(.88+.10*grit+.08*ripple);
   vec3 col=mix(sand,vec3(.19,.31,.24)*(.76+.38*grit),smoothstep(.035,.19,slope));
-  if(leaf.y>0.)col=mix(vec3(.022,.115,.085),mix(vec3(.16,.55,.25),vec3(.49,.58,.13),leaf.z),.22+.78*leaf.x);
+  if(leaf.y>0.){
+    vec3 tip=mix(vec3(.09,.66,.42),vec3(.64,.71,.12),clamp(leaf.z,0.,1.));
+    col=mix(vec3(.02,.14,.12),tip,.28+.72*leaf.x)*(.77+.32*n.z+.16*n.x-.09*n.y);
+  }
   vec2 q=p+.5*vec2(drift,cos(.72*p.y-.42*p.x+.37*seconds));
   float wave=sin(dot(q,vec2(1.7,.41))+.67*seconds)+cos(dot(q,vec2(-.58,1.92))-.53*seconds)
     +.66*sin(dot(q,vec2(1.24,-1.71))+.47*seconds);
@@ -74,7 +82,7 @@ export function seabed(C,scene,data,mobile,shore){
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource:vs,fragmentShaderSource:fs,
     attributeLocations:{bedPosition:0,plant:1}});
   const offset=new C.Cartesian2();
-  let coastFrame,anchor,cmd,clock=0,active=false,destroyed=false,level,lakeHere,items=[];
+  let coastFrame,anchor,cmd,clock=0,active=false,destroyed=false,level,lakeHere,count=0;
   function rebuild(p,h,lake){
     const cy=Math.round(p.lat*111195/12)*12,lat=cy/111195;
     const scale=Math.max(.0001,Math.cos(lat*Math.PI/180))*111195,cx=Math.round(p.lon*scale/12)*12;
@@ -91,23 +99,7 @@ export function seabed(C,scene,data,mobile,shore){
         indices.push(k,k+1,a,a,k+1,a+1);
       }
     }
-    // Segmented ribbons of eelgrass and tall kelp in separate colonies.
-    for(let x=-15;x<=15;x++)for(let y=-15;y<=15;y++){
-      const i=cx/4+x,j=cy/4+y;
-      const site=floor(4*x,4*y);
-      if(seed(i,j,5)>.39||site< -48||site> -1.5)continue;
-      const tall=site< -5&&seed(i,j,4)<.17;
-      for(let m=0;m<(mobile?6:12);m++){
-        const a=x*4+seed(i,j,311+m)*3-1.5,b=y*4+seed(i,j,91+m)*3-1.5;
-        const z=floor(a,b)-.12,angle=seed(i,j,53+m)*6.283,shade=seed(i,j,77+m);
-        const size=(tall?3.7:1.22)*(.5+shade*.65);
-        for(let n=0;n<=3;n++){
-          const f=n/3,w=(tall?.14:.047)*(1-.91*f),k=verts.length/6;
-          for(const sign of [-1,1])verts.push(a+w*Math.cos(angle)*sign+f*f*.23,b+w*Math.sin(angle)*sign,z+size*f,f,1,shade);
-          if(n)indices.push(k-2,k-1,k,k,k-1,k+1);
-        }
-      }
-    }
+    count=plantReef(verts,indices,anchor,reefAt(data,anchor,lake,shore),step,half,mobile);
     const vertexBuffer=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,typedArray:new Float32Array(verts)});
     const indexBuffer=C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,typedArray:new Uint32Array(indices),indexDatatype:C.IndexDatatype.UNSIGNED_INT});
     const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[0,1].map(index=>({index,vertexBuffer,
@@ -119,14 +111,14 @@ export function seabed(C,scene,data,mobile,shore){
       boundingVolume:C.BoundingSphere.transform(bounds,frame),
       renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}}),
       uniformMap:{...bedCuts(C,scene,frame),seconds:()=>clock,bedOffset:()=>offset}});
-    coastFrame=shore.coastFrame;items=reefAt(data,anchor,lake,shore);
+    coastFrame=shore.coastFrame;
   }
   scene.primitives.add({update(f){if(active&&cmd&&f.passes.render)f.commandList.push(cmd);},
     isDestroyed:()=>destroyed,destroy(){destroyed=true;cmd?.vertexArray.destroy();shader.destroy();}});
   function tick(p,h,depth,t,lake,visible=false){
     active=visible||depth>.001;clock=t*.001;
     if(active&&(!anchor||distance(anchor,p)>18||Math.abs(h-level)>.35||lakeHere!==lake||coastFrame!==shore.coastFrame))rebuild(p,h,lake);
-    scene.reef=active?items:null;
+    scene.reefCount=active?count:0;
   }
-  return {tick,get active(){return active},get count(){return items.length}};
+  return {tick,get active(){return active},get count(){return count}};
 }

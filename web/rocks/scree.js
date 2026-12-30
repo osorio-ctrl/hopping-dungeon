@@ -1,3 +1,4 @@
+import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {corners,faces,quad} from '../blocks.js';
 import {harvestLog,splinters} from '../combat/harvest.js';
 import {stoneBody,moveStone,rockFloor,shove} from './dynamics.js';
@@ -29,6 +30,7 @@ void main(){
   gl_Position=czm_projection*eye;
 }`;
 const fragmentShaderSource=`
+${apertureHeader}
 
 ${shadeHeader}
 ${shadeSource}
@@ -58,6 +60,7 @@ void main(){
       c+=fireLight(sp)*(.28+c*.43+wet*.16);
     }
   }
+  if(hdForeground(mageWindow))discard;
   out_FragColor=vec4(c*groundShadow(rock),1.);
 }`;
 
@@ -225,7 +228,7 @@ export function rubble(C,scene,inLake,field,ground){
           strideInBytes:32,offsetInBytes:(index-1)*16,instanceDivisor:1}))]});
       const command=new C.DrawCommand({vertexArray,shaderProgram:shader,renderState:state,pass:C.Pass.OPAQUE,
         primitiveType:C.PrimitiveType.TRIANGLES,count:mesh.length/3,instanceCount:0,
-        uniformMap:{...shadeMap(u),...lightUniforms(u),spellMap:()=>u.spellMap,spellEye:()=>u.spellEye,spellEast:()=>u.spellEast,spellNorth:()=>u.spellNorth,
+        uniformMap:{...apertureMap(scene),...shadeMap(u),...lightUniforms(u),spellMap:()=>u.spellMap,spellEye:()=>u.spellEye,spellEast:()=>u.spellEast,spellNorth:()=>u.spellNorth,
           sunWorld:()=>u.sunWorld,detailPhase:()=>u.detailPhase}});
       return {mesh:full[index%full.length],command,instances,magic:new Float32Array(272*8),extra:0};
     });

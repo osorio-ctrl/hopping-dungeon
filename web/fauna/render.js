@@ -2,7 +2,6 @@ import {growth} from './nursery.js';
 import {cutGLSL,cutSheet,bindWildlife} from '../combat/skin.js';
 import {atlas,coatIndex,coatCount} from './coats.js';
 import {visibleGroups,wildlifeLimit,colonyLimit} from '../anywater/depth.js';
-import {reefModels} from '../anywater/bed.js';
 import {bytes} from '../assets.js';
 import {bones,decode,pose} from './rig.js';
 import {airborne,wingTips} from './wing-wind.js';
@@ -162,26 +161,25 @@ export function renderer(C,scene,mobile,info){
     const eye=scene.camera.positionWC,dir=scene.camera.directionWC;
     const cutoff=Math.cos(Math.min(1.55,scene.camera.frustum.fov*.59+.16));
     let pending=0;
-    const garden=[];
     const reduced=scene.seaDetailReduction||0;
-    for(const a of scene.reef?[...actors,...scene.reef]:actors){
-      const s=a.fixed?{id:a.kind,body:'fixed',size:reefModels[a.kind],water:true}:species[a.kind],d=distance(a,observer);
-      const max=a.fixed?49-reduced*7:s.small?35:278;
+    for(const a of actors){
+      const s=species[a.kind],d=distance(a,observer);
+      const max=s.small?35:278;
       if(d>max+48)continue;
       const model=cache.get(s.id);
       if(!model&&!loads.has(s.id))queue.set(s.id,Math.min(d,queue.get(s.id)??Infinity));
       if(!model&&d<(s.small?max:85))pending++;
       if(!model||d>max)continue;
       model.used=t;
-      const g=a.fixed?{h:floor,water:true}:ground(a);
+      const g=ground(a);
       if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&!s.shore&&s.id!=='walrus')continue;
-      const size=a.fixed?s.size*(.63+.91*a.variation):displaySize(s,model.height)*growth(a,utc)*
+      const size=displaySize(s,model.height)*growth(a,utc)*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
       a.dry=!!(s.body==='bird'?a.dry:s.id==='walrus'||s.shore)&&!g.water&&!a.ragdoll;
       const alt=a.alt;
       const rooted=!a.ragdoll&&(s.bottom&&!(s.id==='dancer'&&a.action==='huida')||s.body==='star'||s.id==='common-octopus'&&a.action!=='huida'&&a.alt< -g.depth+.5);
       // The crab stays on the lower floor even when the roof becomes walkable.
-      const height=(s.body==='bird'||a.nestling)&&!a.ragdoll&&!a.afloat&&Number.isFinite(a.flyZ)?Math.max(g.h,a.flyZ):a.den?a.den.base-a.den.unit*a.den.layers:g.h+(s.body==='bird'&&!a.ragdoll?a.dry?0:a.afloat&&g.water?-size*(model.rig.joints[0].z-.027):alt:a.dry?a.perched?a.alt:0:a.fixed?alt-.105:rooted?-(g.depth||0):s.water?
+      const height=(s.body==='bird'||a.nestling)&&!a.ragdoll&&!a.afloat&&Number.isFinite(a.flyZ)?Math.max(g.h,a.flyZ):a.den?a.den.base-a.den.unit*a.den.layers:g.h+(s.body==='bird'&&!a.ragdoll?a.dry?0:a.afloat&&g.water?-size*(model.rig.joints[0].z-.027):alt:a.dry?a.perched?a.alt:0:rooted?-(g.depth||0):s.water?
         Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
       const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
@@ -195,7 +193,7 @@ export function renderer(C,scene,mobile,info){
       const fade=smooth((max-d)/(max*.23))*(a.fade??1);
       if(fade<=0)continue;
       M.multiplyByPoint(inverse,pos,pos);
-      (a.fixed?garden:list).push({a,s,model,x:pos.x,y:pos.y,z:pos.z,height,depth:g.h-height,length,fade,size,priority:length/(Math.min(size,4)+.75)});
+      list.push({a,s,model,x:pos.x,y:pos.y,z:pos.z,height,depth:g.h-height,length,fade,size,priority:length/(Math.min(size,4)+.75)});
     }
     const work=[...queue].sort((a,b)=>a[1]-b[1]);
     for(const [id] of work){
@@ -213,15 +211,12 @@ export function renderer(C,scene,mobile,info){
     // Each extra instance keeps its own world transform, tint and fade.
     const wave=[];
     for(let i=0;i<chosen.length;i++)if(chosen[i].a.hatch&&!chosen[i].a.dead)wave.push(i);
-    const wildlife=chosen.length;
-    garden.sort((a,b)=>a.length-b.length);
-    chosen.push(...garden.slice(0,Math.min(limit-wildlife,mobile?62-reduced*10:115-reduced*31)));
     const count=chosen.length;
     for(let i=0;i<count;i++){
       const {a,s,model,x,y,z,length,size,fade,depth}=chosen[i];
       const detail=a.haulout?14:(size*(mobile?15:23)+4)/(1+reduced*.48);
       const underwater=scene.diveDepth&&!scene.boss?.tracking;
-      const level=model.levels[+(length>(underwater?Math.min(detail,a.fixed?12-reduced*3:32-reduced*8):detail))];
+      const level=model.levels[+(length>(underwater?Math.min(detail,32-reduced*8):detail))];
       if(!live.has(level)){
         level.count=0;live.add(level);
         // Instances share a draw command. Restrict it to depth frusta
@@ -276,15 +271,15 @@ export function renderer(C,scene,mobile,info){
       extras++;
     }
     info.hatchInstances=extras;
-    info.submitted=wildlife;info.reef=count-wildlife;info.models=cache.size;
-    info.nearby=chosen.slice(0,wildlife).filter(v=>v.length<42&&!v.a.dead).length;
+    info.submitted=count;info.reef=scene.reefCount||0;info.models=cache.size;
+    info.nearby=chosen.filter(v=>v.length<42&&!v.a.dead).length;
     return info.ready;
   }
   scene.primitives.add({
     isDestroyed:()=>destroyed,
     update(state){
       if(!state.passes.render||!live.size)return;
-      const height=info.submitted+info.reef;
+      const height=info.submitted;
       palette.copyFrom({source:{width:bones*3,height,arrayBufferView:data.subarray(0,height*bones*12)}});
       for(const b of live){
         b.instances.copyFromArrayView(b.packed.subarray(0,b.count*stride));

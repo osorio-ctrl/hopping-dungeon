@@ -272,11 +272,13 @@ async function boot(){
   function support(lon,lat){
     const pond=terrainState.simulation.water.at({lon,lat});
     if(pond&&(pond.depth>.75||pond.ice>.04))return {height:pond.level,water:pond.ice<.04};
-    const height=stepHeight(lon,lat);
+    const base=ground(lon,lat);
+    const cut=field.cuts.length?passage(field.cuts,{lon,lat},base,state.walkZ,.3):null;
+    const stone=cut?base:scree?.top(lon,lat,base)??base;
+    const height=cut?.height??flora.top(lon,lat,stone);
     if(flora.blocked({lon,lat,z:height+state.body.lift},state))return {height:Infinity};
     const water=(height<.2||lakes.contains(lon,lat))&&!(field.cell({lon,lat}).heat<-.1);
-    const cut=field.cuts.length?passage(field.cuts,{lon,lat},ground(lon,lat),state.walkZ,.3):null;
-    return {height,water,ceiling:cut?.ceiling};
+    return {height,water,ceiling:cut?.ceiling,terrain:!cut&&height===stone};
   }
   function stopControls(){
     equipment?.cancel();keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
@@ -367,8 +369,8 @@ async function boot(){
       const h=floor+lift+z;
       const rise=state.body.swimming?0:stepHeight(lon,lat)-h+r;
       if(rise>0)return rise;
-      const plant=flora.strike({lon,lat,z:h},r,false);
-      return plant?.tree?'trunk':false;
+      // Foreground trees fade in the shader instead of pumping the zoom.
+      return false;
     }
     const tool=state.tool,aim=tool?.aim||0;
     const delta=(tool?.aimBearing??state.heading)-state.heading;
@@ -729,7 +731,7 @@ async function boot(){
       if(dive||moved)body.holdDepth=false;
       if(entering&&body.swimming&&body.sink>.1)terrainState.simulation.displace(state,.075,body.sink);
       buoyancy(body,dive,body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0,dt,input.run||keys.has('shift'));
-      if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
+      if(walking&&(!moved&&!body.autoJump||remaining<=state.body.speed*dt+.05))walking=null;
       if(moved)left=Math.sin(direction-state.heading)<0;
       return moved;
     }
@@ -959,7 +961,7 @@ async function boot(){
     pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving,!!state.scout?.walking);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
-    if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
+    if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,(!!state.scout||hasModel&&!character.debug?.swimming)&&!eyeDepth);
     terrainState.render(observer,floor);
     battle.render(boss,observer,dt,dome.info.shared.solarDisk,fauna,{
       face:character.debug?.face,paused:first||menu.open||help.open||!$('mageView').hidden||!studio.hidden,

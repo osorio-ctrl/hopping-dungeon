@@ -3,7 +3,7 @@ import {felling} from './felling.js';
 import {rockFloor} from '../rocks/dynamics.js';
 import {harvestLog,splinters} from '../combat/harvest.js';
 import {meshBuffers,viewPlanes} from '../instances.js';
-import {foliageStencil} from '../mage/visibility.js';
+import {foliageStencil,apertureMap} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
 import {foliage,groveMesh} from './particles.js';
 import {point as pointAt} from '../magic/coordinates.js';
@@ -36,8 +36,8 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
     attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4}});
   const renderState=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
-  const uniformMap={...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
-    visibility:()=>visibility,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
+  const uniformMap={...apertureMap(scene),...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
+    visibility:()=>visibility,airWind:()=>uniforms.airWind,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
   function batch(vertices,count){
     const {vertex:buf,indexBuffer}=meshBuffers(C,context,vertices,11);

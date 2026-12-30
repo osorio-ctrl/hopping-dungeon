@@ -1,4 +1,18 @@
-// The lens and the foliage silhouette use the projected focus. No geometry is cut.
+// Opaque voxel materials share a stable screen-door fade. Reject only
+// foreground fragments, keeping the normal depth buffer behind the opening.
+export const apertureSource=`
+bool hdForeground(vec4 focus){
+  if(focus.z<=0. || gl_FragCoord.w<=0. || gl_FragCoord.w*focus.w<=1.)return false;
+  vec2 delta=gl_FragCoord.xy-focus.xy;
+  float r2=dot(delta,delta)/(focus.z*focus.z);
+  if(r2>=1.)return false;
+  if(r2<=.40)return true;
+  float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
+  return threshold>smoothstep(.40,1.,r2);
+}`;
+export const apertureHeader='uniform vec4 mageWindow;\n'+apertureSource;
+export const apertureMap=scene=>({mageWindow:()=>scene.globe.material.uniforms.mageWindow});
+export const apertureRadius=(w,h)=>.46*Math.min(w,h);
 export function placeWindow(C,scene,u,state,surface,visible){
   const cut=u.mageWindow;
   cut.z=0;
@@ -16,25 +30,26 @@ export function placeWindow(C,scene,u,state,surface,visible){
     const depth=inFront?-eye.z:state.deck.arm;
     cut.x=w*.5*(1+(inFront?eye.x*proj[0]/depth:0));
     cut.y=h*.5*(1+(inFront?eye.y*proj[5]/depth:0));
-    cut.z=Math.max(23,3.75*h*proj[5]/(2*depth));
+    cut.z=Math.max(apertureRadius(w,h),3.75*h*proj[5]/(2*depth));
     cut.w=depth-.08;
     u.mageFloor.x=0;
     u.mageFloor.y=state.deck.cameraHeight;
     return;
   }
-  if(state.range>120||!Number.isFinite(surface))return;
-  const center=C.Cartesian3.fromDegrees(state.lon,state.lat,surface+(state.body.lift||0)+(state.body.swimming?.55:1.16));
+  const target=state.scout||state;
+  if(!state.scout&&(state.range>120||!Number.isFinite(surface)))return;
+  const z=state.scout?target.altitude:surface+(state.body.lift||0)+(state.body.swimming?.55:1.46);
+  const center=C.Cartesian3.fromDegrees(target.lon,target.lat,z);
   const screen=C.SceneTransforms.worldToWindowCoordinates(scene,center);
   if(!screen)return;
   const depth=-C.Matrix4.multiplyByPoint(scene.camera.viewMatrix,center,new C.Cartesian3()).z;
   if(depth<.4)return;
   cut.x=screen.x*w/canvas.clientWidth;
   cut.y=h-screen.y*h/canvas.clientHeight;
-  cut.z=Math.max(23,2.32*h*scene.camera.frustum.projectionMatrix[5]/(2*depth));
-  // From above, the near half of the supporting floor is closer than
-  // the centre of the model, but it is not an obstacle.
-  const down=Math.max(0,Math.sin(state.aimView?.pitch||0));
-  cut.w=depth-.34-down*(state.body.swimming?.55:1.16);
+  cut.z=apertureRadius(w,h);
+  // Include branches that overlap the character's volume. The terrain itself
+  // never uses this mask, so the supporting floor stays intact.
+  cut.w=state.scout?depth+.18:depth+.52;
   const feet=C.SceneTransforms.worldToWindowCoordinates(scene,C.Cartesian3.fromDegrees(state.lon,state.lat,surface));
   u.mageFloor.x=feet?h-feet.y*h/canvas.clientHeight:0;
   u.mageFloor.y=scene.camera.positionCartographic.height-surface;

@@ -1,3 +1,4 @@
+import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {arsenal,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,geo} from './battle.js';
 import {phenomena} from './phenomena.js';
 import {scarShader} from './scars.js';
@@ -113,6 +114,7 @@ void main(){
  #endif
 }`;
 const fragment=`
+${apertureHeader}
 in vec4 paint;
 in vec3 edges;
 in float deckHeight;
@@ -120,6 +122,7 @@ in vec3 cityPoint;
 ${scarShader}
 flat in int deckLayer;
 uniform bool furniture;
+uniform vec3 visitor;
 uniform float dissolve;
 void main(){
  if(dissolve>0.){
@@ -131,6 +134,7 @@ void main(){
  }
  bool cityLayer=deckLayer==6||(deckLayer>=14&&deckLayer<=20);
  if(cityLayer&&missingCity(cityPoint))discard;
+ if((cityLayer||furniture)&&deckHeight>visitor.y+.08&&hdForeground(mageWindow))discard;
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
  out_FragColor=vec4(paint.rgb*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
@@ -138,6 +142,7 @@ void main(){
 function buffers(C,scene,model,uniformMap){
  const cube=[],inside=[],skin=[],street=[],trim=[],panes=[];
  const visitor=new C.Cartesian3(-20000,0,0);
+ Object.assign(uniformMap,apertureMap(scene));
  uniformMap.visitor=()=>visitor;
  uniformMap.furniture=()=>false;
  for(let n=0;n<3;n++)for(const s of [-1,1]){

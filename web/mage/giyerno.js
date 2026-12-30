@@ -115,7 +115,7 @@ export class GiyernoRig{
  }
 }
 const footHeight=.325;
-const hopLimit=1.35;
+const hopLimit=2.10;
 const smooth=t=>t*t*(3-2*t);
 const angleDelta=(from,to)=>Math.atan2(sin(to-from),cos(to-from));
 

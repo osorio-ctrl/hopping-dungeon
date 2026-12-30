@@ -3,12 +3,28 @@ import {destination} from '../terrain/terrain-stream.js';
 
 export const playRange=120;
 const turns=[0,.55,-.55,1,-1,1.36,-1.36,Math.PI/2,-Math.PI/2];
-// Three 25 cm risers fit within the Errant's leg reach. A metre is a wall.
+// Steeper natural terraces can be stepped onto. Props keep their original
+// threshold and roofs are always tested against the full standing capsule.
 const maxStep=.76;
+const stepReach=(a,b)=>a.terrain&&b.terrain?1.01:maxStep;
 const gravity=15,launch=8,rollTime=.57;
+function jumpClearance(sample,lon,lat,dir,floor,next,velocity){
+  const apex=velocity*velocity/(2*gravity);
+  const rise=next.height-floor.height;
+  if(!next.terrain||next.water||rise>apex-.025||floor.height+apex+2.32>floor.ceiling)return false;
+  // The toes and heel must both fit on a loaded landing. A narrower
+  // intermediate stair is fine if the following one also fits the arc.
+  for(const offset of [0,.10,.22]){
+    const pad=offset?sample(...destination(lon,lat,dir,offset)):next;
+    if(!pad.terrain||pad.water||!Number.isFinite(pad.height)||
+       pad.height<next.height-.25||pad.height>floor.height+apex-.025||
+       floor.height+apex+2.32>pad.ceiling)return false;
+  }
+  return true;
+}
 export function locomotion(){
   return {lift:0,vy:0,speed:0,direction:0,swimming:false,action:'Idle',
-    roll:0,stroke:0,cooldown:0,grace:0,buffer:0,phase:null,rate:1};
+    autoJump:false,roll:0,stroke:0,cooldown:0,grace:0,buffer:0,phase:null,rate:1};
 }
 
 // Heights are relative to the current support, so refining the mesh under a
@@ -75,13 +91,16 @@ export function advance(body,place,input,dt,sample){
       // the nearest traversable tangent, never backwards or through a wall.
       const side=body.side||1;
       for(const angle of turns){
+        // Sliding along the riser on takeoff can move the feet away from
+        // the landing we just probed. Keep steering but skip assisted turns.
+        if(angle&&body.autoJump&&body.vy>0)break;
         const dir=direction+angle*side;
         if(Math.abs(angle)===Math.PI/2){
           // Only sidestep a head-on obstacle when a route past its edge is
           // visible. Holding forward against a flat wall must stay stationary.
           const [x,y]=destination(place.lon,place.lat,dir,.56);
           const edge=sample(...destination(x,y,direction,.19));
-          if(!Number.isFinite(edge.height)||edge.height>floor.height+maxStep||
+          if(!Number.isFinite(edge.height)||edge.height>floor.height+stepReach(floor,edge)||
              Math.max(edge.height,floor.height+body.lift)+2.32>edge.ceiling)continue;
         }
         const stride=d*(1-.35*Math.abs(angle));
@@ -89,11 +108,19 @@ export function advance(body,place,input,dt,sample){
         const next=sample(lon,lat),rise=next.height-floor.height;
         if(!Number.isFinite(rise)){if(!angle)break;continue}
         const head=Math.max(next.height,floor.height+body.lift)+2.32;
-        if(head>next.ceiling||rise>body.lift+(airborne?.08:maxStep))continue;
+        const reach=stepReach(floor,next);
+        if(!angle&&!airborne&&!burst&&!water&&floor.terrain&&factor>=.46&&rise>reach){
+          const velocity=launch*Math.sqrt(factor);
+          if(jumpClearance(sample,lon,lat,dir,floor,next,velocity)){
+            body.vy=velocity;body.buffer=body.grace=0;body.autoJump=true;
+            break;
+          }
+        }
+        if(head>next.ceiling||rise>body.lift+(airborne?.08:reach))continue;
         place.lon=lon;place.lat=clamp(lat,-89.99999,89.99999);
         place.travel=dir-(body.roll?Math.PI:0);
         if(angle)body.side=Math.sign(angle)*side;
-        if(airborne||rise< -maxStep)body.lift=Math.max(0,body.lift-rise);
+        if(airborne||rise< -reach)body.lift=Math.max(0,body.lift-rise);
         else if(!water&&!next.water)body.stepOffset=clamp((body.stepOffset||0)-rise,-.38,.43);
         floor=next;travelled+=stride;
         break;
@@ -110,7 +137,7 @@ export function advance(body,place,input,dt,sample){
           body.sink=-body.vy;
           body.depth=Math.max(0,-body.lift);
         }
-        body.lift=body.vy=0;
+        body.lift=body.vy=0;body.autoJump=false;
       }
     }
   }

@@ -54,8 +54,10 @@ export function forestLight(C,context,woods,mobile){
         const c=Math.cos(a),s=Math.sin(a);
         const wind=windAt?.(u-focus.x,v-focus.y);
         const speed=Math.hypot(wind?.u||0,wind?.v||0);
-        const amp=Math.min(1,speed*.095)/Math.max(1,speed);
-        const t=clamp((h-1)*.25,0,1),flex=.18-.14*t*t*(3-2*t);
+        const amp=Math.sqrt(Math.min(1,speed*.16))/Math.max(.06,speed);
+        const phase=a*1.27+seconds*2.38-.61*((u-focus.x)*(wind?.u||0)+(v-focus.y)*(wind?.v||0))/Math.max(.06,speed);
+        const cross=.28*Math.cos(phase*.81);
+        const t=clamp((h-1)*.25,0,1),flex=.35-.241*t*t*(3-2*t);
         const driftX=(wind?.u||0)*amp*flex,driftY=(wind?.v||0)*amp*flex;
         // Draw in the tree's own horizontal basis. Each projected box adds
         // extinction to the same alpha channel, so overlapping crowns darken.
@@ -65,9 +67,11 @@ export function forestLight(C,context,woods,mobile){
           if(dry&&part||part===2&&roots[i+5]<.902)continue;
           const fallen=dry>1;
           const dz=fallen?-bx+.05+bz*roots[i+7]:bz;
-          const bend=fallen?0:(.72+.28*Math.sin(a*2+seconds*1.83+3*bz))*bz*bz;
-          const dx=(fallen?bz:bx)-sx*dz+(driftX*c+driftY*s)*bend;
-          const dy=by-sy*dz+(driftY*c-driftX*s)*bend;
+          const sway=fallen?0:bz*bz;
+          const gust=.54+.54*Math.sin(phase+1.5*bz)+.19*Math.sin(phase*1.81+.9*bz);
+          const east=(driftX*gust-driftY*cross)*sway,north=(driftY*gust+driftX*cross)*sway;
+          const dx=(fallen?bz:bx)-sx*dz+east*c+north*s;
+          const dy=by-sy*dz+north*c-east*s;
           const w=fallen?height:width,d=depth,l=fallen?width:height;
           const ox=Math.abs(sx)*l,oy=Math.abs(sy)*l;
           if((w+ox)*scale*h<.58&&(d+oy)*scale*h<.58)continue;

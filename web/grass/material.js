@@ -1,3 +1,4 @@
+import {apertureHeader} from '../mage/visibility.js';
 import {brushingSource} from '../flora/contact.js';
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
 import {plants} from '../magic/surface.js';
@@ -63,16 +64,20 @@ void main(){
   vec4 surface=textureLod(surfaceAtlas,hdUV(up),0.);
   fade*=smoothstep(.0,.65,surface.a)*smoothstep(1.4,6.,h)
     *(1.-smoothstep(.85,.945,abs(up.z)));
-  float t=(floor(seconds*5.+seed)-seed)/5.;
+  float t=seconds;
   vec2 localUV=.5+(grassRoot.xy-player.xy+airShift)/${(side*spacing).toFixed(1)};
   vec2 flow=(textureLod(localMap,localUV,0.).rg*255.-128.)*vec2(1.,-1.)/3.;
-  vec2 drift=root-t*flow*.22;
+  flow=mix(flow,airWind*vec2(1.,-1.),.32*(1.-smoothstep(.15,.8,length(flow))));
+  float breeze=sqrt(min(1.,length(flow)*.16));
+  vec2 heading=flow/max(.06,length(flow));
+  vec2 drift=root-t*heading*1.85;
   float a=textureLod(grassNoise,drift*.071,0.).r;
   float b=textureLod(grassNoise,drift*.0568,0.).r;
   float wind=(clamp(a*b+.365,0.,1.)-.5)*1.3;
-  float sway=sin(t*.7+seed*6.283185)*.12;
+  float phase=t*3.3-dot(offset,heading)*1.4+seed*1.22;
+  float sway=sin(phase*1.25)*.11*breeze;
 
-  vec2 bend=flow/max(14.,length(flow))*(.48+.65*wind);
+  vec2 bend=heading*breeze*(.28+.29*sin(phase)+.19*wind);
   if(distanceXZ<(herd0.w>0.?40.:1.35))bend+=brushPressure(vec3(grassRoot.xy-player.xy,grassRoot.z+traceGround.x+.2))*vec2(1.,-1.);
   float soaked=0.;
   if(pool.z>0.&&distanceXZ<70.){
@@ -127,9 +132,11 @@ void main(){
   if(distanceXZ<55.)bladeColor*=groundShadow(mat3(czm_model)*(vec3(xy,z)-viewPos));
 }`;
 export const fragmentShaderSource=`
+${apertureHeader}
 
 flat in float bladeLight;
 in vec3 bladeColor;
 void main(){
+  if(hdForeground(mageWindow))discard;
   out_FragColor=vec4(bladeColor*bladeLight,1.);
 }`;

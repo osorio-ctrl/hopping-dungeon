@@ -1,3 +1,4 @@
+import {apertureHeader} from '../mage/visibility.js';
 import {scarShader} from './scars.js';
 import {foamVolume} from '../water/aeration.js';
 import {openings,glazing} from './glazing.js';
@@ -111,7 +112,7 @@ export function landFragment(globe){
  ${optics}
  ${foamVolume}
  ${glazing}
- ${globe?'uniform vec3 roomEye;'+scarShader:''}
+ ${globe?'uniform vec3 roomEye;'+scarShader+apertureHeader:''}
  ${brickwork}
  void main(){
    ${globe?'if(kind<30&&kind!=4&&kind!=5&&missingCity(chart))discard;':''}
@@ -194,6 +195,7 @@ export function landFragment(globe){
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
+   if((kind==1||kind==2||kind==3||kind==6||kind==33)&&hdForeground(mageWindow))discard;
    out_FragColor=vec4(col,opacity);`:`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);
    col=mix(col,vec3(.084,.274,.319),fog*.59);
