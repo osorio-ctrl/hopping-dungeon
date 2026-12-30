@@ -3,13 +3,18 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {createLondon,sectorAt,width,depth} from '../web/london/infinite.js';
 
-test('the kit has no scene dependencies and neither whale entry point imports the kit',async()=>{
+test('the kit has no scene dependencies and the live whale imports only the independent kit',async()=>{
  const imports=async entry=>Object.keys((await build({entryPoints:[entry],bundle:true,write:false,metafile:true})).metafile.inputs);
  const kit=await imports('web/london/infinite.js');
  assert.ok(kit.every(f=>f.startsWith('web/london/')&&!/city|island|survey|streets|view|render/.test(f)),kit);
  for(const entry of ['web/leviatham/dorsal.js','web/leviatham/world.js']){
    const files=await imports(entry);
-   assert.ok(!files.some(f=>f.startsWith('web/london/')),files.filter(f=>f.includes('london')));
+   const city=files.filter(f=>f.startsWith('web/london/'));
+   if(entry.endsWith('dorsal.js'))assert.deepEqual(city,[]);
+   else{
+     assert.ok(city.includes('web/london/infinite.js'));
+     assert.ok(city.every(f=>kit.includes(f)),city);
+   }
  }
 });
 

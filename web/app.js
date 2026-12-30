@@ -453,12 +453,13 @@ async function boot(){
     const offset=action?nextPassage(Date.now(),action):watching?.offset||0;
     endScout();watching=null;flight.toggle(false);stopControls();dome.ui.reset();delete state.map;
     const {lon,lat,range,heading,tilt,walkZ,travel}=state;
-    state.deck={...passenger(offset),x:5100,z:645,home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
+    state.deck={...passenger(offset),x:4256,z:886,home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
     const q=state.deck;
     if(touch)Object.assign(q,touch,{placed:true});
+    else if(query.get('zona')==='londres'){q.london=true;q.travel=Math.PI/2}
     else if(query.get('zona')==='lago')Object.assign(q,{x:7310,z:0});
     else if(query.get('zona')==='piel')Object.assign(q,{x:7310,z:0,flank:1});
-    state.travel=state.heading=q.flank?(q.flank>0?0:Math.PI):.188;state.tilt=16;state.range=11;zoom(Math.log(11));
+    state.travel=state.heading=q.flank?(q.flank>0?0:Math.PI):q.travel;state.tilt=16;state.range=11;zoom(Math.log(11));
     state.body=locomotion();diveStart=false;$('action').value='';
     $('boardCity').textContent='Volver a tierra';
     if(menu.open)menu.toggle();
@@ -843,10 +844,18 @@ async function boot(){
       }
       if(!state.deck.placed){
         const q=state.deck,chart=boss.streets.chart;
+        if(q.london&&chart?.town){
+          const {x,y,z}=chart.town.spawn;
+          q.x=x;q.z=z;q.y=y;
+        }
         if(q.flank){
           q.y=530;q.z=q.flank*(chart.side(q.x,q.y,q.flank)+.45);
         }else{
-          const h=boss.streets.sample(q.x,q.z);
+          let h=boss.streets.sample(q.x,q.z,q.london?q.y:chart?.groundAt(q.x,q.z).height);
+          if(h.blocked){
+            const {x,y,z}=chart.town.nearest(q.x,q.z);
+            q.x=x;q.z=z;h=boss.streets.sample(x,z,y);
+          }
           q.y=h.height;
           if(h.level>q.y){
             q.lake=h.level;q.y=footing(h.level,h.level-q.y).height;

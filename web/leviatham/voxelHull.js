@@ -60,6 +60,8 @@ export function dorsal(model){
    }
  }
  const mesh=localTerraces(grid,top,rgb,base);
+ // Keep the underside of the island visible below the near detail patch.
+ for(let i=mesh.points.length/2+10;i<mesh.points.length;i+=11)mesh.points[i]=1;
  function sample(x,z){
    const i=cell(x,z);
    if(holes[i])return {height:interior(x,z).height,level:surface(x,z),opening:true,ceiling:Infinity};
@@ -93,7 +95,44 @@ export function dorsal(model){
    }
    return radius;
  }
- const chart={sample,interior,side,surface,mesh,skin};
+ // Retain the coarse chart as a survey and distant LOD. Between measured
+ // centres, sample a half-metre footprint at Earth's finest vertical step.
+ const fine=terraceStep(18);
+ function elevation(x,z){
+   x=floor(x*2)*.5+.25;z=floor(z*2)*.5+.25;
+   const i=cell(x,z),h=top[i];
+   if(!h)return 0;
+   const u=(x-x0)/step-.5,v=(z-z0)/step-.5;
+   const a=floor(u),b=floor(v),t=u-a,r=v-b,k=b*n+a;
+   if(a<0||a>=n-1||b<0||b>=m-1||!top[k]||!top[k+1]||!top[k+n]||!top[k+n+1])return h;
+   const e=(top[k]*(1-t)+top[k+1]*t)*(1-r)+(top[k+n]*(1-t)+top[k+n+1]*t)*r;
+   // Preserve the cavity roof, the outer rim and civil engineering clearances.
+   if(e>h&&chart.town?.reserved(x,z,.4))return h;
+   return max(base[i]+fine,terraceHeight(e,fine));
+ }
+ function groundAt(x,z){
+   const h=sample(x,z);
+   if(h.terrain)h.height=elevation(x,z);
+   return h;
+ }
+ function pigment(x,z){
+   const i=cell(x,z)*3;
+   return [rgb[i],rgb[i+1],rgb[i+2]];
+ }
+ const chart={sample,groundAt,elevation,pigment,interior,side,surface,mesh,skin};
  cache.set(model,chart);
  return chart;
+}
+
+// Both cameras share this clearance check in the local spine frame.
+// Advance along the ray instead of sampling only the camera endpoint.
+export function meadowPitch(chart,x,y,z,yaw,pitch,radius){
+ if(!chart?.elevation||radius>170)return pitch;
+ const length=radius*Math.cos(pitch);
+ for(let i=1;i<=18;i++){
+   const d=length*i/18;
+   const h=chart.elevation(x+Math.sin(yaw)*d,z+Math.cos(yaw)*d);
+   if(h)pitch=max(pitch,Math.atan2(h+.85-y,d));
+ }
+ return pitch;
 }

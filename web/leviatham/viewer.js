@@ -1,3 +1,6 @@
+import {londonDeck} from './londonDeck.js';
+import {dorsal,meadowPitch} from './voxelHull.js';
+import {townEnabled,setTown,watchTown} from './townSwitch.js';
 import {arsenal} from './battle.js';
 import {preview} from '../audio/bank.js';
 import {animal as playSpecies,attackSound} from '../audio/fauna.js';
@@ -10,6 +13,7 @@ import {build,add,sub,unit,cross,mul} from './geometry.js';
 import {deck} from './body.js';
 import {loadDorsal} from './wild.js';
 // Station, transverse offset, radius, elevation, yaw and chart altitude.
+const london=['Londres · calle mayor'];
 const landmarks=[
  ['Valle del río',4380,0,5290,.89,-.30,1160],
  ['Cumbres del oeste',3810,735,1580,.54,-.57,1340],
@@ -22,8 +26,10 @@ const landmarks=[
  ['Surtidor del lago',6910,-120,299,.34,-.77,991],
  ['Orilla del lago',7240,855,283,.49,-.14,1038],
  ['Cresta alpina',9520,450,461,.33,-.34,950],
+ london,
+ ['Pradera del lomo',4256,886,23,.44,-.26,1297.6],
 ];
-let floor;
+let floor,terrain;
 const width=x=>Math.min(1930,Math.max(180,(13100-x)*.25));
 
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
@@ -75,20 +81,23 @@ function camera(){
  let aim=sim.at(6800).p;
  a=unit(cross(vertical,b));
  const scale=Math.min(2.12,Math.max(.96,1.12/aspect));
- let radius=distance*scale;
+ let radius=distance*scale,tilt=elev;
  if(overland||eyeView){
    a=X;b=Z;vertical=Y;
-   aim=add(add(p,Y,eyeView?tissueY:(lift??((floor(station,across)??deck(station))+Math.min(347,distance*.145)))),Z,across);
+   const ground=terrain.elevation(station,across)||floor(station,across) || deck(station);
+   const target=eyeView?tissueY:lift??(ground+Math.min(347,distance*.145));
+   aim=add(add(p,Y,target),Z,across);
+   if(overland)tilt=meadowPitch(terrain,station,target,across,yaw,elev,radius);
  }else radius=distance*Math.max(17600+Math.abs(sim.at(14400).p[1]-sim.at(0).p[1])*.77,20300/aspect);
- const dir=add(mul(add(mul(a,sin(yaw)),b,cos(yaw)),cos(elev)),vertical,sin(elev));
+ const dir=add(mul(add(mul(a,sin(yaw)),b,cos(yaw)),cos(tilt)),vertical,sin(tilt));
  // Lift the subject slightly in portrait to clear the controls.
  aim=add(aim,vertical,-radius*zoom*(aspect<.85?.124:.096));
  const skin=Number($('skin').value);
- return {opacity:Math.max(0,skin),cut:skin<0?-skin:0,eye:add(aim,dir,radius),aim,vertical,zoom,station};
+ return {opacity:Math.max(0,skin),cut:skin<0?-skin:0,eye:add(aim,dir,radius),aim,vertical,zoom,station,across};
 }
 function focus(i){
  spirit=i<=-10?sim.escort[-10-i]:null;listAttacks();
- $('disperse').hidden=!spirit;$('skin').hidden=!!spirit;
+ $('town').hidden=!!spirit;$('disperse').hidden=!spirit;$('skin').hidden=!!spirit;
 
  overland=i>=0;eyeView=i===-2||i<=-4;
  $('skin').value=(i===-4||i===-5)?'-1':eyeView?'.84':'.46';
@@ -104,6 +113,13 @@ function focus(i){
  else{station=6870;yaw=-.56;elev=.47;distance=1;across=0}
  $('along').value=station;$('place').value=i;dirty=true;
 }
+$('town').onclick=()=>setTown(!townEnabled);
+watchTown(on=>{
+ $('town').setAttribute('aria-pressed',String(on));
+ $('town').textContent=on?'Edificios ✓':'Edificios ✕';
+ $('town').title=(on?'Desactivar':'Activar')+' Londres también en el mundo';
+ dirty=true;
+});
 $('skin').onchange=()=>{
  const value=$('skin').value;
  if(Number(value)<0&&(overland||eyeView&&station===2580)){focus(-1);$('skin').value=value}
@@ -116,7 +132,7 @@ for(const a of sim.escort)shoal.append(new Option('Ánima · '+species[a.kind].n
 $('place').append(shoal);
 $('place').onchange=()=>{const i=+$('place').value;if(i===-3)$('along').oninput();else focus(i)};
 $('along').oninput=()=>{
- spirit=null;listAttacks();$('disperse').hidden=true;$('skin').hidden=false;
+ spirit=null;listAttacks();$('town').hidden=false;$('disperse').hidden=true;$('skin').hidden=false;
  if(!overland){$('skin').value='.84';elev=.58;yaw=.32;distance=1500}
  lift=undefined;station=+$('along').value;across=0;overland=true;eyeView=false;dirty=true;$('place').value=-3;
 };
@@ -175,6 +191,9 @@ new ResizeObserver(()=>dirty=true).observe(canvas);
 async function start(){
  try{
  const model=build(await loadDorsal());
+ terrain=dorsal(model);
+ const {x,y,z}=londonDeck(terrain).spawn;
+ london.push(x,z,94,.48,-1.39,y+9);
  floor=model.floor;
  const draw=renderer(canvas,model);
  let last=0,active;

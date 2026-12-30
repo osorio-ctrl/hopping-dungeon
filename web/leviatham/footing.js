@@ -1,4 +1,6 @@
-import {dorsal} from './voxelHull.js';
+import {londonDeck} from './londonDeck.js';
+import {townEnabled} from './townSwitch.js';
+import {dorsal,meadowPitch} from './voxelHull.js';
 import {pad,trim,climb} from './traversal.js';
 import {swimDepth,chest} from '../mage/wading.js';
 import {add,mul,cross,unit} from './geometry.js';
@@ -51,6 +53,7 @@ export function courseVector(p,[x,y,z]){
 // Keep overhead spans separate so the player can pass through an arch.
 export function streetMap(model){
  const chart=dorsal(model);
+ if(chart)chart.town=londonDeck(chart);
  const cells=new Map(),{city}=model;
  const damage=cityDamage(model);
  const homes=city.blocks&&interiors(city.blocks,damage);
@@ -73,7 +76,7 @@ export function streetMap(model){
    }
  }
  function sample(x,z,feet=1150,radius=.43,clearance=3.7){
-   if(chart)return chart.sample(x,z);
+   if(chart)return chart.town.sample(x,z,feet,(chart.groundAt??chart.sample)(x,z));
    if(x<3001||x>5599||abs(z)>1299)return {height:Infinity};
    const room=homes?.sample(x,z,feet,radius);
    if(room)return room;
@@ -146,6 +149,23 @@ export function strideOnDeck(map,q,body,input,dt){
  const place={lon:0,lat:0,travel:q.travel};
  const chart=map.chart;
  if(chart){
+   if(chart.town&&q.townOn!==townEnabled){
+     if(q.townOn!==undefined&&!q.inside&&!q.flank){
+       const floor=(chart.groundAt??chart.sample)(q.x,q.z);
+       const h=chart.town.sample(q.x,q.z,q.y,floor);
+       if(h.blocked){
+         const {x,y,z}=chart.town.nearest(q.x,q.z);Object.assign(q,{x,y,z,dive:0,lake:undefined});
+         body.lift=body.vy=0;
+       }else if(q.onTown&&!townEnabled){
+         const base=pad(chart,q,q.x,q.z);
+         if(Number.isFinite(base.height)){
+           body.lift+=max(0,q.y-base.height);q.y=base.height;
+         }
+       }
+       q.wall=null;body.ledge=null;
+     }
+     q.townOn=townEnabled;
+   }
    const held=climb(chart,q,body,input,dt);
    if(held!==undefined)return held;
  }
@@ -170,7 +190,7 @@ export function strideOnDeck(map,q,body,input,dt){
  q.x+=place.lon*metre;q.z-=place.lat*metre;q.travel=place.travel;
  const next=chart?pad(chart,q,q.x,q.z):map.sample(q.x,q.z,q.y+body.lift);
  if(Number.isFinite(next.height))q.y=next.height;
- if(chart)trim(chart,q,body,input,dt);
+ if(chart){q.onTown=!!next.town;trim(chart,q,body,input,dt)}
  return moved;
 }
 export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
@@ -196,6 +216,11 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  // Respect the obstacle solver even when the room is narrower than the framing distance.
  const pivot=2.06+state.body.lift;
  const arm=state.follow?range:max(range,2.48*camera.frustum.projectionMatrix[5]);
+ if(!q.inside&&!q.flank&&!q.wall&&!q.lake&&boss.streets?.chart){
+   const safe=meadowPitch(boss.streets.chart,q.x,q.y+pivot,q.z,-h,pitch,arm);
+   q.pitchCorrection=max(safe-pitch,(q.pitchCorrection||0)*Math.exp(-dt*7));
+   pitch=min(1.55,pitch+q.pitchCorrection);
+ }else q.pitchCorrection=0;
  const focus=M.multiplyByTranslation(world,new V(0,0,pivot),new M());
  q.focus=M.getTranslation(focus,q.focus||new V());
  q.cameraHeight=pivot+arm*sin(pitch);

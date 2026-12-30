@@ -50,6 +50,23 @@ export function landVertex(globe){
    }else if(kind==5){
      p.z+=spray.y*(1.3*sin(p.x*1.78-clock*3.)+.6*sin(p.y*.2+clock*4.));
    }
+   if(kind==35){
+     color=mod(floor(placement.x/vec3(65536.,256.,1.)),256.)/255.;
+     p.y*=base.w;p+=base.xyz;kind=3;
+   }
+   if(kind==0&&spray.w==0.){
+     color*=vec3(.77,.91,.71)*(.64+.42*site.z+.19*sin(angle*21.));
+   }
+   if(kind==34){
+     // London kit instance in metres. Pitch the long axis, then turn in XZ.
+     p*=carForward;
+     float c=cos(placement.z),s=sin(placement.z);
+     p.xy=mat2(c,s,-s,c)*p.xy;
+     p.xz=rotation*p.xz;
+     p+=base.xyz;
+     color=mod(floor(base.w/vec3(65536.,256.,1.)),256.)/255.;
+     kind=placement.w>0.?9:8;
+   }
    if(kind==33){
      if(spray.z<0.){
        // RGB24 fits exactly in a single float input.
@@ -112,6 +129,7 @@ export function landFragment(globe){
  return `
  uniform sampler2D leafSheet,waterTile;
  uniform bool localDeckSea;
+ uniform vec2 meadowCenter;
  ${globe?'uniform sampler2D riverSlopes;uniform float rippleStrength;':''}
  ${globe?shadeHeader+shadeSource+'in vec3 deckFromEye;uniform float clock;':'out vec4 frag;'}
  in vec3 tint,chart,surfaceView;
@@ -124,6 +142,7 @@ export function landFragment(globe){
  ${brickwork}
  void main(){
    ${globe?'if(kind<30&&kind!=4&&kind!=5&&missingCity(chart))discard;':''}
+   if(kind==3&&detail.w==0.&&all(lessThan(abs(chart.xz-meadowCenter),vec2(47.999))))discard;
    vec3 col=tint;
    vec3 sun=normalize(vec3(-.48,.82,.38));
    vec3 V=normalize(surfaceView);
@@ -148,6 +167,7 @@ export function landFragment(globe){
      col+=vec3(.04,.065,.091)*(1.-N.y);
      }else{
        if(kind>=10)col=londonBlocks(chart,N,col,kind,detail,sun,V);
+       else if(kind==9)col=col*1.35+vec3(.16,.1,.03);
        else col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
      }
      ${globe?openings:''}
@@ -203,8 +223,8 @@ export function landFragment(globe){
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
-   if(kind==3&&roomEye.x>0.&&chart.y>roomEye.y+.08&&hdForeground(mageWindow))discard;
-   if(treeBatch?(forestDeck&&hdForeground(mageWindow)):((kind<4||kind==6||kind==33)&&hdBlocker(mageWindow,false)))discard;
+   if((kind==3||kind==8||kind==9)&&roomEye.x>0.&&chart.y>roomEye.y+.08&&hdForeground(mageWindow))discard;
+   if(treeBatch?(forestDeck&&hdForeground(mageWindow)):((kind<4||kind==6||kind==8||kind==9||kind==33)&&hdBlocker(mageWindow,false)))discard;
    if(kind<30)col*=groundShadow(deckFromEye);
    out_FragColor=vec4(col,opacity);`:`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);

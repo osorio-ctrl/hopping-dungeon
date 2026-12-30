@@ -239,7 +239,7 @@ export function renderer(canvas,model){
  const gardens=gardenViewer(gl,model,program,camera,bones);
  const spirits=spiritViewer(gl,program,camera);
  const uniforms=new Map();
- return (actor,{eye,aim,vertical,zoom,station,opacity,cut},dt=1/60)=>{
+ return (actor,{eye,aim,vertical,zoom,station,opacity,cut,across=0},dt=1/60)=>{
    const look=unit(sub(aim,eye)),right=unit(cross(look,vertical)),up=unit(cross(right,look)),range=Math.hypot(...sub(aim,eye));
    function use(p){
      gl.useProgram(p);
@@ -271,7 +271,7 @@ export function renderer(canvas,model){
    }
    }
    pass(0);
-   const pending=gardens(use,station,range,actor,cut,eye,dt);gl.useProgram(voxel);
+   const pending=gardens(use,station,range,actor,cut,eye,dt,across);gl.useProgram(voxel);
    // Resolve the nearest shell fragment first. No accumulation across
    // overlapping courses, internal faces or the far side of the whale.
    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);

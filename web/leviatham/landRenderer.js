@@ -1,3 +1,5 @@
+import {meadows} from './meadow.js';
+import {londonDeck,drawTown} from './londonDeck.js';
 import {dorsal} from './voxelHull.js';
 import {whaleViewer} from '../water/whaleViewer.js';
 import {districts,visibleDistricts,localPlants} from './streetView.js';
@@ -20,7 +22,8 @@ const isWater=p=>[4,5,30,32].includes(p.mesh.points[6])||p.name==='displacement'
 // SPH suppresses its seed surfaces. Draw the three continuous, unpinned
 // water meshes as well, without changing the solver's draw counts or buffers.
 export function deckLayers(model){
- let terrain=dorsal(model)?.mesh;
+ const chart=dorsal(model);
+ let terrain=chart?.mesh;
  return model.landscape.flatMap(p=>{
    const kind=p.mesh.points[6];
    if(kind===3&&model.wild){
@@ -31,7 +34,7 @@ export function deckLayers(model){
    if(kind===4)return p.roots[5]<0&&p.mesh.indices?[{...p,count:p.mesh.indices.length}]:[];
    if(kind===5||p.name==='jet'||p.name==='falls')return [];
    return [p];
- });
+ }).concat(chart?londonDeck(chart).layers:[]);
 }
 const layout=motor=>[[3,0],[4,3],[4,7],[4,0],[motor?4:2,4],[3,motor?8:0],[3,motor?11:0]];
 
@@ -59,36 +62,45 @@ export function gardenViewer(gl,model,program,camera,bones){
    gl.bufferData(type,data,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return buf;
  }
  const meshes=new Map(),instances=new Map();
- const layers=deckLayers(model),fade=deckFade(layers);
+ const meadow=meadows(dorsal(model)),center=gl.getUniformLocation(shader,'meadowCenter');
+ const layers=deckLayers(model).concat(meadow.layers),fade=deckFade(layers);
  const sea=deckSea(gl,layers,matchMedia('(pointer: coarse)').matches);
  const localSea=gl.getUniformLocation(shader,'localDeckSea');
  const batches=layers.map(p=>{
    const {mesh,roots}=p;
    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
    if(!meshes.has(mesh))meshes.set(mesh,buffer(mesh.points,gl.ARRAY_BUFFER,p.dynamic));
-   if(!instances.has(roots))instances.set(roots,buffer(roots,gl.ARRAY_BUFFER,p.motor));
-   layout(p.motor).forEach(([n,offset],i)=>{
+   if(!instances.has(roots))instances.set(roots,buffer(roots,gl.ARRAY_BUFFER,p.motor||p.meadow));
+   layout(p.motor||p.town).forEach(([n,offset],i)=>{
      const instanced=i>2,slot=slots[i];
      gl.bindBuffer(gl.ARRAY_BUFFER,instanced?instances.get(roots):meshes.get(mesh));
      gl.enableVertexAttribArray(slot);
-     gl.vertexAttribPointer(slot,n,gl.FLOAT,false,instanced?(p.motor?motorStride*4:24):44,4*offset);
+     gl.vertexAttribPointer(slot,n,gl.FLOAT,false,instanced?(p.motor||p.town?motorStride*4:24):44,4*offset);
      gl.vertexAttribDivisor(slot,instanced?1:0);
    });
    if(mesh.indices)buffer(mesh.indices,gl.ELEMENT_ARRAY_BUFFER);
    gl.bindVertexArray(null);
    return {p,vao};
  });
- const render=(use,station,range,actor,cut,eye,dt)=>{
+ const render=(use,station,range,actor,cut,eye,dt,across)=>{
 
    if(cut)return;
    const opacity=fade.update(actor.spine,eye,null,false,dt);
    sea.locate(actor.spine,eye,fade.nearest,actor.time*1000,p=>p[1]);
    use(shader);gl.disable(gl.CULL_FACE);
    gl.uniform1i(localSea,sea.active);
+   meadow.update(station,across,range<330);
+   gl.uniform2fv(center,meadow.center);
    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,leaves);gl.activeTexture(gl.TEXTURE0);
    const blend=gl.isEnabled(gl.BLEND);
    for(const {p,vao} of batches){
+     if(p.town&&!drawTown(p,station,range))continue;
      if(!withinPatch(p,station,range)||p.count===0||p.instances===0)continue;
+     if(p.meadow&&p.uploaded!==p.revision){
+       gl.bindBuffer(gl.ARRAY_BUFFER,instances.get(p.roots));
+       gl.bufferSubData(gl.ARRAY_BUFFER,0,p.roots,0,p.instances*6);
+       p.uploaded=p.revision;
+     }
      if(p.motor){
        gl.bindBuffer(gl.ARRAY_BUFFER,instances.get(p.roots));
        gl.bufferSubData(gl.ARRAY_BUFFER,0,p.roots,0,p.instances*motorStride);
@@ -102,7 +114,7 @@ export function gardenViewer(gl,model,program,camera,bones){
      if(water){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}
      gl.bindVertexArray(vao);
      if(p.mesh.indices)gl.drawElementsInstanced(gl.TRIANGLES,p.mesh.indices.length,gl.UNSIGNED_INT,0,p.instances??p.roots.length/6);
-     else gl.drawArraysInstanced(gl.TRIANGLES,0,p.count??p.mesh.points.length/11,p.roots.length/6);
+     else gl.drawArraysInstanced(gl.TRIANGLES,0,p.count??p.mesh.points.length/11,p.instances??p.roots.length/6);
      if(water&&!blend)gl.disable(gl.BLEND);
    }
    const pending=drawWater(use,opacity,dt);
@@ -130,8 +142,9 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  tile.generateMipmap();
  let coverTrees=0;
  const roomEye=new C.Cartesian3(-20000,0,0);
- const layers=deckLayers(model),sea=globeSea(C,scene,layers);
- const uniformMap={...uniforms,localDeckSea:()=>sea.active,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
+ const meadow=meadows(dorsal(model)),center=new C.Cartesian2(-20000,0);
+ const layers=deckLayers(model).concat(meadow.layers),sea=globeSea(C,scene,layers);
+ const uniformMap={...uniforms,meadowCenter:()=>center,localDeckSea:()=>sea.active,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const plantState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false},...foliageStencil(C)});
  const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:false,
@@ -151,23 +164,31 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    const instances=plant?roots.slice():roots;
    const indexBuffer=mesh.indices?C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
      typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;
-   const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor).map(([n,offset],index)=>({
-     index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
-     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
+   const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor||p.town).map(([n,offset],index)=>({
+     index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant||p.meadow:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
+     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor||p.town?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
    const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees'},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
-     pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:roots.length/6});
+     pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:p.town?p.instances:roots.length/6});
    return {p,cmd,tiles,runs:[],plants:plant?instances:null,x:Infinity,z:Infinity};
  });
  return {
-   island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>castsIsland(p)).map(b=>b.cmd)},
+   island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>!p.meadow&&castsIsland(p)).map(b=>b.cmd)},
    flow,cars,sea,fade:deckFade(layers),
    draw(list,station,distance,q,visible){
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
      coverTrees=0;
      if(distance>52000)return;
+     meadow.update(q?.x??station,q?.z??0,!!q&&!q.inside&&!q.flank);
+     center.x=meadow.center[0];center.y=meadow.center[1];
      for(const batch of batches){
        const {p,cmd,plants,tiles,runs}=batch;
+       if(p.town&&!drawTown(p,station,distance,q))continue;
        if(p.count===0||p.instances===0)continue;
+       if(p.meadow&&p.uploaded!==p.revision){
+         cmd.instanceCount=p.instances;
+         buffers.get(p.roots).copyFromArrayView(p.roots.subarray(0,p.instances*6));
+         p.uploaded=p.revision;
+       }
        if(q&&tiles){
          let i=0;
          visibleDistricts(tiles,visible,(offset,count)=>{

@@ -4,7 +4,7 @@ const shops=[
  ['BAKER & CO','#3b4858','cafe'],['PAPER MOON','#682535','books'],['CLARENDON','#284043','hotel'],
  ['ROSE TEA','#71462c','cafe'],['THE GALLERY','#2c3643','gallery']
 ];
-export function buildings({local,beam,sign,poster,rnd,stats,addresses,road,live=false,extra=[],lots}){
+export function buildings({local,beam,sign,poster,rnd,stats,addresses,road,live=false,distant=false,extra=[],lots}){
  function terrace(x,s,id,show=false,lane=0){
    const [label,bg,kind]=show?['LYRIC THEATRE','#7d1e30','theatre']:shops[id%shops.length];
    const front=parseInt(bg.slice(1),16),clay=[0xa65236,0xbc8663,0xcfbda3,0x934638,0xb7603f,0xb5987e,0x86473e][id%7];
@@ -22,6 +22,17 @@ export function buildings({local,beam,sign,poster,rnd,stats,addresses,road,live=
    // The 1.38 m gallery at the right links both ends of the stair.
    // Its footprint and the two landings stay clear on every floor.
    const roof=L*H;
+   // The same address, palette and storey count at skyline distances.
+   if(distant){
+     b(0,roof/2,4.5,9.96,roof,9.05,clay,1);
+     b(0,1.61,-.14,9.85,3.22,.4,front);
+     for(const u of [-2.5,2.5])b(u,1.51,-.37,3.8,2.12,.12,0xffd495,6);
+     for(let j=1;j<L;j++)for(let k=0;k<4;k++)
+       b(-3.432+2.288*k,j*H+1.725,-.09,1.391,1.681,.2,k===j%4?0xffd592:0x354b57,k===j%4?6:0);
+     for(let j=0;j<3;j++)b(0,roof+.46+j*.92,4.5,9.97,.93,9.4-3*j,0x33434c);
+     b(-3.65,roof+3.1,4,1.13,1.5,.86,clay,1);
+     return;
+   }
    function trimDoor(u,v,d,w){
      for(const side of [-1,1])b(u+side*(w/2+.036),v+1.124,d,.072,2.248,.202,oak,3,false);
      b(u,v+2.289,d,w+.155,.097,.202,oak,3,false);

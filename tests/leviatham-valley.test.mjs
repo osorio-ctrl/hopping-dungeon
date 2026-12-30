@@ -41,7 +41,7 @@ test('the river follows the original banks, with continuous relief on both sides
      const h=model.floor(x,z);
      assert.ok(h>1120);
      const tread=map.sample(x,z);
-     assert.ok(tread.terrain&&tread.height>1110&&tread.height%2===0);
+     assert.ok(tread.terrain&&tread.height>1110&&tread.height%.25===0);
    }
    for(let z=-1240;z<=1240;z+=35)assert.ok(Number.isFinite(model.floor(x,z)));
  }
@@ -215,7 +215,7 @@ test('attach at either outer skin face on a bent spine and climb across the over
      tick({strength:1,direction:s>0?0:Math.PI});
      assert.ok(Math.hypot(q.y-y,q.z-z)<1.6);
    }
-   assert.equal(q.y,chart.sample(q.x,q.z).height);
+   assert.equal(q.y,chart.groundAt(q.x,q.z).height);
    assert.ok(!body.ledge&&q.y>700);
  }
 });
@@ -224,4 +224,95 @@ test('a moving outer course catches the player between frames without catching t
  const end={x,y,z:z-9};
  assert.equal(contact(chart,end,{x,y,z:z+11})?.flank,1);
  assert.equal(contact(chart,end,{x,y,z:z+500}),undefined);
+});
+
+import {setTown} from '../web/leviatham/townSwitch.js';
+import {drawTown} from '../web/leviatham/londonDeck.js';
+test('the London kit uses dry plots on both banks and every district joins the same road graph',()=>{
+ const {towns,edges,lamps,layers}=chart.town;
+ assert.equal(towns.length,22);
+ assert.ok(lamps>towns.length*8);
+ for(const t of towns){
+   assert.ok(t.lots.length>=8);
+   for(const lot of t.lots)for(const dx of [-4.95,0,4.95])for(const dz of [6,11,15.5]){
+     const h=chart.sample(lot.x+dx,t.z+dz*lot.s);
+     assert.ok(h.terrain&&h.level===undefined&&h.height<t.y);
+   }
+   for(const dx of [-40,-20,0,20,40])assert.equal(map.sample(t.x+dx,t.z,t.y).height,t.y);
+ }
+ const reached=new Set([towns[0].w]);
+ const links=[...edges,...towns.map(t=>({a:t.w,b:t.e}))];
+ for(let old=0;old!==reached.size;){
+   old=reached.size;
+   for(const {a,b} of links)if(reached.has(a)||reached.has(b)){reached.add(a);reached.add(b)}
+ }
+ for(const {a,b} of links)assert.ok(reached.has(a)&&reached.has(b));
+ for(const l of layers){
+   assert.equal(l.roots.length,l.instances*14);
+   assert.ok(l.roots.every(Number.isFinite));
+ }
+});
+test('walkable grades, swim clearance and road collision between junctions',()=>{
+ let water=0;
+ for(const {a,b,len} of chart.town.edges){
+   assert.ok(Math.abs(a.y-b.y)<=.38*len+1e-8);
+   for(let i=0;i<=4;i++){
+     const t=i*.25,x=a.x+t*(b.x-a.x),z=a.z+t*(b.z-a.z),y=a.y+t*(b.y-a.y);
+     const road=map.sample(x,z,y);
+     assert.ok(road.town&&Math.abs(road.height-y)<.4);
+     const h=chart.sample(x,z);
+     if(h.level!==undefined&&h.level>h.height+3){
+       assert.ok(road.height>=h.level+6);
+       if(i===2&&!map.sample(x,z,h.level-1).blocked)water++;
+     }
+   }
+ }
+ assert.ok(water>20);
+});
+test('the viewer switch removes all London draws, street support and wall collision, and restores them',()=>{
+ const {spawn:{x,y,z,lots},layers}=chart.town;
+ const q={x,y,z,travel:Math.PI/2},r=ride(q);
+ for(let i=0;i<55;i++)r.tick({direction:Math.PI/2,strength:1});
+ assert.ok(q.onTown&&q.x>x+2&&Math.abs(q.y-y)<.3);
+ const wall=lots[0],u=wall.x+4.92,v=z+wall.s*10;
+ assert.ok(map.sample(u,v,y).blocked);
+ const active=layers.filter(p=>drawTown(p,x,0,q));
+ assert.equal(active.filter(p=>p.near).length,1);
+ try{
+   setTown(false);
+   assert.ok(layers.every(p=>!drawTown(p,x,0,q)));
+   assert.deepEqual(map.sample(u,v,y),chart.groundAt(u,v));
+   for(let i=0;i<100;i++)r.tick();
+   assert.equal(q.y,chart.groundAt(q.x,q.z).height);
+ }finally{setTown(true)}
+ assert.deepEqual(layers.filter(p=>drawTown(p,x,0,q)),active);
+ assert.ok(map.sample(u,v,y).blocked);
+});
+
+import {meadows} from '../web/leviatham/meadow.js';
+test('the close-up Earth steps match the moving feet, with rooted grass, flowers and trees outside London and water',()=>{
+ const {layers,update}=meadows(chart);
+ update(5100,645,true);
+ const [land,grass,...plants]=layers;
+ assert.equal(land.instances,192*192);
+ assert.ok(grass.instances>10000);
+ assert.ok(plants.slice(0,7).every(p=>p.instances>0));
+ for(let i=0;i<land.instances*6;i+=6*79){
+   const [x,y,z]=land.roots.subarray(i,i+3);
+   assert.equal(map.sample(x,z,y).height,y);
+   assert.equal(y%.25,0);
+ }
+ const {x,z}=chart.town.spawn;
+ update(x,z,true);
+ for(const p of layers.slice(1,9))for(let i=0;i<p.instances*6;i+=6){
+   const [u,h,v]=p.roots.subarray(i,i+3);
+   assert.equal(chart.surface(u,v),undefined);
+   assert.equal(chart.town.occupied(u,v,0),false);
+   assert.ok(Math.abs(chart.elevation(u,v)-h)<.2);
+ }
+ const rev=land.revision;
+ update(x+.01,z+.01,true);
+ assert.equal(land.revision,rev);
+ update(7310,0,false);
+ assert.equal(land.instances+grass.instances,0);
 });

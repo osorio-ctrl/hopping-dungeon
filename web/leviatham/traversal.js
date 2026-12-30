@@ -7,20 +7,22 @@ const {min,max,abs,sin,cos,sign}=Math;
 // Swim below a contiguous sheet or under the stone roof. Never pick a
 // higher surface just because it happens to share the diver's X/Z.
 export function pad(chart,q,x,z){
- const h=chart.sample(x,z);
+ const h=(chart.groundAt??chart.sample)(x,z);
  if(q.inside){
    const room=chart.interior(x,z);
    if(!Number.isFinite(room.height)||room.height>q.y||room.ceiling<q.y+2.35)return {height:Infinity};
    return {...room,height:q.y,water:true,level:q.lake,column:q.lake-room.height};
  }
- if(h.level===undefined||h.height>=h.level)return h;
+ const street=chart.town?.sample(x,z,q.y,h);
+ if(street?.blocked||street?.town)return street;
+ if(h.level===undefined||h.height>=h.level)return street??h;
  const f=footing(h.level,h.level-h.height,q.submerged);
  if(f.water)f.height=max(h.height,f.height-(q.dive||0));
  return {...h,...f};
 }
 export function trim(chart,q,body,input,dt){
- const h=chart.sample(q.x,q.z);
- const level=q.inside?q.lake:h.level;
+ const h=(chart.groundAt??chart.sample)(q.x,q.z);
+ const level=q.inside?q.lake:q.onTown?undefined:h.level;
  const floor=q.inside?chart.interior(q.x,q.z):h;
  const depth=level-floor.height;
  if(!Number.isFinite(depth)||depth<chest-.32||body.ledge||body.lift){
@@ -55,7 +57,7 @@ export function localPoint(spine,point,frame){
  }
 }
 function touch(chart,p){
- const {x,y,z}=p,h=chart.sample(x,z);
+ const {x,y,z}=p,ground=(chart.groundAt??chart.sample)(x,z),h=chart.town?.sample(x,z,y,ground)??ground;
  if(!h.opening&&!(h.level>h.height)&&abs(y-h.height)<1.35)return {x,y:h.height,z};
  const s=sign(z),r=chart.side(x,y,s);
  if(r&&abs(abs(z)-r)<1.6)return {x,y,z:s*(r+.45),flank:s};
@@ -119,7 +121,7 @@ export function climb(chart,q,body,input,dt){
    }
    q.z=s*(target+.45);
    q.y+=step;
-   const edge=chart.sample(q.x,s*(target-.1));
+   const edge=(chart.groundAt??chart.sample)(q.x,s*(target-.1));
    if(step>0&&edge.height-q.y<1.6&&edge.height>=q.y&&(edge.terrain||!chart.side(q.x,edge.height+.1,s))){
      q.wall={x:q.x,z:s*(target-.5),top:edge.height,dir:facing,base:q.y,side:s};
      q.flank=0;
