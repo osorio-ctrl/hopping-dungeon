@@ -51,7 +51,16 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   // Reject the underside before computing terrain normals or fetching maps.
   if(submerged>.001&&inputData.height<.2)discard;
   vec3 eye=inputData.positionToEyeEC;
-  if(betweenMageAndEye(-eye,mageWindow)&&(mageFloor.y<0.||gl_FragCoord.y>mageFloor.x))discard;
+  if(mageWindow.z>0.&&eye.z<mageWindow.w&&(mageFloor.y<0.||gl_FragCoord.y>mageFloor.x)){
+    // Keep the round cutaway for foreground obstacles. At the actor's
+    // depth, narrow it to the body so a step beside her cannot reveal sky.
+    vec4 opening=mageWindow;
+    if(mageFloor.y>=0.){
+      float width=mix(.34,1.,smoothstep(1.25,4.,mageWindow.w-eye.z));
+      opening.x=gl_FragCoord.x+(mageWindow.x-gl_FragCoord.x)/width;
+    }
+    if(betweenMageAndEye(-eye,opening))discard;
+  }
   float dist=length(eye);
   vec3 world=(czm_inverseView * vec4(-eye,1.)).xyz;
   vec3 up=hdUp(world);
