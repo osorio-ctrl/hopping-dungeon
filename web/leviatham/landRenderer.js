@@ -123,7 +123,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
        index,vertexBuffer:buffer(index>4&&flex?flex:index>2?instances:mesh.points,index>2?p.motor||plant:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
        componentsPerAttribute:n,offsetInBytes:index===6&&flex?12:offset*4,strideInBytes:index>2?(p.motor?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
    }
-   const cmd=new C.DrawCommand({vertexArray:p.nearTerrain?undefined:upload(),shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees',plantFlex:()=>!!flex},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
+   const cmd=new C.DrawCommand({vertexArray:p.nearTerrain||plant?undefined:upload(),shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees',plantFlex:()=>!!flex},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
      pass:C.Pass.OPAQUE,count:mesh.indices?.length??mesh.points.length/11,instanceCount:roots.length/6});
    const b={p,cmd,upload,tiles,runs:[],plants:plant?instances:null,x:Infinity,z:Infinity,flex,used:0};
    if(p.local)p.batch=b;
@@ -160,6 +160,12 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
        }
        if(q&&isWater(p))continue;
        if(p.count===0||p.instances===0)continue;
+       // Wait for the matching LOD before allocating leaf, branch and
+       // flex buffers. Shadow casters are already resident above.
+       if(plants&&!cmd.vertexArray){
+         if(!q&&(p.local||!withinPatch(p,station,distance)))continue;
+         cmd.vertexArray=batch.upload();
+       }
        if(p.local){
          if(!q)continue;
          if(moved){

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {repairTransparency,attackRecovery,previewErrors} from '../web/leviatham/graphics.js';
+import {repairTransparency,attackRecovery,previewErrors,openWorld,WorldContextError} from '../web/leviatham/graphics.js';
 import {arsenal} from '../web/leviatham/battle.js';
 
 test('Cesium two-pass transparency declares its WebGL 2 output once and leaves MRT intact',()=>{
@@ -129,4 +129,38 @@ test('the lightweight island takes its terrain, water and buildings from the wal
   assert.equal(values[1]+values[7]/2,910);
   assert.equal(values[4*18+15],-100);
   assert.equal(values[5*18],4400);
+});
+
+
+test('world retries context creation on a fresh canvas but never swallows shader failures',async()=>{
+  const attempts=[],delays=[];
+  let clean=0;
+  const unavailable=new Error('The browser supports WebGL, but initialization failed.');
+  const result=await openWorld(power=>{
+    attempts.push(power);
+    if(attempts.length<3)throw unavailable;
+    return 'Earth';
+  },()=>clean++,ms=>delays.push(ms));
+  assert.equal(result,'Earth');
+  assert.deepEqual(attempts,['high-performance','default','default']);
+  assert.equal(clean,2);
+  assert.equal(delays.length,2);
+  await assert.rejects(openWorld(()=>{throw unavailable},()=>clean++,()=>{}),WorldContextError);
+  assert.equal(clean,5);
+  const shader=new Error('WebGL fragment shader failed to compile');
+  await assert.rejects(openWorld(()=>{throw shader},assert.fail,assert.fail),e=>e===shader);
+});
+
+test('all direct attacks keep their id and environment if the GPU resets before tracking',()=>{
+  for(const [id] of arsenal){
+    let href='https://game.test/?leviatham=1&ataque='+id+'&entorno=profundo';
+    const options={boss:{tracking:false,previewing:false},widget:{},fail:assert.fail,href:()=>href,navigate:url=>href=url};
+    for(const stage of ['compat','cpu']){
+      previewErrors(options)(new Error('lost'),true);
+      const params=new URL(href).searchParams;
+      assert.equal(params.get('ataque'),id);
+      assert.equal(params.get('entorno'),'profundo');
+      assert.equal(params.get(stage),'1');
+    }
+  }
 });

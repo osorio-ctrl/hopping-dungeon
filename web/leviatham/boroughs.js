@@ -59,7 +59,7 @@ function masonry(g,heights,owner,plots,doors){
  return points.length/44;
 }
 
-export function boroughs(g,parts,landOnly=false){
+export function boroughs(g,parts,landOnly=false,terraced=false){
  // Preserve the deterministic park mask and its original random sequence.
  const rooftop=landOnly?()=>{}:g.box;
  const rand=random(32080),pick=a=>a[floor(rand()*a.length)];
@@ -70,8 +70,8 @@ export function boroughs(g,parts,landOnly=false){
    if(name==='Trees'||name==='WATER')continue;
    if(['The_shard','Ground','Glass','Frame','Floor_siling','Floor_siling_2'].includes(name))continue;
    if(mesh.points[6]===8){project(mesh,roofs);continue}
-   if(name==='TERRAIN'||name==='MAN_MADE_SURFACE'){projectSurvey(mesh,ground,grid,colors);continue}
-   if(name==='GREEN_SPACE'){project(mesh,green);continue}
+   if(name==='TERRAIN'||name==='MAN_MADE_SURFACE'){projectSurvey(mesh,ground,grid,colors);if(terraced)continue}
+   if(name==='GREEN_SPACE'){project(mesh,green);if(terraced)continue}
    if(name==='ROAD'||name==='ROAD_BRIDGE')project(mesh,road);
    if(landOnly)continue;
    const kind=name.startsWith('ROAD')?12:['TERRAIN','TERRAIN_BRIDGE','MAN_MADE_SURFACE','WALL'].includes(name)?13:0;
@@ -147,27 +147,30 @@ export function boroughs(g,parts,landOnly=false){
  }
  // The paved street network remains surveyed. Replace the ground underneath
  // with one stepped surface shared with walking and the planting mask.
- const level=terraceStep(18),tops=new Float32Array(size);
- for(let i=0;i<size;i++){
-   if(!ground[i]&&!green[i])continue;
-   const turf=green[i]&&green[i]>=ground[i]-.3&&!road[i];
-   const h=terraceHeight(max(ground[i],green[i]),level);
-   tops[i]=road[i]&&Math.abs(h-road[i])<.55?min(h,road[i]-.13):h;
-   if(turf){
-     const c=.85+.25*seed(i,651);
-     colors.set([.18*c,.375*c,.115*c],i*3);
-     if(!owner[i]&&h>1113){
-       for(let j=0;j<3;j++){
-         const x=xAt(i)+4*(seed(i,j,711)-.5),z=zAt(i)+4*(seed(i,j,712)-.5);
-         if(j===0&&seed(i,176)<.31)g.land.plant(45+floor(5*seed(i,54)),x,h,z,.75+1.7*seed(i,243),6.28*seed(i,75),x);
-         else g.land.plant(0,x,h,z,.43+.63*seed(i,j,676),6.28*seed(i,j,156),x);
+ const tops=new Float32Array(size);
+ if(terraced){
+   const level=terraceStep(18);
+   for(let i=0;i<size;i++){
+     if(!ground[i]&&!green[i])continue;
+     const turf=green[i]&&green[i]>=ground[i]-.3&&!road[i];
+     const h=terraceHeight(max(ground[i],green[i]),level);
+     tops[i]=road[i]&&Math.abs(h-road[i])<.55?min(h,road[i]-.13):h;
+     if(turf){
+       const c=.85+.25*seed(i,651);
+       colors.set([.18*c,.375*c,.115*c],i*3);
+       if(!owner[i]&&h>1113){
+         for(let j=0;j<3;j++){
+           const x=xAt(i)+4*(seed(i,j,711)-.5),z=zAt(i)+4*(seed(i,j,712)-.5);
+           if(j===0&&seed(i,176)<.31)g.land.plant(45+floor(5*seed(i,54)),x,h,z,.75+1.7*seed(i,243),6.28*seed(i,75),x);
+           else g.land.plant(0,x,h,z,.43+.63*seed(i,j,676),6.28*seed(i,j,156),x);
+         }
        }
      }
    }
+   const surface=localTerraces(grid,tops,colors);
+   surface.distant=distantTerraces(grid,tops,colors,null,4);
+   g.land.surface('TERRAIN',4300,-1,surface,1300);
  }
- const surface=localTerraces(grid,tops,colors);
- surface.distant=distantTerraces(grid,tops,colors,null,4);
- g.land.surface('TERRAIN',4300,-1,surface,1300);
  function meadow(x,z){
    if(x<3000||x>=5600||z< -1300||z>=1300)return;
    const i=floor((x-3000)/step)+n*floor((z+1300)/step);
@@ -186,7 +189,7 @@ export function boroughs(g,parts,landOnly=false){
    const x=xAt(i),z=zAt(i),cell=floor(x/24)*200+floor(z/24);
    if(occupied.has(cell)||x>5200&&x<5420&&z>-345&&z<-235)continue;
    occupied.add(cell);
-   g.land.plant(40+floor(rand()*4),x,tops[i]-.5,z,18+rand()*24,rand()*6.28,x);
+   g.land.plant(40+floor(rand()*4),x,(terraced?tops[i]:green[i])-.5,z,18+rand()*24,rand()*6.28,x);
    trees++;
  }
  if(landOnly)return {trees,meadow,ground:(x,z)=>tops[floor((x-3000)/step)+n*floor((z+1300)/step)]};
@@ -221,5 +224,5 @@ export function boroughs(g,parts,landOnly=false){
    const a=k+Math.sign(u),b=k+n*Math.sign(v);
    return (1-abs(v))*(y+abs(u)*(adjacent(a)-y))+abs(v)*(adjacent(b)+abs(u)*(adjacent(b+a-k)-adjacent(b)));
  }
- return {blocks,meadow,pavement,obstacle,lanes:paths,plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
+ return {blocks,meadow:terraced?meadow:undefined,pavement,obstacle,lanes:paths,plots:plots.length-1,trees,faces,chimneys,dormers,...stats,...furniture};
 }

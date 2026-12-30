@@ -88,9 +88,22 @@ test('Londres sustituye los bloques FBX por barrios, torres y calles de vóxeles
  }
  assert.equal(model.landscape.filter(p=>p.name.startsWith('WATER')).length,1);
 });
+test('El valle original conserva caras inclinadas y la cubierta de Londres',()=>{
+ const {points:v,indices:t}=part('Valle').mesh;
+ assert.ok(part('Acantilado')&&part('GREEN_SPACE')&&part('MAN_MADE_SURFACE'));
+ let slopes=0;
+ for(let i=0;i<t.length;i+=3){
+   const a=t[i]*11,b=t[i+1]*11,c=t[i+2]*11;
+   if(v[a+1]!==v[b+1]&&v[a]!==v[c]&&v[b+2]!==v[c+2])slopes++;
+ }
+ assert.ok(slopes>100);
+ assert.equal(part('Valle').mesh.distant,undefined);
+});
+
+const stepped=build(await loadDorsal(async path=>new Blob([await readFile('web/'+path)]).stream(),false,true));
 test('Exposed terrain is terraced and covers the original lake, valley and city survey only once',()=>{
  for(const name of ['Valle','TERRAIN']){
-   const {points:v,indices:t,tiles}=model.landscape.find(p=>p.mesh.tiles&&p.name.startsWith(name)).mesh;
+   const {points:v,indices:t,tiles}=stepped.landscape.find(p=>p.mesh.tiles&&p.name.startsWith(name)).mesh;
    assert.equal(tiles.reduce((sum,tile)=>sum+tile.count,0),t.length);
    let tops=0,walls=0;
    for(let i=0;i<t.length;i+=3){
@@ -103,12 +116,13 @@ test('Exposed terrain is terraced and covers the original lake, valley and city 
    }
    assert(walls>100&&tops>100);
  }
- assert.equal(part('Acantilado'),undefined);
- assert.equal(part('GREEN_SPACE'),undefined);
- assert(!model.landscape.some(p=>p.name==='MAN_MADE_SURFACE'));
+ assert.equal(stepped.landscape.find(p=>p.name.startsWith('Acantilado')),undefined);
+ assert.equal(stepped.landscape.find(p=>p.name==='GREEN_SPACE'),undefined);
+ assert(!stepped.landscape.some(p=>p.name==='MAN_MADE_SURFACE'));
 });
 
 test('Rider, meadow and voxel tree trunks share a moving rest frame outside London',()=>{
+ const model=stepped;
  const streets=streetMap(model),g=garden(model),q={x:7630,z:890};
  q.y=streets.sample(q.x,q.z).height;
  assert.equal(q.y,model.floor(q.x,q.z));

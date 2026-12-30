@@ -53,8 +53,6 @@ out vec3 edges;
 out float deckHeight;
 out vec3 cityPoint,deckFromEye;
 flat out int deckLayer;
-flat out int hdTile;
-out vec2 hdLocalUV;
 void main(){
  int layer=int(joint.z);
  vec2 attach=joint.xy;
@@ -106,16 +104,9 @@ void main(){
  float alpha=layer==1?.46:1.;
  ${surfaceLight}
  if(layer==6||layer>=14){
-   if(layer==6)light=pigment.rgb*(.72+.28*max(0.,dot(normalize(basis*faceNormal),normalize(vec3(-.32,.84,.39)))));
    float ripple=.5+.5*sin(.004*x+clock*5.+p.z*.003);
    light+=vec3(.025,.41,.96)*combatGlow.y*(.13+.5*ripple)*(layer==16||layer==18?1.6:.52);
  }
- // UVs are attached to the unbent instance, never world or camera coordinates.
- hdTile=layer==6?int(max(0.,-pigment.a)+.5):0;
- vec3 design=corner*vec3(length(axisX),length(axisY),length(axisZ))*.242085;
- hdLocalUV=abs(faceNormal.y)>.5?design.xz:vec2(abs(faceNormal.z)>.5?design.x:design.z,design.y);
- if(hdTile>=8)hdLocalUV=.5+.5*vec2(faceNormal.z*corner.x-faceNormal.x*corner.z,corner.y);
- if(hdTile==6)light=pigment.rgb*1.32;
  deckFromEye=mat3(czm_model)*orient*v;
  cityPoint=p;
  if(layer==22)light=pigment.rgb*1.38+vec3(.14);
@@ -125,7 +116,6 @@ void main(){
  #endif
 }`;
 const fragment=`
-${islandEnabled?"#define HD_ISLAND":""}
 ${apertureHeader}
 in vec4 paint;
 in vec3 edges;
@@ -133,30 +123,10 @@ in float deckHeight;
 ${shadeHeader}
 ${shadeSource}
 in vec3 cityPoint,deckFromEye;
-#ifdef HD_ISLAND
 ${scarShader}
 flat in int deckLayer;
-flat in int hdTile;
-in vec2 hdLocalUV;
-uniform sampler2D hdLondon;
-uniform float hdColumns;
-vec3 londonTile(){
- vec2 t=hdLocalUV;
- if(hdTile==1)t/=vec2(1.84,1.04);
- if(hdTile==2)t/=2.16;
- if(hdTile==3)t/=vec2(2.6,1.25);
- if(hdTile==4)t/=3.;
- if(hdTile==5)t/=1.8;
- vec2 cell=vec2(mod(float(hdTile),hdColumns),floor(float(hdTile)/hdColumns));
- vec2 tc=hdTile>=8?clamp(t,0.,1.):fract(t);
- vec2 uv=(cell+.0390625+.921875*tc)/hdColumns;
- vec2 grad=t*.921875/hdColumns;
- float fade=smoothstep(.016,.065,max(length(dFdx(t)),length(dFdy(t))));
- return mix(textureGrad(hdLondon,uv,dFdx(grad),dFdy(grad)).rgb*(hdTile>=8?1.:1.11),vec3(1.),fade);
-}
 uniform bool furniture;
 uniform vec3 visitor;
-#endif
 uniform float dissolve;
 void main(){
  if(dissolve>0.){
@@ -166,17 +136,12 @@ void main(){
    if(mask<dissolve)discard;
    if(mask-dissolve<.048){out_FragColor=vec4(.14,.84,1.,1.);return;}
  }
- #ifdef HD_ISLAND
  bool cityLayer=deckLayer==6||(deckLayer>=14&&deckLayer<=20);
  if(cityLayer&&missingCity(cityPoint))discard;
- if((cityLayer||furniture)&&deckHeight>visitor.y+.08&&(cityLayer?hdForeground(mageWindow):hdBlocker(mageWindow,false)))discard;
- vec3 tint=hdTile>0&&hdTile!=6?londonTile():vec3(1.);
- #else
- vec3 tint=vec3(1.);
- #endif
+ if((cityLayer||furniture)&&deckHeight>visitor.y+.08&&hdBlocker(mageWindow,!furniture))discard;
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
- out_FragColor=vec4(tint*paint.rgb*groundShadow(deckFromEye)*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
+ out_FragColor=vec4(paint.rgb*groundShadow(deckFromEye)*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
 }`;
 function buffers(C,scene,model,uniformMap){
  const cube=[],inside=[],skin=[],street=[],trim=[],panes=[];
@@ -191,14 +156,14 @@ function buffers(C,scene,model,uniformMap){
      cube.push(...p,...normal);
    }
  }
- // The atlas and all streets/landmarks share the bestiary's source.
+ // All streets/landmarks share the bestiary's source.
  // Keep street details separate so a close flyby sees the same pavement.
  for(const {layer,lod,values:v} of model.batches){
    if(lod&&layer!==6)continue;
    const data=layer===1?skin:lod===1?street:lod===2?trim:inside;
    for(let i=0;i<v.length;i+=18){
      if(layer===0&&Math.max(Math.abs(v[i+3]),Math.abs(v[i+7]),Math.abs(v[i+11]))<13)continue;
-     if(layer===6&&(v[i+15]===-7||((Math.round(v[i+12]*255)<<16)|(Math.round(v[i+13]*255)<<8)|Math.round(v[i+14]*255))===streetGlass)){
+     if(layer===6&&(((Math.round(v[i+12]*255)<<16)|(Math.round(v[i+13]*255)<<8)|Math.round(v[i+14]*255))===streetGlass)){
        for(let k=0;k<18;k++)panes.push(v[i+k]);
        panes.push(18);continue;
      }
@@ -207,26 +172,7 @@ function buffers(C,scene,model,uniformMap){
    }
  }
  const {context}=scene;
- let atlas;
- if(islandEnabled){
-   const tiles=model.city.tiles,cols=2**Math.ceil(Math.log2(Math.sqrt(tiles.length)));
-   const sheet=document.createElement('canvas');sheet.width=sheet.height=256*cols;
-   const pen=sheet.getContext('2d');
-   tiles.forEach((canvas,i)=>{
-     if(!canvas)return;
-     const x=(i%cols)*256,y=(cols-1-Math.floor(i/cols))*256;
-     // Replicated gutters keep adjacent tile colours out of the mip chain.
-     pen.drawImage(canvas,x,y,256,256);
-     pen.drawImage(canvas,x+10,y+10,236,236);
-   });
-   atlas=new C.Texture({context,source:sheet,flipY:true,sampler:new C.Sampler({
-     minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
-   atlas.generateMipmap();
-   uniformMap.hdLondon=()=>atlas;
-   uniformMap.hdColumns=()=>cols;
-   model.city.tiles.length=0;
- }
- const buffer=a=>C.Buffer.createVertexBuffer({context,typedArray:new Float32Array(a),usage:C.BufferUsage.STATIC_DRAW});
+ const buffer=a=>C.Buffer.createVertexBuffer({context,typedArray:a instanceof Float32Array?a:new Float32Array(a),usage:C.BufferUsage.STATIC_DRAW});
  const corners=buffer(cube);
  function mesh(data,instances=buffer(data)){
    const attr=(index,offset,n=3)=>({index,vertexBuffer:index<2?corners:instances,componentDatatype:C.ComponentDatatype.FLOAT,
@@ -257,22 +203,35 @@ function buffers(C,scene,model,uniformMap){
      shadow.destroy();solid.destroy();shell.destroy();shaderProgram.destroy();
    }};
  }
- const props=[street,trim].map(data=>pass(mesh(data),data.length/19));
- if(panes.length)props.push(pass(mesh(panes),panes.length/19,{depthMask:false,blending:C.BlendingState.ALPHA_BLEND}));
- // Keep the exterior buffers intact for free flight. Only refresh nearby
- // street furniture after the player crosses a neighbourhood boundary.
- const nearby=[street,trim].map((data,i)=>{
-   const select=streetBlocks(new Float32Array(data),i?225:495);
-   const gpu=C.Buffer.createVertexBuffer({context,sizeInBytes:data.length*4,usage:C.BufferUsage.DYNAMIC_DRAW});
-   const cmd=pass(mesh(null,gpu),0);
-   return {cmd,submit(q,list){
-     select(q,values=>{
-       cmd.instanceCount=values.length/19;
-       if(values.length)gpu.copyFromArrayView(values);
-     });
-     if(cmd.instanceCount)list.push(cmd);
-   }};
- });
+ // The spectator sees the skyline long before the street props. Keep one
+ // compact CPU copy and upload each detail level only if the camera uses it.
+ const city=[street,trim,panes].map(data=>new Float32Array(data));
+ const props=[],nearby=[];
+ function showCity(list,range,rider){
+   for(let i=0;i<3;i++){
+     const data=city[i];
+     if(!data.length)continue;
+     if(rider&&i<2){
+       if(!nearby[i]){
+         const select=streetBlocks(data,i?225:495);
+         const gpu=C.Buffer.createVertexBuffer({context,sizeInBytes:data.byteLength,usage:C.BufferUsage.DYNAMIC_DRAW});
+         nearby[i]={select,gpu,cmd:pass(mesh(null,gpu),0)};
+       }
+       const {select,gpu,cmd}=nearby[i];
+       select(rider,values=>{
+         cmd.instanceCount=values.length/19;
+         if(values.length)gpu.copyFromArrayView(values);
+       });
+       if(cmd.instanceCount)list.push(cmd);
+     }else if(rider||range<(i===0?5800:2100)){
+       const state=i===2?{depthMask:false,blending:C.BlendingState.ALPHA_BLEND}:{};
+       props[i]??=pass(mesh(data),data.length/19,state);
+       if(i!==2)list.push(props[i]);
+     }
+   }
+   // Transparent panes follow the shell depth pass.
+   if(rider||range<2100)return props[2];
+ }
  // Keep structural cutaways, stencil-writing props and glass in draw order.
  const rooms=[0,1,2].map(i=>({data:new Float32Array(19*1024),size:0,capacity:0}));
  let last=[Infinity,Infinity,Infinity];
@@ -327,7 +286,7 @@ function buffers(C,scene,model,uniformMap){
  }
  const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume);
  const shadow=shadowPass(C,context,{source:vertex,attributes,draws:commands.slice(0,2)},gardens.island);
- return {commands,props,nearby,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){atlas.destroy();model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
+ return {commands,showCity,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p?.cmd.vertexArray.destroy();for(const p of props)p?.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
  const heading=p.viewHeading??(p.heading-(p.yaw||0)*.72+2.13);
@@ -489,7 +448,7 @@ export function worldBoss(C,scene,water,env){
      visible=!!player?.deck||range<370000;
      if(!visible)return;
      if(islandEnabled&&!cmd&&!populate){
-       if(!loading)loading=loadDorsal(undefined,true).then(make=>{populate=make}).catch(error=>{
+       if(!loading)loading=loadDorsal().then(make=>{populate=make}).catch(error=>{
          console.error('Leviatham · No se pudo cargar Londres',error);
          setTimeout(()=>{loading=null},10000);
        });
@@ -598,22 +557,21 @@ export function worldBoss(C,scene,water,env){
      const [inside,depth,skin]=cmd.commands;
      if(rider){
        const list=frame.commandList;
-       for(const p of cmd.nearby)p.submit(rider,list);
+       const glass=cmd.showCity(list,distance,rider);
        list.push(inside);
        cmd.gardens.draw(list,station,distance,rider,streetView(C,boss,frame));
        list.push(depth,skin);
-       if(cmd.props[2])list.push(cmd.props[2]);
+       if(glass)list.push(glass);
        cmd.drawRooms(rider,boss.streets.homes,list);
        cmd.drawDebris(list);
        return;
      }
      frame.commandList.push(inside);
      const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
-     if(cityRange<5800)frame.commandList.push(cmd.props[0]);
-     if(cityRange<2100)frame.commandList.push(cmd.props[1]);
+     const glass=cmd.showCity(frame.commandList,cityRange);
      if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance);
      frame.commandList.push(depth,skin);
-     if(cityRange<2100&&cmd.props[2])frame.commandList.push(cmd.props[2]);
+     if(glass)frame.commandList.push(glass);
    }},
    isDestroyed:()=>disposed,destroy(){disposed=true;effects.destroy();ink?.destroy();sheet.destroy();cmd?.destroy();}});
  return boss;

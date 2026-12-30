@@ -28,6 +28,19 @@ export function meadow(close=false){
  return {points:new Float32Array(points),indices};
 }
 
+function surveyGrass(){
+ const points=[];
+ for(let i=0;i<9;i++){
+   const a=i*2.4,x=Math.cos(a),z=Math.sin(a);
+   const radius=.12+i*.044,h=1-.32*(i%3)/2;
+   for(const [w,t] of [[-.072,0],[.072,0],[0,1]]){
+     const d=radius+t*.27;
+     points.push(d*x-z*w,d*z+x*w,t*h-.06,.14+t*.24,.29+t*.25,.16+t*.09,6,0,1,0,0);
+   }
+ }
+ return {points:new Float32Array(points)};
+}
+
 export function landscape(){
  const surfaces=[],groves=new Map();
  function surface(name,x,pin,mesh,reach=0){
@@ -43,8 +56,8 @@ export function landscape(){
    for(const {id,x,roots} of groves.values()){
      const instances=new Float32Array(roots),tree=id%10<5;
      if(!id){
-       if(!meshes.has(0))meshes.set(0,meadow());
-       surfaces.push({name:'grass',x,reach:600,mesh:meshes.get(0),roots:instances,until:530});
+       if(!meshes.has(0))meshes.set(0,surveyGrass());
+       surfaces.push({name:'grass',x,reach:600,mesh:meshes.get(0),roots:instances,until:1550});
        continue;
      }
      const spec=biomes[Math.floor(id/10)].species[id%10];
@@ -61,7 +74,7 @@ export function landscape(){
          meshes.set(key,{points:data.subarray(0,n),blocks:data.blocks});
        }
        surfaces.push({species:id,name:tree?'trees':'understory',x,reach:600,mesh:meshes.get(key),roots:instances,
-         from:far?280:0,until:far?30000:tree?280:155});
+         from:far?1450:0,until:far?30000:tree?1450:1200});
      }
    }
    return surfaces;

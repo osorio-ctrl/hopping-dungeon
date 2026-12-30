@@ -9,9 +9,9 @@ import {playTools} from './mage/play-tools.js';
 import {bowView} from './mage/bow-aim.js';
 import {flightViewer} from './mage/giyerno-viewer.js';
 import {chase,cameraTravel,minTilt,orbitCamera,swimPitch} from './mage/camera.js';
-import {houseMap} from './london/houseMap.js';
-import {passenger} from './london/island.js';
-import {strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
+import {floorMap} from './leviatham/floorMap.js';
+import {front,floorCount,X,Z,H} from './leviatham/homes.js';
+import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
 import {mobility,hasArm} from './combat/injury.js';
 import {battleWorld} from './leviatham/encounter.js';
@@ -21,7 +21,7 @@ import {frameBudget} from './water/budget.js';
 import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
 import {mountainPass,passDisplay} from './leviatham/pass.js';
-import {repairTransparency,previewErrors} from './leviatham/graphics.js';
+import {repairTransparency,previewErrors,openWorld,WorldContextError} from './leviatham/graphics.js';
 import {islandEnabled} from './leviatham/island.js';
 import {worldBoss,followPose} from './leviatham/world.js';
 import {depthAt,buoyancy} from './anywater/depth.js';
@@ -101,7 +101,7 @@ function failure(e,offerExit=false){
 }
 async function boot(){
   if(!C)throw Error('No se pudo abrir Cesium. Recarga la página para reintentar.');
-  if(!window.WebGL2RenderingContext)throw Error('Se necesita WebGL 2. Abre el visor con la aceleración gráfica activada.');
+  if(!window.WebGL2RenderingContext)throw new WorldContextError('El navegador no ofrece WebGL 2.');
   if(query.has('offline'))globalThis.HD_OFFLINE=true;
   const [atlas,map,buffers,geometry,fields]=await Promise.all([picture('surface'),picture('terrain'),
     Promise.all([0,1,2].map(i=>bytes('weather/gfs'+i+'.bin'))),bytes('anywater/lakes.bin'),rockFields(),prepareLocal()]);
@@ -116,19 +116,17 @@ async function boot(){
   const rocks=genshin?{fields,lake:lakeIndex(lakePolygons(geometry)),walls:query.get('paredes')==='1'}:null;
   const terrain=terrainProvider(C,data,mobile,rocks);
   repairTransparency(C);
-  let widget;
-  try{
-    widget=new C.CesiumWidget('globe',{
+  const widget=await openWorld(powerPreference=>new C.CesiumWidget('globe',{
       creditContainer:$('credits'),creditViewport:document.body,
       terrainProvider:terrain.provider,baseLayer:false,skyBox:false,scene3DOnly:true,
       useDefaultRenderLoop:false,showRenderLoopErrors:false,msaaSamples:1,
       orderIndependentTranslucency:query.get('compat')!=='1',
-      contextOptions:{webgl:{antialias:false,powerPreference:'high-performance'}}
+      contextOptions:{webgl:{antialias:false,powerPreference}}
+    }),()=>{
+      $('globe').replaceChildren();
+      $('credits').replaceChildren();
+      $('message').textContent='Reintentando la conexión gráfica…';
     });
-  }catch(error){
-    if(/webgl/i.test(error.message))throw Error('Se necesita WebGL 2. Abre el visor con la aceleración gráfica activada.');
-    throw error;
-  }
   const {scene}=widget,{camera,globe,canvas}=scene;
   scene.screenSpaceCameraController.enableInputs=false;
   scene.screenSpaceCameraController.enableCollisionDetection=false;
@@ -492,14 +490,14 @@ async function boot(){
     endScout();watching=null;flight.toggle(false);stopControls();dome.ui.reset();delete state.map;
     const {lon,lat,range,heading,tilt,walkZ,travel}=state;
     state.deck={...passenger(offset),home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
-    state.deck.travel=state.travel=state.heading=1.47;state.tilt=12;state.range=11;zoom(Math.log(11));
+    state.travel=state.heading=.188;state.tilt=16;state.range=11;zoom(Math.log(11));
     state.body=locomotion();diveStart=false;$('action').value='';
     $('boardCity').textContent='Volver a tierra';
     if(menu.open)menu.toggle();
   }
   $('boardCity').onclick=()=>boardCity();
   const panel=$('addresses'),address=$('addressId'),category=$('addressType');
-  const showPlan=houseMap($('floorNo'),$('roomMap'));
+  const showPlan=floorMap($('floorNo'),$('roomMap'));
   function visit(id=7,level=0){
     if(!state.deck)boardCity();
     if(!state.deck)return;
@@ -511,21 +509,26 @@ async function boot(){
   $('addressJump').onsubmit=e=>{e.preventDefault();address.blur();visit(+address.value)};
   category.onchange=()=>{category.blur();visit(+category.value)};
   function directory(){
-    const q=state.deck,homes=boss.streets?.directory;
+    const q=state.deck,homes=boss.streets.homes;
     if(!homes||!q.visit&&panel.hidden)return;
     if(!category.options.length){
       address.max=homes.plots.length-1;
-      for(const p of homes.plots.slice(1))category.add(new Option(p.name,p.id));
-      for(const [i,p] of homes.stops.entries())category.add(new Option(p.name,-i-1));
+      const seen=new Set();
+      for(const p of homes.plots.slice(1)){
+        if(seen.has(p.name)||p.cells.length<35||!p.stair)continue;
+        category.add(new Option(p.name,p.id));seen.add(p.name);
+      }
     }
     if(q.visit){
-      const p=homes.plots[q.visit.id]||homes.plots[1];
-      const stop=homes.stops[-q.visit.id-1];
-      Object.assign(q,stop||homes.visit(p,clamp(q.visit.level,0,p.L-1)));
-      if(stop)category.value=String(q.visit.id);
+      const p=homes.plots[q.visit.id]||homes.plots[3332]||homes.plots[1];
+      const level=clamp(q.visit.level,0,floorCount(p)-1);
+      Object.assign(q,front(p));
+      if(level){
+        const k=p.cells.find(i=>homes.room(X(i),Z(i),p.base+level*H)?.j===level);
+        if(k!=null){q.x=X(k);q.z=Z(k);q.y=p.base+level*H}
+      }
       state.body=locomotion();state.travel=state.heading=q.travel;
-      followRig={deck:q,city:true};
-      state.range=10.5;zoom(Math.log(state.range));state.tilt=stop?6:13;walking=null;
+      state.range=10.5;zoom(Math.log(state.range));state.tilt=18;walking=null;
       delete q.visit;panel.hidden=false;panel.dataset.current='';
     }
     const room=homes.room(q.x,q.z,q.y);
@@ -535,13 +538,13 @@ async function boot(){
       category.selectedIndex=Array.from(category.options).findIndex(o=>o.text===building.name);
     }
     showPlan(homes,room,q,boss.streets.damage);
-    const name=building?'P'+(number+1)+' · '+(number?'Vivienda':building.name.split(' · ')[0]):'Calle';
+    const name=building?'P'+(number+1)+' · '+(homes.plan(building,number).cells.get(room.i)?.room.name??'Escalera'):'Calle';
     if($('floorNo').textContent!==name)$('floorNo').textContent=name;
     $('lowerFloor').disabled=!number;
-    $('higherFloor').disabled=!building||number+1>=building.L;
+    $('higherFloor').disabled=!building||number+1>=floorCount(building);
   }
   for(const [button,d] of [['lowerFloor',-1],['higherFloor',1]])$(button).onclick=()=>{
-    const q=state.deck,r=boss.streets.directory.room(q.x,q.z,q.y);if(r)visit(r.p.id,r.j+d);
+    const q=state.deck,r=boss.streets.homes.room(q.x,q.z,q.y);if(r)visit(r.p.id,r.j+d);
   };
   let passHUD;
   function trackBoss(action){
@@ -1186,8 +1189,11 @@ async function boot(){
   const graphicsFailure=previewErrors({widget,boss,attack:$('attackChoice'),zone,
     fail:failure,href:()=>location.href,navigate:url=>location.replace(url)});
   scene.renderError.addEventListener((_,e)=>graphicsFailure(e,scene.context._gl?.isContextLost?.()));
-  canvas.addEventListener('webglcontextlost',()=>{
-    if(boss.previewing||boss.tracking||follow)graphicsFailure(new Error('WebGL context lost'),true);
+  canvas.addEventListener('webglcontextlost',event=>{
+    if(boss.previewing||boss.tracking||follow){
+      event.preventDefault();
+      graphicsFailure(new Error('WebGL context lost'),true);
+    }
   });
   if(query.has('debug'))window.hopping={field,caves,equipment,wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   if(query.get('fps')==='1'){
@@ -1210,9 +1216,12 @@ async function boot(){
   }
   widget.useDefaultRenderLoop=true;
 }
-const follow=query.get('leviatham')==='1'&&!query.has('ataque');
+const follow=query.get('leviatham')==='1';
 if(follow&&query.get('cpu')==='1')lightWorld(picture).catch(failure);
 else boot().catch(error=>{
-  if(follow&&/WebGL|Cesium/i.test(error.message))return lightWorld(picture).catch(failure);
+  if(follow&&error instanceof WorldContextError){
+    console.warn(error);
+    return lightWorld(picture,error.message).catch(failure);
+  }
   failure(error);
 });

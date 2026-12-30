@@ -53,13 +53,22 @@ function ground(atlas){
  };
 }
 
-export async function lightWorld(picture){
+export async function lightWorld(picture,reason){
  const canvas=document.createElement('canvas'),hud=document.createElement('section');
  canvas.setAttribute('aria-label','Leviatham en su ruta mundial. Arrastra para girar y usa la rueda para acercarte.');
  hud.id='whaleRoute';
  hud.innerHTML='<div><small>SEGUIMIENTO EN VIVO · VISTA LIGERA</small><h1>Leviatham</h1><span></span></div>'+
    '<div><a href="./leviatham.html">Bestiario</a><a href="./?magia=1">Volver al juego</a></div>'+
    '<div><button aria-label="Alejar">−</button><button aria-label="Acercar">+</button></div>';
+ const retry=new URL(location.href);
+ retry.searchParams.delete('cpu');
+ retry.searchParams.delete('compat');
+ if(reason||retry.searchParams.has('ataque')){
+   const notice=document.createElement('p'),link=document.createElement('a');
+   notice.textContent=(reason||'Vista ligera.')+(retry.searchParams.has('ataque')?' El ataque requiere el mundo 3D.':'');
+   link.href=retry.href;link.textContent=retry.searchParams.has('ataque')?'Reintentar ataque en el mundo':'Reintentar mundo 3D';
+   hud.firstElementChild.append(notice,link);
+ }
  const info=hud.querySelector('span'),actor=liveActor();
  let earth,yaw=-.47,elev=.35,range=1,last=-100;
  const draw=software(canvas,await lightModel(),(ctx,p,c)=>earth?.(ctx,p,c));

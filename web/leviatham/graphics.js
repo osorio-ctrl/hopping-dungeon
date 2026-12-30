@@ -37,10 +37,17 @@ export function previewErrors({widget,boss,attack,zone,fail,navigate,href}){
     if(!boss.previewing){
       const url=new URL(href());
       if(!boss.tracking&&url.searchParams.get('leviatham')!=='1')return fail(error);
+      // The direct URL may fail before the first tick selects the attack.
+      if(!boss.tracking&&url.searchParams.has('ataque')&&url.searchParams.get('compat')!=='1'){
+        restarting=true;
+        widget.useDefaultRenderLoop=false;
+        navigate(attackRecovery(url.href,url.searchParams.get('ataque'),url.searchParams.get('entorno')||'actual'));
+        return;
+      }
       // Retry a failed shader with conventional alpha blending before
       // leaving the playable world. A lost device cannot keep rendering.
       const retry=!lost&&url.searchParams.get('compat')!=='1';
-      url.searchParams.delete('ataque');
+      if(boss.tracking)url.searchParams.delete('ataque');
       url.searchParams.delete('colision');
       url.searchParams.set('leviatham','1');
       url.searchParams.set(retry?'compat':'cpu','1');
@@ -60,4 +67,20 @@ export function previewErrors({widget,boss,attack,zone,fail,navigate,href}){
     fail(new Error(lost?'Se perdió la conexión con la GPU durante el ataque.':
       'Falló el efecto de '+attack.selectedOptions[0].textContent+'. '+error.message),true);
   };
+}
+
+// A context refused during a GPU restart can become available again. Use
+// the widget's actual canvas for each attempt, without a second probe context.
+export class WorldContextError extends Error {}
+export async function openWorld(create,cleanup,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+  for(const [ms,power] of [[0,'high-performance'],[450,'default'],[1500,'default']]){
+    if(ms)await wait(ms);
+    try{
+      return create(power);
+    }catch(error){
+      if(!/browser supports WebGL, but initialization failed|browser does not support WebGL|failed to create (?:a )?WebGL2? context/i.test(error.message))throw error;
+      cleanup();
+      if(ms===1500)throw new WorldContextError('El navegador no pudo iniciar WebGL 2 tras tres intentos.',{cause:error});
+    }
+  }
 }
