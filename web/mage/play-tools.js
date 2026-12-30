@@ -195,10 +195,13 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  function volume(p,r){
    if(state.deck){
-     if(!field.weaponSpirits?.length)return;
-     const actors=wounds.candidates(deckPoint(p),r,posed);
-     actors.animals=[];
-     return {actors};
+     const deck=state.deck,x=deck.x+p[0],y=origin.z+p[2],z=deck.z-p[1];
+     const plants=boss.streets?.chart?.cuts?.candidates(x,y,z,r);
+     const actors=field.weaponSpirits?.length?wounds.candidates(deckPoint(p),r,posed):null;
+     if(actors)actors.animals=[];
+     const local={animals:(deck.wildlife||[]).filter(a=>!a.dead&&a.contact&&a.rigSize&&
+       hypot(a.x-x,a.z-z)<r+2+a.contact.height*3),spirits:[],index:posed};
+     return {actors,local,plants};
    }
    const q=geographic(p);
    return {plants:flora.candidates(q,r),rocks:scree?.candidates(q,r),actors:wounds.candidates(q,r,posed)};
@@ -213,12 +216,34 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    };
    const deck=state.deck;
    if(deck){
-     const city=boss.streets?.damage;
+     const chart=boss.streets?.chart;
      const X=deck.x+x,Y=origin.z+z,Z=deck.z-y;
-     const material=city?.contact(X,Y,Z,r,false);
-     if(!material)return !!near?.actors?.spirits.length&&wounds.weaponHit(deckPoint(p),r,velocity,sword,near.actors)&&impact('skin');
-     city.breakAt(X,Y,Z,sword?.43:.17,material);
-     return impact(material.car?'shield':sword?'stone':'arrowRock');
+     if(chart){
+       const plant=chart.cuts?.strike(near.plants,X,Y,Z,r,sword?'sword':'arrow',origin,velocity);
+       if(plant==='leaf'){
+         if(!near.rustled){impact('leaf',.65);near.rustled=true}
+         if(!sword)for(let i=0;i<3;i++)velocity[i]*=.993;
+       }else if(plant==='wood')return impact(sword?'chop':'arrowWood');
+       else if(plant==='plant')return impact('leaf');
+       else if(plant==='stone')return impact(sword?'stone':'arrowRock');
+       // Deck residents use a virtual metre chart. Spirits keep their
+       // Earth coordinates and cannot enter the local collision query.
+       if(near.local.animals.length&&wounds.weaponHit({...point({lon:0,lat:0},X,-Z),z:Y},r,velocity,sword,near.local))return impact('skin');
+       if(chart.town.hit?.(X,Y,Z,r,sword))return impact(sword?'stone':'arrowRock');
+       const floor=chart.groundAt(X,Z);
+       if(floor.terrain&&Y<=floor.height+r&&Y>=floor.base-r){
+         if(hypot(x,y)>.76&&Y>floor.height-1)chart.cuts?.dig(X,Z,sword?.4455:.2);
+         return impact(sword?'stone':'arrowRock');
+       }
+       if(boss.hitDeck(X,Y,Z,r,sword?.4:.22))return impact('skin');
+     }else{
+       const city=boss.streets?.damage,material=city?.contact(X,Y,Z,r,false);
+       if(material){
+         city.breakAt(X,Y,Z,sword?.43:.17,material);
+         return impact(material.car?'shield':sword?'stone':'arrowRock');
+       }
+     }
+     return !!near.actors?.spirits.length&&wounds.weaponHit(deckPoint(p),r,velocity,sword,near.actors)&&impact('skin');
    }
    const q=geographic(p);
    const weapon=sword?'sword':'arrow';

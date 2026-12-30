@@ -58,11 +58,14 @@ export function journal(name){
  const key='hd.carve.1.'+name;
  let map=new Map();
  try{map=new Map(JSON.parse(localStorage.getItem(key)||'[]'))}catch{}
- return {get:id=>map.get(id),save(id,value){
+ function flush(){
+   try{localStorage.setItem(key,JSON.stringify([...map]))}catch{}
+ }
+ return {get size(){return map.size},keys:()=>map.keys(),flush,get:id=>map.get(id),save(id,value,defer=false){
    map.delete(id);
    if(value)map.set(id,value);
    if(map.size>768)map.delete(map.keys().next().value);
-   try{localStorage.setItem(key,JSON.stringify([...map]))}catch{}
+   if(!defer)flush();
  }};
 }
 export function localHit(a,q,dx,dy){
@@ -109,4 +112,21 @@ export function chop(boxes,hit,scale,from,band,original=boxes){
  cut[axis+3]=side>0?front+.48/scale:-front+reach;
  cut[across]=centre-span;cut[across+3]=centre+span;
  return {cut,z};
+}
+
+// Both Earth and the moving dorsal chart cut the same rest-space solids.
+// A strike can return a detached crown as well as a surviving stump.
+export function cutPlant(boxes,original,hit,height,weapon,from,tree,mark,standing=true){
+ const bite=weapon==='sword'&&tree&&mark.stump==null&&standing&&!hit.box[6]&&chop(boxes,hit,height,from,mark.band,original);
+ if(bite)mark.band=bite.z;
+ const cut=hit.box[6]?prune(hit.at,height,weapon):bite?.cut||notch(hit.at,height,weapon,!tree);
+ const rest=carve(boxes,cut);
+ mark.cuts.push(cut);
+ const z=bite?.z??hit.at[2];
+ if(standing&&mark.stump==null&&(bite||hit.box[9])&&section(rest,z)<.24*section(original,z)){
+   const {stump,trunk}=splitWood(rest,z);
+   mark.stump=z;
+   return {rest:stump,trunk,z};
+ }
+ return {rest};
 }

@@ -4,7 +4,7 @@ import {rings,hills,reach} from './hills.js';
 import {shoots} from '../grass/shoots.js';
 import {plantBuffer} from '../grass/plants.js';
 import {createGrassNoise} from '../grass/noise.js';
-import {foliage} from '../flora/particles.js';
+import {foliage,plantSolids} from '../flora/particles.js';
 import {biomes} from '../flora/catalog.js';
 import {corners,faces} from '../blocks.js';
 import {townEnabled} from './townSwitch.js';
@@ -32,12 +32,13 @@ function root(p,x,y,z,size,angle){
 function plant(id,capacity,far=false){
  const spec=biomes[floor(id/10)].species[id%10];
  const points=foliage(null,spec,id,far);
+ const solids=plantSolids(points,id%10<5);
  for(let i=0;i<points.length;i+=11){
    const light=.61-.39*(points[i+10]+1);
    points[i+3]*=light;points[i+4]*=light;points[i+5]*=light;
    points[i+6]=0;
  }
- if(!far)return patch(spec.name,{points},capacity);
+ if(!far)return patch(spec.name,{points,solids},capacity);
  // Share eight corners per block in the outer foliage mesh. The local
  // plants keep the original separate faces and full occlusion shading.
  const vertices=[],indices=[];
@@ -50,7 +51,7 @@ function plant(id,capacity,far=false){
    }
    for(const [a,b,c,d] of faces)indices.push(start+a,start+b,start+c,start+a,start+c,start+d);
  }
- return patch(spec.name,{points:new Float32Array(vertices),indices:new Uint32Array(indices)},capacity);
+ return patch(spec.name,{solids,points:new Float32Array(vertices),indices:new Uint32Array(indices)},capacity);
 }
 function shade(c,v){
  return min(255,round(c[0]*v)) *65536+min(255,round(c[1]*v))*256+min(255,round(c[2]*v));
@@ -67,6 +68,7 @@ export function meadows(chart){
  const thickets=[plant(56,2100,true),plant(57,2100,true),plant(108,2100,true)];
  const tussocks=patch('Hierba de ladera',blades(true),18000);
  const layers=[ground,grass,...herbs,...trees,...distant,...land.slice(1),...thickets,tussocks];
+ let generation=0;
  const center=[-20000,0],chunks=new Map();
  let enabled,lastMode;
  function lawn(cx,cz){
@@ -113,6 +115,7 @@ export function meadows(chart){
    const cx=round(x/16)*16,cz=round(z/16)*16;
    if(lastMode===mode&&(!active||center[0]===cx&&center[1]===cz&&enabled===townEnabled))return;
    if(enabled!==townEnabled)chunks.clear();
+   generation++;
    lastMode=mode;enabled=townEnabled;
    center[0]=active?cx:-20000;center[1]=cz;
    for(const p of layers){p.instances=0;p.revision++}
@@ -126,7 +129,7 @@ export function meadows(chart){
      const pts=chunks.get(key)??lawn(i,j);
      chunks.set(key,pts);keep.add(key);
      for(let k=0;k<pts.length;k+=11){
-       const x=pts[k],z=-pts[k+1],y=pts[k+2],r=(x-cx)**2+(z-cz)**2;
+       const x=pts[k],z=-pts[k+1],y=chart.soil?.depth(x,z)?chart.elevation(x,z):pts[k+2],r=(x-cx)**2+(z-cz)**2;
        if(!y||r>1024||r>400&&pts[k+10]>1)continue;
        root(grass,x,y-.032,z,pts[k+3],pts[k+8]*6.28);
      }
@@ -151,5 +154,5 @@ export function meadows(chart){
      }
    }
  }
- return {layers,update,center,terrain};
+ return {layers,update,center,terrain,trees,distant,herbs,grass,thickets,get generation(){return generation}};
 }

@@ -11,7 +11,8 @@ import {streetMap,streetFrame,passengerSpine,courseVector} from './footing.js';
 import {collideHull,deflect} from './collision.js';
 import {leviathamGrid} from '../combat/volume.js';
 import {cutSheet,cutGLSL} from '../combat/skin.js';
-import {bindBody,contact,damage,mend,mobility} from '../combat/injury.js';
+import {hullIndex,townImpact} from './impact.js';
+import {bindBody,bodyFrame,contact,damage,mend,mobility} from '../combat/injury.js';
 import {offset} from '../magic/coordinates.js';
 import {shadowPass} from './shadow.js';
 import {inkSurface} from './inkSurface.js';
@@ -300,7 +301,7 @@ export function worldBoss(C,scene,water,env){
  let drawFluid=false,observer,boardingPoint,delta=0;
  let station,distance,exterior,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0,attention=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
- let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
+ let grid,hull,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
  function attach(spine,p){
    bindBody(boss,grid,p,1,cell=>{
      if(cell.joint===-2&&glow.x>0){
@@ -314,6 +315,12 @@ export function worldBoss(C,scene,water,env){
    },scene.fragment);
  }
 
+ function injure(h,power){
+   if(damage(boss,h,power,[0,0,24])){
+     boss.dead=true;boss.pose.stage='Corazón arrancado';visible=false;ink.hide();boss.crest=0;
+   }
+   return true;
+ }
  const boss={pose:null,tracking:false,arena,get previewing(){return previewing},get visible(){return visible&&!boss.pass?.inspect&&!(active?.dissolve>.97)},get utc(){return utc},
    get battle(){return active},get frozen(){return !!active?.stun},
    get slowdown(){return active?.shock>.05?.45:1},
@@ -337,14 +344,16 @@ export function worldBoss(C,scene,water,env){
      }
      return shadowTexture;
    },
+   hitDeck(x,y,z,r,power){
+     if(!visible||!hull||boss.dead)return false;
+     const cell=hull(x,y,z,r,boss.wound?.holes);
+     return cell?injure({cell,frame:bodyFrame(boss)},power):false;
+   },
    hit(q,r,power,path,cache){
      if(!visible||!grid||boss.dead||Math.abs(q.z-boss.pose.z)>16500||Math.hypot(...offset(boss.pose,q))>16500)return false;
      const h=contact(boss,q,r,path,cache);
      if(!h)return false;
-     if(damage(boss,h,power,[0,0,24])){
-       boss.dead=true;boss.pose.stage='Corazón arrancado';visible=false;ink.hide();boss.crest=0;
-     }
-     return true;
+     return injure(h,power);
    },
    receive(q,m,u,v){
      if(!visible||!cmd||!boss.pose||!m)return false;
@@ -439,6 +448,13 @@ export function worldBoss(C,scene,water,env){
        const model=build(populate);
        grid=leviathamGrid(model);boss.streets=streetMap(model);
        model.damage=boss.streets.damage;
+       hull=hullIndex(model,grid);
+       const chart=boss.streets.chart;
+       if(chart){
+         chart.missing=(row,z)=>boss.wound?.holes.has(grid.key(row.x,z<0?-row.z:row.z,row.y));
+         chart.town.mask=model.damage.mask;
+         chart.town.hit=townImpact(chart.town,model.damage.mask);
+       }
        model.damage.setPosition((x,y,z)=>boss.spine&&streetFrame(boss.spine,x,y,z).pos);
        model.damage.setSea((x,z)=>{
          if(!boss.spine||boss.pose.z>2500)return -Infinity;
@@ -572,7 +588,7 @@ export function worldBoss(C,scene,water,env){
        const list=frame.commandList;
        for(const p of cmd.nearby)p.submit(rider,list);
        list.push(inside);
-       cmd.gardens.draw(list,station,distance,rider,streetView(C,boss,frame));
+       cmd.gardens.draw(list,station,distance,rider,streetView(C,boss,frame),null,delta);
        list.push(depth,skin);
        if(cmd.props[2])list.push(cmd.props[2]);
        cmd.drawRooms(rider,boss.streets.homes,list);
@@ -584,7 +600,7 @@ export function worldBoss(C,scene,water,env){
      const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
      if(cityRange<5800&&cmd.props[0])frame.commandList.push(cmd.props[0]);
      if(cityRange<2100&&cmd.props[1])frame.commandList.push(cmd.props[1]);
-     if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance,null,null,exterior);
+     if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance,null,null,exterior,delta);
      frame.commandList.push(depth,skin);
      if(cityRange<2100&&cmd.props[2])frame.commandList.push(cmd.props[2]);
    }},

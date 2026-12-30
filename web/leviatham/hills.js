@@ -47,7 +47,7 @@ export function hills(chart,layers,hash,shade){
        const tile=prev?.step===step&&prev.rim===rim?prev:load(x,z,step,rim);
        next.set(id,tile);
        if(!tile.data)continue;
-       const offset=layer.instances*6;
+       const offset=tile.offset=layer.instances*6;
        layer.roots.set(tile.data,offset);
        if(d===r-8||d===inner+8||d===reach-24)joins.push({layer,offset,tile});
        layer.instances+=tile.n*tile.n;
@@ -74,5 +74,19 @@ export function hills(chart,layers,hash,shade){
      }
    }
  }
- return {height,update,clear:()=>tiles.clear()};
+ function excavate(x,z){
+   // Only the affected columns and their four neighbours change.
+   const layer=layers[0];
+   for(let i=floor(2*x)-3;i<=floor(2*x)+3;i++)for(let j=floor(2*z)-3;j<=floor(2*z)+3;j++){
+     const a=i*.5+.25,b=j*.5+.25,t=tiles.get(index(a,b));
+     if(!t?.data||t.step!==.5)continue;
+     const k=6*((j&31)*32+(i&31)),y=chart.elevation(a,b);
+     const low=min(chart.elevation(a-.5,b),chart.elevation(a+.5,b),chart.elevation(a,b-.5),chart.elevation(a,b+.5));
+     const h=low?max(.26,y-low+.06):max(1,y-chart.sample(a,b).base);
+     t.data[k+1]=layer.roots[t.offset+k+1]=y;
+     t.data[k+3]=layer.roots[t.offset+k+3]=h;
+   }
+   layer.revision++;
+ }
+ return {height,update,excavate,clear:()=>tiles.clear()};
 }

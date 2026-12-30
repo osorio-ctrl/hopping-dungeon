@@ -282,12 +282,13 @@ export function renderer(C,scene,mobile,info){
         scene.wingWind.emit(a,frame,tips,[sn,cs,0],size,power);
       }
       p[l+12]=s.habit?coatIndex(s.id,a,maturity(a,utc)<1,season(utc,a.lat)):coatIndex(s.id,a);p[l+13]=coatCount(s.id);
-      if(a.actor){
-        const body=bindWildlife(a,model,s,chosen[i].height,size,h,tilt,p[l+6],data.subarray(i*bones*12),scene.fragment);
-        if(a.actor.wound){cuts.sync(a.actor.wound,i);p[l+13]*=-1}
-        if(fade>.2&&s.body!=='fungus')scene.aimTarget?.(a.actor,body);
+      if(a.actor||deckFrame){
+        const actor=a.actor??a;
+        const body=bindWildlife(a,model,s,chosen[i].height,size,h,tilt,p[l+6],data.subarray(i*bones*12),deckFrame?undefined:scene.fragment);
+        if(actor.wound){cuts.sync(actor.wound,i);p[l+13]*=-1}
+        if(a.actor&&fade>.2&&s.body!=='fungus')scene.aimTarget?.(a.actor,body);
       }
-      p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;if(a.decay&&length<55){
+      p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;if(!deckFrame&&a.decay&&length<55){
         const stage=Math.floor(a.decay*32);
         if(stage>(a.shed||0)){
           const spread=Math.min(1.8,size*.32);

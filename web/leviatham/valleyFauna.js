@@ -1,3 +1,4 @@
+import {mend} from '../combat/injury.js';
 import {species} from '../fauna/species.js';
 import {animal} from '../fauna/ecology.js';
 import {seed} from '../world.js';
@@ -11,7 +12,7 @@ const upland=['kakapo','rock-pigeon','scarlet','lapwing','sparrow','red-cardinal
 // Coordinates are local metres on the moving back. The virtual lat/lon is
 // shared only with deckSea and the fauna renderer, never Earth's save cells.
 export function residents(){
- const cells=new Map();
+ const cells=new Map(),injured=new Map(),lost=new Set();
  let previous,ci,cj,band;
  function habitat(chart,x,z){
    if(chart.town?.occupied(x,z,.65))return;
@@ -35,8 +36,15 @@ export function residents(){
      if(!pad||pad.water!==g.water||g.water&&pad.h!==g.h)continue;
      const depth=k*36+(k?32*r(3):r(3)<.3?.12:Math.min(31*r(4),pad.depth*.7))+n*.22;
      if(g.water&&pad.depth<depth+radius*2)continue;
-     const a=animal(s,'deck/'+[i,j,k,n].join('/'),point(origin,u,-v),utc,r(6+n),n%2?'F':'M');
-     Object.assign(a,{x:u,z:v,cx:x,cz:z,g:pad,radius,dry:!g.water,alt:g.water?-depth:0,
+     const id='deck/'+[i,j,k,n].join('/');
+     if(lost.has(id))continue;
+     if(injured.has(id)){
+       const a=injured.get(id);
+       injured.delete(id);mend(a,Math.max(0,(utc-a.away)/1000));group.push(a);
+       continue;
+     }
+     const a=animal(s,id,point(origin,u,-v),utc,r(6+n),n%2?'F':'M');
+     Object.assign(a,{dorsal:true,x:u,z:v,cx:x,cz:z,g:pad,radius,dry:!g.water,alt:g.water?-depth:0,
        heading:r(5)*6.28,action:'explorar',cruise:(g.water?.63:.49)+r(15+n)*(g.water?1.1:.5)});
      group.push(a);
    }
@@ -62,7 +70,7 @@ export function residents(){
    if(q.dive>110)return [];
    const x=Math.floor(q.x/12),z=Math.floor(q.z/12),b=Math.floor(Math.max(0,q.dive||0)/36);
    if(previous!==chart||ci!==x||cj!==z||band!==b){
-     if(previous!==chart)cells.clear();
+     if(previous!==chart){cells.clear();injured.clear();lost.clear()}
      previous=chart;ci=x;cj=z;band=b;
      const keep=new Set();
      for(let i=x-3;i<=x+3;i++)for(let j=z-3;j<=z+3;j++){
@@ -72,13 +80,26 @@ export function residents(){
          if(!cells.has(key))cells.set(key,populate(chart,i,j,k,utc));
        }
      }
-     for(const key of cells.keys())if(!keep.has(key))cells.delete(key);
+     for(const [key,actors] of cells)if(!keep.has(key)){
+       for(const a of actors){
+         if(a.dead)lost.add(a.id);
+         else if(a.wound){a.away=utc;injured.set(a.id,a)}
+       }
+       cells.delete(key);
+     }
    }
    const list=[];
    for(const group of cells.values())for(const a of group){
      const d=(a.x-q.x)**2+(a.z-q.z)**2+(a.g.h+a.alt-q.y)**2;
      if(d>40**2)continue;
-     move(a,chart,Math.min(.08,dt),t*.001);
+     if(a.dead){
+       a.corpseAge+=dt;
+       a.decay=Math.min(1,Math.max(0,(a.corpseAge-7)/13));
+       if(a.decay>=1)continue;
+     }else{
+       if(a.wound)mend(a,dt);
+       move(a,chart,Math.min(.08,dt),t*.001);
+     }
      a.fade=Math.min(1,(40-Math.sqrt(d))*.15);
      a.range2=d;
      list.push(a);

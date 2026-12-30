@@ -29,6 +29,7 @@ export function landVertex(globe){
  flat out int kind;
  void main(){
    kind=int(tone.w);
+   if((kind==0||kind==9)&&base.w<0.){gl_Position=vec4(2.,2.,2.,1.);return;}
    float angle=placement.x;
    mat2 rotation=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
    vec3 p=site;
@@ -63,6 +64,18 @@ export function landVertex(globe){
    if(kind==0&&spray.w==0.){
      color*=vec3(.77,.91,.71)*(.64+.42*site.z+.19*sin(angle*21.));
    }
+   if(kind==36){
+     // Rest-space fragments use the same spine interpolation as uncut roots.
+     vec3 axis=carUp;
+     vec3 side=vec3(-sin(placement.z),0.,cos(placement.z));
+     vec3 right=normalize(cross(axis,side));
+     vec3 forward=cross(right,axis);
+     vec3 d=site*carForward;
+     d.xy=rotation*d.xy;
+     p=base.xyz+mat3(right,forward,axis)*d;
+     color=mod(floor(base.w/vec3(65536.,256.,1.)),256.)/255.;
+     kind=8;
+   }
    if(kind==34){
      // London kit instance in metres. Pitch the long axis, then turn in XZ.
      p*=carForward;
@@ -71,7 +84,7 @@ export function landVertex(globe){
      p.xz=rotation*p.xz;
      p+=base.xyz;
      color=mod(floor(base.w/vec3(65536.,256.,1.)),256.)/255.;
-     kind=placement.w>0.?9:8;
+     detail.w=7.;kind=placement.w>0.?9:8;
    }
    if(kind==33){
      if(spray.z<0.){
@@ -147,7 +160,7 @@ export function landFragment(globe){
  ${globe?'uniform vec3 roomEye;uniform bool treeBatch,forestDeck,insideLake;'+scarShader+apertureHeader:''}
  ${brickwork}
  void main(){
-   ${globe?'if(kind<30&&kind!=4&&kind!=5&&missingCity(chart))discard;':''}
+   ${globe?'if(((kind>=8&&kind<=9&&detail.w==7.)||(kind>=10&&kind<30))&&missingCity(chart))discard;':''}
    if(kind==3&&detail.w==0.&&all(lessThan(abs(chart.xz-meadowCenter),vec2(${reach-.001}))))discard;
    vec3 col=tint;
    vec3 sun=normalize(vec3(-.48,.82,.38));

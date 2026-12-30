@@ -8,7 +8,7 @@ import {harvestLog,splinters} from '../combat/harvest.js';
 import {meshBuffers,viewPlanes} from '../instances.js';
 import {foliageStencil,apertureMap} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
-import {chop,plantContact,prune,carve,notch,journal,localHit,section,splitWood} from '../combat/carve.js';
+import {cutPlant,plantContact,carve,journal,localHit,splitWood} from '../combat/carve.js';
 import {offset} from '../magic/coordinates.js';
 import {foliage,groveMesh,plantGeometry,plantSolids} from './particles.js';
 import {point as pointAt} from '../magic/coordinates.js';
@@ -218,16 +218,10 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       if(damage){
         const mark=pendingCuts.get(a.id)?.mark||edits.get(a.id)||{cuts:[]};
         const from=origin&&!fallen?localHit(a,origin,...offset(a,origin)):p;
-        const bite=damage==='sword'&&a.tree&&mark.stump==null&&!fallen&&!hit.box[6]&&chop(boxes,hit,a.height,from,mark.band,original);
-        if(bite)mark.band=bite.z;
-        const cut=hit.box[6]?prune(hit.at,a.height,damage):bite?.cut||notch(hit.at,a.height,damage,!a.tree);
-        let rest=carve(boxes,cut);
-        mark.cuts.push(cut);
-        const z=bite?.z??hit.at[2];
-        if(!fallen&&mark.stump==null&&(bite||hit.box[9])&&section(rest,z)<.24*section(original,z)){
-          const split=splitWood(rest,z);
-          mark.stump=z;rest=split.stump;startStump(a);
-          if(split.trunk.some(t=>t[9]))wood.fell({...a,z:a.z+z*a.height},velocity,split.trunk);
+        const {rest,trunk,z}=cutPlant(boxes,original,hit,a.height,damage,from,a.tree,mark,!fallen);
+        if(trunk){
+          startStump(a);
+          if(trunk.some(t=>t[9]))wood.fell({...a,z:a.z+z*a.height},velocity,trunk);
           const j=trunks.indexOf(a);if(j>=0)trunks.splice(j,1);
         }
         // Make the hole available to the very next arrow substep, while

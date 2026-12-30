@@ -11,6 +11,7 @@ import {deckSPH} from './deckSPH.js';
 import {addTraffic,motorStride} from './traffic.js';
 import {hydraulics} from './hydraulics.js';
 import {foliageStencil} from '../mage/visibility.js';
+import {harvest} from './harvest.js';
 import {leafPixels} from '../flora/leaves.js';
 import {waves} from './waves.js';
 import {attributes,landVertex,landFragment} from './landMaterial.js';
@@ -156,7 +157,10 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  let coverTrees=0;
  const roomEye=new C.Cartesian3(-20000,0,0);
  const meadow=meadows(dorsal(model)),center=new C.Cartesian2(-20000,0);
+ const chart=dorsal(model);
+ const cuts=chart&&(chart.cuts=harvest(chart,meadow));
  const layers=deckLayers(model).concat(meadow.layers),sea=globeSea(C,scene,layers);
+ if(cuts)layers.push(cuts.batch);
  const uniformMap={...uniforms,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const plantState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false},...foliageStencil(C)});
@@ -177,31 +181,32 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    const instances=plant?roots.slice():roots;
    const indexBuffer=mesh.indices?C.Buffer.createIndexBuffer({context,usage:C.BufferUsage.STATIC_DRAW,
      typedArray:mesh.indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT}):undefined;
-   const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor||p.town).map(([n,offset],index)=>({
-     index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant||p.meadow:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
-     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor||p.town?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
+   const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor||p.town||p.fragments).map(([n,offset],index)=>({
+     index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant||p.meadow||p.fragments:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
+     componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor||p.town||p.fragments?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
    const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees'},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:p.town?p.instances:roots.length/6});
    return {p,cmd,tiles,runs:[],plants:plant?instances:null,x:Infinity,y:Infinity,z:Infinity};
  });
  return {
-   island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>p.name!=='lakeReef'&&!p.meadow&&castsIsland(p)).map(b=>b.cmd)},
+   island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>p.name!=='lakeReef'&&!p.meadow&&!p.fragments&&castsIsland(p)).map(b=>b.cmd)},
    flow,cars,sea,fade:deckFade(layers),
-   draw(list,station,distance,q,visible,exterior){
+   draw(list,station,distance,q,visible,exterior,dt=0){
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
      coverTrees=0;
      if(distance>52000)return;
      const focus=q??exterior;
      meadow.update(focus?.x??station,focus?.z??0,!!focus&&!focus.inside&&!focus.flank,
        q?distance:exterior?.clearance??distance);
+     cuts?.update(dt,focus);
      center.x=meadow.center[0];center.y=meadow.center[1];
      for(const batch of batches){
        const {p,cmd,plants,tiles,runs}=batch;
        if(p.town&&!drawTown(p,station,distance,q))continue;
        if(p.count===0||p.instances===0)continue;
-       if(p.meadow&&p.uploaded!==p.revision){
+       if((p.meadow||p.fragments)&&p.uploaded!==p.revision){
          cmd.instanceCount=p.instances;
-         buffers.get(p.roots).copyFromArrayView(p.roots.subarray(0,p.instances*6));
+         buffers.get(p.roots).copyFromArrayView(p.roots.subarray(0,p.instances*(p.fragments?motorStride:6)));
          p.uploaded=p.revision;
        }
        if(q&&tiles){
@@ -215,8 +220,8 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        if(p.name==='lakeReef'&&(!q||distance>p.until||(!p.internal&&(q.y<810||q.y>1040))))continue;
        if(q&&plants){
          const reef=p.name==='lakeReef';
-         if((batch.x-q.x)**2+(batch.z-q.z)**2+(reef?(batch.y-q.y)**2:0)>=18**2){
-           batch.y=q.y;
+         if(batch.change!==p.change||(batch.x-q.x)**2+(batch.z-q.z)**2+(reef?(batch.y-q.y)**2:0)>=18**2){
+           batch.change=p.change;batch.y=q.y;
            batch.x=q.x;batch.z=q.z;
            cmd.instanceCount=(reef?nearReef:localPlants)(p,q,plants);
            if(cmd.instanceCount)buffers.get(plants).copyFromArrayView(plants.subarray(0,cmd.instanceCount*6));

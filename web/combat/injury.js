@@ -32,7 +32,8 @@ export function bodyFrame(a){
       const [x,y]=offset(frame.anchor,a);
       if(Math.abs(x)+Math.abs(y)>.25*frame.scale){
         frame.anchor.lon=a.lon;frame.anchor.lat=a.lat;
-        frame.anchor.z=(a.z??frame.anchor.z)+(a.alt||0)-frame.grid.heart.z*frame.scale;
+        // On the dorsal chart a.z is horizontal, never altitude.
+        if(!a.dorsal)frame.anchor.z=(a.z??frame.anchor.z)+(a.alt||0)-frame.grid.heart.z*frame.scale;
       }
     }
     return frame;

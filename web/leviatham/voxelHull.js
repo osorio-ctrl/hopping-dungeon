@@ -1,3 +1,4 @@
+import {excavation} from './excavation.js';
 import {lakeReef,anatomyReef} from './lakeReef.js';
 // One chart for the moving renderer, collision, swimming and climbing.
 // Keep the survey intact: the hydraulic solver owns its original substrate.
@@ -22,7 +23,7 @@ function mantle(model){
    for(let i=0;i<v.length;i+=18){
      if(v[i+3]!==74||v[i+2]<0)continue;
      const rows=sections[floor(v[i]/72)]??=[];
-     rows.push({lo:v[i+1]-v[i+7]/2,hi:v[i+1]+v[i+7]/2,
+     rows.push({x:v[i],y:v[i+1],z:v[i+2],lo:v[i+1]-v[i+7]/2,hi:v[i+1]+v[i+7]/2,
        inner:v[i+2]-v[i+11]/2,outer:v[i+2]+v[i+11]/2});
    }
  }
@@ -70,7 +71,7 @@ export function dorsal(model){
    const i=cell(x,z);
    if(holes[i])return {height:interior(x,z).height,level:surface(x,z),opening:true,ceiling:Infinity};
    if(top[i])return {height:top[i],base:base[i],level:surface(x,z),ceiling:Infinity,terrain:true};
-   const row=skin(x)?.findLast(a=>a.outer>=abs(z));
+   const row=skin(x)?.findLast(a=>a.outer>=abs(z)&&!chart.missing?.(a,z));
    return {height:row?.hi??Infinity,ceiling:Infinity,skin:true};
  }
  // The cavity is a second interval below the rock, not a height field
@@ -92,7 +93,7 @@ export function dorsal(model){
  // overhangs. Walk the contour to the first tread without crossing rock.
  function side(x,y,sign){
    let radius=0;
-   for(const row of skin(x)??[])if(row.lo<=y&&row.hi>=y)radius=max(radius,row.outer);
+   for(const row of skin(x)??[])if(row.lo<=y&&row.hi>=y&&!chart.missing?.(row,sign))radius=max(radius,row.outer);
    for(let z=step/2;z<-z0;z+=step){
      const i=cell(x,z*sign);
      if(top[i]&&y>=base[i]&&y<=top[i])radius=max(radius,z+step/2);
@@ -102,7 +103,12 @@ export function dorsal(model){
  // Retain the coarse chart as a survey and distant LOD. Between measured
  // centres, sample a half-metre footprint at Earth's finest vertical step.
  const fine=terraceStep(18);
+ const soil=excavation();
  function elevation(x,z){
+   const h=natural(x,z);
+   return h?Math.max(base[cell(x,z)]+fine,h-soil.depth(x,z)):h;
+ }
+ function natural(x,z){
    x=floor(x*2)*.5+.25;z=floor(z*2)*.5+.25;
    const i=cell(x,z),h=top[i];
    if(!h)return 0;
@@ -123,7 +129,7 @@ export function dorsal(model){
    const i=cell(x,z)*3;
    return [rgb[i],rgb[i+1],rgb[i+2]];
  }
- const chart={sample,groundAt,elevation,pigment,interior,side,surface,mesh,skin};
+ const chart={soil,sample,groundAt,elevation,pigment,interior,side,surface,mesh,skin};
  chart.reef=lakeReef(grid,top,base,holes,sites,elevation).concat(anatomyReef(model));
  cache.set(model,chart);
  return chart;

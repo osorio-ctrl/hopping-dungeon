@@ -13,7 +13,7 @@ export function scars(storage){
    return !!(b&&b[(floor(x*2)&7)+8*(floor(z*2)&7)]&1<<(floor(y*2)&7));
  }
  function carve(x,y,z,r,save=true){
-   if(!(x>=2950&&x<=5650&&y>=1080&&y<2100&&Math.abs(z)<1350&&r>0&&r<=12))return false;
+   if(!(x>=240&&x<=12400&&y>=0&&y<3500&&Math.abs(z)<1952&&r>0&&r<=12))return false;
    let changed=false;
    for(let i=floor((x-r)*2);i<=(x+r)*2;i++)
    for(let k=floor((z-r)*2);k<=(z+r)*2;k++){
@@ -72,11 +72,11 @@ ivec4 cutBytes(int n){
  return ivec4(texelFetch(londonCuts,ivec2(n&1023,n>>10),0)*255.+.5);
 }
 bool missingCity(vec3 point){
- if(!cityBroken||point.x<2938.||point.x>5662.||point.y<1068.||point.y>2112.||abs(point.z)>1362.)return false;
+ if(!cityBroken||point.x<228.||point.x>12412.||point.y< -12.||point.y>3512.||abs(point.z)>1964.)return false;
  ivec3 b=ivec3(floor(point*.25));
  int id=((b.x+400)*1024+b.z+512)*1024+b.y+128;
  int mask=textureSize(londonCuts,0).y*32-1;
- int n=int(uint(id^(id>>16))*0x45d9f3bu)&mask;
+ int n=int((uint(id)^(uint(id)>>16))*0x45d9f3bu)&mask;
  for(int j=0;j<16;j++){
    ivec4 key=cutBytes(n*32);
    if(key.w==0)return false;

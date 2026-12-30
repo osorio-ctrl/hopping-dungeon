@@ -164,6 +164,13 @@ export function londonDeck(chart){
      grid.get(k).push(part);
    }
  }
+ function cleared(x,z,lo,hi,feet){
+   if(!deck.mask?.version)return false;
+   const start=Math.max(lo,feet-.1),end=Math.min(hi,feet+2.35);
+   if(hi<start)return deck.mask.missing(x,hi,z);
+   for(let y=start;y<end;y+=.25)if(!deck.mask.missing(x,y,z))return false;
+   return deck.mask.missing(x,end,z);
+ }
  let lamps=0;
  for(const t of towns){
    const {x,y,z,i,s,lo}=t;
@@ -184,7 +191,7 @@ export function londonDeck(chart){
      pack(b.batches,data);b.batches.clear();
      layers.push(layer(data,x,44,{district:t,near}));
      if(near)index(x,z,45,17,(u,v,feet)=>{
-       const floor=base.sample(u,v,feet,.55),room=b.sample(u,v,feet,.55);
+       const floor=base.sample(u,v,feet,.55,cleared),room=b.sample(u,v,feet,.55,cleared);
        return {height:max(floor.height,room.height),ceiling:min(floor.ceiling,room.ceiling)};
      });
    }
@@ -233,12 +240,13 @@ export function londonDeck(chart){
    if(!townEnabled)return ground;
    const parts=grid.get(key(x,z));
    if(!parts)return ground;
-   let {height,ceiling=Infinity}=roads.sample(x,z,feet,.55);
+   let {height,ceiling=Infinity}=roads.sample(x,z,feet,.55,cleared);
    // Inside bends overlap. Follow the closest carriageway instead of
    // treating the end of a neighbouring span as a low ceiling.
    let lane;
    for(const part of parts){
      const hit=part(x,z,feet);
+     if(hit?.lateral!=null&&deck.mask?.missing(x,hit.height,z))continue;
      if(hit?.lateral<1.7&&(!lane||hit.lateral<lane.lateral))lane=hit;
      if(hit){height=max(height,hit.height);ceiling=min(ceiling,hit.ceiling)}
    }
