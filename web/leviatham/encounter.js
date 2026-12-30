@@ -24,7 +24,7 @@ export function battleWorld(scene,field,state,ground,data,lakes,water,flora,scre
    divide:(from,to,f)=>water.waves.divide(from,to,f),
    impact(q,kind,wet,power){
      const dir=scene.boss.pose.heading,heavy=kind==='meteors'||kind==='ram';
-     if(wet)water.disturb(q,6+power*14,Math.sin(dir)*16,Math.cos(dir)*16,22);
+     if(wet)water.disturb(q,(6+power*14)*Math.exp(Math.min(0,q.z-world.surface(q).z)/850),Math.sin(dir)*16,Math.cos(dir)*16,22);
      else{
        if(heavy||kind==='beam')field.impact(q,{family:'void',op:'pit'},3,dir,false,false,heavy?3:1.4);
        field.impact(q,kind==='wyrm'?{family:'water',op:'wave'}:{family:'fire',op:heavy?'meteor':'thunder'},2,dir);

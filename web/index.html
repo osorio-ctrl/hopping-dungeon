@@ -77,6 +77,15 @@
 <select id="action" aria-label="Animación en el terreno"><option value="">Auto</option></select>
 </div>
 <aside id="showcase" hidden aria-label="Prueba de ataques">
+  <select id="attackChoice" aria-label="Cambiar ataque" style="background:#152c46;color:#edf7ff;border:1px solid #47647d;padding:7px;border-radius:6px"></select>
+  <select id="attackZone" aria-label="Entorno del ataque" style="background:#152c46;color:#edf7ff;border:1px solid #47647d;padding:7px;border-radius:6px">
+    <option value="actual">Ruta actual</option>
+    <option value="aire">En el aire</option>
+    <option value="superficie">A media agua</option>
+    <option value="profundo">Sumergida</option>
+    <option value="salto">Saltando del mar</option>
+    <option value="giro">En pleno viraje</option>
+  </select>
   <strong id="moveName"></strong><button id="replayAttack">Repetir</button><button id="nextAttack">Siguiente</button><button id="stopAttack">Salir</button>
 </aside>
 <section hidden id="mageView"><iframe title="Errante"></iframe><button id="closeMage">Volver al mapa</button></section>

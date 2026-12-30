@@ -465,14 +465,25 @@ async function boot(){
     if(offset)$('bossAction').value=action;
     watching={boss:true,offset};setSpin(false);dome.ui.reset();
   }
-  for(const [id,name] of arsenal)$('bossStrike').add(new Option(name,id));
+  for(const [id,name] of arsenal){
+    $('bossStrike').add(new Option(name,id));
+    $('attackChoice').add(new Option(name,id));
+  }
+  $('attackChoice').onchange=()=>watchStrike($('attackChoice').value);
+  const zone=$('attackZone');
+  if([...zone.options].some(o=>o.value===query.get('entorno')))zone.value=query.get('entorno');
+  zone.onchange=()=>watchStrike($('bossStrike').value);
   function watchStrike(id){
     if(!arsenal.some(([k])=>k===id))return trackBoss();
-    trackBoss('Dive');
+    const passage={aire:['Dive',6],superficie:['Dive',33],profundo:['Dive',59],
+      salto:['WaterBreach',6],giro:['Left',4]}[zone.value];
+    const existing=watching?.boss?(watching.originOffset??watching.offset):0;
+    trackBoss(passage?.[0]);
     if(!watching?.boss)return;
-    watching.offset+=clockLag+ (id==='vortex'?19000:13000);
+    watching.originOffset=existing;
+    watching.offset=passage?watching.offset+clockLag+passage[1]*1000:existing;
     $('replayAttack').hidden=false;
-    $('bossStrike').value=id;
+    $('attackChoice').value=$('bossStrike').value=id;
     boss.preview(id);
     if(menu.open)menu.toggle();
   }
@@ -765,7 +776,7 @@ async function boot(){
     $('showcase').hidden=!boss.tracking||!boss.previewing;
     if(!$('showcase').hidden){
       const a=boss.battle;
-      $('moveName').textContent=a?a.name+" · "+(a.age<0?'Carga':a.age<a.duration?'Activo':'Disipación'):$('bossStrike').selectedOptions[0]?.text||'Leviathan';
+      $('moveName').textContent=a?(a.age<0?'Carga':a.age<a.duration?'Activo':'Disipación'):'En ruta';
     }
     const status=$('bossStatus'),p=boss.pose;
     if((menu.open||boss.tracking)&&frames%12===0){

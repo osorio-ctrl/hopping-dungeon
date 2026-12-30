@@ -105,14 +105,15 @@ export function paint(a,e,p,wave,tube,segment){
    const q=local(p,b.at),u=b.age;
    if(b.kind==='wyrm')wyrm(b,p,t,tube,bar);
    if(b.kind==='spire'){
-     const z=b.top||0,r=b.radius,g=b.power;
+     const z=b.top??-b.depth,r=b.radius,g=b.power;
      const base=add(q,up,-b.depth);
      ring(q,r*(1.8+.3*sin(t*9)),24,up,0,1);
      ring(q,r*(1+3*((u*.8)%1)),32,up,2,.76);
-     const path=series(9,v=>add(base,up,(z+b.depth)*v));
+     if(b.depth>10)ring(base,r*2.1,25,up,1,.94);
+     const path=series(9,v=>add(base,up,Math.max(8,z+b.depth)*v));
      tube(path,r*(.12+.51*g),0,.17+g*.78,8);
      tube(path,r,1,.38+g*.55,10,b.seed);
-     if(z>0){
+     if(z>-b.depth){
        tube(path,r*2.2,4,g,8);
        for(let j=0;j<2;j++)tube(path.map((v,i)=>radial(v,X,Y,i*1.4+PI*j+t*4,r*1.44)),18,2,g,4);
      }
@@ -134,7 +135,7 @@ export function paint(a,e,p,wave,tube,segment){
    }
    if(b.kind==='funnel'){
      const k=b.power;
-     const path=series(39,h=>add(q,[560*sin(6*h+t)*h,430*h*cos(h*7+t),h*8500-170]));
+     const path=series(39,h=>add(q,[560*sin(6*h+t)*h,430*h*cos(h*7+t),h*(b.height+b.depth)-b.depth]));
      const w=series(39,h=>k*(460+2300*h*h+115*sin(8*h+t)));
      tube(path,w,5,k,24);
      for(let i=0;i<11;i++){

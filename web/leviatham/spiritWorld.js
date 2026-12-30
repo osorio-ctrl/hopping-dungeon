@@ -96,7 +96,7 @@ export function spiritWorld(C,scene,field){
        a.lon=g.longitude*180/Math.PI;a.lat=g.latitude*180/Math.PI;a.z=g.height;
      }else V.fromDegrees(a.lon,a.lat,a.z,C.Ellipsoid.WGS84,place);
      const d=V.distance(eye,place);
-     if(d>57000||scene.diveDepth&&d>155+a.size&&!boss.tracking)continue;
+     if(d>57000||scene.diveDepth&&d>155+a.size&&!boss.tracking&&!a.summoned&&!extra.includes(a))continue;
      // Preserve AI and hit coordinates before culling the procedural pose.
      V.clone(place,bounds.center);
      bounds.radius=Math.max(a.size*(a.drops?3:1.45),a.resident?0:d*.065);

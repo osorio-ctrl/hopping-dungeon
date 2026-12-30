@@ -1,4 +1,4 @@
-import {arsenal,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,seaMove,geo} from './battle.js';
+import {arsenal,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,geo} from './battle.js';
 import {phenomena} from './phenomena.js';
 import {scarShader} from './scars.js';
 import {foliageStencil} from '../mage/visibility.js';
@@ -273,8 +273,10 @@ export function worldBoss(C,scene,water,env){
  const effects=phenomena(C,scene),glow=new C.Cartesian2();
  let active,pending,cooldown=0,sequence=0,previewing=false;
  const arena=encounter();
- function reset(){
+ function reset(keepCourse=false){
+   const run=keepCourse&&arena.run,offset=arena.offset,trail=arena.trail,time=arena.time,lean=arena.lean;
    clearArena(arena);active=pending=null;previewing=false;cooldown=0;
+   if(run)Object.assign(arena,{run,offset,trail,time,lean});
    if(env.squall)env.squall.strength=0;
  }
  const centre=new C.Cartesian3(),course=new C.Cartesian4();
@@ -335,20 +337,26 @@ export function worldBoss(C,scene,water,env){
      const p=boss.pose;
      cooldown=Math.max(0,cooldown-dt);
      const live=player&&!watch&&!player.deck&&!player.dead&&Number.isFinite(player.walkZ);
-     if(previewing?!watch:!live&&(active||arena.entities.length))reset();
+     if(previewing?!watch:!live&&(active||arena.entities.length))reset(!previewing&&!watch);
+     // A spectator time skip is a different sample of the global journey.
+     if(arena.run&&(elapsed<0||elapsed>2000))reset();
      stepArena(arena,dt);
+     const position=arena.run?{...p,...geo(p,arena.offset)}:p;
      if(cmd&&pending&&watch){
        active=start(pending,p,null,true,arena);pending=null;
-     }else if(cmd&&!active&&!cooldown&&live&&Math.hypot(...offset(p,player),p.z-player.walkZ)<13500){
-       let id;
-       do{id=arsenal[sequence++%arsenal.length][0]}while(seaMove(id)&&!env.surface(p).wet);
-       active=start(id,p,{lon:player.lon,lat:player.lat,z:player.walkZ},false,arena);
+       const bed=env.surface(active.target);
+       active.target.z=bed.wet?Math.max(bed.z-bed.depth+2,Math.min(bed.z,p.z)):bed.z+2;
+     }else if(cmd&&!active&&!cooldown&&live&&Math.hypot(...offset(position,player),position.z-player.walkZ)<13500){
+       const id=arsenal[sequence++%arsenal.length][0];
+       active=start(id,position,{lon:player.lon,lat:player.lat,z:player.walkZ},false,arena);
      }
      if(active&&!steer(active,p,player,dt)){active=null;cooldown=1.15}
-     travel(arena,p,active,dt);
+     travel(arena,p,active,dt,env);
+     if(previewing&&arena.run)p.viewHeading=arena.run.viewHeading;
      if(active?.preview){
        const a=active,k=['beam','legion','dragons','meteors'].includes(a.id)?.43:0;
        p.viewHeading=a.baseHeading+(a.id==='beam'?1.34:2.13);
+       if(arena.run)arena.run.viewHeading=p.viewHeading;
        if(k)p.focus=geo(p,[...offset(p,a.target).map(x=>x*k),(a.target.z-p.z)*k]);
      }
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
@@ -393,7 +401,7 @@ export function worldBoss(C,scene,water,env){
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      beat=p.beat;
      clock=(utc%86400000)*.001;
-     const wave=solve(beat,p.pitch,p,active?.id==='ram'?active.charge:0,active);
+     const wave=solve(beat,p.pitch,p);
      env.air=player?.air;env.spirits=env.field.spirits;
      if(active)resolve(active,p,wave,player,dt,env);
      const funnel=advance(arena,previewing?null:player,dt,env);

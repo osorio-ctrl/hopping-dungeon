@@ -39,21 +39,35 @@ export function migratingSpine(){
  const path=Array.from({length:count},(_,i)=>[spacing*i-7000,0,0]);
  const rolls=new Float64Array(count),steer=new Float64Array(count),incline=new Float64Array(count);
  const spine=new Float32Array(count*16);
- return (beat,pitch,pose,charge=0,attack)=>{
+ return (beat,pitch,pose)=>{
    const moving=Number.isFinite(pose?.flightTime);
    // Reconstruct the steering wave at UTC without a frame-dependent
    // simulation history. Each link trails the previous one as in advance().
    const head=moving?attitude(pose.flightTime):null;
-   const routeWeight=1-charge;
+   const history=pose?.helm,lead=history?.at(-1);
+   let cursor=(history?.length||1)-1;
+   // A fast muscle impulse travels the same links as the slower migration
+   // wave. Interpolate in time, including the last links during recovery.
+   const h=(head?.pitch??pitch-(lead?.lift||0))+(lead?.lift||0);
    for(let i=0;i<count;i++){
      const a=moving?attitude(pose.flightTime-i/propagation):null;
-     rolls[i]=(a?.bank??0)*routeWeight+(attack?.roll||0);
-     if(attack?.id==='ram')rolls[i]+=.22*attack.strength*sin(beat-i*.13);
-     steer[i]=(a?.angular??0)*routeWeight;
-     incline[i]=pitch+((a?.pitch??pitch)-pitch)*routeWeight;
+     let turn=0,lift=0,roll=0;
+     if(lead){
+       const time=lead.time-i/40;
+       while(cursor>0&&history[cursor-1].time>=time)cursor--;
+       const right=history[cursor],left=history[Math.max(0,cursor-1)];
+       const t=left===right?0:(time-left.time)/(right.time-left.time);
+       const mix=(x,y)=>x+atan2(sin(y-x),cos(y-x))*t;
+       turn=mix(left.yaw,right.yaw);
+       roll=mix(left.bank,right.bank);
+       lift=left.lift+(right.lift-left.lift)*t;
+     }
+     rolls[i]=(a?.bank??0)+roll;
+     steer[i]=a?.angular??0;
+     const b=(a?.pitch??pitch-(lead?.lift||0))+lift;
+     incline[i]=b;
      if(!i)continue;
-     const yaw=moving?(a.yaw-head.yaw)*routeWeight:0;
-     const h=moving?head.pitch*routeWeight:0,b=(a?.pitch??0)*routeWeight;
+     const yaw=(moving?a.yaw-head.yaw:0)+turn-(lead?.yaw||0);
      const along=cos(b)*cos(yaw),vertical=-sin(b);
      const prev=path[i-1],p=path[i];
      p[0]=prev[0]+spacing*(along*cos(h)-vertical*sin(h));
