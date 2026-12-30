@@ -51,6 +51,7 @@ export function felling(C,scene,mobile,batch,ground){
   }
   function hit(q,r,damage,v){
     for(let i=logs.length-1;i>=0;i--){
+      if(logs[i].decay)continue;
       const b=logs[i],p=nearestWood(b,q);
       if(p.d>b.height+r)continue;
       const inv=C.Matrix4.inverseTransformation(b.part.draw.modelMatrix,new C.Matrix4());
@@ -93,7 +94,7 @@ export function felling(C,scene,mobile,batch,ground){
   function top(lon,lat,floor){
     let height=floor;
     for(const b of logs){
-      if(!b.grounded)continue;
+      if(!b.grounded||b.decay>.5)continue;
       const [x,y]=offset(b,{lon,lat}),u=b.b[0]-b.a[0],v=b.b[1]-b.a[1];
       const f=Math.max(0,Math.min(1,((x-b.a[0])*u+(y-b.a[1])*v)/Math.max(.0001,u*u+v*v)));
       const d2=(x-b.a[0]-f*u)**2+(y-b.a[1]-f*v)**2;
@@ -107,6 +108,17 @@ export function felling(C,scene,mobile,batch,ground){
     for(let i=logs.length-1;i>=0;i--){
       const b=logs[i],q=location(b,.5);
       if(Math.hypot(...offset(observer,q))>200){remove(i);continue;}
+      b.elapsed=(b.elapsed||0)+dt;
+      if((b.elapsed>=14&&b.grounded)||b.elapsed>28||b.decay){
+        const progress=Math.min(1,(b.decay||0)+dt/4);
+        if(Math.floor(progress*20)>Math.floor((b.decay||0)*20))
+          splinters(scene,location(b,(Math.floor(progress*20)*.618)%1),true,2);
+        if(progress>=1){remove(i);continue}
+        b.decay=progress;
+        (b.fade??=new Float32Array(1))[0]=progress;
+        b.part.instances.copyFromArrayView(b.fade,28);
+        continue;
+      }
       if(b.revision!==revision){b.still=0;b.revision=revision;}
       if(observer.body?.speed>.1&&Number.isFinite(observer.walkZ)&&b.grounded){
         const p=nearestWood(b,{...observer,z:observer.walkZ+observer.body.lift+.42});
@@ -132,7 +144,7 @@ export function felling(C,scene,mobile,batch,ground){
   }
   function draw(state){
     for(const b of logs){
-      if(b.dirtyLeaves){b.part.draw.vertexArray.destroy();remesh(b)}
+      if(b.dirtyLeaves&&!b.decay){b.part.draw.vertexArray.destroy();remesh(b)}
       state.commandList.push(b.part.draw);
     }
   }

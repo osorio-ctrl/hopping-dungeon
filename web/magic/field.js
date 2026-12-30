@@ -52,6 +52,15 @@ export function landscape(storage,fields){
    shapes.set(e,{cx,cy,values});return values;
  }
  // The same rock index, scale and strike angle survive travel and reload.
+ function stomp(q,r,dir){
+   // Four feet may touch in one frame. Batch their stamps into the next tick.
+   dens.disturb(q,r);
+   write({lon:q.lon,lat:q.lat,dir,r,h:-clamp(.012*r,.25,.55),shape:'paw',kind:0,rise:1,age:0});
+ }
+ function crushed(q){
+   for(const e of edits)if(e.shape==='paw'&&Math.abs(q.lat-e.lat)*111195<e.r&&Math.hypot(...offset(e,q))<e.r*.89)return true;
+   return false;
+ }
  function quarry(q,rock){
    dens.disturb(q,rock.radius*2.1);
    const cut={...q,dir:rock.angle,r:rock.radius*2.1,h:-(rock.depth??rock.radius*.81),
@@ -308,7 +317,7 @@ export function landscape(storage,fields){
    a.u*=k;a.v*=k;a.w=clamp(a.w,-9,12);a.pressure=clamp(a.pressure,250,1100);
    a.speed=Math.hypot(a.u,a.v);return a;
  }
- return {dens,earth,squall,soak,wake,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision+earth.version},
+ return {dens,earth,squall,soak,wake,get damp(){return films.size>0},impact,quarry,stomp,crushed,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision+earth.version},
   get edits(){return edits},get sources(){return sources},get saved(){return saved},
   clear(){earth.clear();legacyAnchor=legacyPixels=null;dens.clear();films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
 }

@@ -27,7 +27,6 @@ export function shell(net){
     const pool=Number.isFinite(c.pool)&&c.pool>floor;
     if(pool)pools++;
     quad(x-half,y-half,floor,step,0,step,0,material);
-    if(pool)quad(x-half,y-half,c.pool,step,0,step,0,6);
     if(c.shelf){
       const {bottom,top}=c.shelf;
       quad(x-half,y-half,top,step,0,step,0,0);
@@ -37,7 +36,7 @@ export function shell(net){
     }
     if(c.cap)quad(x-half,y-half,ground,step,0,step,0,8);
     if(!c.open)quad(x-half,y-half,ceiling,step,0,step,0,0,.69);
-    const top=c.open?Math.max(ground+.08,floor+.04):ceiling;
+    const top=c.open?Math.max(ground,floor):ceiling;
     let edge=false;
     for(const [dx,dy,d] of axes){
       const near=net.neighbour(c,d);
@@ -49,12 +48,17 @@ export function shell(net){
         const lower=near?.open?ceiling:Math.max(ceiling,(near?.ground??c.land)-(near?.cap?0:.45));
         if(ground>lower)quad(x+(dx-dy)*half,y+(dy-dx)*half,lower,dy*step,dx*step,0,ground-lower,8,.82);
       }
-      if(!near){edge=true;wall(floor,c.open?top+.48:top);continue}
-      if(near.floor>floor)wall(floor,Math.min(top,near.floor),.85);
+      if(!near){
+        edge=true;
+        // Match the actual outside tread, including downward faces on cliffs.
+        const rim=c.rim?.[d]??c.land;
+        if(c.open)wall(Math.min(floor,rim),Math.max(floor,rim));
+        else wall(floor,Math.min(top,Math.max(rim,c.ground)));
+        continue;
+      }
+      if(near.floor>floor)wall(floor,c.open?near.floor:Math.min(top,near.floor),.85);
       if(c.open){
-        // Raised lips own their full facade. Original terrain needs a
-        // skirt up to the higher of the two samples at each cut edge.
-        if(!near.open&&!near.cap)wall(Math.max(floor,near.ceiling),Math.max(top,near.land)+.48,.93);
+        if(!near.open&&!near.cap)wall(Math.max(floor,near.ceiling),near.land,.93);
       }else if(near.ceiling<top)wall(Math.max(floor,near.ceiling),top,.93);
     }
     c.spire=c.pendant=c.radius=0;
@@ -69,7 +73,7 @@ export function shell(net){
         const a=rand(i,j,100+n),b=rand(i,j,105+n);
         box(x+(a-.5)*half,y+(b-.5)*half,floor-.04,.28+.55*a,.24+b*.45,7,-c.broken);
       }
-    }else if((edge||c.risk>.74)&&grain>.43){
+    }else if(!c.open&&(edge||c.risk>.74)&&grain>.43){
       box(x,y,floor-.04,step*(.32+.28*grain),.12+.24*grain,3);
     }
     // A common drip line creates a narrow pendant and a wider rising
@@ -130,7 +134,6 @@ void main(){
   }
   if(id==7)rock=vec3(.39,.34,.32)*(.72+.43*grit);
   if(id==4||id==5)rock=mix(vec3(.46,.40,.34),vec3(.78,.73,.61),strata);
-  if(id==6)rock=mix(vec3(.04,.24,.29),vec3(.32,.78,.82),.38+.2*sin(caveTime*1.7+stone.x*2.+stone.y*2.4)+.14*grit);
   if(id==8||id==0){
     float moss=smoothstep(.63,.88,bed+.19*grit+.12*n.z)*layer.y;
     rock=mix(rock,vec3(.184,.286,.18)*(.62+.58*grit),moss);
@@ -143,6 +146,5 @@ void main(){
   col+=vec3(.028,.075,.085)*wet*lamp;
   if(subsea>.5)col=mix(col,col.bgr*vec3(.65,1.,1.27),.63);
   col+=vec3(.056,.109,.157)*smoothstep(14.,100.,d)*(.28+.72*layer.y);
-  if(id==6)col+=vec3(.01,.10,.125)*(.4+.6*layer.y);
   out_FragColor=vec4(col,1.);
 }`;

@@ -14,7 +14,7 @@ test('walks both ways on high voxel steps without cycling through Fall, respects
     for(let i=0;i<hz*2;i++){
       advance(body,place,{strength:1,direction:0},1/hz,sample);
       if(h!==1)assert.equal(body.action,'Walk');
-      assert.ok(Math.abs(body.stepOffset)<=.43);
+      assert.ok(Math.abs(body.stepOffset)<=Math.abs(h)*1.12);
     }
     assert.ok(h===1?place.lat*111195<.85:place.lat*111195>4.8);
   }

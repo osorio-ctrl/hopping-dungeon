@@ -1,10 +1,13 @@
+import {giantContact,contactPatch} from './contact.js';
+import {tremors} from './footfalls.js';
 import {archive} from '../fauna/archive.js';
 import {distance,delta} from '../fauna/ecology.js';
 import {regions,territory,seedNext,advance,size,bodyBase} from './range.js';
 import {wildView} from './wild-view.js';
 import {clamp} from '../world.js';
 
-export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree){
+export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field){
+  const contact=giantContact(terrain),shock=tremors(field,scene);
   const store=archive({}),view=wildView(C,scene,mobile),cache=new WeakMap();
   let cells=[],last,token=0,elapsed=0,saved=0,observer,all=[],cursor=0;
   const save=()=>store.save(cells);
@@ -33,26 +36,11 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree){
     if(boss?.visible&&boss.pose&&Math.abs(boss.pose.z-a.z)<900+r&&distance(p,boss.pose)<1550+r)return true;
     if(distance(observer,p)>r+700)return false;
     const bottom=bodyBase(a)-size(a)*(a.rabbit?0:35);
-    for(const t of flora.trunks){
+    if(!a.rabbit)for(const t of flora.trunks){
       if(t.z+t.height>bottom&&distance(p,t)<r+t.radius&&distance(p,t)<distance(a,t))return true;
     }
     for(const b of scree.bodies){
       if(b.z+2*b.r>bottom&&distance(p,b)<r+b.r&&distance(p,b)<distance(a,b))return true;
-    }
-    return false;
-  }
-  // Reject only inward steps. A player already standing within a volume
-  // after a terrain change must always be able to walk out.
-  function solid(from,to,z){
-    for(const a of all){
-      const k=size(a),base=bodyBase(a);
-      if(z>base+k*(a.rabbit?51:30)||z+2<base-k*(a.rabbit?3:14))continue;
-      const extent=p=>{
-        const {dx,dy}=delta(a,p),s=Math.sin(a.heading),c=Math.cos(a.heading);
-        return ((dx*c-dy*s)/(k*(a.rabbit?17:9)))**2+((dx*s+dy*c)/(k*(a.rabbit?28:30)))**2;
-      };
-      const q=extent(to);
-      if(q<1&&q<extent(from))return true;
     }
     return false;
   }
@@ -73,11 +61,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree){
       const a=seedNext(c,p,land,food,all);
       if(a)all.push(a);
     }
-    const ctx={cache,land,food,others:all,utc,blocked:(a,q,r)=>{
-      if(!player.free&&!player.deck&&!player.map&&Number.isFinite(player.walkZ)&&
-        player.walkZ+3>a.z-(a.rabbit?20:r)&&distance(player,q)<r+25&&distance(player,q)<distance(player,a))return true;
-      return blocked(a,q,r);
-    }};
+    const ctx={cache,land,food,others:all,utc,blocked};
     const nearby=cells.filter(c=>distance(c,p)<18000);
     const steps=Math.ceil(dt/.04);
     for(let i=0;i<steps;i++)advance(nearby,ctx,dt/steps);
@@ -94,6 +78,17 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree){
     }
     list.sort((a,b)=>a.d-b.d);
     view.tick(list,beam);
+    const walking=!player.map&&!player.deck&&!player.free&&!player.scout&&Number.isFinite(player.walkZ);
+    shock.tick(all,player,dt);
+    let next;
+    if(walking)for(const {a,s} of list){
+      const v=view.pose(a);
+      if(!v?.pose||distance(a,player)>size(a)*(a.rabbit?60:103)+10)continue;
+      if(Math.abs(bodyBase(a)-player.walkZ-player.body.lift)>size(a)*(a.rabbit?87:96)+10)continue;
+      next=contactPatch(v,a,player,s);
+      if(next.patch.size)break;
+    }
+    contact.update(player,next,dt);
   }
-  return {tick,solid,get animals(){return all},get cells(){return cells}};
+  return {tick,contact,shock,get animals(){return all},get cells(){return cells}};
 }

@@ -15,7 +15,7 @@ in vec4 root;
 in vec4 traits;
 in vec4 spray;
 in vec4 touchPoint;
-in vec2 leafTilt;
+in vec3 leafTilt;
 uniform sampler2D localMap;
 ${plants}
 uniform vec2 airShift;
@@ -27,6 +27,7 @@ uniform vec3 eyeLocal;
 uniform vec3 sunWorld;
 uniform float seconds;
 uniform float visibility;
+flat out float erosion;
 out vec3 leafColor;
 out vec3 canopyUV;
 out vec3 facet;
@@ -36,6 +37,7 @@ void main(){
   if(caveEye.w>0.&&caveOpen(mat3(czm_model)*(root.xyz-czm_inverseModelView[3].xyz))){gl_Position=vec4(2.,2.,2.,1.);return;}
   float angle=traits.x,part=pigment.w;
   bool detached=traits.z>=4.;
+  erosion=detached?traits.w:(traits.z>=0.&&traits.z<1.5&&traits.w< -2.?-2.-traits.w:0.);
   bool dry=detached?traits.z>4.5:traits.z>.5,fallen=!detached&&traits.z>1.5;
   bool grove=traits.z<-.5;
   vec3 p=point;
@@ -68,9 +70,9 @@ void main(){
   }
   if(touchPoint.w>0.&&!detached&&!fallen&&(part>.5||size<2.5)){
     vec3 delta=p*size-touchPoint.xyz;
-    float w=(1.-smoothstep(.18,1.,length(delta)/touchPoint.w))*smoothstep(.0,.3,p.z*size);
-    pos.xy+=leafTilt*w;
-    pos.z-=dot(leafTilt,leafTilt)*w*.85;
+    float w=(1.-smoothstep(.3,1.,length(delta)/touchPoint.w))*smoothstep(.0,min(.28,size*.42),p.z*size);
+    pos.xy+=leafTilt.xy*w;
+    pos.z-=min(max(0.,p.z*size*.7),leafTilt.z*w);
   }
   vec4 ec=czm_modelView*vec4(pos,1.);
   woodPoint=pos;
@@ -91,6 +93,7 @@ export const fragmentShaderSource=`
 ${apertureHeader}
 uniform bool treeBatch;
 uniform float groveCover;
+flat in float erosion;
 in vec3 leafColor;
 in vec3 canopyUV;
 in vec3 facet;
@@ -98,6 +101,7 @@ in vec3 woodPoint;
 in vec3 lightDir;
 void main(){
   vec3 n=normalize(cross(dFdx(woodPoint),dFdy(woodPoint)));
+  if(erosion>0.&&fract(dot(floor(woodPoint*5.),vec3(.371,.611,.813)))<erosion)discard;
   float sun=dot(n,lightDir);
   float diffuse=max(0.,sun)*(.38+.62*facet.x);
   float scattered=facet.y*max(-sun,0.)*${optics.scatter}+facet.z*.43;

@@ -151,7 +151,8 @@ export function wildView(C,scene,mobile){
       if(frustum.computeVisibility(v.bounds)===C.Intersect.OUTSIDE)continue;
       if(v.ready&&(!v.dynamic||u.tween>=1)){
         const pose=v.ready;v.ready=null;
-        if(pose.body)v.body=stream(v,pose.body,false);
+        v.prev=v.pose??pose;v.pose=pose;
+        if(pose.body){v.shell=pose.body;v.body=stream(v,pose.body,false)}
         if(!v.dynamic)v.dynamic=stream(v,pose,true);
         else v.dynamic.upload(pose.data);
         u.tween=0;
@@ -171,7 +172,7 @@ export function wildView(C,scene,mobile){
         u.bank=-a.turn*.62*a.air;u.breath=breath;
         u.pitch=Math.atan2(a.vz||0,170)*a.air;
         V.fromArray(habit,0,u.habit);
-        const frames=back.step(dt,a.clock,{spine,air:a.air,pitch:u.pitch,lean:u.bank},false,u.sleep);
+        const frames=v.frames=back.step(dt,a.clock,{spine,air:a.air,pitch:u.pitch,lean:u.bank},false,u.sleep);
         for(let i=0;i<28;i++)V.fromArray(frames,3*i,u.frames[i]);
       }
       v.opacity=Math.min(1,v.opacity+dt*.58);
@@ -204,5 +205,5 @@ export function wildView(C,scene,mobile){
       worker?.terminate();shader.destroy();box.destroy();
     }
   });
-  return {tick};
+  return {tick,pose:a=>live.get(a.id)};
 }

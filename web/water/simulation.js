@@ -39,12 +39,16 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
     if(pool&&gain)runoff().stir(q,m3,u*gain,v*gain,w*gain);
     else if(!pool&&active&&gain)waves.impulse(q,m3,Math.max(speed,Math.sqrt(9.81*Math.abs(m3)))*gain,u,v);
     if(flags.bubbles&&spray&&speed>.045&&lastFocus&&Math.hypot(...offset(lastFocus,q))<24){
-      const base=pool?.level??(lakes.contains?.(q.lon,q.lat)?ground(q.lon,q.lat):0);
+      const base=pool?.level??lastFocus.basin?.level??(lakes.contains?.(q.lon,q.lat)?ground(q.lon,q.lat):0);
       air.entrain(q,base+(pool?0:height(q)),depth,Math.min(.12,Math.abs(m3)*speed)*(typeof spray==="number"?spray:1),u,v,w);
     }
   }
   let lastFocus;
   function tick(state,h,t,dive=0,probe=null){
+    if(state.basin!==lastFocus?.basin){
+      active=false;output.mask=null;prior=null;
+    }
+    output.shelter=state.basin?.shade||0;
     lastFocus=state;contact.begin(state,t);
     const {lon,lat,range,lake}=state,dt=then==null?0:Math.min(.15,(t-then)*.001);
     then=t;output.slope.x=output.slope.y=0;
@@ -69,16 +73,17 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
       const changed=waves.center(state,surface,q=>{
         // The 33 x 33 wet mask needs only the loaded height field.
         // A full raycast per sample stalls an entire frame on coarse tiles.
+        if(state.basin)return state.basin.contains(q.lon,q.lat);
         const z=residentHeight(q.lon,q.lat)??h;
         return Number.isFinite(z)&&(lake?lakes.contains(q.lon,q.lat)&&Math.abs(z-surface)<.6:z<.2);
-      },t-lastMask>850);
+      },!state.basin&&t-lastMask>850);
       if(changed)lastMask=t;
       waves.step(dt,state,state.windAt,lake,lake?null:shore.sampleFlow,wind,level===2?2:3);
       if(lake&&(changed||!output.mask)){
         const mask=output.mask??=new Uint8Array(65*65)
         for(let y=0;y<65;y++)for(let x=0;x<65;x++){
           const p=point(waves.anchor,2*(x-32),2*(y-32))
-          mask[x+65*y]=lakes.contains(p.lon,p.lat)?255:0
+          mask[x+65*y]=(state.basin??lakes).contains(p.lon,p.lat)?255:0
         }
         output.maskRevision=(output.maskRevision||0)+1
       }else if(!lake)output.mask=null
@@ -128,7 +133,7 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
     info.swell=[swell.u,swell.v,swell.height];
     const player=close&&state.body,depth=player?.depth||0;
     const feet=player&&runoff().at(state);
-    const wet=!!player&&((lake||h<.2)&&Number.isFinite(state.walkZ)&&state.walkZ<surface+height(state)+.09||!!player.swimming)||!!(feet&&feet.depth>.016&&feet.ice<.02);
+    const wet=!!player&&(!state.basin||state.basin.contains(lon,lat))&&((lake||h<.2)&&Number.isFinite(state.walkZ)&&state.walkZ<surface+height(state)+.09||!!player.swimming)||!!(feet&&feet.depth>.016&&feet.ice<.02);
     if(prior&&dt>0&&player&&(wet||prior.wet)){
       const [x,y]=offset(prior,state),s=Math.hypot(x,y)/dt;
       if(s<35&&Math.abs(depth-prior.depth)<2){

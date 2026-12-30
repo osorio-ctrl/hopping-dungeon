@@ -12,6 +12,7 @@ function ease(x){
 export function profile(e,x,y,fields){
   const radius=Math.hypot(x,y);
   if(radius>=1)return 0;
+  if(e.shape==='paw')return ease((1-radius)*4);
   const lod=clamp(Math.round(Math.log2(128/e.r)),0,5);
   const bed=fields?.[e.kind]?.[lod],n=512>>lod;
   const relief=(u,v)=>bed?bedSample(bed,n,(1+u)*n*.5,(1+v)*n*.5)/40000:0;

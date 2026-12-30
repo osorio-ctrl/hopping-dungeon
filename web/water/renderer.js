@@ -29,7 +29,7 @@ export function createSea(gl,mobile=false){
  const near=mesh(false),far=mesh(true)
  let mask,revision=-1
  const u={}
- for(const key of ['pressureTracks','pressureCount','bed','lake','mask','depthMap','parcels','clip','shift','camera','solar','lunar','clock','depthParams','energy','weight','radius','shadeSheet','shadeEye','shadeTree','shadeEast','shadeNorth',
+ for(const key of ['shelter','pressureTracks','pressureCount','bed','lake','mask','depthMap','parcels','clip','shift','camera','solar','lunar','clock','depthParams','energy','weight','radius','shadeSheet','shadeEye','shadeTree','shadeEast','shadeNorth',
    'shadeSlope','seaBasis','skyEye','beam','whaleMap','whaleOrigin','whaleU','whaleV'])
    u[key]=gl.getUniformLocation(program,key)
  // Texture units 4 and 5 borrow the existing depth maps only while drawing.
@@ -56,6 +56,7 @@ export function createSea(gl,mobile=false){
    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depth);gl.uniform1i(u.depthMap,1)
    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,parcels);gl.uniform1i(u.parcels,2)
    gl.uniform1i(u.lake,state.mask?1:0)
+   gl.uniform1f(u.shelter,state.shelter||0)
    if(state.mask){
      gl.activeTexture(gl.TEXTURE3)
      if(!mask){

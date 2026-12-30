@@ -191,7 +191,8 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     const render=[];
     for(const a of actors){
       const s=species[a.kind],d=distance(observer,a);
-      if(!opacity(a)||d>332||s.small&&d>(mobile?104:136))continue;
+      if(!opacity(a)){visual.delete(a.id);continue}
+      if(d>332||s.small&&d>(mobile?104:136))continue;
       let v=visual.get(a.id);
       if(!v||v.kind!==a.kind){
         v={...a,stamp:t,next:0,angle:a.heading};
@@ -208,7 +209,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         const z=a.z+a.alt;
         v.flyZ=v.flyZ==null||step.d>13?z:v.flyZ+(z-v.flyZ)*blend;
       }
-      v.pitch=(v.pitch||0)+((a.pitch||0)-(v.pitch||0))*blend;v.ragdoll=a.ragdoll;v.fade=opacity(a)*(a.hatch?.fade??1);v.burning=a.burning||0;
+      v.pitch=(v.pitch||0)+((a.pitch||0)-(v.pitch||0))*blend;v.ragdoll=a.ragdoll;v.decay=a.dead?1-opacity(a):0;v.fade=a.hatch?.fade??1;v.burning=a.burning||0;
       v.dry=a.dry;v.airspeed=a.airspeed;v.flight=a.flight;v.afloat=a.afloat;
       v.drift=a.drift;v.action=a.action;v.biting=a.biting;v.flowX=a.flowX;v.flowY=a.flowY;v.turn=a.turn;v.speed=a.speed;v.dead=a.dead;v.mass=a.mass;
       if(t>v.next||step.d>(d<50?.12:2.5)){

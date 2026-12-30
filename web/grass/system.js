@@ -243,7 +243,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     if(old?.draw)info.instances-=old.roots.length/11;
     // The sampler uses a smooth 1 m stencil to reject steep slopes.
     // Put nearby roots on their actual tread after that calculation.
-    if(values&&c.tier===2)for(let i=0;i<values.length;i+=11){
+    if(values&&c.tier===2)for(let i=c.sampled||0;i<values.length;i+=11){
       const h=ground(values[i],values[i+1]);
       if(Number.isFinite(h))values[i+2]=h-.032;
     }
@@ -327,13 +327,24 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     // density until the replacement is ready. Ignore obsolete epochs.
     for(const [id,c] of tasks){
       if(!c.values)break;
+      if(c.tier===2&&c.epoch===epoch&&waiting.get(c.key)===c){
+        const a=c.values;
+        let i=c.sampled||0;
+        for(;i<a.length;i+=11){
+          if(i%704===0&&performance.now()-start>.65)break;
+          const h=ground(a[i],a[i+1]);
+          if(Number.isFinite(h))a[i+2]=h-.032;
+        }
+        c.sampled=i;
+        if(i<a.length)break;
+      }
       tasks.delete(id);
       if(waiting.get(c.key)!==c)continue;
       waiting.delete(c.key);
       if(c.epoch===epoch&&Math.hypot(c.x-player.x,c.y-player.y)<=reach+40)install(c,c.values);
-      if(performance.now()-start>1)break;
+      if(performance.now()-start>.65)break;
     }
-    while(queue.length&&tasks.size<6&&performance.now()-start<=1){
+    while(queue.length&&tasks.size<6&&performance.now()-start<=.65){
       const c=queue.shift(),values=prepare(c);
       if(values!==undefined)install(c,values);
     }

@@ -161,7 +161,7 @@ export function advance(body,place,input,dt,sample){
         place.travel=dir-(body.roll?Math.PI:0);
         if(angle)body.side=Math.sign(angle)*side;
         if(airborne||rise< -reach)body.lift=Math.max(0,body.lift-rise);
-        else if(!water&&!next.water)body.stepOffset=clamp((body.stepOffset||0)-rise,-.38,.43);
+        else if(!water&&!next.water)body.stepOffset=clamp((body.stepOffset||0)-rise,-1.45,1.45);
         floor=next;travelled+=stride;
         break;
       }
@@ -192,7 +192,15 @@ export function advance(body,place,input,dt,sample){
     body.entry={x:Math.sin(direction)*body.speed,y:Math.cos(direction)*body.speed,age:0};
     body.holdDepth=false;
   }
-  body.stepOffset=body.lift||body.swimming?0:(body.stepOffset||0)*Math.exp(-dt*16);
+  // Physics and foot targets follow the tread immediately. Preserve the
+  // visual root and its velocity across the discontinuity in either direction.
+  if(body.lift||body.swimming)body.stepOffset=body.stepVelocity=0;
+  else{
+    const x=body.stepOffset||0,v=body.stepVelocity||0,w=20;
+    const u=v+w*x,k=Math.exp(-w*dt);
+    body.stepOffset=(x+u*dt)*k;
+    body.stepVelocity=(v-w*u*dt)*k;
+  }
   body.phase=null;
   body.rate=1;
   if(body.lift){

@@ -73,6 +73,7 @@ export const fragment=`#version 300 es
 precision highp float;
 uniform highp sampler2D bed,depthMap,mask;
 uniform bool lake;
+uniform float shelter;
 uniform mat4 clip;
 uniform vec2 shift;
 uniform vec3 camera,solar,lunar;
@@ -154,6 +155,7 @@ void main(){
  float day=smoothstep(-.14,.32,solar.z);
  vec3 L=normalize(mix(lunar,solar,smoothstep(-.09,.03,solar.z))+vec3(.0001));
  vec3 lighting=mix(vec3(.17,.27,.48),vec3(1.),day);
+ lighting=mix(lighting,vec3(.20,.32,.46),shelter);
  vec3 sky=mix(vec3(.79,.94,1.),vec3(.43,.73,.96),clamp(V.z,0.,1.))*lighting;
  // Suppress subpixel waves before computing specular highlights.
  float pixel=max(footprint.x,footprint.y);

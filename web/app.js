@@ -224,7 +224,7 @@ async function boot(){
   const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains,field,runoff);
   grass.ready.catch(failure);
   const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains,field);
-  const giants=scene.giantPrey=giantPrey(C,scene,mobile,residentHeight,lakes,flora,scree);
+  const giants=scene.giantPrey=giantPrey(C,scene,mobile,residentHeight,lakes,flora,scree,field);
   const shadows=characterShadow(C,scene,mat.uniforms,flora.lighting);
   flora.ready.catch(e=>console.warn('Atlas botánico',e));
   installGuide(help,flora.info);
@@ -308,14 +308,15 @@ async function boot(){
   }
   function support(lon,lat,check=true,base=ground(lon,lat)){
     const room=cavern(lon,lat);
-    if(room?.pool>room?.height)return {...room,...footing(room.pool,room.pool-room.height,state.body.swimming),pond:true};
+    if(room?.pool>room?.height)return {...room,...footing(room.pool,room.pool-room.height,state.body.swimming),pond:true,basin:true};
     if(room)return room;
     const pos={lon,lat},pond=terrainState.simulation.water.at(pos);
     const stone=scree?.top(lon,lat,base)??base;
     const height=flora.top(lon,lat,stone);
-    if(check&&giants.solid(state,pos,height+state.body.lift))return {height:Infinity};
+    const giant=giants.contact.surface(state,pos,height);
+    if(giant?.grippable)return giant;
     if(check&&flora.blocked({lon,lat,z:height+state.body.lift},state))return {height:Infinity};
-    const pad={height,water:false,terrain:height===stone};
+    const pad={height,water:false,terrain:height===stone,ceiling:giant?.ceiling};
     if(pond?.ice>=.04)return {...pad,height:Math.max(height,pond.level)};
     if(pond?.depth>0&&pond.level>height)
       return Object.assign(pad,footing(pond.level,Math.min(pond.depth,pond.level-height),state.body.swimming),{pond:true});
@@ -415,7 +416,7 @@ async function boot(){
   function follow(dt){
     const q=state.deck;
     if(followRig.deck!==q)followRig={deck:q,city:!!q};
-    const floor=q?.y??state.walkZ;
+    const floor=q?.y??(state.walkZ+(state.body.stepOffset||0));
     const lift=state.body.lift;
     function blocked(x,y,z,r){
       if(q){
@@ -832,6 +833,7 @@ async function boot(){
         state.travel=state.deck.travel;
         return moved;
       }
+      if(giants.contact.control(state,{...input,y,strength,direction,arms:hasArm(state,'L')&&hasArm(state,'R')},dt))return true;
       const hold=restraint(state,dt);
       const launch=!state.body.ragdoll&&state.body.onBed&&(input.jump||input.rise)&&mobility(state)*hold>0;
       if(launch)pushOff(state.body);
@@ -862,11 +864,13 @@ async function boot(){
           }
         }else{body.onBed=false;body.depth=body.immersionBlend=0}
       }
-      const waterDepth=body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0;
-      const rock=bed.passage(state,-(body.depth||0),.41);
+      const pocket=body.swimming&&cavern(state.lon,state.lat);
+      const poolDepth=pocket?.pool-pocket?.height;
+      const waterDepth=poolDepth>0?poolDepth:body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0;
+      const rock=poolDepth>0?{floor:-poolDepth,ceiling:pocket.ceiling-pocket.pool}:bed.passage(state,-(body.depth||0),.41);
       const column=rock.cave?-rock.floor:Math.min(waterDepth,-rock.floor);
       buoyancy(body,dive,column,dt,input.run||keys.has('shift'));
-      if(body.swimming&&!terrainState.simulation.water.at(state)&&!lakes.contains(state.lon,state.lat))
+      if(body.swimming&&!(poolDepth>0)&&!terrainState.simulation.water.at(state)&&!lakes.contains(state.lon,state.lat))
         plantFeet(body,column,rock.ceiling,dive,dt);
       if(body.swimming&&body.depth<1.52-rock.ceiling){
         body.depth=1.52-rock.ceiling;body.sink=Math.max(0,body.sink);
@@ -901,7 +905,7 @@ async function boot(){
     if(!playing)walking=null;
     if(menu.open||help.open){
       pad.read();
-      if(playing&&!boss.frozen&&!state.deck)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
+      if(playing&&!boss.frozen&&!state.deck&&!state.body.ledge?.giant)advance(state.body,state,{strength:0,direction:state.heading},dt,support);
     }
     if(boss.frozen){pad.read();walking=null}
     state.danger=null;
@@ -999,11 +1003,11 @@ async function boot(){
           state.body.depth=Math.max(0,inlet?-inlet.height-1.7:scene.waterDepth(state,lakes.contains(lon,lat))-6);
           state.body.holdDepth=true;diveStart=false;rig={};$('action').value='';
         }
-        state.walkZ=swimOrigin(supportHere,state.body)+(state.body.swimming&&!supportHere.pond?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)+(state.body.swimming&&water.height?0:state.body.bob||0);
+        state.walkZ=swimOrigin(supportHere,state.body)+(state.body.swimming&&(!supportHere.pond||supportHere.basin)?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)+(state.body.swimming&&water.height?0:state.body.bob||0);
       }
       const submerged=clamp((state.body.depth||0)*.65,0,1);
       const trim=(state.body.immersionBlend||0)*(.59*(state.tool?.aim||0)+1.18*submerged*(1-.42*(state.tool?.aim||0)));
-      const target=(state.map?supportHeight:state.walkZ)+clamp((32-range)/16,0,1)*(1.86+.68*state.body.lift-trim);
+      const target=(state.map?supportHeight:state.walkZ+(state.body.stepOffset||0))+clamp((32-range)/16,0,1)*(1.86+.68*state.body.lift-trim);
       // The chase camera chooses a clear shoulder line before floor damping.
       const pitch=state.follow?.pitch??cameraPitch(range,state.tilt+Math.max(0,12-state.tilt)*clamp((range-playRange)/120,0,1))*rad;
       let viewPitch=pitch;
@@ -1043,6 +1047,7 @@ async function boot(){
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck)boss.draw(playing?state:null,dt);
     if(!state.deck)battle.camera(boss,camera);
+    if(playing&&!state.deck&&!state.free&&!state.scout&&!boss.frozen)giants.shock.apply(camera);
     caves.updateEye();
     let eyeDepth=0,inPool=false,probe;
     const geo=camera.positionCartographic;
@@ -1055,10 +1060,11 @@ async function boot(){
       const lake=lakes.contains(sampleEye.lon,sampleEye.lat);
       const wet=Number.isFinite(top)&&(top<.2||lake)&&!(field.cell(sampleEye).heat<-.1);
       const cavePool=cavern(sampleEye.lon,sampleEye.lat,geo.height)?.pool;
-      const level=Number.isFinite(cavePool)?cavePool:pool?pool.ice<.02&&pool.depth>.04?pool.level:NaN:
+      const level=Number.isFinite(cavePool)?cavePool+water.height(sampleEye):pool?pool.ice<.02&&pool.depth>.04?pool.level:NaN:
         wet?(lake?top:boss.crest)+water.height(sampleEye):NaN;
       eyeDepth=immersion(geo.height,level,scene.diveDepth);
-      if(wet&&!pool)probe={...sampleEye,eye:geo.height,lake:!!lake,
+      if(Number.isFinite(cavePool))probe={...sampleEye,eye:geo.height,lake:true,base:0,previous:scene.diveDepth,basin:true};
+      else if(wet&&!pool)probe={...sampleEye,eye:geo.height,lake:!!lake,
         base:lake?0:boss.crest,previous:scene.diveDepth};
       inPool=(!!pool||Number.isFinite(cavePool))&&eyeDepth>0;
     }
@@ -1071,7 +1077,13 @@ async function boot(){
     climate.tick(observer,floor,t);
     const earth=state.deck?{...observer,range:earthRange}:observer;
     shore.tick(earth,h,t);
-    if(Number.isFinite(h)){water.tick(earth,h,t,probe);if(boss.visible)scene.waterContact.whale(boss.pose,boss.spine)}
+    if(Number.isFinite(h)){
+      const basin=caves.basin&&!state.deck&&!state.map&&(probe?.basin||caves.basin.near()&&
+        (caves.locate(earth,state.walkZ)||caves.locate(sampleEye,geo.height)))?caves.basin:null;
+      if(basin)water.tick({...earth,lake:true,basin},basin.level,t,probe?.basin?probe:null);
+      else water.tick(earth,h,t,probe);
+      if(boss.visible&&!basin)scene.waterContact.whale(boss.pose,boss.spine);
+    }
     eyeDepth=scene.diveDepth;
     if(state.free)state.free.immersion=eyeDepth;
     boss.drawWater();

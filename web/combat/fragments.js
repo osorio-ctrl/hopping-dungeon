@@ -102,7 +102,11 @@ export function fragments(C,scene,mobile,probe){
       data[i+4]=(color>>16)/255;data[i+5]=((color>>8)&255)/255;
       data[i+6]=(color&255)/255;data[i+7]=angle;
     };
-    for(const p of live)add(p,p.size*Math.min(1,p.life*3),p.color,p.angle);
+    for(const p of live){
+      // Keep physics on the surface. Bury settled chips over their last second.
+      const sink=p.settled?Math.max(0,1-p.life):0;
+      add(sink?{...p,z:p.z-p.size*sink*sink*1.2}:p,p.size*Math.min(1,p.life*4),p.color,p.angle);
+    }
     for(const a of targets)if(!a.dead&&a.wound?.exposed&&!a.wound.fungus){
       const f=bodyFrame(a);
       if(f)add(worldCell(f,f.grid.heart),f.grid.step*f.scale*(1.38+.16*Math.sin(clock*8)),0xff2449,0);

@@ -197,6 +197,15 @@ export function network(site,surface){
   if(!cells.has(0))return;
   for(const k of connected)for(const d of neighbours)if(cells.has(k+d))connected.add(k+d);
   for(const k of cells.keys())if(!connected.has(k))cells.delete(k);
+  // An exit cannot also own a roof. The globe is clipped only inside the
+  // footprint, so exposed side walls end at the adjoining surface sample.
+  for(const c of cells.values())if(c.open){
+    c.cap=0;c.ground=c.land;
+    for(const d of neighbours)if(!cells.has(key(c.i,c.j)+d)){
+      const z=surface(c.x+(d%1024)*step,c.y+Math.trunc(d/1024)*step);
+      if(Number.isFinite(z))(c.rim??={})[d]=z;
+    }
+  }
   // Local grade propagation keeps the route walkable in both directions.
   const queue=[...cells.values()];
   for(const c of queue)if(!c.open){

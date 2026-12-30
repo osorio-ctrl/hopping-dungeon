@@ -16,11 +16,12 @@ export function brushPlant(a,p){
     if(Math.abs(x+bx)>r+radius||Math.abs(y+by)>r+radius)continue;
     const hit=touch(p,p.x+x+bx,p.y+y+by,a.z+bz-h*size*.5,h*size,radius);
     if(!hit||best&&best.w>=hit.w)continue;
-    const k=Math.min(.21,size*.24,p.r*.68);
+    const k=Math.min(.36,size*.37,p.r*1.12);
     // Keep a continuous centre as the limb crosses neighbouring leaf blocks.
-    best={...hit,x:hit.x*k,y:hit.y*k,cx:-x-hit.t*p.dx,cy:-y-hit.t*p.dy,
+    const pressure=Math.min(.31,size*.32,p.r*.99)*hit.w;
+    best={...hit,pressure,x:hit.x*k,y:hit.y*k,cx:-x-hit.t*p.dx,cy:-y-hit.t*p.dy,
       cz:Math.max(bz-h*size*.5,Math.min(bz+h*size*.5,p.z-a.z+p.h*.5)),
-      reach:Math.max(.48,p.r*2.1+radius*1.5)};
+      reach:Math.max(.72,p.r*2.7+radius*2.35)};
   }
   return best;
 }
@@ -36,12 +37,13 @@ export function branchMotion(){
     for(const [id,s] of active){
       if(s.hit){
         const f=s.data?1-Math.exp(-16*dt):1;
-        const data=s.data??=new Float32Array(6);
+        const data=s.data??=new Float32Array(7);
         const {cx,cy,cz,reach}=s.hit;
         data[0]+=(cx-data[0])*f;data[1]+=(cy-data[1])*f;
         data[2]+=(cz-data[2])*f;data[3]+=(reach-data[3])*f;
       }
-      if(!relax(s,dt,19)){active.delete(id);continue}
+      s.data[6]+=((s.hit?.pressure||0)-s.data[6])*(1-Math.exp(-(s.hit?15:6)*dt));
+      if(!relax(s,dt,22)&&s.data[6]<.002){active.delete(id);continue}
       s.data[4]=s.x;s.data[5]=s.y;
     }
     return active;

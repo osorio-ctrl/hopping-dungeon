@@ -47,6 +47,7 @@ export function contactPaths(){
       });
     }
     for(const b of logs){
+      if(b.decay||b.still>.65)continue;
       const n=min(36,max(2,ceil(hypot(...b.a.map((v,i)=>v-b.b[i]))/max(.35,b.r*1.6))));
       b.touchIds??=[];
       for(let j=0;j<=n;j++){

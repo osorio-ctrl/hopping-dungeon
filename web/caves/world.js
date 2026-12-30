@@ -24,16 +24,31 @@ export function roomAt(net,x,y,z,r=0){
   if(c.radius&&Math.max(Math.abs(x-c.x),Math.abs(y-c.y))<c.radius+r){
     floor+=c.spire;ceiling-=c.pendant;
   }
+  if(r>0){
+    // Test the capsule against the same boundary cells used by shell().
+    const dx=x-c.x,dy=y-c.y,edge=net.step*.5-r;
+    function side(d){
+      const b=net.neighbour(c,d);
+      if(!b){
+        if(c.open&&Number.isFinite(c.rim?.[d]))floor=Math.max(floor,c.rim[d]);
+        return;
+      }
+      if(!b.open&&z>=b.ceiling)floor=Math.max(floor,b.ground);
+      else {floor=Math.max(floor,b.floor);ceiling=Math.min(ceiling,b.ceiling)}
+    }
+    if(Math.abs(dx)>edge)side(Math.sign(dx));
+    if(Math.abs(dy)>edge)side(Math.sign(dy)*1024);
+  }
   return {height:floor,ceiling,terrain:true,water:net.marine,cell:c,pool:c.pool};
 }
 
 export function caveWorld(C,scene,u,ground,depth){
   const {context}=scene,M=C.Matrix4,V=C.Cartesian3,D=C.Cartesian4;
   const inverse=new M(),eye=new V(),probe=new V();
-  let net,frame,cmd,shader,dark=0,rejected,last=-Infinity,clock=0,sun=1,destroyed=false,stats;
+  let net,basin,frame,cmd,shader,dark=0,rejected,last=-Infinity,clock=0,sun=1,destroyed=false,stats;
   const changes=new Map();
   function release(){
-    cmd?.vertexArray.destroy();cmd=null;net=null;stats=null;dark=0;u.caveEye.w=0;
+    cmd?.vertexArray.destroy();cmd=null;net=null;basin=null;stats=null;dark=0;u.caveEye.w=0;
   }
   function build(){
     const {vertices,indices,drips,columns,pools,breakdown}=shell(net);
@@ -109,6 +124,24 @@ export function caveWorld(C,scene,u,ground,depth){
     V.fromElements(frame[4],frame[5],frame[6],u.caveAlong);
     u.caveStep=net.step;
     u.spellMap.copyFrom({source:{arrayBufferView:footprint(net),width:256,height:256},yOffset:256});
+    // Reject dry stretches before starting the local wave solver.
+    if(!sea&&net.wet){
+      const wet=new Set(),key=(i,j)=>i+4096*j;
+      let level;
+      for(const c of net.cells.values())if(Number.isFinite(c.pool)){
+        level=c.pool;wet.add(key(Math.floor(c.x/72),Math.floor(c.y/72)));
+      }
+      if(wet.size)basin={level,get shade(){return dark},near(){
+        const x=Math.floor(eye.x/72),y=Math.floor(eye.y/72);
+        for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)if(wet.has(key(i,j)))return true;
+        return false;
+      },contains(lon,lat){
+        V.fromDegrees(lon,lat,0,undefined,probe);
+        M.multiplyByPoint(inverse,probe,probe);
+        const cell=model.sample(probe.x,probe.y);
+        return cell?.pool===level&&cell.floor<level;
+      }};
+    }
     build();
   }
   function tick(state,t,ready,beam){
@@ -158,5 +191,5 @@ export function caveWorld(C,scene,u,ground,depth){
     }
     if(count)build();
   }
-  return {tick,updateEye,locate,disturb,get dark(){return dark},get stats(){return stats},get net(){return net}};
+  return {tick,updateEye,locate,disturb,get basin(){return basin},get dark(){return dark},get stats(){return stats},get net(){return net}};
 }

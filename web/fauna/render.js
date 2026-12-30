@@ -79,6 +79,7 @@ void main(){
   if(woundRow>=0&&missingBlock(cuts,restCell,woundRow,ivec2(32)))discard;
   float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
   if(mask>tone.x)discard;
+  if(tone.w>1.&&fract(dot(floor(restCell),vec3(.727,.341,.561)))<tone.w-1.)discard;
   vec4 sampleColor=texture(coat,abs(st));
   if(textureSize(coat,0).x==16&&sampleColor.a<.5)discard;
 `;
@@ -90,7 +91,7 @@ const fs=animalMask+`
   col*=vec3(.4,.48,.62)*(.59+.64*lit)+vec3(.65,.57,.45)*sun*lit;
   col*=tone.y;
   if(st.y<0.)col=max(col,pigment*1.16);
-  col=mix(col,vec3(.23,.14,.092),max(0.,tone.w)*.61);
+  col=mix(col,vec3(.23,.14,.092),clamp(tone.w,0.,1.)*.61);
   col+=vec3(.33,.067,.005)*max(0.,-tone.w);
   float submerged=1.-exp(-tone.z*.83);
   col=mix(col,col*vec3(.28,.8,.92)+vec3(.015,.18,.21),submerged);
@@ -282,7 +283,17 @@ export function renderer(C,scene,mobile,info){
         if(a.actor.wound){cuts.sync(a.actor.wound,i);p[l+13]*=-1}
         if(fade>.2&&s.body!=='fungus')scene.aimTarget?.(a.actor,body);
       }
-      p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;p[l+11]=a.dead?1:-Math.min(1,a.burning||0);
+      p[l+8]=fade;p[l+9]=.94+.15*a.variation;p[l+10]=s.water&&!scene.diveDepth?depth:0;if(a.decay&&length<55){
+        const stage=Math.floor(a.decay*32);
+        if(stage>(a.shed||0)){
+          const spread=Math.min(1.8,size*.32);
+          scene.fragment?.({...a,lon:a.lon+spread*Math.cos(stage*2.4)/111195,
+            lat:a.lat+spread*Math.sin(stage*2.4)/111195,z:chosen[i].height+spread*.5},
+            Math.min(.22,Math.max(.045,size*.11)),stage%2?0x86533b:0x5d4137,[0,0,.4]);
+          a.shed=stage;
+        }
+      }
+      p[l+11]=a.dead?1+(a.decay||0):-Math.min(1,a.burning||0);
     }
     let extras=0;
     if(wave.length)for(const row of list){
