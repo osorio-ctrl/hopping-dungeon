@@ -11,6 +11,13 @@ function index(c){
   }
   return bins;
 }
+// Share the very same bins between footsteps and destructive contacts.
+export function visitStems(c,x0,y0,x1,y1,visit){
+  const bins=c.bins??=index(c),x=c.i*S,y=c.j*S;
+  for(let v=max(0,y0-y);v<=min(S-1,y1-y);v++)
+  for(let u=max(0,x0-x);u<=min(S-1,x1-x);u++)
+  for(const k of bins[u+v*S])visit(k);
+}
 export function bendGrass(chunks,player,paths,dt){
   for(const p of paths){
     const r=p.r+.065,x=p.x+player.x,y=p.y+player.y;
@@ -19,14 +26,12 @@ export function bendGrass(chunks,player,paths,dt){
     for(let j=floor(y0/S);j<=floor(y1/S);j++)for(let i=floor(x0/S);i<=floor(x1/S);i++){
       const c=chunks.get(i+'/'+j);
       if(!c?.roots||!c.draw||p.z>c.mid+c.bounds.radius+1+Math.abs(p.dz))continue;
-      const a=c.roots,bins=c.bins??=index(c);
-      for(let v=max(0,y0-j*S);v<=min(S-1,y1-j*S);v++)
-      for(let u=max(0,x0-i*S);u<=min(S-1,x1-i*S);u++)
-      for(const k of bins[u+v*S]){
-        if(a[k+4]<=0)continue;
+      const a=c.roots;
+      visitStems(c,x0,y0,x1,y1,k=>{
+        if(a[k+4]<=0)return;
         const hit=touch(p,a[k]-player.x,a[k+1]-player.y,a[k+2],a[k+4],.065);
         if(hit)displace(c.stems??=new Map(),k,hit);
-      }
+      });
     }
   }
   let count=0;

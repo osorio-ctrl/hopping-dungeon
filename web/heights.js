@@ -72,6 +72,10 @@ export function heightSampler(C,globe){
     const tile=residentTile(C,globe,position),mesh=tile?.data.renderedMesh;
     if(!mesh)return globe.getHeight(position);
     if(clearance!=null&&clearance>upper(position,tile,mesh))return -Infinity;
+    // Voxel tops already are a dense, exact height cache. Avoid turning
+    // every moving projectile or fragment into two strings and a Map entry.
+    const tread=terraceAt(tile,position);
+    if(tread!==undefined){stats.hits++;return tread}
     let points=meshes.get(mesh);
     if(!points){points=new Map();meshes.set(mesh,points);}
     const key=position.longitude+'/'+position.latitude;
@@ -80,7 +84,7 @@ export function heightSampler(C,globe){
       return points.get(key);
     }
     stats.misses++;
-    const height=terraceAt(tile,position)??pick?.(tile,mesh,position)??globe.getHeight(position);
+    const height=pick?.(tile,mesh,position)??globe.getHeight(position);
     if(Number.isFinite(height)){
       if(points.size>=256)points.delete(points.keys().next().value);
       points.set(key,height);

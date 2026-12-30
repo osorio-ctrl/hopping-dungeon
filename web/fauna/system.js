@@ -4,7 +4,7 @@ import {contact} from '../combat/injury.js';
 import {strike} from './physics.js';
 import {chartDepth} from '../anywater/depth.js';
 import {canSpawn,spawnHeight} from './ranges.js';
-import {contacts,hitAnimal,opacity} from './physics.js';
+import {contacts,opacity} from './physics.js';
 import {populate,openingGroup} from './population.js';
 import {archive} from './archive.js';
 import {migrateCell,cellAt,vicinity,shift,delta,distance,seedCell,simulate,maturity} from './ecology.js';
@@ -24,7 +24,6 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
   const active=new Map(),point=new C.Cartographic(),visual=new Map();
   const journal=document.getElementById('wildlife'),log=document.getElementById('wildlifeLog');
   let anchor,waiting,sequence=0,loadTime=0,last=0,lastSaved=0,nextList=0,actors=[],visible=[],cells=[],utc;
-  field.hitAnimal=(q,b,dt)=>field.hitSpirit?.(q,b,dt)||hitAnimal(actors,q,b,dt,utc,ground)||!!scene.boss?.hit?.({...q,z:b.z},b.radius,b.rock?.9:.45,[b.u*dt,b.v*dt,b.w*dt]);
   field.blast=(q,r,power,dir,source)=>{
     if(!Number.isFinite(q.z))return;
     field.blastSpirit?.(q,r,power);

@@ -17,17 +17,19 @@ export function strike(a,u,v,w,power,utc,hit){
   if(!a.dead){
     if(power>0){
       if(s.body!=='fungus')a.retaliate=5;
-      const f=bodyFrame(a),q=worldCell(f,f.grid.heart);
-      const k=s.size/Math.max(.001,Math.hypot(u,v,w));
-      const source={...shift(q,-k*u,-k*v),z:q.z-k*w};
-      if(damage(a,hit||contact(a,source),power,[u,v,w]))die(a,utc);
+      if(!hit){
+        const f=bodyFrame(a),q=worldCell(f,f.grid.heart);
+        const k=s.size/Math.max(.001,Math.hypot(u,v,w));
+        hit=contact(a,{...shift(q,-k*u,-k*v),z:q.z-k*w});
+      }
+      if(damage(a,hit,power,[u,v,w]))die(a,utc);
     }
     if(s.body==='fungus')return true;
     if(power<1&&!a.dead&&!a.ragdoll&&Math.hypot(u,v,w)<resistance(s)){
       a.panic=1.8;a.escape=Math.atan2(u,v);return false;
     }
   }
-  const b=a.ragdoll??={u:0,v:0,w:0,height:Math.max(0,a.alt),roll:0,spin:0,
+  const b=a.ragdoll??={u:0,v:0,w:0,height:Math.max(0,a.alt??0),roll:0,spin:0,
     side:a.variation<.5?-1:1,rest:0,blend:1};
   const k=1/(1+.25*s.size);
   b.u=clamp(b.u+u*k,-28,28);b.v=clamp(b.v+v*k,-28,28);
@@ -64,14 +66,12 @@ export function hitAnimal(actors,q,b,dt,utc,ground){
   return true;
 }
 
-function tumble(a,s,dt,ground,wind,utc){
+function tumble(a,s,dt,ground,wind,utc,here){
   const b=a.ragdoll;
   const bed=g=>s.water&&g.water?g.h-(g.depth||0):g.h;
   const count=Math.ceil(dt*90);
   for(let i=0;i<count;i++){
     const t=dt/count;
-    const here=ground(a);
-    if(!here)break;
     const airborne=b.height>.02||b.w>.2;
     if(airborne){
       b.u+=(wind.u-b.u)*t*.49;b.v+=(wind.v-b.v)*t*.49;
@@ -82,7 +82,7 @@ function tumble(a,s,dt,ground,wind,utc){
     if(rise>b.height+.45){
       b.u*=-.24;b.v*=-.24;b.spin*=-.42;
     }else{
-      Object.assign(a,p);b.height-=rise;a.z=next.h;
+      Object.assign(a,p);b.height-=rise;a.z=next.h;here=next;
     }
     b.w-=(s.water&&next.water?3:15)*t;b.height+=b.w*t;b.roll+=b.spin*t;
     if(s.water&&next.water&&b.height>next.depth){b.height=next.depth;b.w=Math.min(0,b.w);}
@@ -105,7 +105,7 @@ function tumble(a,s,dt,ground,wind,utc){
       delete a.ragdoll;a.steady=1.25;a.action='reposo';a.wait=0;a.block=0;
     }
   }
-  const floor=s.water?ground(a):null;
+  const floor=s.water?here:null;
   a.alt=b.height-(floor?.depth||0);
 }
 
@@ -128,7 +128,8 @@ function separate(body,other,r,share){
 
 // Broad phase only for nearby creatures. Biology continues on its own clock.
 export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],trunks=[]){
-  const near=[],bins=new Map();
+  const near=[];
+  let bins;
   const key=(x,y)=>Math.floor(x/8)+Math.floor(y/8)*65536;
   function obstacle(o,rock){
     const {dx,dy,d}=delta(observer,o);
@@ -137,8 +138,6 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
     if(!bins.has(id))bins.set(id,[]);
     bins.get(id).push({o,rock});
   }
-  for(const o of stones)obstacle(o,true);
-  for(const o of trunks)obstacle(o,false);
   for(const a of actors){
     const s=species[a.kind],{dx,dy,d}=delta(observer,a);
     if(a.den)continue;
@@ -150,6 +149,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
     if(d>155||s.body==='fungus')continue;
     const g=ground(a);
     if(!g)continue;
+    if(a.dead&&a.ragdoll?.rest>2.2&&a.z<=g.h+.09)continue;
     const r=radius(s)*(a.bodyScale??1);
     const breeze=observer.windAt?.(dx,dy)??observer.air??{};
     const spell=field.sources.length||field.squall?.strength?airAt(field,a):{u:0,v:0,w:0};
@@ -187,7 +187,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       if(a.dead&&a.z>g.h+.09){
         a.ragdoll.height+=a.z-g.h;a.ragdoll.rest=0;a.z=g.h;
       }
-      if(a.ragdoll.rest<2.2||!a.dead)tumble(a,s,dt,ground,wind,utc);
+      if(a.ragdoll.rest<2.2||!a.dead)tumble(a,s,dt,ground,wind,utc,g);
     }else if(!g.water&&force>5&&s.body!=='crab'&&s.body!=='bird'){
       const drift=.065;
       const p=shift(a,wind.u*dt*drift,wind.v*dt*drift);
@@ -221,6 +221,11 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
     if(s.small||a.dead&&a.ragdoll?.rest>2.2)continue;
     if(Math.abs(z-(player.walkZ+(player.body?.lift||0)+1.25))<1.27+r)
       separate(a,player,r+.48,1);
+    if(!bins){
+      bins=new Map();
+      for(const o of stones)obstacle(o,true);
+      for(const o of trunks)obstacle(o,false);
+    }
     const bucket=key(dx,dy);
     for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
       const rows=bins.get(bucket+i+j*65536);

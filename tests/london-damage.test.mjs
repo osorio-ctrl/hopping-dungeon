@@ -98,17 +98,20 @@ test('Damage survives reload across negative coordinates, half metres and hash c
    assert.equal(gpu(...q),b.missing(...q));
  }
 });
-test('A spell removes furniture and its collision, without deleting the whole room',()=>{
+test('Destroying a solid fixture removes its walkable top without deleting the whole room',()=>{
  const p=homes.plots[3334],plan=homes.plan(p,0);
  for(const [i,f] of plan.cells){
    if(f.kind==='aisle')continue;
    const x=X(i)+(Math.abs(f.d)===1?Math.sign(f.d)*1.9:0);
    const z=Z(i)+(Math.abs(f.d)===N?Math.sign(f.d)*1.9:0);
-   if(Number.isFinite(sample(x,z,p.base).height))continue;
+   const top=sample(x,z,p.base).height;
+   if(!Number.isFinite(top)||top<=p.base||top>=p.base+H)continue;
    const hit=damage.contact(x,p.base+1,z,.35);
    if(!hit)continue;
    assert(damage.breakAt(x,p.base+1,z,3,hit));
-   assert(Number.isFinite(sample(x,z,p.base).height));
+   const after=sample(x,z,p.base).height;
+   assert.ok(Number.isFinite(after)&&after<top);
+   assert(!damage.contact(x,p.base+1,z,.35));
    assert(!damage.missing(x,p.base+H,z));return;
  }
  assert.fail('no solid furniture found');

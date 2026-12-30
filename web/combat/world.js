@@ -23,13 +23,15 @@ export function stoneImpact(player,stone){
 }
 
 export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,lakes,height,respawn){
-  const cache=new Map();
+  const cache=new Map(),targets=[];
   const debris=fragments(C,scene,mobile,q=>{
-    const key=Math.round(q.lon*220000)+','+Math.round(q.lat*220000);
+    // Same ~0.5 m probe cells. Latitude occupies <40,000,001 slots,
+    // leaving the packed longitude/latitude key exactly representable.
+    const key=Math.round(q.lon*220000)*40000001+Math.round(q.lat*220000);
     let g=cache.get(key);
     if(g)return g;
     const h=height(q.lon,q.lat),lake=lakes.contains(q.lon,q.lat),sea=lake||h<.2;
-    const runoff=terrainState.simulation.water.at(q);
+    const runoff=sea?null:terrainState.simulation.water.at(q);
     g={floor:sea?h-(scene.waterDepth(q,lake)||0):h,water:sea?h:runoff?.level??-Infinity};
     cache.set(key,g);return g;
   });
@@ -118,7 +120,12 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
       if(notice.textContent!==msg)notice.textContent=msg;
     }
     cache.clear();
-    debris.tick(dt,eye,[state,...(boss.visible?[boss]:[]),...fauna.actors,...(boss.dead?[]:field.spirits||[])]);
+    targets.length=0;
+    if(state.wound&&!state.dead)targets.push(state);
+    if(boss.visible&&boss.wound&&!boss.dead)targets.push(boss);
+    for(const a of fauna.actors)if(a.wound&&!a.dead)targets.push(a);
+    if(!boss.dead&&field.spirits)for(const a of field.spirits)if(a.wound&&!a.dead)targets.push(a);
+    debris.tick(dt,eye,targets);
   }
   // Narrow phase uses the same per-voxel contacts as the injury system.
   // One conservative broad phase per blade sweep or arrow subtrajectory.

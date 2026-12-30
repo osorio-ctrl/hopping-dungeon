@@ -3,9 +3,24 @@ import {point,offset} from '../magic/coordinates.js';
 import {species,worldScale} from '../fauna/species.js';
 
 // Scene bindings stay out of the IndexedDB ecology record.
-const frames=new WeakMap(),fallback=new Map();
+const frames=new WeakMap(),fallback=new Map(),woundGrids=new WeakMap();
+// Saved wounds and damage from unstreamed actors use the same lattice, but
+// the detailed mesh may not occupy all cells of the coarse proxy.
+function reconcile(a,g){
+  const w=a.wound;
+  if(!w?.queue||woundGrids.get(w)===g)return;
+  woundGrids.set(w,g);
+  let dirty=false;
+  for(const id of w.holes)if(!g.cells.has(id)||w.heart&&id===g.heart.id){
+    w.holes.delete(id);dirty=true;
+  }
+  if(dirty)w.queue=w.queue.filter(id=>w.holes.has(id));
+  if(w.heart)checkExposure(w,g);
+  refresh(a,g);
+}
 export function bindBody(actor,grid,anchor,scale,transform,emit){
   const frame={grid,anchor,scale,transform,emit};
+  reconcile(actor,grid);
   frames.set(actor,frame);
   return frame;
 }
@@ -37,12 +52,16 @@ export function worldCell(frame,cell){
 export const mobility=a=>a.dead?0:a.wound?.speed??1;
 export const hasArm=(a,side)=>!a.dead&&!a.wound?.lost['arm'+side];
 export const canCast=a=>hasArm(a,'R')||hasArm(a,'L');
-export function refresh(a,g){
-  const w=a.wound,removed={};
+function missingParts(w,g){
+  const removed={};
   for(const id of w.holes){
     const part=g.cells.get(id)?.part;
     removed[part]=(removed[part]||0)+1;
   }
+  return removed;
+}
+export function refresh(a,g,removed=missingParts(a.wound,g)){
+  const w=a.wound;
   const fraction=part=>(removed[part]||0)/(g.counts[part]||1);
   for(const part of ['armL','armR','legL','legR'])w.lost[part]=fraction(part)>=.55;
   const drag=fraction('tail')*.69+fraction('fin')*.51+fraction('legs')*.42+
@@ -62,9 +81,10 @@ export function contact(a,q,radius=Infinity,travel=[0,0,0],cache){
   const reach=radius+grid.step*scale*.84;
   let best=Infinity,cell,time;
   let groups;
-  if(cache&&!len2&&Number.isFinite(reach)){
+  if(!Number.isFinite(dx+dy+dz+len2))return;
+  const h=Math.max(.4,grid.step*scale*2);
+  if(cache&&!len2&&reach>=0&&reach/h<32){
     let bins=cache.get(a);
-    const h=Math.max(.4,grid.step*scale*2);
     if(!bins){
       bins=new Map();cache.set(a,bins);
       for(const c of grid.cells.values()){
@@ -100,50 +120,71 @@ export function contact(a,q,radius=Infinity,travel=[0,0,0],cache){
 export function damage(a,hit,power=1,impulse=[0,0,0]){
   if(!hit||a.dead||!(power>0))return false;
   const {frame,cell}=hit,{grid:g,emit,scale}=frame;
+  if(a.wound)reconcile(a,g);
   const w=a.wound??={holes:new Set(),queue:[],lost:{},heart:true,version:0};
   if(!w.heart)return false;
+  woundGrids.set(w,g);
   if(species[a.kind]?.body==='fungus')w.fungus=true;
   const step=g.step,heart=g.heart;
   const radius=Math.min(5.2,1.05+power*3.2);
   const dist=c=>((c.x-cell.x)**2+(c.y-cell.y)**2+(c.z-cell.z)**2)/(step*step);
-  const candidates=[];
+  const candidates=[],removed=missingParts(w,g);
   // Protect the heart until a previous hit has opened its immediate casing.
   const exposed=w.exposed;
   const drop=c=>{
     if(w.holes.has(c.id))return;
     w.holes.add(c.id);w.queue.push(c.id);
+    removed[c.part]=(removed[c.part]||0)+1;
     if(c===heart){w.heart=false;return}
     if((c.x-heart.x)**2+(c.y-heart.y)**2+(c.z-heart.z)**2<step*step*2.1)w.exposed=true;
     candidates.push(c);
   };
-  for(const c of g.cells.values()){
-    if((cell.part.startsWith('arm')||cell.part.startsWith('leg'))&&cell.part!==c.part&&g.counts.chest)continue;
-    if(dist(c)>radius*radius||c===heart&&!exposed)continue;
+  const limb=g.counts.chest&&(cell.part.startsWith('arm')||cell.part.startsWith('leg'));
+  const cut=c=>{
+    if(!c||limb&&cell.part!==c.part||c===heart&&!exposed||dist(c)>radius*radius)return;
     drop(c);
+  };
+  // Iterate only the impact neighbourhood on large bodies. Clamp each
+  // axis separately so that a strike at the edge never wraps to another row.
+  const n=Math.floor(radius),{width,depth}=g,plane=width*depth;
+  if((2*n+1)**3<g.cells.size){
+    const x=cell.id%width,y=Math.floor(cell.id/width)%depth,z=Math.floor(cell.id/plane);
+    for(let k=Math.max(0,z-n);k<=Math.min(31,z+n);k++)
+    for(let j=Math.max(0,y-n);j<=Math.min(depth-1,y+n);j++)
+    for(let i=Math.max(0,x-n);i<=Math.min(width-1,x+n);i++)cut(g.cells.get(k*plane+j*width+i));
+  }else for(const c of g.cells.values())cut(c);
+  if(g.counts.chest)for(const part of ['armL','armR','legL','legR']){
+    if(!w.lost[part]&&removed[part]>=g.counts[part]*.55)
+      for(const c of g.cells.values())if(c.part===part)drop(c);
   }
-  refresh(a,g);
-  // A severed extremity falls away as a group, including its distal fingers.
-  for(const [part,lost] of Object.entries(w.lost))if(lost)
-    for(const c of g.cells.values())if(c.part===part)drop(c);
   if(!w.heart){
     if(!w.fungus)emit?.(worldCell(frame,heart),step*scale*1.65,0xff2348,impulse,true);
-    for(const c of g.cells.values())if(c.id%7===0)candidates.push(c);
+    // Only detach occupied cells. Keep the corpse intact outside the
+    // impact except for the limited secondary fracture budget.
+    if(candidates.length<92){
+      const stride=Math.max(7,Math.floor(g.cells.size/(92-candidates.length)));
+      let i=0;
+      for(const c of g.cells.values()){
+        if(i++%stride===0)drop(c);
+        if(candidates.length>=92)break;
+      }
+    }
   }
-  const stride=Math.max(1,Math.ceil(candidates.length/(w.heart?42:92)));
-  if(emit)for(let i=0;i<candidates.length;i+=stride){
-    const c=candidates[i];
+  const count=Math.min(candidates.length,w.heart?42:92);
+  if(emit)for(let i=0;i<count;i++){
+    const c=candidates[Math.floor(i*candidates.length/count)];
     emit(worldCell(frame,c),step*scale,c.color,impulse,false);
   }
   if(w.heart){
     const distance=id=>{
       const p=g.cells.get(id);
-      return (p.x-heart.x)**2+(p.y-heart.y)**2+(p.z-heart.z)**2;
+      return p.coreDistance??=(p.x-heart.x)**2+(p.y-heart.y)**2+(p.z-heart.z)**2;
     };
     w.queue.sort((a,b)=>distance(b)-distance(a));
   }
   w.peak=Math.max(w.peak||0,w.queue.length);
   w.delay=3;w.credit=0;w.rebuilding=false;
-  refresh(a,g);
+  refresh(a,g,removed);
   return !w.heart;
 }
 // Exposed walls are part of the moving model, independent of flying debris.
@@ -195,11 +236,14 @@ export function mend(a,dt){
     w.holes.delete(w.queue.pop());w.credit--;
   }
   if(!w.queue.length){delete a.wound;a.hp=1;return}
-  const h=f.grid.heart;
+  checkExposure(w,f.grid);
+  refresh(a,f.grid);
+}
+function checkExposure(w,g){
+  const h=g.heart;
   w.exposed=false;
   for(const id of w.holes){
-    const p=f.grid.cells.get(id);
-    if(p&&(p.x-h.x)**2+(p.y-h.y)**2+(p.z-h.z)**2<f.grid.step**2*2.1){w.exposed=true;break}
+    const p=g.cells.get(id);
+    if(p&&(p.x-h.x)**2+(p.y-h.y)**2+(p.z-h.z)**2<g.step**2*2.1){w.exposed=true;break}
   }
-  refresh(a,f.grid);
 }

@@ -2,6 +2,11 @@ import {offset,point} from '../magic/coordinates.js';
 import {bodyFrame,worldCell,lining,reconstruct} from './injury.js';
 
 export function integrate(p,dt,probe){
+  // Keep probing the support so excavation can wake settled pieces.
+  if(p.settled){
+    if(probe(p,p).floor+p.size*.5===p.z){p.life-=dt;return}
+    p.settled=false;
+  }
   const count=Math.ceil(dt*90);
   for(let i=0;i<count;i++){
     const t=dt/count,q=point(p,p.u*t,p.v*t);
@@ -17,6 +22,10 @@ export function integrate(p,dt,probe){
       if(p.z<floor+r){
         p.z=floor+r;p.w=p.w< -1?-p.w*.34:0;
         p.u*=.76;p.v*=.76;p.spin*=.68;
+        if(!p.w&&p.u*p.u+p.v*p.v+p.spin*p.spin<1e-8){
+          p.settled=true;
+          break;
+        }
       }
     }
     p.angle+=p.spin*t;
@@ -68,16 +77,19 @@ export function fragments(C,scene,mobile,probe){
   };
   return {live,tick(dt,eye,targets){
     n=0;clock+=dt;
+    if(!live.length&&!targets.length)return;
+    let active=0;
     for(let i=live.length-1;i>=0;i--){
       const p=live[i];
-      if(p.life<=0){live.splice(i,1);continue}
-      integrate(p,dt,probe);
+      if(p.life>0)integrate(p,dt,probe);
     }
+    for(const p of live)if(p.life>0)live[active++]=p;
+    live.length=active;
     let origin,max=1;
     const add=(q,size,color,angle)=>{
       if(n*8>=data.length||!Number.isFinite(q.z))return;
-      const d=Math.hypot(...offset(eye,q));
-      if(d>Math.max(350,size*360))return;
+      const [dx,dy]=offset(eye,q),range=Math.max(350,size*360);
+      if(dx*dx+dy*dy>range*range)return;
       if(!origin){
         origin=q;
         C.Cartesian3.fromDegrees(q.lon,q.lat,q.z,C.Ellipsoid.WGS84,draw.boundingVolume.center);
@@ -85,7 +97,10 @@ export function fragments(C,scene,mobile,probe){
       }
       const [x,y]=offset(origin,q),z=q.z-origin.z;
       max=Math.max(max,Math.hypot(x,y,z)+size);
-      data.set([x,y,z,size,(color>>16)/255,((color>>8)&255)/255,(color&255)/255,angle],n++*8);
+      const i=n++*8;
+      data[i]=x;data[i+1]=y;data[i+2]=z;data[i+3]=size;
+      data[i+4]=(color>>16)/255;data[i+5]=((color>>8)&255)/255;
+      data[i+6]=(color&255)/255;data[i+7]=angle;
     };
     for(const p of live)add(p,p.size*Math.min(1,p.life*3),p.color,p.angle);
     for(const a of targets)if(!a.dead&&a.wound?.exposed&&!a.wound.fungus){
