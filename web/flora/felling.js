@@ -74,6 +74,7 @@ export function felling(C,scene,mobile,batch,ground){
       }
       if(b.still>.65||!dt)continue;
       if(advanceWood(b,dt,b.ground)){
+        scene.foley?.('fallWood',Math.min(1,b.r+.35));
         // Break the crown at contact. Retain the original trunk vertices,
         // including their bark and taper, for every subsequent rotation.
         b.part.draw.count=b.woodCount;

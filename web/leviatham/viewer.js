@@ -1,4 +1,6 @@
 import {arsenal} from './battle.js';
+import {preview} from '../audio/bank.js';
+import {animal as playSpecies} from '../audio/fauna.js';
 import {beginAttack,attackStep,techniques} from '../fauna/attacks.js';
 import {patrol} from './residents.js';
 import {streetMap} from './footing.js';
@@ -72,7 +74,13 @@ else if(location.protocol==='file:')$('live').hidden=true;
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 sim.escort=escort();
 let spirit;
-const strikes=document.createElement('select');
+const listenCreature=preview(),hear=document.createElement('button');
+ hear.textContent='Escuchar';$('speed').before(hear);
+ hear.onclick=()=>{
+   const b=listenCreature();
+   if(b?.ready('demo',.7))playSpecies(b,spirit?species[spirit.kind]:{id:'leviatham',size:1000},1,0,!!spirit);
+ };
+ const strikes=document.createElement('select');
 strikes.setAttribute('aria-label','Ataques');$('speed').before(strikes);
 function listAttacks(){
  const names=spirit?techniques(species[spirit.kind]):arsenal.map(a=>a[1]);
@@ -88,7 +96,7 @@ strikes.onchange=()=>{
    else location.assign('./?leviatham=1&ataque='+id);
    return;
  }
- beginAttack(spirit,species[spirit.kind],strikes.selectedIndex-1);
+ beginAttack(spirit,species[spirit.kind],strikes.selectedIndex-1);hear.click();
  strikes.selectedIndex=0;play(true);
 };
 let lift, tissueY=95,playing=true,yaw=-.56,elev=.47,distance=1,station=6870,across=0,city=false,eyeView=false,dirty=true;

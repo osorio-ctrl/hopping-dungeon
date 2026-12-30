@@ -7,6 +7,7 @@ import {soundscape} from './soundscape.js';
 
 export function battleWorld(scene,field,state,ground,data,lakes,water,flora,scree){
  const sound=soundscape();
+ scene.foley=sound.cue;
  const cinema=document.getElementById('impacts');
  cinema.checked=!matchMedia('(prefers-reduced-motion: reduce)').matches;
  const cache=new Map();
@@ -47,7 +48,7 @@ export function battleWorld(scene,field,state,ground,data,lakes,water,flora,scre
      camera.lookUp(g*(Math.sin(t*83)+.36*Math.sin(t*143)));
      camera.lookRight(g*.76*Math.cos(t*69));
    },
-   render(boss,observer,dt,sun,fauna){
+   render(boss,observer,dt,sun,fauna,audio){
      cache.clear();
      const a=boss.battle,e=boss.arena;
      illuminate(scene,boss);
@@ -63,7 +64,8 @@ export function battleWorld(scene,field,state,ground,data,lakes,water,flora,scre
      const day=Math.cos(lat)*(Math.cos(lon)*sun.x+Math.sin(lon)*sun.y)+Math.sin(lat)*sun.z;
      const wet=state.body?.swimming||scene.diveDepth>0||boss.tracking&&boss.pose.z<5200||
        Number.isFinite(observer.lon+observer.lat)&&chartDepth(data,observer)>0;
-     sound.tick(dt,boss,state,air,day,wet,scene.diveDepth||0);
+     sound.tick(dt,boss,state,air,day,wet,scene.diveDepth||0,
+       {boss,observer,fauna,state,field,flora,scree,...audio});
    }
  };
  return world;

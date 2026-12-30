@@ -104,21 +104,24 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      const material=city.contact(X,Y,Z,r,false);
      if(!material)return false;
      if(sword)city.breakAt(X,Y,Z,.43,material);
+     scene.foley?.(material.car?'shield':sword?'stone':'arrowRock',1/(1+hypot(x,y)/18));
      return true;
    }
    const q=geographic(p);
-   if((flora.logs.length||near?.plants?.length!==0)&&flora.strike(q,r,sword,near?.plants,velocity))return true;
-   if(near?.rocks?.length!==0&&scree?.strike(q,r,sword,near?.rocks))return true;
+   const impact=key=>{scene.foley?.(key,1/(1+hypot(x,y)/18));return true};
+   const plant=(flora.logs.length||near?.plants?.length!==0)&&flora.strike(q,r,sword,near?.plants,velocity);
+   if(plant)return impact(plant.tree||plant.va?(sword?'chop':'arrowWood'):'leaf');
+   if(near?.rocks?.length!==0&&scree?.strike(q,r,sword,near?.rocks))return impact(sword?'stone':'arrowRock');
    const floor=ground.collision?ground.collision(q,r):ground(q.lon,q.lat);
    if(Number.isFinite(floor)&&q.z<=floor+r){
      if(sword&&hypot(x,y)>.76&&floor>.2){
        field.quarry({lon:q.lon,lat:q.lat},{angle:state.heading,radius:.55,mesh:1});
        splinters(scene,q,false,10);
      }
-     return true;
+     return impact(floor<.2?'splash':sword?'stone':'arrowRock');
    }
    if(near?.actors&&!near.actors.animals.length&&!near.actors.spirits.length)return false;
-   return wounds.weaponHit(q,r,velocity,sword,near?.actors);
+   return wounds.weaponHit(q,r,velocity,sword,near?.actors)&&impact('skin');
  }
  function finish(dt,visible){
    posed.clear();mesh.clear();hitBox=null;sight.hidden=flash.hidden=true;
@@ -144,6 +147,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      if(tool.block||tool.guardMix>.01)blade=prior=null;
      const speed=prior?hypot(tool.x-prior.x,tool.y-prior.y)/max(.001,dt):0;
      if(blade&&!tool.flip&&speed>.87&&!delay){
+       scene.foley?.('swing',min(1,.28+speed*.17));
        const impulse=add(next.tip,blade.tip,-1).map(x=>x/max(.03,dt));
        const near=volume([0,0,0],.26+max(...[blade,next].flatMap(g=>[g.hand,g.tip]).map(p=>hypot(p[0],p[1]))));
        if(sweep(blade,next,(p,r)=>contact(p,r,true,impulse,near)))delay=.19;
@@ -163,6 +167,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      if(tool.fire){
        const axis=tool.fire.axis??dir;
        const a=shot(add(grip,axis,.05),axis,tool.fire.draw);
+       scene.foley?.('bow',tool.fire.draw);
        a.origin=origin;arrows.push(a);
        if(arrows.length>18)arrows.shift();
        tool.fire=null;

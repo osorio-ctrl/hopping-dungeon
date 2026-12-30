@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hopping Dungeon · Sonidos</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101b20;color:#f6edd6;font:16px system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:38px 5% 80px}header,section{border-bottom:1px solid #3b4c4d;padding:20px 0}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font: bold clamp(30px,6vw,56px) Georgia,serif;letter-spacing:-.04em;margin:4px 0}
+h2{font-size:17px;margin:0 0 14px}small,#source{color:#8dd9c7}small{font:700 13px monospace;letter-spacing:.14em}
+button,select{cursor:pointer;font:inherit;color:inherit;background:#213236;border:1px solid #465b5c;padding:11px 14px;border-radius:5px}
+button:hover,button:focus-visible{border-color:#9ae0c1;background:#2c4647}
+button:active,button.active,#play{background:#f2c47f;color:#102323;border-color:#fff0cc}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(156px,100%),1fr));gap:7px}
+.grid button{text-align:left;font-size:14px}#panel{display:flex;flex-wrap:wrap;gap:8px}select{max-width:100%;min-width:0;flex:1 1 250px}
+#status{color:#f2c47f;min-height:24px;font-size:14px}
+#source{margin:9px 0 0;font-size:14px}summary{cursor:pointer;color:#8dd9c7}details{margin-top:28px}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;color:#b7cbcd}
+</style>
+<main>
+<header><div><small>HOPPING DUNGEON</small><h1>Banco de sonidos</h1></div><button id="stop">■ Detener</button></header>
+<section><h2 id="count">Fauna</h2><div id="panel"><select id="list" aria-label="Especie"></select>
+<button id="play">▶ Escuchar</button><button id="ghost">Espectral</button></div><p id="source"></p></section>
+<div id="status" role="status">Elige una especie o pulsa un efecto para probarlo.</div>
+<div id="sounds"></div>
+<details><summary>Fuentes y licencias</summary><pre id="credits"></pre></details>
+</main>
+<script type="module" src="./audio/audition.js"></script></html>

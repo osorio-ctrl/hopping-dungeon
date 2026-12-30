@@ -422,6 +422,7 @@ export function worldBoss(C,scene,water,env){
        cmd.gardens.flow.update(dt,spine,p,[-u*course.x-v*course.y,v*course.x-u*course.y]);
        cmd.gardens.cars?.update(dt,spine,p,rider&&streetFrame(spine,rider.x,rider.y,rider.z).pos);
        boss.traffic=cmd.gardens.cars?.stats;
+       boss.cars=cmd.gardens.cars?.cars;
        boss.hydraulics=cmd.gardens.flow.stats;
      }
      for(let i=0;i<count;i++){

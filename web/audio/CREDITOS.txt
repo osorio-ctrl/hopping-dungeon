@@ -1,0 +1,55 @@
+HOPPING DUNGEON  /  Créditos de sonido
+
+Los Ogg se incluyen sin modificar. Durante la reproducción se ajustan tono, ganancia, duración, panorámica y filtros. Las adaptaciones de sonidos CC BY-SA conservan esa misma licencia. Las licencias de los medios se aplican a sus respectivos archivos.
+
+CC0 1.0     https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 3.0   https://creativecommons.org/licenses/by/3.0/
+CC BY 4.0   https://creativecommons.org/licenses/by/4.0/
+CC BY-SA 3.0   https://creativecommons.org/licenses/by-sa/3.0/
+
+01   Luanti / Minetest Game
+https://github.com/luanti-org/minetest_game/tree/master/mods/default/sounds
+https://github.com/luanti-org/minetest_game/tree/master/mods/doors/sounds
+Los sufijos .1 y .2 son tomas alternativas del mismo conjunto.
+
+Mito551 · CC BY-SA 3.0 · default_grass_footstep, default_wood_footstep
+worthahep88 · CC0 · default_sand_footstep · https://freesound.org/people/worthahep88/sounds/319224/
+Erdie · CC BY 3.0 · default_hard_footstep · https://freesound.org/people/Erdie/sounds/41579/
+AGFX · CC BY 3.0 · default_water_footstep · https://freesound.org/people/AGFX/packs/1253/
+Ryding · CC0 · default_snow_footstep · https://freesound.org/people/Ryding/sounds/94337/
+Benboncan · CC BY 3.0 · default_dig_cracky · https://freesound.org/people/Benboncan/sounds/71823/
+Sheyvan · CC0 · default_dig_choppy · https://freesound.org/people/Sheyvan/sounds/476113/
+blukotek · CC0 · default_dig_snappy · https://freesound.org/people/blukotek/sounds/251660/
+lolamadeus · CC0 · default_gravel_dig · https://freesound.org/people/lolamadeus/sounds/179341/
+CGEffex, edición de BlockMen · CC BY 3.0 · doors_door_open
+bennstir · CC BY 3.0 · doors_door_close
+
+02   0 A.D. · © 2009 Wildfire Games · http://www.wildfiregames.com/
+CC BY-SA 3.0 · http://creativecommons.org/licenses/by-sa/3.0/
+https://github.com/0ad/0ad/tree/master/binaries/data/mods/public/audio
+attack/weapon · bow_attack_01, bow_attack_02
+attack/impact · arrow_stone_01, arrow_wood_01, fleshimp_10, fleshstab_01, shield_metal_01, shield_wood_01
+ambient/weather · windgust_11, windleaves_10
+actor/human/death · male_death_07, 31, 36, 45, 56. Los gestos de voz son fragmentos reinterpretados. La alegría se construye con dos exhalaciones recortadas.
+
+03   MinetestAmbience
+https://github.com/Neuromancer56/MinetestAmbience/tree/master/ambience/sounds
+Mike Koenig · CC BY 3.0 · horned_owl · http://soundbible.com/1851-Horned-Owl.html
+Mike Koenig · CC BY 3.0 · Crickets_At_NightCombo · http://soundbible.com/365-Crickets-At-Night.html y http://soundbible.com/951-Nightime.html
+PsychoBird · CC BY 3.0 · Best Cardinal Bird (Best_Cardinal_Bird) · http://soundbible.com/1515-Best-Cardinal-Bird.html
+BlastwaveFx.com · CC BY 3.0 · Splash · http://soundbible.com/546-Fish-Splashing.html
+UncleSigmund · CC0 · bluejay · https://freesound.org/people/UncleSigmund/sounds/42382/
+inchadney · CC BY · craw · https://freesound.org/people/inchadney/sounds/52450/
+reinsamba · CC BY · robin2 · https://freesound.org/people/reinsamba/sounds/32479/
+La relación de créditos de MinetestAmbience indica Attribution para las últimas dos tomas sin especificar la versión.
+
+04   Fauna y vehículos
+Alexander · CC BY 4.0 · petz_ducky_quack · http://www.orangefreesounds.com/duck-quack-sound/
+https://github.com/KaylebJay/petz-1/tree/master/petz/sounds
+Liil/Wilhelmine/Liil · animalworld_beluga, animalworld_beluga2, animalworld_leopardseal
+https://github.com/Skandarella/animalworld · Véase Animalworld-LICENSE.txt, incluida con el banco.
+Elkien3/cars · varios autores · CC0 · shortengine, tyresound, wind, horn, crash1
+https://github.com/Elkien3/cars/blob/master/license.txt
+
+05   Diseño del juego
+La flauta, Giyerno, las criaturas gigantes, la espada en movimiento y las llamadas recreadas se sintetizan con Web Audio. El banco identifica las muestras de referencia compartidas. La fauna pequeña utiliza desplazamientos de agua o contactos amplificados para hacer audible su presencia.

@@ -137,7 +137,11 @@ export function giyerno(C,scene,state,tool,ground){
  document.body.append(bar);
  const center=new C.Cartesian2(.5,.5);
  let phase='away',age=0,beat=0,anchor,screen,timer,stage,span=.18,release;
- const update=mode=>{phase=mode;age=0;state.companion=mode==='away'?null:{perched:mode==='perched'}};
+ const update=mode=>{
+   if(mode==='coming')scene.foley?.('flute');
+   if(mode==='perched')scene.foley?.('pet');
+   if(mode==='launch'||mode==='released')scene.foley?.('wings');
+   phase=mode;age=0;state.companion=mode==='away'?null:{perched:mode==='perched'}};
  function leave(){
    if(state.scout)release={...state.scout};
    delete state.scout;tool.perch=tool.launch=0;

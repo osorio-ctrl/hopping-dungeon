@@ -928,7 +928,10 @@ async function boot(){
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
     terrainState.render(observer,floor);
-    battle.render(boss,observer,dt,dome.info.shared.solarDisk,fauna);
+    battle.render(boss,observer,dt,dome.info.shared.solarDisk,fauna,{
+      face:character.debug?.face,paused:first||menu.open||help.open||!$('mageView').hidden||!studio.hidden,
+      shore,waterState:terrainState.simulation.water
+    });
     cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
     if(frames++%3===0){
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';

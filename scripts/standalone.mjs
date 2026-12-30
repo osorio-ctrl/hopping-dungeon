@@ -1,3 +1,5 @@
+import './audio.mjs';
+import {soundFiles,notice} from './audio-files.mjs';
 import {seaPage} from './marine.mjs';
 import {whalePage} from './leviatham.mjs';
 import {bedFiles} from '../web/rocks/relief.js';
@@ -16,7 +18,7 @@ async function bundle(file){
   const result=await build({entryPoints:['web/'+file],bundle:true,write:false,format:'iife',target:'es2022'});
   return result.outputFiles[0].text;
 }
-const files={};
+const files=soundFiles();
 for(const file of await readdir('web/fauna/models')){
   const path='fauna/models/'+file;files[path]=await url('web/'+path);
 }
@@ -64,7 +66,7 @@ const parts=[
   ['<script src="./cesium/Cesium.js"></script>',script(portable)],
   ['<script type="module" src="./app.js"></script>',script(setup)+script(await bundle('app.js'))]
 ];
-let html=await text('web/index.html');
+let html=(await text('web/index.html')).replace('./sonidos.html','./Hopping-Dungeon-Sonidos.html')+notice;
 for(const [needle,replacement] of parts){
   if(!html.includes(needle))throw Error(needle);
   html=html.replace(needle,()=>replacement);

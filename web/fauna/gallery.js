@@ -7,6 +7,8 @@ import {rangeLabel} from './ranges.js';
 import {reefNames} from './soft.js';
 import {bytes} from '../assets.js';
 import {tusk,mageHeight} from './marine.js';
+import {preview} from '../audio/bank.js';
+import {animal,profile as audioProfile} from '../audio/fauna.js';
 import {catalog,species,hasGhost} from './species.js';
 import {decode,pose,bones} from './rig.js';
 import {decode as readMage} from '../mage/skin.js';
@@ -88,6 +90,12 @@ async function readModel(id){
  const m=decode(source,species[id]),img=await atlas(m,id);
  return {m,img};
 }
+const listen=preview();
+$('hear').onclick=()=>{
+ if(!s||loading)return;
+ const b=listen();
+ if(b?.ready('demo',.4))animal(b,s,1,0,$('ghost').getAttribute('aria-pressed')==='true');
+};
 async function select(id){
  const ticket=++request;
  $('notice').hidden=false;$('notice').textContent='Cargando…';
@@ -100,6 +108,7 @@ async function select(id){
    if(!inside)spectral=false;
    model=m;s=species[id];const i=ids.indexOf(id);
    for(const b of $('entries').children)b.setAttribute('aria-current',String(b.value===id));
+   $('hear').title=audioProfile(s).label;
    $('name').textContent=s.name;$('latin').textContent=species[id].latin??reefNames[id]??latin[catalog.indexOf(species[id])];
    $('number').textContent=String(i+1).padStart(2,'0')+' / '+ids.length;$('animal').value=id;
    $('name').classList.toggle('long',s.name.length>17);

@@ -1,8 +1,9 @@
+import {foley} from '../audio/world.js';
 // Continuous, gesture-unlocked Web Audio. All effects are driven by world
 // state, so a wave, a dive and an attack can overlap without restarting.
 export function soundscape(){
  const enabled=document.getElementById('seaSound'),picker=document.getElementById('scoreFile');
- let ctx,master,filter,noise,score,track,last=-1,lastSong=-1,nextBird=0,nextBreath=0,nextBubble=0;
+ let effects,ctx,master,filter,noise,score,track,last=-1,lastSong=-1,nextBreath=0,nextBubble=0;
  const layers=[];
  function channel(frequency,q){
    const source=ctx.createBufferSource(),band=ctx.createBiquadFilter(),gain=ctx.createGain();
@@ -22,6 +23,7 @@ export function soundscape(){
      noise=ctx.createBuffer(1,ctx.sampleRate*6,ctx.sampleRate);
      const data=noise.getChannelData(0);
      for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+     effects=foley(ctx,filter,noise);
      for(const [f,q] of [[362,.67],[170,.5],[4400,.54],[80,.8],[3200,14],[780,.42],[210,6],[510,.9]])channel(f,q);
    }
    if(ctx.state==='suspended')ctx.resume().catch(()=>{});
@@ -73,16 +75,17 @@ export function soundscape(){
    sweep(152,27,1.47,.69*v);sweep(3400,85,1.93,.94*v,0,'noise');
    if(sound==='ram'||sound==='vortex')sweep(150,1800,3.68,.79,0,'noise',.74);
  }
- function tick(dt,boss,state,air,day,wet,depth){
+ function tick(dt,boss,state,air,day,wet,depth,world){
    if(!ctx||ctx.state!=='running'||!enabled.checked||document.hidden)return;
    const a=boss.battle,e=boss.arena,t=ctx.currentTime;
    if(e.events.length)for(const item of e.events)event(item.sound,item.power);
    if(t-last<.07)return;last=t;
    const sub=depth>.12,flight=!!state.free,wind=Math.min(1,Math.hypot(air.u||0,air.v||0)/26);
+   if(world)effects.tick(world,wind,day,sub);
    const rain=Math.max(0,Math.min(1,((air.rh||0)-75)/22,((air.cloud||0)-59)/36));
    const sea=wet?(sub?.16:.48)*(.62+.31*Math.sin(t*.89)+.19*Math.cos(t*.27)):0;
    const intensity=a?.strength||0,battle=!!a||e.entities.length>0;
-   const layersNow=[sea,.12+wind*.27,rain*.19,sub?.6:.03,day<-.05&&!sub&&!flight?.035*(1+.82*Math.sin(t*27)):0,
+   const layersNow=[sea,.12+wind*.27,rain*.19,sub?.6:.03,0,
      flight?.07+wind*.12:0,a?.id==='beam'?intensity*.63:0,
      e.entities.some(v=>v.kind==='funnel')?.56:a?.id==='ram'?intensity*.44:0];
    layers.forEach((l,i)=>l.gain.setTargetAtTime(layersNow[i],t,.14));
@@ -100,11 +103,9 @@ export function soundscape(){
      nextBubble=t+.15+Math.random()*.26;
      sweep(278+Math.random()*245,800+Math.random()*560,.21,.09);
    }
-   if(!sub&&day>0&&!flight&&!battle&&t>nextBird){
-     nextBird=t+3+Math.random()*8;
-     sweep(2100,3720,.16,.047);sweep(3380,2220,.23,.035,.21);
-   }
    if((boss.tracking||battle)&&t>lastSong){whale(.4);lastSong=t+16+Math.random()*11}
  }
- return {tick};
+ return {tick,cue(...args){
+   if(ctx?.state==='running'&&enabled.checked&&!document.hidden)effects.cue(...args);
+ }};
 }
