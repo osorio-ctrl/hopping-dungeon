@@ -134,6 +134,14 @@ export function sprites(C,scene,simulation){
       if(a<.002||r<=0||count>=cap||!Number.isFinite(x+y+z+r))return;
       data.set([x+ox,y+oy,z-h,r,k,t,a,f],8*count++);
     }
+    const sand=scene.sand;
+    if(sand?.anchor){
+      const [sx,sy]=offset(anchor,sand.anchor);
+      for(const volume of sand.volumes)for(const c of volume.visible){
+        if(count>=460)break;
+        if(c.n===3)add(sx+c.x,sy+c.y,c.z,.38,10,c.value,.79,c.x*3.4+c.y*1.9+c.z);
+      }
+    }
     // Devices without float attachments still see the stored liquid.
     if(!smooth&&simulation.water.active&&!scene.diveDepth){
       const w=simulation.water,{nx,dx:cell,bed,h:depth,ice}=w.grid;

@@ -1,3 +1,4 @@
+import {streetWater} from './streetWater.js';
 // Run the very same solver as leviatham-ink.html in the chart of the
 // moving back. Never sample the ribbons/overflow geometry as water.
 import {offset} from '../magic/coordinates.js';
@@ -32,7 +33,7 @@ export function deckSPH(model){
  water.whiteBudget=1250;free.whiteBudget=480;
  const at=new Float64Array(3),next=new Float64Array(3);
  const wet=new Uint8Array(water.initial);
- const data=new Float32Array((water.x.length+8400+4800)*5);
+ const data=new Float32Array((30000)*5);
  const stats={engine:'ink/SPH',particles:0,airborne:0,white:0,returned:0,filled:0,generated:0,recycled:0,jets:0};
  let carry=0,count=0,base=0,c=1,s=0,spine;
  const layers=model.landscape.filter(p=>[4,5].includes(p.mesh.points[6])||['falls','jet'].includes(p.name));
@@ -230,16 +231,30 @@ export function deckSPH(model){
    stats.airborne=free.n;
    stats.white=water.whiteN+free.whiteN;
  }
+ // Street detail is a one-way refinement. Bulk dynamics and transfers
+ // keep running once at whale scale even as passengers board or leave.
+ let detail;
+ function visit(q,streets,elapsed){
+   if(!q){detail?.update(null);return}
+   detail??=streetWater(streets);
+   const gravity=j=>-9.81*(sample(spine,q.x,j+1)*c-sample(spine,q.x,j)*s);
+   detail.update(q,water,elapsed,gravity(0),gravity(8),gravity(4));
+   return detail.stats;
+ }
  // ENU data for the globe, including the separate displaced ocean spray.
  let freeIndex=0,end=0;
  function pack(course,spray,remainder=0){
    count=0;
+   const focus=detail?.focus;
    function write(x,y,z,r,f){
-     if(y<0)return;
+     if(y<0||count>=30000)return;
      const j=count++*5;
      data[j]=-course.x*x-course.y*z;data[j+1]=-course.y*x+course.x*z;
      data[j+2]=y-base;data[j+3]=r;data[j+4]=f;
    }
+   if(focus)detail.draw((x,y,z,r,f)=>{
+     frame(x,y,z);write(at[0],at[1],at[2],r,f);
+   });
    for(const sim of [water,free]){
      if(sim===free)freeIndex=count*5;
      const a=sim.pack();
@@ -252,7 +267,11 @@ export function deckSPH(model){
        const y=a[j+1]+carry*(k<0?sim.v[i]:b[k+4]);
        const z=a[j+2]+carry*(k<0?sim.w[i]:b[k+5]);
        if(sim===water){
-         frame(x,y,z);write(at[0],at[1],at[2],r,f);
+         // Cross-fade in the same chart used by the passenger and buildings.
+         const d=focus?max(abs(x-focus.x),abs(z-focus.z)):Infinity;
+         if(d<76)continue;
+         const radius=r*min(1,(d-76)/52);
+         frame(x,y,z);write(at[0],at[1],at[2],radius,f);
        }else write(x,y,z,r,f);
      }
    }
@@ -284,5 +303,5 @@ export function deckSPH(model){
    for(let i=0;i<used;i++)erase(water,water.n-1);
    return used;
  }
- return {water,free,stats,update,pack,drawParcels,get freeIndex(){return freeIndex},get end(){return end}};
+ return {water,free,stats,visit,update,pack,drawParcels,get freeIndex(){return freeIndex},get end(){return end}};
 }

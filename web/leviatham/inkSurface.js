@@ -7,7 +7,7 @@ vec4 sceneEye(vec2 uv,float depth){return czm_windowToEyeCoordinates(uv*czm_view
 export function inkSurface(C,scene){
  const {context,camera}=scene;
  const localEye=new C.Matrix4(),projection=new C.Matrix4(),texelSize=new C.Cartesian2();
- let pixels,seconds,stage,width,height,va,vb,targets=[],passes=[];
+ let pixels,seconds,street=0,stage,width,height,va,vb,targets=[],passes=[];
  function init(){
    vb=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STREAM_DRAW,sizeInBytes:30000*20});
    va=new C.VertexArray({context,attributes:[4,1].map((componentsPerAttribute,index)=>({
@@ -22,12 +22,12 @@ export function inkSurface(C,scene){
    for(const j of [1,2]){
      const axis=new C.Cartesian2();
      passes.push(context.createViewportQuadCommand(bilateral,{uniformMap:{
-       sourceMap:()=>targets[j].getColorTexture(0),pixels:()=>pixels,
+       streetScale:()=>street,sourceMap:()=>targets[j].getColorTexture(0),pixels:()=>pixels,
        axis:()=>C.Cartesian2.fromElements(j===1?texelSize.x:0,j===2?texelSize.y:0,axis)}}));
    }
    stage=scene.postProcessStages.add(new C.PostProcessStage({name:'LeviathamSPH',fragmentShader:lens,
     uniforms:{frontMap:()=>targets[3].getColorTexture(0),thicknessMap:()=>targets[0].getColorTexture(0),
-      texelSize:()=>texelSize,pixels:()=>pixels,seconds:()=>seconds}}));
+      streetScale:()=>street,texelSize:()=>texelSize,pixels:()=>pixels,seconds:()=>seconds}}));
  }
  function resize(w,h){
    for(const f of targets)f.destroy();
@@ -46,13 +46,14 @@ export function inkSurface(C,scene){
  function hide(){if(stage)stage.enabled=false}
  function draw(flow,course,matrix,onDeck=false){
    if(scene.diveDepth){hide();return}
+   street=onDeck?1:0;
    let data=flow.deck.pack(course,flow.parts,flow.remainder);
    C.Matrix4.multiply(camera.viewMatrix,matrix,localEye);
    C.Matrix4.clone(camera.frustum.projectionMatrix,projection);
 
    // Rebuild depth and thickness directly from this pose. An asynchronous
    // surface in a previous course frame slips relative to the moving rig.
-   data=visibleDrops(data,localEye,projection)
+   data=visibleDrops(data,localEye,projection,onDeck)
    if(!data.length){hide();return}
    if(!stage)init();
    const scale=onDeck?Math.min(.68,680/Math.max(context.drawingBufferWidth,context.drawingBufferHeight)):

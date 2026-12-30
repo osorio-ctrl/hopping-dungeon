@@ -1,3 +1,4 @@
+import {swimDepth,chest} from '../mage/wading.js';
 import {add,mul,cross,unit} from './geometry.js';
 import {cityDamage} from './damage.js';
 import {interiors} from './interiors.js';
@@ -68,7 +69,7 @@ export function streetMap(model){
      }
    }
  }
- function sample(x,z,feet=1150,radius=.43){
+ function sample(x,z,feet=1150,radius=.43,clearance=3.7){
    if(x<3001||x>5599||abs(z)>1299)return {height:Infinity};
    const room=homes?.sample(x,z,feet,radius);
    if(room)return room;
@@ -79,10 +80,10 @@ export function streetMap(model){
    for(const b of cells.get(key(x,z))||[]){
      const dx=x-b.x,dz=z-b.z;
      if(abs(dx*b.c+dz*b.s)>b.w+radius||abs(dz*b.c-dx*b.s)>b.d+radius)continue;
-     if(damage.version&&damage.clear(x,max(b.base,min(b.top-.05,feet+.12)),z,min(b.top,feet+3.7))){
+     if(damage.version&&damage.clear(x,max(b.base,min(b.top-.05,feet+.12)),z,min(b.top,feet+clearance))){
        broken=true;continue;
      }
-     if(b.base>feet+3.7)ceiling=min(ceiling,b.base);
+     if(b.base>feet+clearance)ceiling=min(ceiling,b.base);
      else height=max(height,b.top);
    }
    if(!Number.isFinite(height)||height<1110)return {height:Infinity};
@@ -95,12 +96,42 @@ export function streetMap(model){
    if(rise>.28&&rise<1.75)p.sill=rise;
    if(rise<-.24&&rise>-2.45)homes.addPorch(p,-rise);
  }
- return {damage,sample,homes,lanes:city.lanes};
+ // A bridge is an overhead obstacle, not a dam across the Thames.
+ // Sample the river's two surveyed banks rather than the road above.
+ const river=model.landscape?.find(p=>p.name.startsWith('WATER'))?.mesh.points;
+ function riverBlocked(x,y,z){
+   if(!river||x<3000||x>5600)return true;
+   const t=(x-3000)/20,i=min(129,floor(t)),f=t-i;
+   const bank=j=>river[11*(i+131*j)+2]*(1-f)+river[11*(i+1+131*j)+2]*f;
+   return z<bank(0)||z>bank(42)||!!city.obstacle?.(x,y,z);
+ }
+ return {damage,sample,homes,riverBlocked,lanes:city.lanes};
 }
 
 export function passenger(offset=0){
  // Start in the southbound footway between the bridge towers.
  return {x:5100,z:1.52,y:1150,offset};
+}
+// The passenger remains bound to the local street frame during a dive.
+// Immersion changes gait, stroke and trim, never the longitude of support.
+export function deckImmersion(q,body,level,altitude,dt){
+ const column=max(level-altitude,q.flood||0);
+ const wet=swimDepth(column,q.submerged);
+ q.submerged=wet;
+ if(wet&&body.lift&&column>=body.lift+chest){
+   body.lift=body.vy=0;body.ledge=null;body.autoJump=false;
+ }
+ const swimming=wet&&!body.lift&&!body.ragdoll&&!body.ledge;
+ if(swimming){
+   body.action='Swim';body.roll=0;body.phase=null;
+ }else if(body.action==='Swim'){
+   body.action=body.speed>.05?'Walk':'Idle';body.stroke=0;body.entry=null;
+ }
+ body.swimming=swimming;
+ body.depth=swimming?max(0,column-chest):0;
+ body.sink=0;
+ const blend=body.immersionBlend||0;
+ body.immersionBlend=blend+(Number(swimming)-blend)*(1-Math.exp(-dt*9));
 }
 export function strideOnDeck(map,q,body,input,dt){
  // Reuse the mage's jump, gravity, wall sliding and dodge solver on a
@@ -113,7 +144,7 @@ export function strideOnDeck(map,q,body,input,dt){
  const probe=(u,v)=>{
    const h=map.sample(q.x+u*metre,q.z-v*metre,q.y+body.lift);
    if(h.height<q.y-3&&!h.broken||h.height===Infinity)return {height:q.y+100};
-   return {...h,grippable:true,ceiling:h.ceiling-1.4};
+   return {...h,water:!!q.submerged,grippable:!q.submerged,ceiling:h.ceiling-1.4};
  };
  const moved=advance(body,place,input,dt,probe);
  // Deck probes are expressed relative to this frame's starting point.
@@ -123,7 +154,7 @@ export function strideOnDeck(map,q,body,input,dt){
  if(Number.isFinite(next.height))q.y=next.height;
  return moved;
 }
-export function deckCamera(C,camera,boss,state,pitch){
+export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  const q=state.deck,h=state.follow?.heading??state.heading,range=state.follow?.range??state.range;
  pitch=state.follow?.pitch??pitch;
  const base=streetFrame(boss.spine,q.x,q.y,q.z);
@@ -138,6 +169,7 @@ export function deckCamera(C,camera,boss,state,pitch){
  const world=M.multiply(boss.chart,local,new M());
  const foot=M.getTranslation(world,new V()),g=C.Cartographic.fromCartesian(foot);
  state.lon=g.longitude*180/Math.PI;state.lat=g.latitude*180/Math.PI;state.walkZ=g.height;
+ deckImmersion(q,state.body,q.seaLevel??0,g.height,dt);
  const enu=M.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(foot),new M());
  q.axes=M.multiply(enu,world,new M());
  q.rotate=(x,y,z)=>{const v=M.multiplyByPointAsVector(q.axes,new V(x,y,z),new V());return [v.x,v.y,v.z]};

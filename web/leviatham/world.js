@@ -433,6 +433,7 @@ export function worldBoss(C,scene,water,env){
        boss.traffic=cmd.gardens.cars?.stats;
        boss.cars=cmd.gardens.cars?.cars;
        boss.hydraulics=cmd.gardens.flow.stats;
+       boss.hydraulics.street=cmd.gardens.flow.deck.visit(rider,boss.streets,dt);
      }
      for(let i=0;i<count;i++){
        C.Cartesian3.fromArray(spine,i*16,tangents[i]);
@@ -449,6 +450,10 @@ export function worldBoss(C,scene,water,env){
      if(range<56000||player?.deck){
        const level=cmd.gardens.flow.seaAt(along,side)[0];
        if(Math.abs(level)>=.2)boss.crest=level;
+       if(rider){
+         const [a,b,d]=streetFrame(spine,rider.x,rider.y,rider.z).pos;
+         rider.seaLevel=cmd.gardens.flow.seaAt(a*course.w+b*course.z,d)[0];
+       }
      }
      station=along+7000;
      distance=Math.hypot(up-780,side);

@@ -111,7 +111,7 @@ export function mage(C,scene,query,widget,inLake){
   function tick(state,surface,moving,dt,sample,air,frozen,animals){
     const {lon,lat,range,heading,travel}=state,free=state.scout||state.free||state.map;
     if(!actor||failed)return false;
-    const water=!state.deck&&!frozen&&(state.body.swimming||surface<.2||inLake(lon,lat));
+    const water=!!state.body.swimming;
     const body=range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
     const action=(water&&menu.value==='Idle'?'Swim':menu.value)||motion;

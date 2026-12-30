@@ -34,6 +34,7 @@ void main(){
 }`;
 export const bilateral=codec+`
 uniform sampler2D sourceMap;
+uniform float streetScale;
 uniform vec2 axis;
 uniform float pixels;
 in vec2 v_textureCoordinates;
@@ -42,10 +43,11 @@ void main(){
  float z=unpackZ(texture(sourceMap,uv));
  if(z>99000.){out_FragColor=vec4(1.,0.,0.,1.);return;}
  float sum=0.,weights=0.;
- float size=clamp(pixels*16.5/max(1.,z),1.6,17.);
+ float size=clamp(pixels*mix(16.5,.26,streetScale)/max(1.,z),1.2,mix(17.,4.,streetScale));
+ float sigma=mix(68.,.46,streetScale);
  for(int i=-4;i<=4;i++){
    float d=unpackZ(texture(sourceMap,uv+axis*float(i)*size*.35))-z;
-   float w=exp(-float(i*i)*.135-d*d/(68.*68.));
+   float w=exp(-float(i*i)*.135-d*d/(sigma*sigma));
    sum+=d*w;weights+=w;
  }
  out_FragColor=packZ(z+sum/max(.001,weights));
@@ -53,11 +55,11 @@ void main(){
 export const compose=depthSource=>codec+optics+depthSource+`
 uniform sampler2D colorTexture,depthTexture,frontMap,thicknessMap;
 uniform vec2 texelSize;
-uniform float seconds,pixels;
+uniform float seconds,pixels,streetScale;
 in vec2 v_textureCoordinates;
 float zDelta(vec2 coord,float z){
  float d=unpackZ(texture(frontMap,coord))-z;
- return abs(d)>95.?0.:d;
+ return abs(d)>mix(95.,.85,streetScale)?0.:d;
 }
 void main(){
  vec2 uv=v_textureCoordinates;
@@ -68,9 +70,9 @@ void main(){
  float z=unpackZ(texture(frontMap,uv));
  float depth=readSceneDepth(depthTexture,uv);
  vec4 eye=sceneEye(uv,depth);
- if(z>99000.||(depth>0.&&depth<1.&&-eye.z/eye.w+1.5<z)){out_FragColor=sceneColor;return;}
+ if(z>99000.||(depth>0.&&depth<1.&&-eye.z/eye.w+mix(1.5,.015,streetScale)<z)){out_FragColor=sceneColor;return;}
  float ppm=pixels*.5/max(1.,z);
- vec2 du=vec2(texelSize.x,0.)*clamp(ppm*8.,1.,4.);
+ vec2 du=vec2(texelSize.x,0.)*clamp(ppm*mix(8.,.15,streetScale),1.,4.);
  vec2 dv=vec2(0.,du.x*texelSize.y/texelSize.x);
  vec2 grad=vec2(zDelta(uv+du,z)-zDelta(uv-du,z),zDelta(uv+dv,z)-zDelta(uv-dv,z));
  vec2 p=gl_FragCoord.xy;
@@ -85,7 +87,7 @@ void main(){
  vec3 behind=sceneColor.rgb;
  float bd=readSceneDepth(depthTexture,bent);
  vec4 hit=sceneEye(bent,bd);
- if(texture(thicknessMap,bent).r>.015&&(bd<=0.||bd>=1.||-hit.z/hit.w+2.>z))behind=texture(colorTexture,bent).rgb;
+ if(texture(thicknessMap,bent).r>.015&&(bd<=0.||bd>=1.||-hit.z/hit.w+mix(2.,.02,streetScale)>z))behind=texture(colorTexture,bent).rgb;
  float fresnel=.026+.84*pow(1.-normal.z,4.);
  vec3 liquid=coastTint(behind,thick*2.4,.66*smoothstep(.36,1.,fluid.g/d),.65*pow(light,58.),fresnel,coastLens(p*.015,seconds));
  out_FragColor=vec4(mix(sceneColor.rgb,liquid,smoothstep(.006,.11,d)),sceneColor.a);
@@ -95,7 +97,7 @@ export const meshVertex='in vec3 node;uniform mat4 localEye,projection;out float
 export const meshFragment=front=>codec+'in float linearZ;void main(){'+(front?'gl_FragDepth=linearZ*.00001;out_FragColor=packZ(linearZ);':'out_FragColor=vec4(.31,.043,0.,.13);')+'}'
 // Compact only the disposable render buffer, leaving SPH particles intact.
 // Skip both thickness passes and both filters if the water is offscreen.
-export function visibleDrops(data,m,p){
+export function visibleDrops(data,m,p,onDeck=false){
  let n=0;
  for(let i=0;i<data.length;i+=5){
    const x=data[i],y=data[i+1],z=data[i+2],r=data[i+3];
@@ -104,6 +106,9 @@ export function visibleDrops(data,m,p){
    const u=m[0]*x+m[4]*y+m[8]*z+m[12],v=m[1]*x+m[5]*y+m[9]*z+m[13];
    if((Math.abs(u)-r)*p[0]>depth+r||(Math.abs(v)-r)*p[5]>depth+r)continue;
    for(let j=0;j<5;j++)data[n++]=data[i+j];
+   // Bound free spray and tidal jets near a street-level eye, including
+   // off-axis parcels whose physical radius would swallow the camera.
+   if(onDeck&&r>2.53)data[n-2]=Math.min(r,.28+Math.max(0,depth-45)*.14);
  }
  return data.subarray(0,n);
 }
