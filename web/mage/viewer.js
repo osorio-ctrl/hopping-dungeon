@@ -1,7 +1,7 @@
 import {rabbit} from './giyerno.js';
 import {W,H,plane,expression,paint} from './face.js';
 import {toolbelt} from './toolbelt.js';
-import {weaponMesh,swordGrip,bowLine,forward,shot,fly} from './weapons.js';
+import {weaponMesh,heldSword,heldBow,perchPoint,shot,fly} from './weapons.js';
 import {errantGlb,actions as labels,duration as actionDuration} from './errant.js';
 import {actionGlb} from "./export.js";
 import {pose as controller} from './procedural.js';
@@ -188,16 +188,15 @@ function draw(dt=0){
  paint(animate(dt||.05,{action,tool,companion:{perched},look:report.eyes,closed,mood:$('mood').value,strength:+$('intensity').value/100}),pixels);
  tools.clear();
  const joints=report.joints;
- if(tool?.shield)tools.shield(joints,Math.PI/2,tool.block,0);
+ if(tool?.shield)tools.shield(joints,Math.PI/2,tool.guardMix,0,1,tool.id==='bow'||tool.id==='flute'&&!tool.perch);
  if(tool?.id==='flute'){
-   tools.flute(joints,tool.block||tool.perch);
-   if(tool.perch&&!tool.block)rabbit(tools,[joints[26][0],joints[26][1],joints[26][2]+.212],Math.PI/2,performance.now()*.009,.94);
+   tools.flute(joints,tool.block||tool.perch,Math.PI/2,1);
+   if(tool.perch&&!tool.block)rabbit(tools,perchPoint(joints),Math.PI/2,performance.now()*.009,.94);
  }
- if(tool?.id==='sword')tools.sword(tool.block?{hand:joints[14],axis:forward(.38,.55)}:swordGrip(joints));
+ if(tool?.id==='sword')tools.sword(heldSword(joints,Math.PI/2,tool.guardMix,tool));
  if(tool?.id==='bow'){
-   const dir=tool.block?forward(.4,-.3):bowLine(joints[26],joints[14]);
-   if(tool.block)tools.bow(joints[14],joints[14].map((v,i)=>v-.34*dir[i]),dir,false);
-   else tools.bow(joints[26],joints[14],dir,!projectile);
+   const {grip,dir,nock}=heldBow(joints,Math.PI/2,tool.guardMix,1);
+   tools.bow(grip,nock,dir,!projectile&&!tool.block&&tool.guardMix<.02);
    if(tool.fire){projectile=shot(joints[26],dir,tool.fire);tool.fire=null}
    if(projectile)tools.arrow(projectile.p,projectile.axis);
  }
@@ -236,7 +235,7 @@ function tick(t){
  if(playing)phase=(phase+dt*Number($('speed').value)/secondsFor())%1;
  if(spin)yaw+=dt*.62;
  if(belt){
-   belt.tick(dt);tool.first=false;tool.pitch=tool.y*.85;
+   belt.tick(dt);tool.pitch=tool.y*.85;
    belt.show(!portrait,canvas.clientWidth/2,35);
    if(projectile){
      fly(projectile,dt,[0,0,0],()=>false);

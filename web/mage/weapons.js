@@ -46,17 +46,41 @@ export function fly(a,dt,wind,hit){
    a.p=p;
  }
 }
-// A single stream of faceted prisms, shared by the globe and the inspector.
-export function guardFrame(joints,yaw,raised,angle=0){
- const elbow=joints[24],wrist=joints[25],axis=unit(add(wrist,elbow,-1));
- const desired=forward(yaw-(raised?angle:1.32),raised?.1:0);
- let side=unit(cross(desired,up));
- const dot=axis.reduce((v,a,i)=>v+a*desired[i],0);
- const front=unit(add(desired,axis,-.8*dot));
- side=unit(cross(front,up));
- const vertical=cross(side,front);
- return {front,side,vertical,axis,hub:add(add(elbow,axis,.205),front,.146)};
+const mix=(a,b,t)=>add(a,add(b,a,-1),t);
+export function perchPoint(joints){
+ // The folded feet sit 24 cm below the chest. Add the forearm half thickness.
+ return add(mix(joints[24],joints[25],.78),up,.332);
 }
+export function heldSword(joints,yaw,guard,tool){
+ const sign=tool?.preview?1:-1;
+ const grip=swordGrip(joints);
+ if(tool?.shield){
+   const pitch=max(-1.22,min(1.43,.39+tool.y*1.25+tool.vy*.12));
+   grip.axis=forward(yaw+sign*(tool.x*1.33+tool.vx*.17),pitch);
+   grip.tip=add(grip.hand,grip.axis,1.99);
+ }
+ if(!guard)return grip;
+ const axis=unit(mix(grip.axis,forward(yaw-sign*1.17,.62),guard));
+ return {...grip,axis,tip:add(grip.hand,axis,1.99)};
+}
+export function heldBow(joints,yaw,guard,sign=-1){
+ const grip=mix(joints[26],joints[14],guard);
+ const dir=unit(mix(bowLine(joints[26],joints[14]),forward(yaw-sign*1.22,-.28),guard));
+ const length=hypot(...add(joints[26],joints[14],-1));
+ return {grip,dir,nock:add(grip,dir,-(length*(1-guard)+.34*guard))};
+}
+export function guardFrame(joints,yaw,raised,angle=0,sign=-1,twoHands=false){
+ const elbow=joints[24],wrist=joints[25],axis=unit(add(wrist,elbow,-1));
+ const t=Number(raised);
+ // Local +X is the shield arm. Rotate the outer face forward to parry.
+ const carry=twoHands?1-t:0;
+ const desired=forward(yaw+sign*(1.46+.34*carry)*(1-t)-angle*t,.1*t-.64*carry);
+ const dot=axis.reduce((v,a,i)=>v+a*desired[i],0);
+ const front=unit(add(desired,axis,-.94*dot));
+ const side=unit(cross(front,up)),vertical=cross(side,front);
+ return {front,side,vertical,axis,hub:add(mix(elbow,wrist,.53-.20*carry),front,.215)};
+}
+// A single stream of faceted prisms, shared by the globe and the inspector.
 export function weaponMesh(capacity=9800){
  const vertices=new Float32Array(capacity*6);
  // Reuse corners and topology across the bow, shield and all moving shafts.
@@ -97,8 +121,8 @@ export function weaponMesh(capacity=9800){
    segment(at(.28,.095),at(1.71,.095),.028,.08,0xffffff,n);
    segment(at(1.7),at(1.99),.20,.066,0xe8f6f9,n,.03);
  }
- function shield(joints,yaw,raised,angle=0){
-   const {front,side,hub,vertical,axis}=guardFrame(joints,yaw,raised,angle);
+ function shield(joints,yaw,raised,angle=0,sign=-1,twoHands=false){
+   const {front,side,hub,vertical,axis}=guardFrame(joints,yaw,raised,angle,sign,twoHands);
    // Two separate enarmes run from the back of the board around the forearm.
    for(const f of [-.12,.12]){
      const strap=add(hub,axis,f),base=add(strap,front,-.21);
@@ -115,13 +139,14 @@ export function weaponMesh(capacity=9800){
    segment(add(hub,front,.04),add(hub,front,.13),.32,.32,0xd7a35b,vertical,.63);
    segment(add(hub,front,.13),add(hub,front,.16),.16,.16,0x70dfd3);
  }
- function flute(joints,down){
-   const a=joints[14],b=joints[26],dir=down?unit(add(a,joints[24],-1)):unit(add(a,b,-1));
+ function flute(joints,down,yaw=0,sign=-1){
+   const a=joints[14],b=joints[26];
+   const dir=down?forward(yaw-sign*1.32,-1.14):unit(add(a,b,-1));
+   // Keep the right hand on the same key even when the left arm is occupied.
    const at=t=>add(a,dir,t);
-   const len=down?.1:hypot(...add(a,b,-1));
-   segment(at(-len-.18),at(.34),.067,.068,0x508682);
-   for(const x of [-len-.18,-len-.10,-.11,.23,.3])segment(at(x),at(x+.042),.087,.089,0xffd384);
-   for(let i=0;i<6;i++)segment(at(-.22-i*.083),add(at(-.22-i*.083),up,.053),.04,.043,0xffefbd);
+   segment(at(-.78),at(.34),.067,.068,0x508682);
+   for(const x of [-.78,-.70,-.11,.23,.3])segment(at(x),at(x+.042),.087,.089,0xffd384);
+   for(let i=0;i<6;i++)segment(at(-.16-i*.082),add(at(-.16-i*.082),up,.053),.04,.043,0xffefbd);
  }
  function arrow(tip,axis){
    const at=t=>add(tip,axis,t);

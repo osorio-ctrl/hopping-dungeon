@@ -74,7 +74,9 @@ test('El rig de la maga se adapta a la pendiente, suelta el apoyo al saltar y di
  const step=pose({Matrix4:{fromArray:m=>{assert(m.every(Number.isFinite));return m}}},model,rig);
  const slope=(lon,lat)=>offset(q,{lon,lat})[1]*.25;
  const {contacts}=step('Idle',0,.06,q,0,0,slope,air);
- assert(contacts[0].dy>0&&contacts[1].dy<0);
+ // Facing east, the right boot (-X in glTF) is south on this north-rising slope.
+ assert(contacts[0].dy<0&&contacts[1].dy>0);
+ for(const foot of contacts)assert(Math.abs(foot.dy-.25*foot.x*foot.weight)<.005);
  assert.equal(step('Jump',.4,.04,q,0,0,slope,air).contacts.length,0);
  const gems=new Set();
  for(const spell of book){

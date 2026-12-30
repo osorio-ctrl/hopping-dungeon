@@ -1,4 +1,4 @@
-import {weaponRenderer,add,forward} from './weapons.js';
+import {weaponRenderer,add,forward,perchPoint} from './weapons.js';
 import {destination} from '../terrain/terrain-stream.js';
 import {clamp} from '../world.js';
 const {sin,cos,sqrt,abs,min,max,exp,hypot,PI}=Math;
@@ -211,7 +211,7 @@ export function giyerno(C,scene,state,tool,ground){
      rabbit(mesh,[0,0,0],a.heading,a.beat,0,a.bank,a.pitch);
    }else{
      if(tool.id!=='flute'||tool.block||!hands||!frame){leave();return}
-     const base=add(hands[26],[0,0,.215]);
+     const base=perchPoint(hands);
      const k=phase==='coming'?max(0,1-age/1.22):0;
      const f=phase==='launch'?min(1,age/.38):0;
      tool.launch=f;

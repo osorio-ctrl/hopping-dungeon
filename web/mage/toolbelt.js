@@ -41,11 +41,11 @@ export function toolbelt(host=document.body){
  .hd-sight:after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#ffe3ab;width:3px;height:3px;border-radius:50%;box-shadow:0 1px 2px #000}
  `;
  document.head.append(style);bar.append(rail);host.append(bar);
- const tool={id:'none',x:0,y:0,tx:0,ty:0,pull:0,pitch:0,down:false,first:false,held:0,shield:false,block:false,force:0,vx:0,vy:0};
+ const tool={id:'none',x:0,y:0,tx:0,ty:0,pull:0,pitch:0,down:false,aim:0,guardMix:0,pointerSign:1,held:0,shield:false,block:false,force:0,vx:0,vy:0};
  let index=0,primary=0,drag,timer,until=0,slow=0,prevWheel=-Infinity;
  const reveal=()=>{bar.classList.add('show');clearTimeout(timer);
    timer=setTimeout(()=>{if(!drag)bar.classList.remove('show')},1950)};
- function cancel(){tool.block=false;tool.guardPointer=null;tool.down=tool.first=false;tool.held=tool.pull=0;tool.pointer=null;tool.fire=null}
+ function cancel(){tool.block=false;tool.guardPointer=null;tool.down=false;tool.held=tool.pull=0;tool.pointer=null;tool.fire=tool.lastAxis=null}
  function slide(dx=0){rail.style.transform='translateX('+(-27-54*clamp(index,.7,3.3)+dx)+'px)'}
  function select(i,scroll=false){
    const next=clamp(i,0,4);
@@ -105,14 +105,8 @@ export function toolbelt(host=document.body){
    if(Number.isFinite(y))bar.style.top=clamp(y,38,(host===document.body?innerHeight:host.clientHeight)*.42)+'px';
  }
  function point(e,box){
-   if(tool.first){
-     tool.yaw+=clamp(e.clientX-tool.px,-90,90)*.004;
-     tool.pitch=clamp(tool.pitch-(e.clientY-tool.py)*.004,-1.24,1.23);
-   }else{
-     tool.tx=clamp((e.clientX-box.left)/box.width*2-1,-1,1);
-     tool.ty=clamp(1-(e.clientY-box.top)/box.height*2,-1,1);
-   }
-   tool.px=e.clientX;tool.py=e.clientY;
+   tool.tx=clamp((e.clientX-box.left)/box.width*2-1,-1,1);
+   tool.ty=clamp(1-(e.clientY-box.top)/box.height*2,-1,1);
  }
  function focus(dt){
    const target=!bar.hidden&&(drag||performance.now()<until)?1:0;
@@ -146,16 +140,21 @@ export function toolbelt(host=document.body){
    tool.block=false;tool.guardPointer=null;return true;
  }
  function tick(dt){
-   const dx=tool.tx-tool.x,dy=tool.ty-tool.y;
+   const dx=tool.tx*tool.pointerSign-tool.x,dy=tool.ty-tool.y;
    const k=1-Math.exp(-dt*15);
    tool.vx+=(Math.tanh(dx*5)-tool.vx)*k;
    tool.vy+=(Math.tanh(dy*5)-tool.vy)*k;
    tool.force+=(Math.min(1,Math.hypot(dx,dy)*5)-tool.force)*k;
    const follow=1-Math.exp(-dt*23);
-   tool.x+=(tool.tx-tool.x)*follow;tool.y+=(tool.ty-tool.y)*follow;
+   tool.x+=dx*follow;tool.y+=(tool.ty-tool.y)*follow;
+   for(const [key,on] of [['aim',tool.down&&tool.id==='bow'&&!tool.block],['guardMix',tool.block]]){
+     const step=dt/(key==='aim'?.48:.24);
+     tool[key+'Time']=clamp((tool[key+'Time']||0)+(on?step:-step),0,1);
+     const t=tool[key+'Time'];
+     tool[key]=t*t*(3-2*t);
+   }
    if(tool.down&&tool.id==='bow'){
      tool.held+=dt;tool.pull=Math.min(1,.23+tool.held*1.55);
-     if(tool.held>.25)tool.first=true;
    }else tool.pull*=Math.exp(-dt*15);
  }
  select(0);

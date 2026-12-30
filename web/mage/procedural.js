@@ -69,6 +69,9 @@ export function pose(C,actor,rig,hair=hairDynamics()){
  const m=rig.bones.map(b=>b.local),restHip=rig.data.nodes[rig.data.skins[0].joints[1]].translation[1];
  let time=0,sink=0;
  const world=i=>rig.bones[i].parent?mul(world(rig.bones.indexOf(rig.bones[i].parent)),m[i]):m[i];
+ // The inspection shader maps local X to screen right. In the globe,
+ // glTF Y-up + Z-forward becomes (z,x,y) before geographic rotation.
+ const lateral=actor?-1:1;
  const track=attention(),hairTips=tresses();
  const cloth=rig.bones.length>41?drape(rig):null;
  const gesture=cloth?null:casting(rig,world,twist);
@@ -147,6 +150,25 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      balanceArms(m,world,rise);
    }
  }
+ // Preserve the last *solved* arm pose, including IK, when changing guard.
+ const stanceJoints=[1,3,4,7,8,9,11,12,13,14,19,20,21,23,24,25,26];
+ const solved=stanceJoints.map(i=>m[i].slice()),startPose=solved.map(a=>a.slice());
+ let previousMode,elapsed=1;
+ function transitionStance(tool,dt){
+   const mode=tool?.block?'guard':tool?.perch?'perch':'free';
+   if(previousMode&&mode!==previousMode){
+     elapsed=0;
+     for(let j=0;j<stanceJoints.length;j++)startPose[j].set(solved[j]);
+   }
+   previousMode=mode;
+   elapsed=Math.min(1,elapsed+dt/.24);
+   const w=1-elapsed*elapsed*(3-2*elapsed);
+   for(let j=0;j<stanceJoints.length;j++){
+     const joint=m[stanceJoints[j]];
+     if(w>0)blend(joint,startPose[j],w);
+     solved[j].set(joint);
+   }
+ }
  let prior,transition,changeTime=1;
  const last=m.map(x=>x.slice()),from=m.map(x=>x.slice());
  return function step(action,phase,dt,focus,facing,base,sample,air,cast,body){
@@ -199,7 +221,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    if(body&&(action==='Jump'||action==='Fall'))m[1][13]=restHip;
    if(body&&action==='Dodge')m[0][14]=0;
    const scale=2.15,c=cos(facing),s=sin(facing);
-   const at=(x,z)=>point(focus,(s*x+c*z)*scale,(-c*x+s*z)*scale);
+   const at=(x,z)=>point(focus,(lateral*s*x+c*z)*scale,(-lateral*c*x+s*z)*scale);
    const ground=(x,z)=>{
      const q=at(x,z),h=sample(q.lon,q.lat);
      return Number.isFinite(h)?clamp((h-base)/scale,-.32,.32):0;
@@ -214,10 +236,10 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      const floor=target.h??sample(target.lon,target.lat);
      if(d>.5){
        elevation=clamp(atan2((Number.isFinite(floor)?floor:base)-base-2,d),-.77,.84);
-       side=clamp(atan2(x*s-y*c,x*c+y*s),-.79,.79);
+       side=clamp(atan2(lateral*(x*s-y*c),x*c+y*s),-.79,.79);
      }
    }
-   const motion=gesture?.apply(cast,dt,{elevation,reach,side,wind:Math.tanh((u*s-v*c)/12),speed:clamp((body?.speed||0)/6,0,1)});
+   const motion=gesture?.apply(cast,dt,{elevation,reach,side,wind:Math.tanh(lateral*(u*s-v*c)/12),speed:clamp((body?.speed||0)/6,0,1)});
    if(cast){
      const draw=staffPhase(cast);
      staff=drawStaff(m,draw,twist);
@@ -243,9 +265,9 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      stance(m,focus.tool,action,twist);
      eyes=track(dt,focus.lookAt,focus.tool,m,twist);
    }
-   const head=world(4),local=localVector(head,[s*u-c*v,0,c*u+s*v]);
+   const head=world(4),local=localVector(head,[lateral*(s*u-c*v),0,c*u+s*v]);
    const kick=motion?.kick||0;
-   if(!cloth)hair(m,head,dt,action,s*u-c*v+kick*3,c*u+s*v-kick*8,body,facing);
+   if(!cloth)hair(m,head,dt,action,lateral*(s*u-c*v)+kick*3,c*u+s*v-kick*8,body,facing);
    contacts.length=0;
    const grounded=!body?.swimming&&['Idle','Walk','Run','Shield','Attack','Spell','Draw','Charge'].includes(action)&&focus.range<190;
    if(grounded)for(const i of [7,19]){
@@ -294,10 +316,11 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    }
    if(cloth){
      hold(m,world,focus.tool);
+     transitionStance(focus.tool,dt);
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
        swimming:action==='Swim',vy:action==='Fall'?-8:0};
      hairTips(m,head,dt,local,preview,facing);
-     cloth(dt,s*u-c*v,c*u+s*v,preview,facing);
+     cloth(dt,lateral*(s*u-c*v),c*u+s*v,preview,facing);
    }
    nodes?.forEach((node,i)=>{node.matrix=C.Matrix4.fromArray(m[i])});
    const socket=([x,y,z])=>({...at(x,z),h:base+.025+y*scale});
@@ -305,7 +328,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      const joints={};
      for(const i of [1,3,4,7,8,9,11,12,13,14,19,20,21,23,24,25,26]){
        const [x,y,z]=pos(world(i));
-       joints[i]=[(s*x+c*z)*scale,(-c*x+s*z)*scale,y*scale];
+       joints[i]=[(lateral*s*x+c*z)*scale,(-lateral*c*x+s*z)*scale,y*scale];
      }
      const hands={left:socket(pos(world(26))),right:socket(pos(world(14)))};
      return {contacts,hands,joints,eyes,staff:false,emitters:[],wind:[local[0],local[2]]};
@@ -316,7 +339,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    const joints={};
    for(const i of [1,3,4,7,8,9,11,12,13,14,19,20,21,23,24,25,26,32]){
      const [x,y,z]=pos(world(i));
-     joints[i]=[(s*x+c*z)*scale,(-c*x+s*z)*scale,y*scale];
+     joints[i]=[(lateral*s*x+c*z)*scale,(-lateral*c*x+s*z)*scale,y*scale];
    }
    // Sample the animated magic geometry itself, including manual clip previews.
    const emitters=[];

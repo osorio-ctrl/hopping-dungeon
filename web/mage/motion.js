@@ -52,6 +52,17 @@ export function advance(body,place,input,dt,sample){
     direction=body.direction;
   }
   if(burst||!body.lift||strength)speed*=factor;
+  // Retain tangential momentum at the waterline. Resolve it as a vector
+  // so releasing input or steering across the jump never snaps the path.
+  if(water&&body.entry&&!burst){
+    const v=body.entry,k=1-Math.exp(-dt*3.1);
+    v.x+=(Math.sin(direction)*speed-v.x)*k;
+    v.y+=(Math.cos(direction)*speed-v.y)*k;
+    v.age+=dt;
+    speed=Math.hypot(v.x,v.y);
+    if(speed>.001)direction=Math.atan2(v.x,v.y);
+    if(v.age>1.7)body.entry=null;
+  }else if(!water||burst)body.entry=null;
   body.direction=direction;
   const length=Math.min(speed*dt,input.remaining??Infinity);
   // Bound the distance between collision probes even on a slow frame.
@@ -94,12 +105,23 @@ export function advance(body,place,input,dt,sample){
       if(floor.ceiling!=null&&floor.height+body.lift+2.32>floor.ceiling){
         body.lift=Math.max(0,floor.ceiling-floor.height-2.32);body.vy=Math.min(body.vy,0);
       }
-      if(body.lift<=0)body.lift=body.vy=0;
+      if(body.lift<=0){
+        if(floor.water&&body.vy<0){
+          body.sink=-body.vy;
+          body.depth=Math.max(0,-body.lift);
+        }
+        body.lift=body.vy=0;
+      }
     }
   }
   body.grace=Math.max(0,body.grace-dt);
   body.speed=dt?travelled/dt:0;
+  const entering=!body.swimming&&floor.water&&!body.lift;
   body.swimming=!!floor.water&&!body.lift;
+  if(entering&&((body.sink||0)>.01||body.speed>2.05)){
+    body.entry={x:Math.sin(direction)*body.speed,y:Math.cos(direction)*body.speed,age:0};
+    body.holdDepth=false;
+  }
   body.stepOffset=body.lift||body.swimming?0:(body.stepOffset||0)*Math.exp(-dt*16);
   body.phase=null;
   body.rate=1;

@@ -1,6 +1,6 @@
 import {restraint} from './fauna/contact.js';
 import {playTools} from './mage/play-tools.js';
-import {chase} from './mage/camera.js';
+import {chase,cameraTravel} from './mage/camera.js';
 import {floorMap} from './leviatham/floorMap.js';
 import {front,floorCount,X,Z,H} from './leviatham/homes.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
@@ -239,6 +239,7 @@ async function boot(){
     else equipment.belt.doubleTap();
   },urgent);
   let rig={},equipment,followRig={};
+  const cameraPath=cameraTravel(C,camera);
   const frame=new C.Matrix4(),eyeOffset=new C.Cartesian3(),eyeWorld=new C.Cartesian3(),eyeGeo=new C.Cartographic();
   function eyeProbe(span,z){
     const yaw=state.follow?.heading??state.heading;
@@ -366,7 +367,30 @@ async function boot(){
       const t=state.travel-state.heading;
       state.heading+=Math.atan2(Math.sin(t),Math.cos(t))*(1-Math.exp(-dt*3.2));
     }
-    return chase(followRig,dt,state.heading,state.tilt*rad,state.range,blocked,belt.tool.first);
+    const tool=state.tool,aim=tool?.aim||0;
+    const delta=(tool?.aimBearing??state.heading)-state.heading;
+    const yaw=state.heading+aim*Math.atan2(Math.sin(delta),Math.cos(delta));
+    const pitch=state.tilt*rad*(1-aim)+aim*clamp(.084-(tool?.pitch||0),-.53,.55);
+    const distance=state.range+(6.45-state.range)*aim;
+    const view=chase(followRig,dt,yaw,pitch,distance,blocked,aim>0);
+    // Test the shoulder offset as well as the centre ray near door frames.
+    if(aim){
+      const s=Math.sin(view.heading),c=Math.cos(view.heading);
+      const d=view.range*Math.cos(view.pitch),rise=view.range*Math.sin(view.pitch);
+      const clear=side=>{
+        const steps=Math.ceil(view.range/.56);
+        for(let i=steps;i>=1;i--){
+          const f=i/steps;
+          if(blocked((-s*d+c*side)*f,(-c*d-s*side)*f,1.86+rise*f,.44))return false;
+        }
+        return true;
+      };
+      let side=aim*Math.min(1.14,view.range*.68);
+      if(!clear(side))side=clear(side*.45)?side*.45:0;
+      followRig.offset=(followRig.offset||0)+(side-(followRig.offset||0))*(1-Math.exp(-dt*15));
+    }else followRig.offset=0;
+    view.offset=followRig.offset;
+    return view;
   }
   function boardCity(action){
     if(state.deck){unboard();if(menu.open)menu.toggle();return}
@@ -646,7 +670,9 @@ async function boot(){
     const input=pad.read(),x=axis('d','a')+input.x,y=axis('w','s')+input.y;
     if(!state.map&&state.range<=playRange){
       if(state.dead)return false;
-      let strength=Math.hypot(x,y),direction=(state.tool?.first?state.tool.yaw:state.heading)+Math.atan2(x,y),remaining;
+      let strength=Math.hypot(x,y),direction=(state.tool?.id==='bow'&&state.tool.down?state.tool.aimBearing:state.heading)+Math.atan2(x,y),remaining;
+      const pace=1-.62*(state.tool?.aim||0);
+      const aiming=state.tool?.id==='bow'&&(state.tool.down||state.tool.fire);
       if(strength)walking=null;
       if(walking){
         const east=state.deck?walking.x-state.deck.x:wrap(walking.lon-state.lon)*Math.cos(state.lat*rad)*111195;
@@ -659,20 +685,22 @@ async function boot(){
       if(state.deck){
         if(!boss.streets)return false;
         const moved=strideOnDeck(boss.streets,state.deck,state.body,{...input,direction,strength,remaining,
-          run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48},dt);
+          run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace},dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
+        if(aiming)state.deck.travel=state.tool.aimBearing;
         state.travel=state.deck.travel;
         return moved;
       }
       const hold=restraint(state,dt);
       const entering=!state.body.swimming,down=Math.max(0,-state.body.vy);
       const moved=advance(state.body,state,{...input,jump:state.body.swimming?input.dodge:input.jump,direction,strength,remaining,
-        run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*hold},dt,support);
+        run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace*hold},dt,support);
       const body=state.body;
-      if(!body.lift)wounds.land(down);
+      if(aiming)state.travel=state.tool.aimBearing;
+      if(!body.lift&&!body.swimming)wounds.land(down);
       const dive=(Number(input.dive||keys.has('c'))-Number(input.rise||keys.has(' ')))*mobility(state)*hold;
       if(dive||moved)body.holdDepth=false;
-      if(entering&&body.swimming&&down>.1)terrainState.simulation.displace(state,.075,down);
+      if(entering&&body.swimming&&body.sink>.1)terrainState.simulation.displace(state,.075,body.sink);
       buoyancy(body,dive,body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0,dt,input.run||keys.has('shift'));
       if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
       if(moved)left=Math.sin(direction-state.heading)<0;
@@ -816,7 +844,18 @@ async function boot(){
       if(!first&&view.elevation!==undefined&&range<26000)
         camera.lookUp((viewPitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
-    equipment.firstPerson();
+    if(state.follow&&state.tool?.aim){
+      const tool=state.tool,view=state.follow;
+      camera.moveRight(view.offset);
+      // Reframe after a high obstruction lifts the eye. Preserve the arrow's
+      // actual flight direction and enough space for the reticle at full draw.
+      const side=view.heading-tool.aimBearing;
+      const yaw=Math.atan2(Math.sin(side),Math.cos(side));
+      camera.lookRight(tool.aim*(-yaw*.72+tool.aimOffset*.22-view.offset/29));
+      const pitch=state.deck?view.pitch:state.aimView.pitch;
+      camera.lookUp(tool.aim*(pitch*.75+tool.pitch*.64));
+    }
+    cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck)boss.draw(playing?state:null,dt);
     battle.camera(boss,camera);
     let eyeDepth=0,inPool=false;
@@ -871,13 +910,12 @@ async function boot(){
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // Keep the player's floor if the scout or DEV camera evicts the local tile.
     const standing=state.walkZ??surface;
-    equipment.beforePose();
     const hasModel=character.tick(state,standing,moving,boss.frozen?0:dt,state.deck?deckStep:stepHeight,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
     pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
-    if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!state.tool?.first&&!character.debug?.swimming&&!eyeDepth);
+    if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
     terrainState.render(observer,floor);
     battle.render(boss,observer,dt,dome.info.shared.solarDisk,fauna);
     cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
@@ -903,7 +941,7 @@ async function boot(){
   // Update even with no player input, after the whale and the camera move
   // and before Cesium collects opaque geometry and silhouette commands.
   scene.preRender.addEventListener(()=>{
-    if(state.deck)placeWindow(C,scene,mat.uniforms,state,state.walkZ,!!state.deck.focus&&!state.dead&&!state.tool?.first);
+    if(state.deck)placeWindow(C,scene,mat.uniforms,state,state.walkZ,!!state.deck.focus&&!state.dead);
   });
   scene.renderError.addEventListener((_,e)=>failure(e));
   if(query.has('debug'))window.hopping={equipment,wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};

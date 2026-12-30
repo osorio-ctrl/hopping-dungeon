@@ -43,7 +43,10 @@ test('Falls from a ledge, lands in water, swims, boosts, then walks on ice',()=>
   const {body,step,metres}=setup((x,y)=>y<=origin.lat?{height:4,water:false}:{height:0,water:!ice});
   step({strength:1});assert.equal(body.action,'Fall');
   for(let i=0;i<55;i++)step({strength:1});
-  assert.equal(body.action,'Swim');assert.equal(body.speed,2.05);
+  assert.equal(body.action,'Swim');
+  assert.ok(body.speed>2.05&&body.speed<2.45);
+  for(let i=0;i<105;i++)step({strength:1});
+  assert.equal(body.speed,2.05);
   const start=metres();
   step({jump:true});
   for(let i=0;i<18;i++)step();

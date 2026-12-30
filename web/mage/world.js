@@ -113,7 +113,8 @@ export function mage(C,scene,query,widget,inLake){
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
     const action=(water&&menu.value==='Idle'?'Swim':menu.value)||motion;
     const base=surface+(body?.lift??0);
-    const height=base+(water&&action==='Swim'?-.78:.025);
+    const immersion=body?.immersionBlend??(water&&action==='Swim'?1:0);
+    const height=base+.025-.805*immersion;
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
     cuts.sync(state.wound);
     actor.show=!state.dead&&(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
@@ -122,24 +123,23 @@ export function mage(C,scene,query,widget,inLake){
     else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;
-    const guard=state.follow?.heading??heading,steering=state.steering;
-    const target=tool?.block?guard:tool?.id==='bow'?tool.yaw:
-      tool?.id==='sword'&&(tool.down||tool.force>.12)?guard:steering??travel;
-    bearing=swivel(bearing,Number.isFinite(target)?target:heading,dt,tool?.id==='bow'?23:11);
+    const target=tool?.id==='bow'&&(tool.down||tool.fire)?tool.aimBearing:state.steering??travel??bearing;
+    bearing=swivel(bearing,Number.isFinite(target)?target:heading,dt,11);
     const facing=rotationForTravel(bearing,heading,action);
     state.bearing=bearing;
-    state.lookAt=gaze(state,animals,height,bearing);
     if(tool){
-      tool.aimOffset=Math.atan2(Math.sin(bearing-tool.yaw),Math.cos(bearing-tool.yaw))||0;
+      tool.aimOffset=-tool.x*.65;
+      tool.pitch=tool.y*.85;
+      tool.yaw=bearing+tool.aimOffset;
       const incoming=state.danger?.bearing??bearing;
       tool.guardAngle=Math.max(-.61,Math.min(.61,Math.atan2(Math.sin(bearing-incoming),Math.cos(bearing-incoming))));
       tool.impact=state.parry||0;
     }
+    state.lookAt=gaze(state,animals,height,bearing);
     C.Matrix3.fromRotationZ(facing,turn);
     C.Matrix4.multiplyByMatrix3(frame,turn,actor.modelMatrix);
     if(!actor.ready)return false;
     batchMageJoints(C,actor);
-    if(tool?.first)actor.show=false;
     seat??=actor.getNode('Asiento');
     seat.show=action==='Sit';
     if(action!==active){active=action;clock=0}

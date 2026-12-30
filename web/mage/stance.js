@@ -51,7 +51,7 @@ export function stance(m,tool,action,twist){
  const x=tool.x||0,y=tool.y||0,force=tool.force||0;
  const bow=tool.id==='bow'&&!tool.block,block=tool.block;
  const guard=tool.guardAngle||0;
- const yaw=bow?-.99-.24*(tool.pull||0)+(tool.preview?x*.65:0):block?-.5+guard*.62:tool.id==='flute'?-.14:x*.78+(tool.vx||0)*.12;
+ const yaw=bow?-.99-.24*(tool.pull||0)+x*.65:block?-.5+guard*.62:tool.id==='flute'?-.14:x*.78+(tool.vx||0)*.12;
  const hip=bow?-.46:yaw*.43;
  if(tool.launch)twist(m[3],0,-.22*sin(tool.launch*Math.PI));
  if(action==='Idle'){
@@ -81,7 +81,7 @@ export function hold(m,world,tool){
  const x=tool.x||0,y=tool.y||0,force=tool.force||0;
  const shield=tool.block;
  if(tool.id==='bow'&&!shield){
-   const pull=tool.pull||0,yaw=tool.preview?x*.65:tool.aimOffset||0;
+   const pull=tool.pull||0,yaw=x*.65;
    const axis=direction(yaw,tool.pitch||0),side=direction(yaw+Math.PI/2,0);
    // The bow shoulder, arrow rest and string share one shooting plane.
    const rise=unit(cross(axis,side));
@@ -99,16 +99,28 @@ export function hold(m,world,tool){
  }
  if(tool.id==='flute'){
    if(tool.perch){
-     limb(m,world,23,add(L,[.11,-.059+.23*(tool.launch||0),.333]),[1,-1,.08],up);
+     limb(m,world,23,add(L,[.284,-.048+.19*(tool.launch||0),.223]),[.35,-1,-.48],up);
      limb(m,world,11,add(R,[-.11,-.284,.096]),[-1,-.6,0],up);
    }else{
-     limb(m,world,23,add(center,[.053,.15,.235]),[1,-.64,0],up);
-     limb(m,world,11,add(center,[-.34,.114,.226]),[-1,-.62,0],up);
+     // Paint plane and lip height in head-local metres. Follow head movement,
+     // including the offset added for the Errant's collar.
+     const head=world(4);
+     const lip=add(add(pos(head),head.slice(4,7),.056),head.slice(8,11),.203);
+     const pipe=unit([-1,-.25,.09]);
+     limb(m,world,23,add(lip,pipe,.054),[1,-.72,0],up);
+     limb(m,world,11,add(lip,pipe,.30),[-1,-.69,0],up);
    }
    return;
  }
  const pitch=.39+y*1.25+(tool.vy||0)*.12;
  const blade=direction(x*1.33+(tool.vx||0)*.17,clamp(pitch,-1.22,1.43));
+ if(tool.shield){
+   // A free sword arm keeps the shield elbow outside the crossguard.
+   limb(m,world,23,add(center,[.254,-.191,.183]),[1,-.48,-.23],up);
+   const hand=add(center,[-.169+.132*x,-.115+.203*y,.293+.065*force]);
+   limb(m,world,11,hand,[-1,-.88,-.23],blade);
+   return;
+ }
  const gap=.131;
  // Project the entire grip into the intersection of both reach spheres.
  // The grip never telescopes even at the limits of a diagonal cut.

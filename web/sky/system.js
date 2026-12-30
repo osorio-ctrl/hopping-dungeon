@@ -46,7 +46,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     uniforms:{
       focalPlane:()=>focusSettings(focalPlane,mat.uniforms.mageWindow,
         scene.drawingBufferWidth,scene.drawingBufferHeight,state.range,
-        !state.free&&!state.map&&!state.scout&&!state.tool?.first&&!scene.boss?.tracking),
+        !state.free&&!state.map&&!state.scout&&!scene.boss?.tracking),
       lensStrength:()=>scene.diveDepth||mat.uniforms.airOverlay||state.map||state.range>600?0:1,
       nightStrength:()=>nightStrength
     }});

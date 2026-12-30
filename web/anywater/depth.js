@@ -32,12 +32,16 @@ export function depthAt(data,p,lake=false,shore){
 }
 
 export function buoyancy(body,axis,depth,dt,fast=false){
+  body.immersionBlend=(body.immersionBlend||0)+(Number(!!body.swimming)-(body.immersionBlend||0))*(1-Math.exp(-dt*8));
   if(!body.swimming){body.holdDepth=false;body.depth=body.sink=body.bob=0;return;}
   body.swell=((body.swell||0)+dt*2.15)%(2*Math.PI);
   const max=Math.max(0,depth-1.5);
   const target=axis?(fast?8:4.6)*axis:body.holdDepth?0:body.speed>.1?-.19:-1.02;
-  body.sink=(body.sink||0)+(target-(body.sink||0))*(1-Math.exp(-dt*5));
-  body.depth=clamp((body.depth||0)+body.sink*dt,0,max);
+  const v=body.sink||0;
+  const drag=body.entry&&v>0&&!axis?2.85:5;
+  const k=1-Math.exp(-dt*drag);
+  body.sink=v+(target-v)*k;
+  body.depth=clamp((body.depth||0)+target*dt+(v-target)*k/drag,0,max);
   if(!body.depth||body.depth===max)body.sink=0;
   body.bob=.105*Math.sin(body.swell)*Math.max(0,1-body.depth/2);
 }

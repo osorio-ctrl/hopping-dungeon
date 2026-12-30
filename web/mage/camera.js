@@ -49,14 +49,14 @@ export function orbitCamera(s,dt,height,range,pitch,probe,inside=false){
 // Compare the clearance of the boom, the head and two shoulder rays.
 // Hysteresis avoids flipping sides between two trees of similar width.
 export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false){
- const arm=Math.min(20,distance),pitch=clamp(tilt,.085,.66);
+ const arm=Math.min(20,distance),pitch=clamp(tilt,aiming?-.56:.085,.66);
  rig.wait=(rig.wait||0)-dt;
  if(rig.wait<=0||rig.aiming!==aiming){
    rig.wait=.145;rig.aiming=aiming;
    let best=-Infinity;
-   for(const yaw of (aiming?[0]:[0,-.42,.42,-.9,.9,-1.4,1.4])){
+   for(const yaw of (aiming?[0,.21,-.21]:[0,-.42,.42,-.9,.9,-1.4,1.4])){
      const h=heading+yaw,c=Math.cos(h),s=Math.sin(h);
-     for(const angle of (aiming?[pitch]:[pitch,.51,.78,.09])){
+     for(const angle of (aiming?[pitch,Math.max(pitch,.26),Math.max(pitch,.48)]:[pitch,.51,.78,.09])){
        let clear=arm;
        const count=Math.ceil(arm/(rig.city?.52:.74));
        for(let i=1;i<=count;i++){
@@ -71,14 +71,16 @@ export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false){
        const score=clear/arm*7+space*.48-Math.abs(yaw)*.93-Math.abs(angle-pitch)*1.9-
          Math.abs((rig.side||0)-yaw)*.28-Math.abs((rig.pitch??pitch)-angle)*.36;
        if(score>best){
-         best=score;rig.sideGoal=yaw;rig.pitchGoal=angle;
+         best=score;rig.sideGoal=yaw;rig.pitchGoal=angle;rig.avoidPitch=angle===pitch?-1:angle;
          rig.distanceGoal=clear<arm&&distance<=20?clear:distance;
        }
      }
    }
  }
  const approach=1-Math.exp(-dt*6);
- rig.side=aiming?0:(rig.side||0)+(rig.sideGoal-(rig.side||0))*approach;
+ rig.side=(rig.side||0)+(rig.sideGoal-(rig.side||0))*approach;
+ if(Math.abs(rig.side)<.0001)rig.side=0;
+ if(aiming)rig.pitchGoal=Math.max(rig.avoidPitch??-1,pitch);
  rig.pitch=(rig.pitch??pitch)+(rig.pitchGoal-(rig.pitch??pitch))*approach;
  // During a shoulder change the interpolated ray can pass through a
  // different obstacle. Shorten this ray too, even in a narrow doorway.
@@ -97,6 +99,48 @@ export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false){
    }
  }
  const target=Math.min(rig.distanceGoal,distance,rig.limit);
- rig.arm=Math.min(target,(rig.arm??target)+(target-(rig.arm??target))*approach);
+ // Only an actual obstruction can force a hard stop.
+ rig.arm=Math.min(rig.limit,follow(rig,'reach',target,dt,target<(rig.arm??target)?21:11));
+ if(rig.arm<rig.reach){rig.reach=rig.arm;rig.reachVelocity=0}
  return {heading:heading+rig.side,pitch:rig.pitch,range:rig.arm};
+}
+
+// Keep both travel endpoints in world coordinates. The scout and the player
+// use different moving local frames, including on Leviathan.
+export function cameraTravel(C,camera){
+ const V=C.Cartesian3,M=C.Matrix3,Q=C.Quaternion;
+ const last=new V(),start=new V(),p=new V(),up=new V(),dir=new V();
+ const basis=new M(),from=new Q(),end=new Q();
+ let mode,time=1,duration,arc;
+ function rotation(){
+   M.setColumn(basis,0,camera.rightWC,basis);
+   M.setColumn(basis,1,camera.upWC,basis);
+   M.setColumn(basis,2,V.negate(camera.directionWC,dir),basis);
+   Q.fromRotationMatrix(basis,end);
+ }
+ return (scout,dt,reset=false)=>{
+   if(reset){mode=undefined;time=1;return}
+   if(mode!==undefined&&scout!==mode){
+     V.clone(last,start);Q.clone(end,from);
+     const d=V.distance(start,camera.positionWC);
+     duration=.82+Math.min(1.38,d/85);
+     arc=Math.min(85,1.25+d*.13);
+     time=0;
+   }
+   mode=scout;
+   if(time<1){
+     time=Math.min(1,time+dt/duration);
+     const k=time*time*(3-2*time);
+     V.lerp(start,camera.positionWC,k,p);
+     V.normalize(p,up);
+     V.add(p,V.multiplyByScalar(up,4*arc*k*(1-k),up),p);
+     rotation();
+     M.fromQuaternion(Q.slerp(from,end,k,end),basis);
+     V.negate(M.getColumn(basis,2,dir),dir);
+     M.getColumn(basis,1,up);
+     camera.setView({destination:p,orientation:{direction:dir,up}});
+   }
+   V.clone(camera.positionWC,last);
+   rotation();
+ };
 }

@@ -143,14 +143,15 @@ La magia está desactivada. El Errante empieza con las manos libres. Los enlaces
 
 ### Herramientas
 
-Usa **Mayús + rueda** o desliza los iconos sobre los cuernos. Durante la selección, el mundo se ralentiza y pierde nitidez. La selección se confirma al dejar de girar la rueda durante 560 ms o al soltar el dedo. El arma activa aparece en dorado y el escudo equipado en turquesa. Los iconos desaparecen después de unos dos segundos. En **Errante 3D** también puedes ver el agarre y el recorrido de las armas con WebGL 2. Los impactos y la vista en primera persona se prueban en el mapa.
+Usa **Mayús + rueda** o desliza los iconos sobre los cuernos. Durante la selección, el mundo se ralentiza y pierde nitidez. La selección se confirma al dejar de girar la rueda durante 560 ms o al soltar el dedo. El arma activa aparece en dorado y el escudo equipado en turquesa. Los iconos desaparecen después de unos dos segundos. En **Errante 3D** también puedes ver el agarre y el recorrido de las armas con WebGL 2. Los impactos y la cámara al hombro se prueban en el mapa.
 
 | Tecla | Equipo | Cómo se usa |
 | --- | --- | --- |
 | 1 | Manos libres | Recupera el movimiento normal de los brazos. |
-| 2 | Espada | Ambas manos comparten una empuñadura. La dirección y la velocidad del gesto cambian la guardia, la torsión y la flexión de las piernas. Acerca el filo a una mata, un tronco o una piedra. Los objetos grandes requieren varios golpes. |
-| 3 | Arco | Mueve el puntero y haz clic para disparar. Mantén el botón izquierdo o el dedo un cuarto de segundo para apuntar en primera persona. Suelta para disparar. La tensión cambia la velocidad y el viento desvía la flecha. |
+| 2 | Espada | El ratón mueve la hoja sin girar al personaje. Con el escudo equipado, el Errante empuña la espada con una mano. La dirección y la velocidad del gesto cambian la guardia, la torsión y la flexión de las piernas. Acerca el filo a una mata, un tronco o una piedra. Los objetos grandes requieren varios golpes. |
+| 3 | Arco | Mueve el puntero y haz clic para disparar. Mantén el botón izquierdo o el dedo para acercar la cámara al hombro y caminar más despacio. El personaje conserva el rumbo y la mira sigue la línea de las manos. Suelta para disparar. La tensión cambia la velocidad y el viento desvía la flecha. |
 | 4 | Escudo | Equípalo junto con el arma. Mantén el botón derecho para bloquear de frente o mantén pulsado el icono equipado en pantalla táctil. Usa Mayús + botón derecho para girar la cámara. |
+| 5 | Flauta | Pulsa en la escena para llamar a Giyerno. Cuando se pose en el antebrazo, tócalo para volar. Tócalo durante el vuelo y elige liberarlo para volver al Errante. |
 
 ### Combate con la fauna
 
