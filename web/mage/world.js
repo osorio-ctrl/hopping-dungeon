@@ -1,3 +1,4 @@
+import {errantGeometry} from './caster.js';
 import {batchMageJoints} from './joints.js';
 import {swivel} from './attention.js';
 import {gaze} from './face.js';
@@ -22,7 +23,7 @@ export function mage(C,scene,query,widget,inLake){
   for(const [clip,name] of Object.entries(labels))if(clip!=='Dodge')menu.add(new Option(name,clip));
   if(query.get('action')!=='Dodge'&&Object.hasOwn(labels,query.get('action')))menu.value=query.get('action');
   document.getElementById('mageTools').hidden=false;
-  const cuts=mageCuts(C,scene);
+  const cuts=mageCuts(C,scene),caster={uniforms:cuts.shader.uniformMap};
   let bearing,grid,seat,actor,active,failed=false,rig,step,debug,clock=0;
   const frame=new C.Matrix4(),turn=new C.Matrix3(),origin=new C.Cartesian3();
   const flyout=document.getElementById('mageView'),child=flyout.querySelector('iframe');
@@ -95,7 +96,9 @@ export function mage(C,scene,query,widget,inLake){
     console.error('Errante 3D',e);
   }
   const ready=bytes('mage/maga.glb')
-    .then(buffer=>{const bytes=errantGlb(new Uint8Array(buffer));rig=decode(bytes);grid=mageGrid(rig,bytes);return C.Model.fromGltfAsync({
+    .then(buffer=>{const bytes=errantGlb(new Uint8Array(buffer));rig=decode(bytes);grid=mageGrid(rig,bytes);
+      caster.geometry=errantGeometry(rig,bytes);
+      return C.Model.fromGltfAsync({
       gltf:bindAttribute(bytes),customShader:cuts.shader,allowPicking:false,scale:2.15,minimumPixelSize:22,maximumScale:36,
       lightColor:new C.Cartesian3(2.25,2.15,2.35),
       imageBasedLighting:new C.ImageBasedLighting({imageBasedLightingFactor:new C.Cartesian2(1,1)})
@@ -165,12 +168,13 @@ export function mage(C,scene,query,widget,inLake){
     const duration=actionDuration(rig,action);
     clock=(clock+dt*(body?.rate??1))%duration;
     debug=step(action,body?.phase??clock/duration,dt,state,facing,base,sample,air,null,body);
-    bindMage(state,grid,height,facing,rig.palette(),scene.fragment);
+    caster.matrices=rig.palette();caster.modelMatrix=actor.modelMatrix;caster.sitting=seat.show;
+    bindMage(state,grid,height,facing,caster.matrices,scene.fragment);
     debug.face=cuts.express(dt,{action,tool,look:debug.eyes,health:state.hp,companion:state.companion,
       danger:state.danger,wound:state.wound?.version,parry:state.parry});
     debug.height=height;
     debug.swimming=action==='Swim'||!!state.body.swimming;
     return true;
   }
-  return {tick,ready,get debug(){return debug},get model(){return actor;}};
+  return {tick,ready,caster,get debug(){return debug},get model(){return actor;}};
 }

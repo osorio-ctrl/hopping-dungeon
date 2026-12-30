@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pan,mapCenter} from '../web/map-camera.js';
-import {shadowLobes} from '../web/mage/shadows.js';
+import {readFileSync} from 'node:fs';
+import {decode} from '../web/mage/skin.js';
+import {errantGlb} from '../web/mage/errant.js';
+import {errantGeometry} from '../web/mage/caster.js';
+import {shadowLight} from '../web/mage/shadows.js';
 import {leafCards} from '../web/flora/light.js';
 import {scatter} from '../web/rocks/scree.js';
 import {grassPlan} from '../web/grass/horizon.js';
@@ -25,14 +29,30 @@ test('Panning across the dateline preserves mage position, facing and support',(
   assert.deepEqual(state,{...start,range:11});
 });
 
-test('Four shadow directions respond to the active sun or moon and cloud cover',()=>{
-  const day=shadowLobes(1,0,.5,1,0);
-  assert.equal(day.length,4);
-  assert.ok(day[0][0]<0&&day[1][1]<0&&day[2][0]>0&&day[3][1]>0);
-  assert.ok(day.slice(1).every(d=>d[2]<day[0][2]*.08));
-  assert.ok(shadowLobes(1,0,.8,1,1)[0][2]<day[0][2]);
-  assert.ok(shadowLobes(-1,0,.4,.32,0)[0][0]>0);
-  assert.ok(shadowLobes(1,0,0,0,0).every(d=>d[2]===0));
+test('One shadow responds to the active sun or moon and cloud cover',()=>{
+  const day=shadowLight(1,0,.5,1,0);
+  assert.deepEqual(day,{x:2,y:0,opacity:.68});
+  assert.ok(shadowLight(1,0,.8,1,1).opacity<day.opacity);
+  assert.ok(shadowLight(-1,0,.4,.32,0).x<0);
+  assert.equal(shadowLight(1,0,0,0,0).opacity,0);
+});
+
+test('Shadow retains the animated GLB triangles and all four skin weights, hiding the seat until Sit',()=>{
+  const bytes=errantGlb(new Uint8Array(readFileSync(new URL('../web/mage/maga.glb',import.meta.url))));
+  const rig=decode(bytes),{data,offset}=rig;
+  const {vertices,indices,standing}=errantGeometry(rig,bytes);
+  const words=(i,Type)=>new Type(bytes.buffer,bytes.byteOffset+offset+data.bufferViews[data.accessors[i].bufferView].byteOffset,data.accessors[i].count);
+  let count=0;
+  for(const name of ['Errante','Atuendo','Asiento']){
+    if(name==='Asiento')assert.equal(count,standing);
+    const p=data.meshes.find(m=>m.name===name).primitives[0];
+    const w=words(p.attributes.WEIGHTS_0,Uint32Array),j=words(p.attributes.JOINTS_0,Uint32Array);
+    for(const i of words(p.indices,name==='Asiento'?Uint16Array:Uint32Array)){
+      const k=indices[count++]*5;
+      assert.equal(vertices[k+3],j[i]);assert.equal(vertices[k+4],w[i]);
+    }
+  }
+  assert.equal(count,indices.length);
 });
 
 test('Leaf shadows use the actual crown anchors, atlas tile and mask size only once per quad',()=>{

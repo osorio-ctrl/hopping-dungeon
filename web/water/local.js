@@ -1,3 +1,5 @@
+import {shadeHeader,shadeSource} from '../mage/shadows.js'
+import {whaleLight} from '../leviatham/shadow.js'
 import {grid} from './mesh.js'
 import {spectrum} from './coast.js'
 
@@ -77,6 +79,20 @@ in vec3 site;
 in vec3 slope;
 in vec2 breaking;
 out vec4 color;
+uniform mat3 seaBasis;
+uniform vec3 skyEye;
+uniform vec4 beam;
+${shadeHeader}
+${shadeSource}
+${whaleLight}
+// The separate moving surface is drawn over the already-lit background.
+// Fetch the same shadow maps here, without re-rendering their casters.
+float surfaceLight(vec3 ray){
+ vec3 fromEye=seaBasis*(-ray);
+ float local=shadeEye.w>0.||shadeTree.w>0.?groundShadow(fromEye):1.;
+ float eclipse=whaleOrigin.w>0.?whaleShade(skyEye+fromEye*.001):0.;
+ return mix(1.,local,.54)*(1.-eclipse);
+}
 float distanceAt(vec2 uv){
  float d=textureLod(depthMap,uv,0.).r;
  if(d<=0.||d>=1.)return 1.e6;
@@ -154,7 +170,8 @@ void main(){
  vec3 background=textureLod(bed,uv,0.).rgb;
  float distant=lake?max(smoothstep(45.,61.,d),smoothstep(45.,68.,range)):
    smoothstep(0.,1.,log2(max(1.,range/100.))/log2(radius/100.));
- ocean=mix(ocean,background,distant);
+ float visibility=surfaceLight(ray);
+ ocean=mix(ocean*visibility,background,distant);
  if(range>=41.){color=vec4(ocean,1.);return;}
  vec2 flow=ripples(p*.16,clock*.36);
  vec2 r=ripples(p*.84+flow*.46,clock)+.44*ripples(p*1.8,-clock*.79);
@@ -182,5 +199,5 @@ void main(){
  col=mix(col,vec3(.98,1.,.99)*lighting,clamp(foam,0.,1.)*.91);
  float flash=pow(clamp(.16+.32*r.y+.28*a+.28*b+.31*breaking.x,0.,1.),5.);
  col+=vec3(1.,.955,.83)*lighting*(.66*pow(spec,440.)+.044*pow(spec,48.)+flash*(.16+.7*edge)*fine);
- color=vec4(mix(col,ocean,smoothstep(17.,41.,range)),1.);
+ color=vec4(mix(col*visibility,ocean,smoothstep(17.,41.,range)),1.);
 }`

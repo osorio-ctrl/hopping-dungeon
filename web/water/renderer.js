@@ -29,9 +29,27 @@ export function createSea(gl,mobile=false){
  const near=mesh(false),far=mesh(true)
  let mask,revision=-1
  const u={}
- for(const key of ['bed','lake','mask','depthMap','parcels','clip','shift','camera','solar','lunar','clock','depthParams','energy','weight','radius'])
+ for(const key of ['bed','lake','mask','depthMap','parcels','clip','shift','camera','solar','lunar','clock','depthParams','energy','weight','radius','shadeSheet','shadeEye','shadeTree','shadeEast','shadeNorth',
+   'shadeSlope','seaBasis','skyEye','beam','whaleMap','whaleOrigin','whaleU','whaleV'])
    u[key]=gl.getUniformLocation(program,key)
- // Host contract: no cull, blending or depth test. Inputs 0..2 are transient.
+ // Texture units 4 and 5 borrow the existing depth maps only while drawing.
+ function vec(key,v){if(v.w===undefined)gl.uniform3f(u[key],v.x,v.y,v.z);else gl.uniform4f(u[key],v.x,v.y,v.z,v.w)}
+ function shadowInputs({shadows,whale,sky,basis}){
+   const sheet=shadows?.shadeSheet?._texture
+   const origin=whale?.whaleOrigin()
+   const map=origin?.w>0&&whale.whaleMap()._texture
+   gl.uniform1i(u.shadeSheet,sheet?4:0);gl.uniform1i(u.whaleMap,map?5:0)
+   if(sheet||map)gl.uniformMatrix3fv(u.seaBasis,false,basis)
+   if(sheet){
+     gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,sheet)
+     for(const k of ['shadeEye','shadeTree','shadeSlope','shadeEast','shadeNorth'])vec(k,shadows[k])
+   }else{gl.uniform4f(u.shadeEye,0,0,0,0);gl.uniform4f(u.shadeTree,0,0,0,0)}
+   if(map){
+     gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,map)
+     vec('whaleOrigin',origin);vec('whaleU',whale.whaleU());vec('whaleV',whale.whaleV())
+     vec('skyEye',sky.skyEye);vec('beam',sky.beam)
+   }else gl.uniform4f(u.whaleOrigin,0,0,0,0)
+ }
  function draw(view,state,bed,depth,parcels){
    gl.useProgram(program)
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,bed);gl.uniform1i(u.bed,0)
@@ -54,6 +72,7 @@ export function createSea(gl,mobile=false){
      }
      gl.uniform1i(u.mask,3)
    }else gl.uniform1i(u.mask,0)
+   shadowInputs(view)
    gl.uniformMatrix4fv(u.clip,false,view.clip)
    gl.uniform3fv(u.depthParams,view.depth)
    gl.uniform3fv(u.camera,view.eye);gl.uniform3fv(u.solar,view.sun);gl.uniform3fv(u.lunar,view.moon)

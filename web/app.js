@@ -230,7 +230,7 @@ async function boot(){
     if(!boss.receive(q,m,u,v))shore.receive(q,m,u,v);
   };
   const dome=await installSky(C,scene,mat,state,climate,query,mobile,setSpin,flora.lighting);
-  water.attach(dome.info.shared);
+  water.attach(dome.info.shared,dome.info.whale);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   let tap=null;
   state.body=locomotion();
@@ -968,7 +968,7 @@ async function boot(){
     equipment.finish(dt,hasModel);
     pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving,!!state.scout?.walking);
     wounds.tick(dt,observer,playing&&!first);
-    shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
+    shadows(state,standing,hasModel?character.caster:null,dome.info,t);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,(!!state.scout||hasModel&&!character.debug?.swimming)&&!eyeDepth);
     terrainState.render(observer,floor);
     let deckEye;

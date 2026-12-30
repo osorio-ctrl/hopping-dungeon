@@ -1,3 +1,4 @@
+import {shadeHeader,shadeSource} from '../mage/shadows.js';
 import {apertureHeader} from '../mage/visibility.js';
 import {scarShader} from './scars.js';
 import {foamVolume} from '../water/aeration.js';
@@ -17,7 +18,8 @@ export function landVertex(globe){
  in vec4 base;
  in vec4 placement;
  in vec3 carForward,carUp;
- ${globe?`uniform vec4 course;
+ ${globe?`out vec3 deckFromEye;
+ uniform vec4 course;
  uniform vec3 centres[${count}],tangents[${count}],dorsals[${count}];
  uniform float clock;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
  uniform sampler2D waterTile;
@@ -91,6 +93,7 @@ export function landVertex(globe){
    #ifdef WHALE_CAST
    gl_Position=projectCaster(basis*world);
    #else
+   deckFromEye=mat3(czm_model)*basis*(world-cam);
    vec4 ec=czm_modelView*vec4(basis*world,1.);
    ec.xy+=offset;
    gl_Position=czm_projection*ec;
@@ -105,7 +108,7 @@ export function landFragment(globe){
  return `
  uniform sampler2D leafSheet,waterTile;
  ${globe?'uniform sampler2D riverSlopes;uniform float rippleStrength;':''}
- ${globe?'uniform float clock;':'out vec4 frag;'}
+ ${globe?shadeHeader+shadeSource+'in vec3 deckFromEye;uniform float clock;':'out vec4 frag;'}
  in vec3 tint,chart,surfaceView;
  in vec4 detail;
  flat in int kind;
@@ -196,6 +199,7 @@ export function landFragment(globe){
    float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
    if(treeBatch?hdForeground(mageWindow):((kind<4||kind==6||kind==33)&&hdBlocker(mageWindow,false)))discard;
+   if(kind<30)col*=groundShadow(deckFromEye);
    out_FragColor=vec4(col,opacity);`:`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);
    col=mix(col,vec3(.084,.274,.319),fog*.59);

@@ -1,3 +1,4 @@
+import {shadeMap,shadeSource,shadeHeader} from '../mage/shadows.js';
 import {bedUniforms,bedCut,bedCuts} from '../fauna/den-view.js';
 import {plantReef} from './kelp.js';
 import {seed} from '../world.js';
@@ -33,6 +34,7 @@ in vec3 bedPosition;
 in vec3 plant;
 uniform vec2 bedOffset;
 uniform float seconds;
+out vec3 bedFromEye;
 out vec3 local;
 out vec3 leaf;
 void main(){
@@ -42,9 +44,13 @@ void main(){
     p.xy+=plant.x*plant.x*vec2(.21*sin(seconds*1.1+q.x*158.+q.y*91.),.13*cos(seconds+q.y*120.));
   }
   local=p;leaf=plant;
+  bedFromEye=mat3(czm_model)*(p-czm_inverseModelView[3].xyz);
   gl_Position=czm_modelViewProjection*vec4(p,1.);
 }`;
 const fs=`
+${shadeHeader}
+${shadeSource}
+in vec3 bedFromEye;
 in vec3 local;
 in vec3 leaf;
 uniform float seconds;
@@ -75,7 +81,7 @@ void main(){
   col=mix(col,col*vec3(.51,.64,.79),deep);
   col*=.89+.36*(1.-deep)*caustic+.11*abs(dot(n,normalize(vec3(.52,.46,1.))));
   ${bedCut}
-  out_FragColor=vec4(col,1.);
+  out_FragColor=vec4(col*mix(groundShadow(bedFromEye),1.,.25+.72*deep),1.);
 }`;
 export function seabed(C,scene,data,mobile,shore){
   const {context}=scene;
@@ -110,7 +116,7 @@ export function seabed(C,scene,data,mobile,shore){
     cmd=new C.DrawCommand({vertexArray,modelMatrix:frame,shaderProgram:shader,pass:C.Pass.OPAQUE,cull:false,
       boundingVolume:C.BoundingSphere.transform(bounds,frame),
       renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}}),
-      uniformMap:{...bedCuts(C,scene,frame),seconds:()=>clock,bedOffset:()=>offset}});
+      uniformMap:{...shadeMap(scene.globe.material.uniforms),...bedCuts(C,scene,frame),seconds:()=>clock,bedOffset:()=>offset}});
     coastFrame=shore.coastFrame;
   }
   scene.primitives.add({update(f){if(active&&cmd&&f.passes.render)f.commandList.push(cmd);},

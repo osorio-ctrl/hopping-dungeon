@@ -148,13 +148,13 @@ ${divePass}
     float nearField=(1.-smoothstep(160.,1700.,metres))*(1.-space);
     float skyAccess=clamp(.5+.5*dot(n,here),0.,1.);
     col=forestHills(col,(skyEye+ray*distanceKm)*1000.,distanceKm*1000.,abs(dot(plane,here))/max(1.e-14,length(plane)));
-    // The global ocean follows the WGS84 zero-height surface. Apply
-    // before haze and cloud composition, never to the sky or the falls.
+    // Apply the animated light-space depths to visible land as well as
+    // open water. A receiver above the whale cannot be occluded by it.
     if(whaleOrigin.w>0.){
       vec3 surface=skyEye+hit;
-      float height=length(surface*scaleEarth)-radius;
-      float sea=1.-smoothstep(.002,.008,abs(height));
-      if(sea>0.)col*=1.-sea*whaleShade(surface);
+      // Exclude high-altitude flybys: the kilometre-scale map is too
+      // coarse to use for contact shadows on a moving street.
+      if(length(surface*scaleEarth)-radius<10.)col*=1.-whaleShade(surface);
     }
     vec3 baseColor=col;
     float day=smoothstep(-.16,.14,elevation);

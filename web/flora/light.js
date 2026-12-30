@@ -22,7 +22,7 @@ export function forestLight(C,context,woods,mobile){
   const canvas=document.createElement('canvas'),n=mobile?384:512;
   canvas.width=canvas.height=n;
   const ctx=canvas.getContext('2d');
-  const shadow=new C.Texture({context,width:n,height:n+256,flipY:false});
+  const shadow=new C.Texture({context,width:n,height:n*2,flipY:false});
   const uniforms={woodMap:woods.texture,woodWindow:woods.window,canopyShadow:shadow,
     canopyEye:new C.Cartesian3(),forestBasis:new C.Matrix3(),forestLight:new C.Cartesian4()};
   const light=uniforms.forestLight;

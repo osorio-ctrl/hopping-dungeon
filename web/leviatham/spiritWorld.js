@@ -1,9 +1,13 @@
-import {ghostMeshes} from './ghostMesh.js';
+import {ghostMeshes,spiritDepth} from './ghostMesh.js';
 import {courseVector} from './footing.js';
 import {contact} from '../combat/injury.js';
 import {delta} from '../fauna/ecology.js';
 import {guard,hitEscort,wound,orbit} from './escort.js';
 import {spectral,spectralIn,spectralOut} from './spectral.js';
+
+// Wounded and summoned spirits use already-deformed triangles.
+const streamCaster={attributes:{motePosition:0,moteColor:1,moteSize:2},fragment:spiritDepth,
+ vertex:spectralIn+'void main(){gl_Position=projectLocal(motePosition);tint=moteColor;}'};
 
 export function spiritWorld(C,scene,field){
  const {context}=scene,V=C.Cartesian3,M=C.Matrix4,realm=guard((...args)=>field.hurtPlayer?.(...args));
@@ -47,7 +51,7 @@ export function spiritWorld(C,scene,field){
    disposed=true;gpu.destroy();shader?.destroy();for(const entry of commands)entry?.vertexArray.destroy();
  },update(state){
    if(!active||!state.passes.render)return;
-   gpu.submit(state.commandList);
+   gpu.submit(state.commandList,scene.localShadows);
    for(let i=0;i<3;i++){
      const data=batch.layers[i].data;
      if(!data.length)continue;
@@ -64,6 +68,7 @@ export function spiritWorld(C,scene,field){
      const entry=commands[i];
      entry.buf.copyFromArrayView(data);
      for(const draw of entry.draws){draw.count=data.length/8;state.commandList.push(draw)}
+     if(i!==2)scene.localShadows?.cast(entry.draws[0],streamCaster);
    }
  }});
  return function tick(boss,animals,player,ground,dt,utc){

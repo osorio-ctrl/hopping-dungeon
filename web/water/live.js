@@ -24,7 +24,8 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile,resi
    if(stage&&!scene.postProcessStages.isDestroyed())scene.postProcessStages.remove(stage)
    renderer?.destroy();texture?.destroy()
  }})
- function attach(shared){
+ function attach(shared,whale){
+   view.shadows=u;view.whale=whale;view.sky=shared;view.basis=new Float32Array(9)
    if(stage||!context.webgl2)return
    sky=shared
    // The pass copies the lit background. WebGL then draws only triangles
@@ -49,6 +50,7 @@ export function liveOcean(C,scene,material,ground,lakes,shore,runoff,mobile,resi
      for(let i=0;i<16;i++)view.clip[i]=vp[i]
      view.depth[0]=frustum.x;view.depth[1]=frustum.y
      view.depth[2]=scene.logarithmicDepthBuffer?us.log2FarDepthFromNearPlusOne:0
+     for(let j=0;j<3;j++)for(let i=0;i<3;i++)view.basis[3*j+i]=frame[4*j+i]
      project(sky.solarDisk,view.sun);project(sky.lunarDisk,view.moon)
      info.triangles=renderer.draw(view,output,color._texture,depth._texture,(texture??context.defaultTexture)._texture)
      info.draws=(info.draws||0)+1

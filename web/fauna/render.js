@@ -9,7 +9,7 @@ import {species,displaySize} from './species.js';
 import {distance,maturity,season} from './ecology.js';
 import {clamp} from '../world.js';
 
-const vs=`
+const animalPose=`
 in vec3 animalVertex;
 in vec3 animalNormal;
 in vec2 animalUV;
@@ -43,6 +43,8 @@ void main(){
   vec3 up=normalize(vec3(-rotation.y,-rotation.z,1.));
   mat3 frame=yaw*mat3(right,cross(up,right),up);
   vec3 v=placement.xyz+frame*p*placement.w;
+`;
+const vs=animalPose+`
   float depth=0.,clarity=1.;
   // The water is an opaque globe material. Intersect the ray to a submerged
   // vertex with the water surface, preserving its projected size and position.
@@ -61,7 +63,7 @@ void main(){
   eyeSpace=(czm_modelView*vec4(v,1.)).xyz;
   gl_Position=czm_projection*vec4(eyeSpace,1.);
 }`;
-const fs=`
+const animalMask=`
 uniform sampler2D coat;
 uniform vec4 lightDir;
 in vec2 st;
@@ -79,6 +81,8 @@ void main(){
   if(mask>tone.x)discard;
   vec4 sampleColor=texture(coat,abs(st));
   if(textureSize(coat,0).x==16&&sampleColor.a<.5)discard;
+`;
+const fs=animalMask+`
   vec3 pigment=sampleColor.rgb,col=pigment;
   vec3 n=normalize(normal);
   float sun=max(0.,dot(n,lightDir.xyz));
@@ -92,6 +96,16 @@ void main(){
   col=mix(col,col*vec3(.28,.8,.92)+vec3(.015,.18,.21),submerged);
   out_FragColor=vec4(col,1.);
 }`;
+// Project before the camera-only displacement onto the water surface.
+const animalCaster={
+  attributes:{animalVertex:0,animalNormal:1,animalUV:2,weights:3,placement:4,rotation:5,life:6,coatPage:7},
+  vertex:animalPose+`
+  st=vec2(animalUV.x,sign(animalUV.y)*(abs(animalUV.y)+coatPage.x)/abs(coatPage.y));
+  tone=life;
+  gl_Position=projectLocal(v);
+}`,
+  fragment:animalMask+'writeDepth();}'
+};
 const stride=14,states=11;
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 export function renderer(C,scene,mobile,info){
@@ -102,7 +116,7 @@ export function renderer(C,scene,mobile,info){
     pixelFormat:C.PixelFormat.RGBA,pixelDatatype:C.PixelDatatype.FLOAT,
     sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.NEAREST,magnificationFilter:C.TextureMagnificationFilter.NEAREST})});
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource:vs,fragmentShaderSource:fs,
-    attributeLocations:{animalVertex:0,animalNormal:1,animalUV:2,weights:3,placement:4,rotation:5,life:6,coatPage:7}});
+    attributeLocations:animalCaster.attributes});
   const state=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
   let frame,inverse,anchor,sun,destroyed=false,running=0,now=0,last=-1;
   const cameraLocal=new V(),temp=new V(),cache=new Map(),loads=new Set(),prepared=[];
@@ -284,6 +298,7 @@ export function renderer(C,scene,mobile,info){
       for(const b of live){
         b.instances.copyFromArrayView(b.packed.subarray(0,b.count*stride));
         b.draw.instanceCount=b.count;b.draw.modelMatrix=frame;
+        scene.localShadows?.cast(b.draw,animalCaster,b.packed,stride);
         state.commandList.push(b.draw);
       }
     },

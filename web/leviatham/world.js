@@ -17,6 +17,7 @@ import {gardenGlobe} from './landRenderer.js';
 import {gazeAt,moveIris,toWhaleFrame} from './gaze.js';
 import {migratingSpine,count} from './motion.js';
 import {organs,fins,lighting} from './appearance.js';
+import {shadeHeader,shadeSource,shadeMap} from '../mage/shadows.js';
 import {loadDorsal} from './dorsal.js';
 import {build} from './geometry.js';
 import {migration} from './migration.js';
@@ -47,7 +48,7 @@ ${glazing}
 out vec4 paint;
 out vec3 edges;
 out float deckHeight;
-out vec3 cityPoint;
+out vec3 cityPoint,deckFromEye;
 flat out int deckLayer;
 void main(){
  int layer=int(joint.z);
@@ -106,6 +107,7 @@ void main(){
    float ripple=.5+.5*sin(.004*x+clock*5.+p.z*.003);
    light+=vec3(.025,.41,.96)*combatGlow.y*(.13+.5*ripple)*(layer==16||layer==18?1.6:.52);
  }
+ deckFromEye=mat3(czm_model)*orient*v;
  cityPoint=p;
  if(layer==22)light=pigment.rgb*1.38+vec3(.14);
  paint=vec4(light,alpha);
@@ -118,7 +120,9 @@ ${apertureHeader}
 in vec4 paint;
 in vec3 edges;
 in float deckHeight;
-in vec3 cityPoint;
+${shadeHeader}
+${shadeSource}
+in vec3 cityPoint,deckFromEye;
 ${scarShader}
 flat in int deckLayer;
 uniform bool furniture;
@@ -137,12 +141,12 @@ void main(){
  if((cityLayer||furniture)&&deckHeight>visitor.y+.08&&hdBlocker(mageWindow,!furniture))discard;
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
- out_FragColor=vec4(paint.rgb*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
+ out_FragColor=vec4(paint.rgb*groundShadow(deckFromEye)*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
 }`;
 function buffers(C,scene,model,uniformMap){
  const cube=[],inside=[],skin=[],street=[],trim=[],panes=[];
  const visitor=new C.Cartesian3(-20000,0,0);
- Object.assign(uniformMap,apertureMap(scene));
+ Object.assign(uniformMap,apertureMap(scene),shadeMap(scene.globe.material.uniforms));
  uniformMap.visitor=()=>visitor;
  uniformMap.furniture=()=>false;
  for(let n=0;n<3;n++)for(const s of [-1,1]){

@@ -3,7 +3,7 @@ import {spectralOut} from './spectral.js';
 
 // Deform indexed rest geometry on the GPU. The pose remains procedural and
 // identical to the palette used for damage queries on the CPU.
-export const ghostVertex=`
+const ghostPose=`
 in vec3 restPoint,faceNormal,weights;
 in float pigment;
 uniform vec4 joints[${bones*3}];
@@ -21,6 +21,8 @@ void main(){
  vec3 q=jointPoint(int(weights.x),v);
  if(weights.z>0.)q=mix(q,jointPoint(int(weights.y),v),weights.z);
  eyeVector=anchor+mat3(axisR,axisF,axisU)*q;
+`;
+export const ghostVertex=ghostPose+`
  gl_Position=czm_modelViewProjection*vec4(eyeVector,1.);
  float key=.84+.16*faceNormal.z+.08*faceNormal.x;
  bool skin=surface.x>0.;
@@ -31,10 +33,26 @@ void main(){
  dotSize=skin?0.:1.;
 }`;
 
+// Sparse coverage for the translucent mantle leaves gaps for the denser
+// internal anatomy. Both share the same map as ordinary wildlife.
+export const spiritDepth=`
+in vec4 tint;
+void main(){
+ float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
+ if(threshold>=tint.a)discard;
+ writeDepth();
+}`;
+const ghostCaster={
+  attributes:{restPoint:0,faceNormal:1,pigment:2,weights:3},
+  vertex:ghostPose+`gl_Position=projectLocal(eyeVector);
+    tint=vec4(0.,0.,0.,(surface.x>0.?.26:1.)*surface.z);}`,
+  fragment:spiritDepth
+};
+
 export function ghostMeshes(C,context,frame,light){
- const V=C.Cartesian3,D=C.Cartesian4,cache=new Map(),solids=[],depth=[],skin=[];
+ const V=C.Cartesian3,D=C.Cartesian4,eye=new V(),cache=new Map(),solids=[],depth=[],skin=[];
  let shader;
- const attributes={restPoint:0,faceNormal:1,pigment:2,weights:3};
+ const attributes=ghostCaster.attributes;
  function prepare(m){
    shader??=C.ShaderProgram.fromCache({context,attributeLocations:attributes,vertexShaderSource:ghostVertex,
      fragmentShaderSource:spectralOut+'void main(){out_FragColor=spiritColor();}'});
@@ -79,6 +97,14 @@ export function ghostMeshes(C,context,frame,light){
    if(d<=32*L)solids.push(organs.draw);
    depth.push(shell.draw);skin.push(shell.blend);
  }
- return {clear,put,submit(list){list.push(...solids,...depth,...skin)},
+ return {clear,put,submit(list,shadows){
+   list.push(...solids,...depth,...skin);
+   if(!shadows)return;
+   C.Matrix4.getTranslation(frame,eye);
+   for(const group of [solids,depth])for(const draw of group){
+     const {center,radius}=draw.boundingVolume;
+     if(V.distance(center,eye)<radius+190)shadows.cast(draw,ghostCaster);
+   }
+ },
    destroy(){for(const e of cache.values())e.destroy();cache.clear();shader?.destroy()}};
 }

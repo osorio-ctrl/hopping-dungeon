@@ -88,7 +88,7 @@ export function phenomena(C,scene){
    if(!stage)stage=scene.postProcessStages.add(new C.PostProcessStage({name:'LeviathanOmen',fragmentShader:post,
      uniforms:{focusUV:()=>uv,burst:()=>burst,omen:()=>omen,cue:()=>cue}}));
    stage.enabled=true;
-   renderer??=weaponRenderer(C,scene,68000,65000);fx??=plasma(C,scene);
+   renderer??=weaponRenderer(C,scene,68000,65000,false);fx??=plasma(C,scene);
    renderer.setFrame(frame);fx.frame(frame,e.time);
    paint(a,e,p,wave,fx.tube,renderer.mesh.segment);
  }

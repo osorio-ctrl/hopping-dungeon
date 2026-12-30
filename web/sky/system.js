@@ -56,7 +56,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   scene.sunBloom=false;
 
   const model=climate.info.model,transport=cloudTransport(model);
-  const info={cloud,light,shared,transport,focalPlane};
+  const info={cloud,light,shared,transport,focalPlane,whale:whale.uniforms};
   let last,dt,bias,nextRead=0;
   function start(t){
     dt=last===undefined?0:Math.min(1,(t-last)/1000);last=t;
