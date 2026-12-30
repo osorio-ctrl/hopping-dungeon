@@ -10,7 +10,7 @@ export const cross=([x,y,z],[i,j,k])=>[y*k-z*j,z*i-x*k,x*j-y*i];
 export function build(populate=london){
  const groups=[],batches=new Map();
  let group,base=0,roof=0;
- const g={land:landscape(),layer:0,fin:0,pin:-1,lower:false,detail:0,
+ const g={oriented:block,land:landscape(),layer:0,fin:0,pin:-1,lower:false,detail:0,
   group(name,x=-1){
    group={name,start:base,end:base};groups.push(group);g.pin=x;
   },

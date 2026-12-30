@@ -1,5 +1,5 @@
-import {iron,stone,bone,oak,brass,red,ink,moss,road,ground} from './city.js';
-export function monuments({block:B,local,sign,beam,clock,stats}){
+import {iron,stone,bone,oak,brass,red,ink,moss,road as previewRoad,ground as previewGround} from './city.js';
+export function monuments({block:B,local,sign,beam,clock,stats,road=previewRoad,ground=previewGround}){
  const {cos,sin,PI,abs,max,ceil}=Math,tau=PI*2;
  const sand=0xcba464,honey=0xdebb79,bronze=0x554532,slate=0x30424b;
  function approach(x,s,y,w,edge=6.14){
@@ -10,7 +10,7 @@ export function monuments({block:B,local,sign,beam,clock,stats}){
    }
  }
  // Elizabeth Tower. Open vestibule, continuous square stair and clock room.
- const X=165,Y=4.15,Z=-12.39;
+ const X=165,Y=road(165)+2.15,Z=-12.39;
  const t=local(X,Y,Z);
  stats.buildings++;
  approach(X,-1,Y,4.24);
@@ -109,7 +109,7 @@ export function monuments({block:B,local,sign,beam,clock,stats}){
  hall(0,20.38,7.711,70.24,.57,.584,oak,3,false);
  hall(0,.017,7.72,69.13,.026,2.43,0x9b3740,5,false);
  // London Eye, static passenger capsules and two independent rim rings.
- const cx=207,cy=55,cz=47,R=53;
+ const cx=207,cy=55+road(207)-2,cz=47,R=53;
  const ring=(a,r,z)=>[cx+cos(a)*r,cy+sin(a)*r,z];
  for(let i=0;i<128;i++){
    const a=tau*i/128;
@@ -132,8 +132,9 @@ export function monuments({block:B,local,sign,beam,clock,stats}){
  B(cx,cy,cz,4.7,4.7,13,bone);
  for(const s of [-1,1])beam([cx+s*13,ground(cx+s*13,cz+16),cz+16],[cx,cy,cz+5.88],2.33,bone);
  // St Paul's. Nave, aisles, chancel and a coffered stepped dome.
- const church=local(296,6.17,-16.4,-1);stats.buildings++;
- approach(296,-1,6.17,9.4,16.42);
+ const churchBase=road(296)+6.17;
+ const church=local(296,churchBase,-16.4,-1);stats.buildings++;
+ approach(296,-1,churchBase,9.4,16.42);
  church(0,-4,14,26,8,28,stone,2);
  for(const s of [-1,1]){
    church(s*12.819,9,14,.36,18,28,bone,2);
@@ -158,7 +159,7 @@ export function monuments({block:B,local,sign,beam,clock,stats}){
  // Cut a real circular opening through the entablature. Every course
  // consists of two runs per row, never a hidden disk across the nave.
  function drumCourse(y,h,R,r,col,mat=0,deck=false){
-   const step=.5;
+   const step=y>28?.25:.5;
    for(let i=-Math.ceil(R/step);i<Math.ceil(R/step);i++){
      const z=(i+.5)*step;
      if(Math.abs(z)>=R)continue;
@@ -199,12 +200,14 @@ export function monuments({block:B,local,sign,beam,clock,stats}){
  const radius=j=>10.74*Math.sqrt(Math.max(0,1-(j/24)**2));
  for(let j=0;j<23;j++){
    const y=28.316+j*.672,outer=radius(j),inside=radius(j+1)-1.031;
-   drumCourse(y,.678,outer,Math.max(.5,inside+.715),slate,5);
-   drumCourse(y-.02,.675,outer-.42,inside,j%6===0?0xe1ba6e:0xf3dfb7,2);
+   // Concentric courses share a discrete seam. Keep every light voxel
+   // inside a full dark outer course, including its top and bottom.
+   drumCourse(y,.672,outer,inside+.33,slate,5);
+   drumCourse(y-.018,.627,inside+.42,inside,j%6===0?0xe1ba6e:0xf3dfb7,2);
    for(let k=0;k<12;k++){
      const a=tau*k/12;
-     radial(a,inside-.431,y-.059,.227,.711,1.092,0xb58a43);
-     if(j%4===0)radial(a+PI/12,inside-.345,y-.076,.471,.48,1.02,0x587787);
+     radial(a,inside-.195,y-.009,.227,.664,.538,0xb58a43);
+     if(j%4===0)radial(a+PI/12,inside-.162,y-.026,.421,.48,.461,0x587787);
    }
  }
  drumCourse(43.851,.711,3.677,1.54,brass);

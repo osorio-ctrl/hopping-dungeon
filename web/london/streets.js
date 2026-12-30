@@ -1,5 +1,5 @@
-import {iron,stone,bone,oak,brass,red,ink,moss,road,ground} from './city.js';
-export function streets({block:B,local,sign,beam,rnd}){
+import {iron,stone,bone,oak,brass,red,ink,moss,road as previewRoad,ground} from './city.js';
+export function streets({block:B,local,sign,beam,rnd,road=previewRoad,live=false}){
  const {PI,abs,sin,cos}=Math;
  // Surface decals, kerbs and their collision plane share the road grade.
  // Rotate around the top face rather than raising either end of the slab.
@@ -42,7 +42,7 @@ export function streets({block:B,local,sign,beam,rnd}){
    for(const x of [12,32,52,72,102]){
      const b=local(x,road(x,lane)+.12,lane-side*4.85);
      b(0,.288,0,2.91,.576,.937,stone,2);
-     for(let k=-7;k<=7;k++)b(k*.19,.714,0,.211,.365+rnd()*.286,.862,k%3===0?0x547242:0x406647,4,false);
+     if(!live)for(let k=-7;k<=7;k++)b(k*.19,.714,0,.211,.365+rnd()*.286,.862,k%3===0?0x547242:0x406647,4,false);
    }
  }
  for(const x of crossings)for(let j=-3;j<=3;j++)strip(x,.8*j,2.72,.36,.005,.006,bone);
@@ -135,7 +135,7 @@ export function streets({block:B,local,sign,beam,rnd}){
    if(i%2===1)bin(x+2,s*3.64,i%4===1);
  }
  for(let i=0;i<9;i++){
-   const x=121+i*15;tree(x,7.68);bench(x+3,8.42);lamp(x+6,8.74);
+   const x=121+i*15;if(!live)tree(x,7.68);bench(x+3,8.42);lamp(x+6,8.74);
  }
  for(let x=115;x<250;x+=1){
    const b=local(x,road(x)+.12,9.37);
@@ -149,6 +149,7 @@ export function streets({block:B,local,sign,beam,rnd}){
  }
  // Stone garden steps carry the West End crossing onto the next
  // surveyed terrace. The two planted beds retain the existing slope.
+ if(!live){
  const foot=road(333)+.12,garden=ground(333,-11)-.05;
  for(let j=1;j<=17;j++){
    const top=foot+(garden-foot)*j/17;
@@ -182,17 +183,19 @@ export function streets({block:B,local,sign,beam,rnd}){
    for(let j=0;j<=5;j++)B(x,foot+.65+(garden-foot)*j/5,-6.05-3.95*j/5,.054,.545,.054,iron);
  }
  for(const x of [321,326,337])tree(x,-11.43,garden);
+ }
  for(const x of crossings.slice(1)){signal(x-2,3.63);signal(x+2,-3.61)}
  phone(83,-4.62,-1);phone(102,-5.36,-1);phone(158,4.3,1);phone(34,5.45,1);phone(266,-5.5,-1);
  for(const x of [22,52,83,108,278,307,342]){
    const b=local(x,road(x)+.12,3.7);
    b(0,.222,0,1.29,.44,.62,oak,3);b(0,.474,0,1.21,.11,.54,0x544034);
-   for(let i=0;i<19;i++){
+   if(!live)for(let i=0;i<19;i++){
      const u=rnd()-.5,v=rnd()*.41-.205,h=.5+rnd()*.23;
      b(u,h,v,.182,.28,.148,moss,0,false);b(u,h+.175,v,.106,.12,.12,i%2?0xe26849:0xffdeb4,0,false);
    }
  }
  // A double-decker with an open front platform, two saloons and seats.
+ if(live)return;
  const bus=local(128,road(128),1.47);
  bus(0,.45,0,10,.32,2.4,0xb51c25);
  for(const z of [-1,1]){

@@ -1,6 +1,7 @@
 // TQ3280 by AccuCities, adapted under CC BY-SA 4.0. See CREDITS.md.
 import {relief} from './relief.js';
 import {grid} from './landscape.js';
+import {district} from '../london/island.js';
 import {boroughs} from './boroughs.js';
 import {fountain,thames} from './water.js';
 
@@ -47,14 +48,15 @@ async function readChart(path,city,read){
  return {parts,roots:new Float32Array(bytes.slice(off))};
 }
 
-export async function loadDorsal(read=download){
+export async function loadDorsal(read=download,walkable=false){
  const [land,london]=await Promise.all(charts.map((file,i)=>readChart(file,i===1,read)));
  const valley=relief(land.parts);
  return g=>{
    g.land.surface('Valle · terrazas y acantilados',6300,-1,valley.mesh,6060);
    for(const {name,x,reach,mesh} of land.parts)if(mesh.points[6]===4)g.land.surface(name,x,-1,mesh,reach);
    thames(g,london.parts.find(p=>p.name==='WATER').mesh);
-   const city=boroughs(g,london.parts);
+   const base=boroughs(g,london.parts,walkable);
+   const city=walkable?district(g,base,valley):base;
    const trees=valley.populate(g,land.roots);
    const {floor,meadow}=valley;
    // The fountain rises from the lake, behind the western island.
@@ -66,6 +68,6 @@ export async function loadDorsal(read=download){
      ]),80);
    }
    g.layer=0;g.detail=0;
-   return {trees,city,floor,meadow,waterAt:valley.waterAt,source:'AccuCities TQ3280'};
+   return {trees,city,floor,meadow,waterAt:valley.waterAt,source:walkable?'Londres voxel · TQ3280':'AccuCities TQ3280'};
  };
 }

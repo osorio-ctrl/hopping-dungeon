@@ -8,9 +8,9 @@ import {playTools} from './mage/play-tools.js';
 import {bowView} from './mage/bow-aim.js';
 import {flightViewer} from './mage/giyerno-viewer.js';
 import {chase,cameraTravel,minTilt,orbitCamera,swimPitch} from './mage/camera.js';
-import {floorMap} from './leviatham/floorMap.js';
-import {front,floorCount,X,Z,H} from './leviatham/homes.js';
-import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
+import {houseMap} from './london/houseMap.js';
+import {passenger} from './london/island.js';
+import {strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
 import {mobility,hasArm} from './combat/injury.js';
 import {battleWorld} from './leviatham/encounter.js';
@@ -475,14 +475,14 @@ async function boot(){
     endScout();watching=null;flight.toggle(false);stopControls();dome.ui.reset();delete state.map;
     const {lon,lat,range,heading,tilt,walkZ,travel}=state;
     state.deck={...passenger(offset),home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
-    state.travel=state.heading=.188;state.tilt=16;state.range=11;zoom(Math.log(11));
+    state.deck.travel=state.travel=state.heading=1.47;state.tilt=12;state.range=11;zoom(Math.log(11));
     state.body=locomotion();diveStart=false;$('action').value='';
     $('boardCity').textContent='Volver a tierra';
     if(menu.open)menu.toggle();
   }
   $('boardCity').onclick=()=>boardCity();
   const panel=$('addresses'),address=$('addressId'),category=$('addressType');
-  const showPlan=floorMap($('floorNo'),$('roomMap'));
+  const showPlan=houseMap($('floorNo'),$('roomMap'));
   function visit(id=7,level=0){
     if(!state.deck)boardCity();
     if(!state.deck)return;
@@ -494,26 +494,21 @@ async function boot(){
   $('addressJump').onsubmit=e=>{e.preventDefault();address.blur();visit(+address.value)};
   category.onchange=()=>{category.blur();visit(+category.value)};
   function directory(){
-    const q=state.deck,homes=boss.streets.homes;
+    const q=state.deck,homes=boss.streets?.directory;
     if(!homes||!q.visit&&panel.hidden)return;
     if(!category.options.length){
       address.max=homes.plots.length-1;
-      const seen=new Set();
-      for(const p of homes.plots.slice(1)){
-        if(seen.has(p.name)||p.cells.length<35||!p.stair)continue;
-        category.add(new Option(p.name,p.id));seen.add(p.name);
-      }
+      for(const p of homes.plots.slice(1))category.add(new Option(p.name,p.id));
+      for(const [i,p] of homes.stops.entries())category.add(new Option(p.name,-i-1));
     }
     if(q.visit){
-      const p=homes.plots[q.visit.id]||homes.plots[3332]||homes.plots[1];
-      const level=clamp(q.visit.level,0,floorCount(p)-1);
-      Object.assign(q,front(p));
-      if(level){
-        const k=p.cells.find(i=>homes.room(X(i),Z(i),p.base+level*H)?.j===level);
-        if(k!=null){q.x=X(k);q.z=Z(k);q.y=p.base+level*H}
-      }
+      const p=homes.plots[q.visit.id]||homes.plots[1];
+      const stop=homes.stops[-q.visit.id-1];
+      Object.assign(q,stop||homes.visit(p,clamp(q.visit.level,0,p.L-1)));
+      if(stop)category.value=String(q.visit.id);
       state.body=locomotion();state.travel=state.heading=q.travel;
-      state.range=10.5;zoom(Math.log(state.range));state.tilt=18;walking=null;
+      followRig={deck:q,city:true};
+      state.range=10.5;zoom(Math.log(state.range));state.tilt=stop?6:13;walking=null;
       delete q.visit;panel.hidden=false;panel.dataset.current='';
     }
     const room=homes.room(q.x,q.z,q.y);
@@ -523,13 +518,13 @@ async function boot(){
       category.selectedIndex=Array.from(category.options).findIndex(o=>o.text===building.name);
     }
     showPlan(homes,room,q,boss.streets.damage);
-    const name=building?'P'+(number+1)+' · '+(homes.plan(building,number).cells.get(room.i)?.room.name??'Escalera'):'Calle';
+    const name=building?'P'+(number+1)+' · '+(number?'Vivienda':building.name.split(' · ')[0]):'Calle';
     if($('floorNo').textContent!==name)$('floorNo').textContent=name;
     $('lowerFloor').disabled=!number;
-    $('higherFloor').disabled=!building||number+1>=floorCount(building);
+    $('higherFloor').disabled=!building||number+1>=building.L;
   }
   for(const [button,d] of [['lowerFloor',-1],['higherFloor',1]])$(button).onclick=()=>{
-    const q=state.deck,r=boss.streets.homes.room(q.x,q.z,q.y);if(r)visit(r.p.id,r.j+d);
+    const q=state.deck,r=boss.streets.directory.room(q.x,q.z,q.y);if(r)visit(r.p.id,r.j+d);
   };
   let passHUD;
   function trackBoss(action){

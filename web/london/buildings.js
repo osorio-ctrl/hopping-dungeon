@@ -1,15 +1,24 @@
-import {iron,stone,bone,oak,brass,red,ink,moss,road,ground,plot} from './city.js';
+import {iron,stone,bone,oak,brass,red,ink,moss,road as previewRoad,plot} from './city.js';
 const shops=[
  ['HART & SONS','#183e3b','books'],['THE FOX','#6d2530','pub'],['BLOOM','#35564a','flowers'],
  ['BAKER & CO','#3b4858','cafe'],['PAPER MOON','#682535','books'],['CLARENDON','#284043','hotel'],
  ['ROSE TEA','#71462c','cafe'],['THE GALLERY','#2c3643','gallery']
 ];
-export function buildings({local,beam,sign,poster,rnd,stats}){
+export function buildings({local,beam,sign,poster,rnd,stats,addresses,road=previewRoad,live=false,extra=[]}){
  function terrace(x,s,id,show=false,lane=0){
    const [label,bg,kind]=show?['LYRIC THEATRE','#7d1e30','theatre']:shops[id%shops.length];
    const front=parseInt(bg.slice(1),16),clay=[0xa65236,0xbc8663,0xcfbda3,0x934638,0xb7603f,0xb5987e,0x86473e][id%7];
    const y=road(x,lane)+.125,b=local(x,y,lane+s*6.07,s),H=3.42,L=show?3:3+id%3;
    stats.buildings++;
+   addresses.push({x,s,lane,label,y,L});
+   const scheme=(Math.floor(x/10)*7+id*3+(s<0?1:0)+Math.round(Math.abs(lane)))%5;
+   const glazes=[0x307277,0x934438,0xe4d4a9,0x4e6688,0x9e772f];
+   function vase(u,v,d,k){
+     const glaze=glazes[k%5];
+     for(const [h,w,t,c] of [[.026,.154,.052,brass],[.121,.217,.138,glaze],[.21,.165,.04,glaze],[.264,.091,.068,glaze],[.31,.119,.026,brass]])
+       b(u,v+h,d,w,t,w,c,0,false);
+     b(u,v+.324,d,.068,.004,.068,ink,0,false);
+   }
    // The 1.38 m gallery at the right links both ends of the stair.
    // Its footprint and the two landings stay clear on every floor.
    const roof=L*H;
@@ -106,7 +115,8 @@ export function buildings({local,beam,sign,poster,rnd,stats}){
      }
      // A full-width entrance, dry corridor and two independently
      // accessible rooms. Keep the wet wall behind the washbasin.
-     const plaster=j%2?0xe1ceb1:0xd2d8c5;
+     const style=(scheme+j)%5;
+     const plaster=[0xe1ceb1,0xd2d8c5,0xbfcdd4,0xe2c4b1,0xe4d8ca][style];
      const wall=(l,r)=>b((l+r)/2,v+1.62,4.95,r-l,3.24,.142,plaster);
      wall(-4.87,-2.34);wall(-1.1,-.24);wall(.96,1.43);
      trimDoor(-1.72,v,4.95,1.24);trimDoor(.36,v,4.95,1.2);
@@ -124,11 +134,23 @@ export function buildings({local,beam,sign,poster,rnd,stats}){
          b(a+c*.047,v+1.662,z,.012,.915,.662,0xffffff,poster,false);
        }
      }
+     if(style===1||style===3){
+       // Twin beds with an open aisle at the foot and a shared locker.
+       for(const a of [-4.181,-2.263]){
+         b(a,v+.262,7.666,.962,.524,2.206,oak,3);
+         b(a,v+.581,7.652,.978,.114,2.162,bone);
+         b(a,v+.671,7.375,.989,.075,1.636,glazes[style],5);
+         b(a,v+.708,8.396,.834,.144,.422,bone);
+       }
+       b(-3.213,v+.307,8.346,.641,.614,.746,oak,3);
+       vase(-3.21,v+.614,8.4,style+1);
+     }else{
      b(-3.223,v+.276,7.567,2.07,.552,2.376,oak,3);
      b(-3.223,v+.593,7.593,2.08,.154,2.317,bone);
      b(-3.223,v+.691,7.248,2.11,.092,1.687,id%2?moss:0xb16a50,5);
      for(const a of [-3.74,-2.706])b(a,v+.737,8.363,.892,.169,.505,bone);
      b(-3.223,v+.642,8.793,2.147,1.284,.164,oak,3);
+     }
      b(-1.255,v+1.098,8.446,.894,2.196,.728,0x815a40,3);
      for(const u of [-1.33,-1.18])b(u,v+1.03,8.062,.045,.154,.041,brass,0,false);
      b(-2.577,v+.021,5.724,2.64,.032,.941,0x6e7160,5,false);
@@ -154,6 +176,15 @@ export function buildings({local,beam,sign,poster,rnd,stats}){
      for(let k=0;k<3;k++)b(-3.941,v+.555,.844+k*.728,.846,.136,.701,0x658b7a);
      b(-2.72,v+.424,1.591,.66,.072,1.365,oak,3);
      for(const a of [-2.97,-2.47])for(const d of [1.04,2.143])b(a,v+.198,d,.056,.396,.056,iron);
+     if(style===2){
+       shelf(-.46,v,.578,1.986);
+     }else if(style===4){
+       b(-.487,v+.764,.631,1.966,.079,.754,oak,3);
+       for(const a of [-1.332,.341])b(a,v+.365,.629,.103,.734,.591,oak,3);
+       chair(-.563,v,1.398,-1);
+       b(-.584,v+.816,.693,.412,.024,.298,bone,0,false);
+       vase(.162,v+.804,.597,2);
+     }else{
      b(-.362,v+.502,.612,2.008,1.004,.541,oak,3);
      b(-.362,v+1.425,.548,1.43,.803,.079,ink);
      b(-.362,v+1.425,.596,1.355,.722,.022,0x425762,0,false);
@@ -165,7 +196,10 @@ export function buildings({local,beam,sign,poster,rnd,stats}){
      for(let n=0;n<3;n++)b(-2.714+n*.02,v+.49+.046*n,1.596,.266,.043,.347,[ink,brass,red][n],0,false,n*.106);
      b(-2.757,v+.558,1.159,.123,.198,.125,bone,0,false);
      b(-2.677,v+.554,1.159,.056,.08,.054,bone,0,false);
+     vase(.492,v+1.004,.619,style);
      b(-.362,v+1.015,.542,.558,.049,.178,iron,0,false);
+     }
+     vase(-4.34,v+.954,4.481,style+2);
    }
    // Below-street foundations are individually sized for each plot.
    b(0,-4.06,4.5,9.96,8.12,9.05,0x84756a,1);
@@ -220,11 +254,22 @@ export function buildings({local,beam,sign,poster,rnd,stats}){
          const a=-3.432+i*2.288;
          sash(a,v+1.725,1.391,1.681);
          if(id%2)for(let k=-3;k<=3;k++)b(a+k*.19,v+2.771-.015*k*k,-.151,.183,.262,.16,stone,0,false,0,-k*.141);
-         if(j===1&&id%3===0){
+         if(!live&&j===1&&id%3===0){
            b(a,v+.723,-.303,1.586,.244,.431,iron);
            for(let k=0;k<10;k++)b(a-.669+k*.145,v+.932+rnd()*.129,-.33,.144,.242,.212,k%3?moss:red,0,false);
          }
        }
+     }
+     if(j>0&&(j+scheme)%3===1&&!show){
+       const a=scheme%2?-2.29:2.29;
+       b(a,v-.065,-.75,4.33,.174,1.449,stone,2);
+       for(const k of [-1,1]){
+         b(a+1.491*k,v-.31,-.594,.239,.325,1.023,stone);
+         b(a+2.08*k,v+.994,-.788,.069,.072,1.382,iron);
+         for(let i=0;i<6;i++)b(a+2.08*k,v+.512,-.182-.235*i,.044,.964,.044,iron);
+       }
+       for(let i=0;i<21;i++)b(a-2.08+i*.208,v+.51,-1.442,.04,.976,.04,iron);
+       b(a,v+1.015,-1.442,4.26,.062,.089,brass);
      }
      b(0,v+3.376,-.055,10,.116,.55,stone,0,false);
      // A closed stringer on the first flight prevents walking into
@@ -233,16 +278,16 @@ export function buildings({local,beam,sign,poster,rnd,stats}){
        for(let i=0;i<19;i++){
          const rise=.18*(i+1),d=1.874+(i+.5)*.275;
          const thick=j?.195:rise;
-         b(3.899,v+rise-thick/2,d,1.808,thick,.275,oak,3);
+         b(3.902,v+rise-thick/2,d,1.805,thick,.275,oak,3);
          b(3.899,v+rise-.022,d-.141,1.802,.044,.025,0xbc885a,0,false);
        }
      }else{
        for(let i=0;i<19;i++)b(2.94,v+.496,2+i*.275,.058,.992,.058,iron,0,false);
        b(2.94,v+.995,4.47,.12,.089,5.205,oak,3);
      }
-     if(j<L-1)b(2.937,v+1.687,4.49,.126,3.374,5.222,0xe1ccab);
+     if(j<L-1)b(2.928,v+1.687,4.49,.13,3.374,5.222,0xe1ccab);
      if(j>0){
-       b(2.928,v+.093,4.485,.144,.186,5.218,oak,3);
+       b(2.924,v+.094,4.485,.116,.188,5.194,oak,3);
        b(1.973,v+.009,6.349,.815,.016,4.19,0x905146,5,false);
      }
      // Lined joists without a ceiling plate above the upper flat.
@@ -282,6 +327,7 @@ export function buildings({local,beam,sign,poster,rnd,stats}){
    b(-3.65,roof+3.689,4,1.246,.124,.951,stone,0,false);
    for(let i=0;i<3;i++)b(-3.952+i*.309,roof+3.999,4,.215,.55,.211,oak,0,false);
  }
+ for(const [x,s,id,lane] of extra)terrace(x,s,id,false,lane);
  for(let i=0;i<36;i++)for(const s of [-1,1]){
    const x=i*10+5;
    if(!plot(x,s))continue;

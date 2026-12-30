@@ -107,6 +107,7 @@ export function streetMap(model){
    if(layer!==6)continue;
    for(let i=0;i<v.length;i+=18){
      damage.addBlock(v,i);
+     if(city.walkable)continue;
      const x=v[i],z=v[i+2],y=v[i+1],h=v[i+7]*.5;
      if(h<.25||y-h>1200||y+h<1110||x<2950||x>5650||v[i+4]||v[i+10])continue;
      const w=hypot(v[i+3],v[i+5]),d=hypot(v[i+9],v[i+11]);
@@ -128,6 +129,7 @@ export function streetMap(model){
      const height=max(bed,level-chest);
      return {height,column:max(0,level-height),ceiling:Infinity,broken:false};
    }
+   if(city.walkable)return city.sample(x,z,feet,damage,radius);
    const room=homes?.sample(x,z,feet,radius);
    if(room)return room;
    let height=city.pavement(x,z),ceiling=Infinity,broken=false;
@@ -162,11 +164,11 @@ export function streetMap(model){
    const bank=j=>river[11*(i+131*j)+2]*(1-f)+river[11*(i+1+131*j)+2]*f;
    return z<bank(0)||z>bank(42)||!!city.obstacle?.(x,y,z);
  }
- return {damage,sample,blocked,homes,riverBlocked,lanes:city.lanes};
+ return {damage,sample,blocked,homes,directory:city.directory,riverBlocked,lanes:city.lanes};
 }
 
 export function passenger(offset=0){
- // Start in the southbound footway between the bridge towers.
+ // Legacy specimen chart. The globe supplies its own surveyed address.
  return {x:5100,z:1.52,y:1150,offset};
 }
 // The passenger remains bound to the local street frame during a dive.
@@ -239,7 +241,10 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  q.frame=M.multiplyByTranslation(world,new V(0,0,state.body.lift+.025),new M());
  // Respect the obstacle solver even when the room is narrower than the framing distance.
  const pivot=2.06+state.body.lift;
- const arm=state.follow?range:max(range,2.48*camera.frustum.projectionMatrix[5]);
+ const fit=2.48*camera.frustum.projectionMatrix[5];
+ // In the terraced houses the foreground cutaway handles a near wall.
+ // Never let the short indoor camera trace put the lens inside the head.
+ const arm=boss.streets?.directory?max(range,min(state.range,fit)):state.follow?range:max(range,fit);
  const focus=M.multiplyByTranslation(world,new V(0,0,pivot),new M());
  q.focus=M.getTranslation(focus,q.focus||new V());
  q.cameraHeight=pivot+arm*sin(pitch);

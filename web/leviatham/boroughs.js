@@ -59,7 +59,9 @@ function masonry(g,heights,owner,plots,doors){
  return points.length/44;
 }
 
-export function boroughs(g,parts){
+export function boroughs(g,parts,landOnly=false){
+ // Preserve the deterministic park mask and its original random sequence.
+ const rooftop=landOnly?()=>{}:g.box;
  const rand=random(32080),pick=a=>a[floor(rand()*a.length)];
  const roofs=new Float32Array(size),road=new Float32Array(size),ground=new Float32Array(size),green=new Float32Array(size);
  const colors=new Float32Array(size*3);
@@ -71,6 +73,7 @@ export function boroughs(g,parts){
    if(name==='TERRAIN'||name==='MAN_MADE_SURFACE'){projectSurvey(mesh,ground,grid,colors);continue}
    if(name==='GREEN_SPACE'){project(mesh,green);continue}
    if(name==='ROAD'||name==='ROAD_BRIDGE')project(mesh,road);
+   if(landOnly)continue;
    const kind=name.startsWith('ROAD')?12:['TERRAIN','TERRAIN_BRIDGE','MAN_MADE_SURFACE','WALL'].includes(name)?13:0;
    if(kind)for(let i=6;i<mesh.points.length;i+=11)mesh.points[i]=kind;
    g.land.surface(name,x,-1,mesh,reach);
@@ -83,7 +86,7 @@ export function boroughs(g,parts){
  }
  const plots=[null],towers=[];
  let chimneys=0,dormers=0;
- g.layer=6;g.detail=1;g.group('Cubiertas · buhardillas y chimeneas');
+ if(!landOnly){g.layer=6;g.detail=1;g.group('Cubiertas · buhardillas y chimeneas')}
  for(let start=0;start<size;start++){
    if(!roofs[start]||owner[start])continue;
    const id=plots.length,cells=[start];
@@ -124,20 +127,20 @@ export function boroughs(g,parts){
    for(let j=0;j<min(7,1+cells.length/100);j++){
      const i=pick(cells),x=xAt(i),y=heights[i],z=zAt(i);
      if(j===0&&depth>=3){
-       g.box(x,y+3,z,8,8,9,0x394763);g.box(x,y+7,z,10,2,10,0x99b3bd);
-       for(let k=-1;k<=1;k++)g.box(x+k*2.5,y+8.3,z,1.3,.8,6,0x485472);
+       rooftop(x,y+3,z,8,8,9,0x394763);rooftop(x,y+7,z,10,2,10,0x99b3bd);
+       for(let k=-1;k<=1;k++)rooftop(x+k*2.5,y+8.3,z,1.3,.8,6,0x485472);
        if(rand()<.4){
-         g.box(x+3,y+16,z,1,21,1,0xe1bb8e);
-         g.box(x+3,y+27,z,1.8,2.5,1.8,0xff5441,1.4);
+         rooftop(x+3,y+16,z,1,21,1,0xe1bb8e);
+         rooftop(x+3,y+27,z,1.8,2.5,1.8,0xff5441,1.4);
        }
      }else if(rand()<.46){
-       g.box(x,y+5,z,4.4,13,4.4,0x98494a);g.box(x,y+11,z,5.8,2,5.8,0xf2b782);
-       for(const q of [-1,1])g.box(x+q*1.2,y+13,z,1.8,3,2,0x773444);
+       rooftop(x,y+5,z,4.4,13,4.4,0x98494a);rooftop(x,y+11,z,5.8,2,5.8,0xf2b782);
+       for(const q of [-1,1])rooftop(x+q*1.2,y+13,z,1.8,3,2,0x773444);
        chimneys++;
      }else{
-       g.box(x,y+1.8,z,5.6,5.4,5,0xfce0b9);
-       g.box(x,y+2,z+2.54,3,3,.5,0xffba63,1.05);
-       for(let k=0;k<3;k++)g.box(x,y+4.6+k,z,7-k*2,1.1,6,plot.roof);
+       rooftop(x,y+1.8,z,5.6,5.4,5,0xfce0b9);
+       rooftop(x,y+2,z+2.54,3,3,.5,0xffba63,1.05);
+       for(let k=0;k<3;k++)rooftop(x,y+4.6+k,z,7-k*2,1.1,6,plot.roof);
        dormers++;
      }
    }
@@ -169,9 +172,9 @@ export function boroughs(g,parts){
    if(!owner[i]&&!road[i]&&green[i]>1113&&green[i]>=ground[i]-.3)return tops[i];
  }
  const blocks={plots,heights,owner,ground,green,road};
- Object.assign(blocks,planHomes(blocks));
- const faces=masonry(g,heights,owner,plots,blocks.doors);
- const stats=skyline(g,towers);
+ if(!landOnly)Object.assign(blocks,planHomes(blocks));
+ const faces=!landOnly&&masonry(g,heights,owner,plots,blocks.doors);
+ const stats=!landOnly&&skyline(g,towers);
  let trees=0;
  // Replace the FBX crowns with the very same temperate species as on Earth.
  // Sample the actual park triangles, rather than centring trees in the roads.
@@ -184,6 +187,7 @@ export function boroughs(g,parts){
    g.land.plant(40+floor(rand()*4),x,tops[i]-.5,z,18+rand()*24,rand()*6.28,x);
    trees++;
  }
+ if(landOnly)return {trees,meadow,ground:(x,z)=>tops[floor((x-3000)/step)+n*floor((z+1300)/step)]};
  // Keep the swept width of heavy vehicles clear of kerbs and street props.
  const paths=lanes(road),clearance=new Uint8Array(size);
  for(const lane of paths)for(const {x,z} of lane.nodes){
