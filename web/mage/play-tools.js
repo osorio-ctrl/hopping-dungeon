@@ -1,4 +1,5 @@
 import {giyerno} from './giyerno.js';
+import {airObstacles} from './giyerno-air.js';
 import {toolbelt} from './toolbelt.js';
 import {add,heldSword,heldBow,sweep,shot,fly,weaponRenderer} from './weapons.js';
 import {offset,point} from '../magic/coordinates.js';
@@ -17,9 +18,9 @@ export function drawStage(tool){
  if(tool.id!=='bow'||!tool.down||tool.block||tool.held<.075)return 0;
  return tool.pull<.54?1:tool.pull<.74?2:tool.pull<.91?3:4;
 }
-export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field){
+export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna){
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
- const pet=giyerno(C,scene,state,tool,ground);
+ const pet=giyerno(C,scene,state,tool,ground,airObstacles(flora,scree,boss,fauna));
  let hitBox;
  const {mesh,setFrame}=weaponRenderer(C,scene),M=C.Matrix4,V=C.Cartesian3;
  const sight=document.createElement('div');

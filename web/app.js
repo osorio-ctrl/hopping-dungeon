@@ -3,6 +3,7 @@ import {footing} from './mage/wading.js';
 import {caveWorld,destination as caveDestination} from './caves/world.js';
 import {restraint} from './fauna/contact.js';
 import {playTools} from './mage/play-tools.js';
+import {flightViewer} from './mage/giyerno-viewer.js';
 import {chase,cameraTravel,minTilt,orbitCamera,swimPitch} from './mage/camera.js';
 import {floorMap} from './leviatham/floorMap.js';
 import {front,floorCount,X,Z,H} from './leviatham/homes.js';
@@ -374,7 +375,8 @@ async function boot(){
     menu.toggle();
   },ground);
   const wounds=combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,lakes,stepHeight,()=>{if(state.deck){Object.assign(state.deck,passenger(state.deck.offset));state.body=locomotion()}else go(state.lon,state.lat)});
-  equipment=playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field);
+  equipment=playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna);
+  flightViewer(widget);
   const {belt}=equipment;
   const cameraButton=$('freeCamera');
   function endScout(){if(state.scout)equipment.pet.leave()}
@@ -639,7 +641,7 @@ async function boot(){
   const inGame=()=>!state.scout&&!state.free&&!state.map&&state.range<=playRange;
   canvas.onpointerdown=e=>{
     if(boss.frozen&&inGame())return;
-    if(state.scout&&equipment.pet.clicked(e)){tap=walking=null;return}
+    if(state.scout&&equipment.pet.clicked(e))tap=walking=null;
     if(inGame()&&equipment.down(e)){tap=walking=null;return}
     canvas.setPointerCapture(e.pointerId);
     tap=!state.scout&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
@@ -822,9 +824,9 @@ async function boot(){
       state.body.speed=0;
       equipment.pet.step(boss.frozen||menu.open||help.open?0:dt,{
         x:clamp(input.x+axis('d','a')+axis('arrowright','arrowleft'),-1,1),
-        y:clamp(input.y+axis('w','s'),-1,1),
-        toggle:input.jump,forward:keys.has('arrowup'),stop:keys.has('arrowdown'),
-        land:input.dive||keys.has('c'),boost:keys.has('shift')
+        y:clamp(input.y+axis('w','s')+axis('arrowup','arrowdown'),-1,1),
+        toggle:input.jump,rise:input.rise||keys.has('e'),dive:input.dive||keys.has('q'),
+        land:keys.has('c'),boost:keys.has('shift')
       });
     }
     const moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);

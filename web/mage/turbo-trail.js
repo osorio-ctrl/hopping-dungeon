@@ -5,7 +5,7 @@ const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 // Parametrize the scroll by distance travelled above cruising speed.
 // The denser attack of the stroke only lasts while the scout accelerates.
 export function flightStrokes(a,dt){
- const speed=a.walking||!a.moving?0:clamp((a.speed-35)/120,0,1);
+ const speed=a.walking||!a.moving?0:clamp(((a.airSpeed??a.speed)-35)/120,0,1);
  const gain=dt>0?clamp((speed-(a.lastRush??speed))/dt*.44,0,1):0;
  a.lastRush=speed;
  a.rushPhase=((a.rushPhase||0)+dt*speed*1.85)%100;

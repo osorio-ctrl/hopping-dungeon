@@ -6,12 +6,14 @@ import {solve} from '../moth/steps.js';
 import {toolbelt} from './toolbelt.js';
 import {clamp} from '../world.js';
 import {follow} from './camera.js';
+import {airPose,aerobatics,scoutOrigin} from './giyerno-air.js';
 const {sin,cos,sqrt,abs,min,max,exp,hypot,PI}=Math;
 
 // White underfur, black guard hairs on ears, primaries and tail.
 // Coordinates: lateral, forward, height relative to the chest.
 export function rabbit(mesh,origin,yaw,beat,fold,roll=0,pitch=0,scale=1,rig=null,tips=null){
- const wingState={clock:beat/4.4,flight:1-fold,fold};
+ const glide=rig?.glide||0,reverse=rig?.reverse||0,hover=rig?.hover||0;
+ const wingState={clock:beat/4.4,flight:(1-fold)*(1-glide),fold};
  const frames=rig?.frames;
  const f=forward(yaw,pitch),l=forward(yaw+PI/2),u=forward(yaw,pitch+PI/2);
  function at(x,y,z){
@@ -52,8 +54,9 @@ export function rabbit(mesh,origin,yaw,beat,fold,roll=0,pitch=0,scale=1,rig=null
      const gait=rig?.gait||0,walking=rig?.walking;
      const reach=(front?.16:-.25)+.12*gait*cos(phase);
      const lifted=max(0,sin(phase))*.095*gait;
-     const z=walking?-.292+lifted+.127*rig.tuck+.063*rig.compress:-.206;
-     const goal=[s*(front?.107:.16),walking?reach:front?.12+.095*fold:-.42+.37*fold,z];
+     const hanging=hover+reverse;
+     const z=walking?-.292+lifted+.127*rig.tuck+.063*rig.compress:-.206-.077*hanging+.095*glide;
+     const goal=[s*(front?.107:.16),walking?reach:front?.12+.095*fold+.085*reverse:-.42+.37*fold+.156*hanging,z];
      const {knee,foot}=solve(hip,goal,[s*.24,front?-1:1,.2],front?.144:.19,front?.15:.202);
      bar(hip,knee,front?.103:.198,front?.108:.18,snow,.8,l);
      bar(knee,foot,.093,.085,blue,.83,l);
@@ -68,7 +71,12 @@ export function rabbit(mesh,origin,yaw,beat,fold,roll=0,pitch=0,scale=1,rig=null
    // The free trailing edges lag the main wing on the downstroke.
    const wing=(r,chord,camber=0,rear=0)=>{
      const q=wingPoint(s*(3+r),camber,chord,s,rear,wingState);
-     return [s*.078+q[0]*.022, .035+q[2]*.021, .09+(q[1]-8.3)*.022];
+     // Rotate the whole stroke plane forward on the power stroke when
+     // backing up. Keep the leading edge open while coasting.
+     const angle=reverse*(.57-.4*cos(beat-.012*r))+.11*hover-.17*glide;
+     const x=q[0]*.022,y=q[2]*.021;
+     return [s*.078+x*cos(angle)-s*y*sin(angle),.035+y*cos(angle)+s*x*sin(angle),
+       .09+(q[1]-8.3)*.022+.09*glide*(r/70)**2];
    };
    const shoulder=wing(0,0),elbow=wing(19,0),wrist=wing(37,0);
    bar(shoulder,elbow,.216,.111,0xfbffff,.73);
@@ -162,7 +170,7 @@ function walk(a,dt,keys,ground){
    if(z<=.05||z<a.floor-hopLimit){
      a.walking=false;a.moving=false;a.speed=0;
      a.lon=lon;a.lat=lat;a.floor=max(0,z);
-     a.heading+=angleDelta(a.heading,a.groundYaw);
+     a.orbitYaw=a.groundYaw;a.orbitPitch=a.groundPitch??0;
      break;
    }
    if(abs(z-a.floor)>.18){
@@ -183,68 +191,74 @@ function walk(a,dt,keys,ground){
  }
 }
 
-export function flightStep(a,dt,keys,ground){
+export function flightStep(a,dt,keys,ground,blocked){
  if(!dt)return;
  a.rig??=new GiyernoRig(a.heading);
- a.moving??=a.speed>0;
+ a.orbitYaw??=a.heading;
+ a.orbitPitch??=0;
  a.fold??=a.walking?1:0;
- if(a.walking&&keys.toggle){
-   a.heading+=angleDelta(a.heading,a.groundYaw??a.heading);
+ if(a.walking&&(keys.toggle||keys.rise)){
+   a.orbitYaw=a.groundYaw??a.heading;a.orbitPitch=a.groundPitch??0;
    a.walking=false;a.moving=false;a.speed=0;a.turn=0;
    a.hop=null;a.landing=a.compress=a.tuck=a.springPitch=0;
    a.takeoff=.46;
- }else if(!a.walking&&keys.toggle)a.moving=!a.moving;
- if(a.walking)walk(a,dt,keys,ground);
- else{
-   if(keys.forward)a.moving=true;
-   if(keys.stop)a.moving=false;
-   fly(a,dt,keys,ground);
  }
+ if(a.walking){
+   a.drive=a.liftAxis=a.vertical=a.airSpeed=0;
+   a.boosting=false;
+   walk(a,dt,keys,ground);
+ }else fly(a,dt,keys,ground);
  const k=1-exp(-dt*6);
  a.fold+=((a.walking?1-.3*(a.tuck||0):0)-a.fold)*(1-exp(-dt*12));
- a.cloud+=(((a.turbo||keys.boost)&&a.moving&&!a.walking?1:0)-a.cloud)*k;
+ a.cloud+=((a.boosting&&!a.walking?1:0)-a.cloud)*k;
  a.rush=flightStrokes(a,dt);
  a.bank+=((-a.turn*.74*(1-a.fold))-a.bank)*k;
- a.beat+=dt*(11+min(8,a.speed*.18));
  a.rig.tuck=a.tuck||0;
  a.rig.compress=a.compress||0;
- a.rig.step(dt,a.heading,a.pitch+(a.springPitch||0),a.bank,1-a.fold,a.hop?0:a.speed,a.walking);
+ aerobatics(a,dt,ground,blocked);
+ airPose(a,dt);
  a.zoom??=1;
  a.zoom+=((a.zoomGoal??1)-a.zoom)*(1-exp(-dt*9));
  a.range=clamp(max(a.altitude-a.floor,5.3*a.zoom),8,20000);
 }
 
 function fly(a,dt,keys,ground){
- const turn=clamp(keys.x||0,-1,1),nose=clamp((keys.y||0)+(keys.rise||0)-(keys.dive||0),-1,1);
- const boost=!!(a.turbo||keys.boost)&&a.moving;
+ const turn=clamp(keys.x||0,-1,1);
+ a.steering=abs(turn)>.04;
+ const drive=a.drive=clamp((keys.y||0)+Number(!!keys.forward)-Number(!!keys.stop),-1,1);
+ const nose=a.liftAxis=keys.land?-1:clamp((keys.rise||0)-(keys.dive||0),-1,1);
+ a.moving=!!(drive||nose);
+ const boost=a.boosting=!!(a.turbo||keys.boost)&&drive>0;
  const k=1-exp(-dt*6);
  a.turn=(a.turn||0)+(turn-(a.turn||0))*k;
  a.heading+=a.turn*dt*(boost?1.42:2.23);
- a.pitch=clamp(a.pitch+nose*dt*1.32,-1.04,1.18);
+ a.pitch+=((nose*(drive?.62:.91))-a.pitch)*k;
  const launching=a.takeoff>0;
- if(keys.land&&!launching)a.pitch+=(-.54-a.pitch)*k;
  const lift=min(dt,a.takeoff||0)*4.6;
  a.takeoff=max(0,(a.takeoff||0)-dt);
- const goal=a.moving?(boost?155:35):0;
- const response=goal===0?13:4;
- const v=a.speed;
- a.speed=goal+(v-goal)*exp(-dt*response);
- const travel=goal*dt+(v-a.speed)/response;
- if(a.speed<.02&&!goal)a.speed=0;
- const steps=max(1,Math.ceil(travel/1.4));
+ // Stop each axis on release, including after a boost. Reverse never
+ // turns the chest around and climbing alone never adds forward motion.
+ const goal=drive*(drive<0?14:boost?155:35);
+ const prior=a.airSpeed??a.speed;
+ const v=prior*goal>0?prior:0;
+ a.airSpeed=goal+(v-goal)*exp(-dt*4);
+ const travel=goal*dt+(v-a.airSpeed)/4;
+ a.vertical=launching?lift/dt:keys.land?-5.4:nose*(boost?68:18);
+ a.speed=hypot(a.airSpeed,a.vertical);
+ const steps=max(1,Math.ceil(abs(travel)/1.4));
  for(let i=0;i<steps;i++){
    const span=travel/steps;
-   const [lon,lat]=span?destination(a.lon,a.lat,a.heading,span*cos(a.pitch)):[a.lon,a.lat];
+   const [lon,lat]=span?destination(a.lon,a.lat,a.heading,span):[a.lon,a.lat];
    const h=ground(lon,lat);
    const height=Number.isFinite(h)?max(0,h):a.floor;
    a.lon=lon;a.lat=lat;a.floor=height;
    const base=height+footHeight;
-   const dz=launching?lift/steps:keys.land?-dt*5.4/steps:span*sin(a.pitch);
+   const dz=a.vertical*dt/steps;
    const desired=a.altitude+dz;
    if(desired<=base+.02&&height>.05&&dz<0&&!launching){
      a.walking=true;a.altitude=base;a.pitch=0;a.turn=0;
-     a.groundYaw=a.heading;a.groundPitch=-.18;a.landing=.16;
-     a.moving=false;a.speed=0;
+     a.groundYaw=a.orbitYaw;a.groundPitch=a.orbitPitch;a.landing=.16;
+     a.moving=false;a.speed=a.vertical=a.airSpeed=0;
      break;
    }
    a.altitude=max(height+(height<=.05?.82:footHeight),desired);
@@ -261,7 +275,7 @@ export function scoutView(a,dt){
    a.viewHeight=target;a.viewHeightVelocity=0;
  }
  if(!a.walking&&!a.takeoff&&a.moving)
-   a.viewHeight+=dt*a.speed*sin(a.pitch);
+   a.viewHeight+=dt*(a.vertical??a.speed*sin(a.pitch));
  follow(a,'viewHeight',target,dt,a.walking?9:12);
  const margin=(a.zoom??1)*(a.walking?1.13:1.48);
  const gap=a.altitude-a.viewHeight;
@@ -270,14 +284,21 @@ export function scoutView(a,dt){
    a.viewHeightVelocity=0;
  }
  follow(a,'viewFold',a.walking?1:0,dt,10);
- const heading=a.walking?(a.groundYaw??a.heading):a.heading,pitch=a.walking?(a.groundPitch??-.18):a.pitch;
+ const heading=a.walking?(a.groundYaw??a.heading):(a.orbitYaw??a.heading);
+ const pitch=a.walking?(a.groundPitch??-.18):(a.orbitPitch??0);
  a.viewHeading??=heading;
  a.viewHeading+=angleDelta(a.viewHeading,heading)*(1-exp(-dt*9));
  follow(a,'viewPitch',pitch,dt,15);
  a.viewDt=dt;
 }
 
-export function giyerno(C,scene,state,tool,ground){
+export function orbitScout(a,dx,dy){
+ const yaw=a.walking?'groundYaw':'orbitYaw',pitch=a.walking?'groundPitch':'orbitPitch';
+ a[yaw]=(a[yaw]??a.heading)+dx*.005;
+ a[pitch]=clamp((a[pitch]??0)-dy*.005,-1.30,1.65);
+}
+
+export function giyerno(C,scene,state,tool,ground,blocked){
  const render=weaponRenderer(C,scene,15000),mesh=render.mesh;
  const V=C.Cartesian3,M=C.Matrix4,cam=scene.camera;
  const world=(m,p)=>M.multiplyByPoint(m,new V(...p),new V());
@@ -286,17 +307,17 @@ export function giyerno(C,scene,state,tool,ground){
  const cinema=document.getElementById('impacts');
  belt.bar.hidden=true;
  let petRig,poseYaw,trail;
- function drawFlight(m,loc,rig,beat,fold,bank,pitch,walking=false){
+ function drawFlight(m,loc,rig,beat,fold,bank,pitch,walking=false,flow=forward(rig.yaw,pitch)){
    const tips=[];
    render.setFrame(m);
    rabbit(mesh,loc,rig.yaw,beat,fold,bank,pitch,1,rig,tips);
    const stroke=Math.floor((beat+PI-.46)/(2*PI));
-   if(stroke>rig.soundStroke&&!walking&&fold<.8){
+   if(stroke>rig.soundStroke&&!walking&&fold<.8&&!(rig.glide>.65)){
      const q=C.Cartographic.fromCartesian(world(m,loc));
-     scene.foley?.('flap',(1-fold)**2,0,{lon:q.longitude*180/PI,lat:q.latitude*180/PI,z:q.height});
+     scene.foley?.('flap',(1-fold)**2*(1-(rig.glide||0)),0,{lon:q.longitude*180/PI,lat:q.latitude*180/PI,z:q.height});
    }
    rig.soundStroke=stroke;
-   scene.wingWind?.emit(rig,m,tips,forward(rig.yaw,pitch),3.2,walking?0:1-fold);
+   scene.wingWind?.emit(rig,m,tips,flow,3.2,walking?0:1-fold);
  }
  let phase='away',age=0,beat=0,anchor,screen,release;
  const update=mode=>{
@@ -344,10 +365,7 @@ export function giyerno(C,scene,state,tool,ground){
  function steer(dx,dy){
    const a=state.scout;
    if(!a)return;
-   if(a.walking){
-     a.groundYaw+=dx*.005;
-     a.groundPitch=clamp(a.groundPitch-dy*.005,-.89,.28);
-   }else{a.heading+=dx*.005;a.pitch=clamp(a.pitch-dy*.005,-1.04,1.18)}
+   orbitScout(a,dx,dy);
  }
  function zoom(delta){
    const a=state.scout;
@@ -356,7 +374,7 @@ export function giyerno(C,scene,state,tool,ground){
  function step(dt,input){
    if(!state.scout)return;
    const a=state.scout;
-   flightStep(a,dt,input,ground);
+   flightStep(a,dt,input,ground,blocked);
    scoutView(a,dt);
  }
  function camera(){
@@ -387,6 +405,7 @@ export function giyerno(C,scene,state,tool,ground){
      const m=C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(release.lon,release.lat,release.altitude));
      const lift=1-exp(-age*7),yaw=release.heading+.42*lift;
      const rig=release.rig??=new GiyernoRig(yaw);
+     for(const key of ['glide','hover','reverse','curl'])rig[key]=(rig[key]||0)*exp(-dt*9);
      rig.step(dt,yaw,.42*lift,-.23*lift,lift);
      const loc=add([0,0,age*1.75],forward(yaw,.42),age*lift*20);
      drawFlight(m,loc,rig,(release.beat||0)+age*15,(release.fold||0)*(1-lift),-.23*lift,.42*lift);
@@ -396,12 +415,12 @@ export function giyerno(C,scene,state,tool,ground){
    if(a){
      anchor=V.fromDegrees(a.lon,a.lat,a.altitude);
      const m=C.Transforms.eastNorthUpToFixedFrame(anchor);
-     const bob=.05*sin(a.beat-.9)*(1-a.fold)+.022*a.rig.gait*sin(2*a.rig.stride)-.063*a.rig.compress;
-     drawFlight(m,[0,0,bob],a.rig,a.beat,a.fold,a.bank,a.rig.pitch,a.walking);
+     const flow=a.moving?forward(a.heading,Math.atan2(a.vertical,a.airSpeed)):forward(a.rig.yaw);
+     drawFlight(m,scoutOrigin(a),a.rig,a.beat,a.fold,a.poseBank??a.bank,a.rig.pitch,a.walking,flow);
      trail?.clear();
      if(cinema.checked&&a.rush>.01){
        trail??=turboTrail(C,scene);
-       const ahead=world(m,forward(a.heading,a.pitch).map(x=>x*42));
+       const ahead=world(m,flow.map(x=>x*42));
        const span=.5/(Math.tan(cam.frustum.fovy*.5)*max(.5,V.distance(cam.positionWC,anchor)));
        trail.draw(a,project(anchor),project(ahead),span);
      }

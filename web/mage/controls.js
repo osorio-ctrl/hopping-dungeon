@@ -61,10 +61,14 @@ export function controls(begin,doubleTap,urgent){
    const water=body.swimming&&!flying;
    panel.classList.toggle('swimming',!!water);panel.classList.toggle('soaring',flying);
    stick.classList.toggle('guarding',guard);sink.hidden=walking||(!water&&!flying&&!hanging);
-   const label=hanging?'Trepar':walking?'Despegar':urgent()?'Esquivar':flying?(moving?'Parar':'Avanzar'):water?'Subir':'Saltar';
-   const down=hanging?'Soltar':flying?'Aterrizar':'Bajar';
-   if(sink.lastElementChild.textContent!==down){sink.lastElementChild.textContent=down;sink.title=down+' (C)'}
-   if(jump.lastElementChild.textContent!==label){jump.title=label;jump.lastElementChild.textContent=label}
+   const label=hanging?'Trepar':walking?'Despegar':urgent()?'Esquivar':flying||water?'Subir':'Saltar';
+   const down=hanging?'Soltar':'Bajar';
+   if(sink.lastElementChild.textContent!==down)sink.lastElementChild.textContent=down;
+   const title=down+(flying?' (Q)':' (C)');
+   if(sink.title!==title)sink.title=title;
+   if(jump.lastElementChild.textContent!==label)jump.lastElementChild.textContent=label;
+   const upTitle=flying&&!walking?'Subir (E)':label;
+   if(jump.title!==upTitle)jump.title=upTitle;
    jump.disabled=!water&&!flying&&body.roll>0;
  }
  function read(){

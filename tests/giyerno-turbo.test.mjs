@@ -17,7 +17,7 @@ test('The last tail link stays articulated across banking turns',()=>{
 test('Strokes peak on acceleration, settle at speed and disappear at cruise, hover and landing',()=>{
  for(const hz of [15,30,60,120,240]){
    const a={lon:0,lat:0,altitude:160,floor:0,heading:0,pitch:0,beat:0,cloud:0,bank:0,speed:35,moving:true};
-   const tick=keys=>flightStep(a,1/hz,keys,()=>0);
+   const tick=keys=>flightStep(a,1/hz,{y:1,...keys},()=>0);
    tick({});assert.equal(a.rush,0);
    let peak=0;
    for(let i=0;i<hz*2;i++){tick({boost:true});peak=Math.max(peak,a.rush)}

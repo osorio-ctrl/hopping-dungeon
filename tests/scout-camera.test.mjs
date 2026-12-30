@@ -7,15 +7,15 @@ import {chase,orbitCamera} from '../web/mage/camera.js';
 
 const scout=()=>({lon:0,lat:0,altitude:14,floor:10,heading:0,pitch:0,beat:0,cloud:0,bank:0,speed:0,moving:false});
 const flat=()=>10;
-test('A hovering scout can yaw, pitch and flap without drifting or automatically engaging turbo',()=>{
+test('A hovering scout can turn and flap without drifting or automatically engaging turbo',()=>{
  const a=scout();
- for(let i=0;i<60;i++)flightStep(a,1/60,{x:.5,y:.4,boost:true},flat);
+ for(let i=0;i<60;i++)flightStep(a,1/60,{x:.5,boost:true},flat);
  assert.deepEqual([a.lon,a.lat,a.altitude,a.speed,a.cloud],[0,0,14,0,0]);
- assert.ok(a.pitch>.5&&a.heading>.8&&a.beat>10);
+ assert.ok(a.rig.pitch>.2&&a.heading>.8&&a.beat>10);
  assert.ok(a.rig.yaw<a.heading);
  const tick=keys=>flightStep(a,1/60,keys,flat);
  tick({toggle:true});
- for(let i=0;i<90;i++)tick({boost:true});
+ for(let i=0;i<90;i++)tick({y:1,rise:i<30,boost:true});
  assert.ok(a.lat>0&&a.speed>150&&a.cloud>.99&&a.altitude>20);
  tick({toggle:true});
  for(let i=0;i<80;i++)tick({});

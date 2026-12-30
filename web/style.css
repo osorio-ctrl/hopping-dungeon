@@ -3,6 +3,13 @@
 body{background:var(--ink);margin:0;color:#f0f9ff;overflow:hidden}
 canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab;outline:none;image-rendering:pixelated}
 canvas:active{cursor:grabbing}
+dialog.scoutStudio{width:min(1120px,96vw);height:min(780px,94dvh);padding:0;background:#0c1930;overflow:hidden;border:1px solid #557991}
+.scoutStudio[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.scoutStudio canvas{width:100%;height:100%;min-width:0;min-height:0;image-rendering:auto;background:radial-gradient(ellipse at 25% 123%,#e29760,transparent 49%),linear-gradient(#08122a,#254877 56%,#8396ab 80%,#dfb385)}
+.scoutBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 16px}
+.scoutBar b,.scoutBar output{margin-right:auto;letter-spacing:.08em;font-size:14px}
+.scoutBar :is(button,select){height:36px;min-width:36px;max-width:100%;background:#142942;border:1px solid #37607b;border-radius:5px;font:600 14px monospace;padding:0 10px;color:#e0f6ff;box-shadow:none}
+@media(max-width:560px){.scoutBar{padding:8px;gap:6px}.scoutBar b{display:none}.scoutBar :is(button,select,output){font-size:12px;padding:0 5px}.scoutBar select{flex:1;width:115px}}
 header,footer,.tools,.zoom{position:fixed;display:flex;align-items:center;gap:12px;user-select:none}
 header,footer{left:var(--pad);text-shadow:1px 2px 1px #040a1d}
 header,.tools{top:max(var(--pad),env(safe-area-inset-top))}

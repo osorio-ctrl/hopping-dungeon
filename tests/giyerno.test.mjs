@@ -51,7 +51,7 @@ test('shield moves with forearm and presents a front toward the threat',()=>{
 });
 test('flight samples obstacles at speed and turbo fades back to natural flight',()=>{
  const a={lat:0,lon:0,altitude:4,heading:0,pitch:0,bank:0,cloud:0,beat:0,speed:25,turbo:true};
- const input={x:0,y:0,rise:0,dive:0};
+ const input={x:0,y:1,rise:0,dive:0};
  const terrain=(_,lat)=>lat>.00015&&lat<.00019?43:0;
  for(let i=0;i<22;i++)flightStep(a,.08,input,terrain);
  assert.ok(a.altitude>=45&&a.speed>150&&a.cloud>.99);
