@@ -1,3 +1,4 @@
+import {brushingSource} from '../flora/contact.js';
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
 import {plants} from '../magic/surface.js';
 import {side,spacing} from '../weather/air.js';
@@ -28,12 +29,7 @@ ${groundSource}
 in vec3 grassInfo;
 uniform sampler2D grassNoise;
 uniform vec3 player;
-uniform vec4 herd0,herd1,herd2,herd3,herd4,herd5,herd6,herd7;
-vec2 brushing(vec3 root,vec4 track){
-  vec2 p=root.xy-track.xy;
-  float weight=max(0.,1.-dot(p,p)/max(.001,track.w*track.w));
-  return p*(weight*weight*3.8/max(.15,track.w))*max(0.,1.-abs(root.z-track.z)*.46);
-}
+${brushingSource}
 uniform vec3 viewPos;
 uniform float seconds;
 uniform float visibility;
@@ -75,15 +71,8 @@ void main(){
   float wind=(clamp(a*b+.365,0.,1.)-.5)*1.3;
   float sway=sin(t*.7+seed*6.283185)*.12;
 
-  float push=.85*(1.-smoothstep(0.,1.25,distanceXZ))*
-    (1.-smoothstep(.5,1.5,abs(grassRoot.z-player.z)));
-  vec2 bend=flow/max(14.,length(flow))*(.48+.65*wind)+push*offset/max(distanceXZ,.001);
-  if(distanceXZ<40.&&herd0.w>0.){
-    vec3 blade=vec3(grassRoot.xy-player.xy,grassRoot.z);
-    vec2 pressure=brushing(blade,herd0)+brushing(blade,herd1)+brushing(blade,herd2)+brushing(blade,herd3)
-       +brushing(blade,herd4)+brushing(blade,herd5)+brushing(blade,herd6)+brushing(blade,herd7);
-    bend+=pressure*vec2(1.,-1.)/max(1.,length(pressure));
-  }
+  vec2 bend=flow/max(14.,length(flow))*(.48+.65*wind);
+  if(distanceXZ<(herd0.w>0.?40.:1.35))bend+=brushPressure(vec3(grassRoot.xy-player.xy,grassRoot.z+traceGround.x+.2))*vec2(1.,-1.);
   float soaked=0.;
   if(pool.z>0.&&distanceXZ<70.){
     vec2 local=(grassRoot.xy-player.xy+pool.xy)*pool.z;
@@ -104,7 +93,7 @@ void main(){
   // independently of the wind, which still bends the complete block.
   float heightPatch=textureLod(grassNoise,root*.19,0.).r;
   size.y*=grassInfo.y>.5?1.:mix(.49,1.03,smoothstep(.2,.76,heightPatch+.28*(r-.5)));
-  size.x*=(1.-y*(abs(wind)*.18+push*.22))*(variant==1.?.85:1.);
+  size.x*=(1.-y*(abs(wind)*.18+compression*.22))*(variant==1.?.85:1.);
   float ang=floor(seed*4.)*.392699;
   mat2 turn=mat2(cos(ang),sin(ang),-sin(ang),cos(ang));
   vec2 lateral=turn*(corner.xy*size.x*mix(1.1,1.66,farScale)+vec2(sway*size.y*flex,0.));

@@ -97,7 +97,6 @@ export function toolbelt(host=document.body){
    if(!dy||e.timeStamp-prevWheel<125)return;
    prevWheel=e.timeStamp;until=performance.now()+560;select(index+Math.sign(dy),true);
  }
- bar.addEventListener('wheel',wheel,{passive:false});
  bar.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();e.stopPropagation();select(index+(e.key==='ArrowLeft'?-1:1));rail.children[index].focus()}};
  function show(active,x,y){
    if(bar.hidden===active){bar.hidden=!active;if(active)reveal()}

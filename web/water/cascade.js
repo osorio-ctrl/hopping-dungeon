@@ -1,6 +1,5 @@
 import {meshStream} from './isosurface.js';
 import {optics} from './coast.js';
-import {aperture} from '../mage/visibility.js';
 // Perspective version of ink/render.js. Two sphere passes accumulate
 // optical thickness and the nearest fluid depth independently. RGBA8
 // works on WebGL 2 without EXT_color_buffer_float.
@@ -51,8 +50,7 @@ void main(){
  }
  out_FragColor=packZ(z+sum/max(.001,weights));
 }`;
-export const compose=depthSource=>codec+aperture+optics+depthSource+`
-uniform vec4 deckWindow;
+export const compose=depthSource=>codec+optics+depthSource+`
 uniform sampler2D colorTexture,depthTexture,frontMap,thicknessMap;
 uniform vec2 texelSize;
 uniform float seconds,pixels;
@@ -68,7 +66,6 @@ void main(){
  float d=fluid.r;
  if(d<.002){out_FragColor=sceneColor;return;}
  float z=unpackZ(texture(frontMap,uv));
- if(betweenMageAndEye(vec3(0.,0.,-z),deckWindow)){out_FragColor=sceneColor;return;}
  float depth=readSceneDepth(depthTexture,uv);
  vec4 eye=sceneEye(uv,depth);
  if(z>99000.||(depth>0.&&depth<1.&&-eye.z/eye.w+1.5<z)){out_FragColor=sceneColor;return;}

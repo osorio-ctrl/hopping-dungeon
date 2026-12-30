@@ -1,6 +1,5 @@
 import {shadeUniforms,shadeSource} from './mage/shadows.js';
 import {volumeSource} from './magic/interior.js';
-import {aperture} from './mage/visibility.js';
 import {uniforms,groundColor,fireSource} from './magic/surface.js';
 import {wallSource} from './rocks/walls.js';
 import {mineralSource} from './rocks/stone.js';
@@ -33,7 +32,6 @@ export function appearance(C,scene,atlas,data,rocks=false,walls=false){
       airMap:C.Material.DefaultImageId,localMap:C.Material.DefaultImageId,
       coastFluid:C.Material.DefaultImageId,joinGrid:C.Material.DefaultImageId,atlas:C.Material.DefaultImageId,tuftAtlas:C.Material.DefaultImageId,sunWorld:new C.Cartesian3(1,0,0),meadows:1.0,grassTime:0.0,detailPhase:new C.Cartesian3(),coastStrength:0.,coastMap:C.Material.DefaultImageId,
       coastOffset:new C.Cartesian2(),coastEast:new C.Cartesian3(),coastNorth:new C.Cartesian3(),...seaUniforms(C)},source:`
-${aperture}
 ${volumeSource}
 ${fireSource}
 ${scene.context._gl.getParameter(scene.context._gl.MAX_TEXTURE_IMAGE_UNITS)<18?'#define HD_COMPACT_SEA':''}
@@ -51,16 +49,6 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   // Reject the underside before computing terrain normals or fetching maps.
   if(submerged>.001&&inputData.height<.2)discard;
   vec3 eye=inputData.positionToEyeEC;
-  if(mageWindow.z>0.&&eye.z<mageWindow.w&&(mageFloor.y<0.||gl_FragCoord.y>mageFloor.x)){
-    // Keep the round cutaway for foreground obstacles. At the actor's
-    // depth, narrow it to the body so a step beside her cannot reveal sky.
-    vec4 opening=mageWindow;
-    if(mageFloor.y>=0.){
-      float width=mix(.34,1.,smoothstep(1.25,4.,mageWindow.w-eye.z));
-      opening.x=gl_FragCoord.x+(mageWindow.x-gl_FragCoord.x)/width;
-    }
-    if(betweenMageAndEye(-eye,opening))discard;
-  }
   float dist=length(eye);
   vec3 world=(czm_inverseView * vec4(-eye,1.)).xyz;
   vec3 up=hdUp(world);

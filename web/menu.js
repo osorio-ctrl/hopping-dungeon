@@ -2,7 +2,7 @@
 export function gameMenu(pause){
   const $=id=>document.getElementById(id),panel=$('gameMenu'),toggle=$('menuButton');
   for(const [host,items] of [
-    ['menuTitle',['header','#inventory']],
+    ['menuTitle',['header']],
     ['worldTools',['#weather','#cloud','#meadow','#grid','#spin','#help']],
     ['cameraTools',['#freeCamera','#tilt','#plus','#minus']],
     ['mapTools',['.travel','#stats']],

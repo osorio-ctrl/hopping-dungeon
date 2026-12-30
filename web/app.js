@@ -140,10 +140,7 @@ async function boot(){
   window.addEventListener('pagehide',field.save);
   const heights=heightSampler(C,globe);
   const character=mage(C,scene,query,widget,lakes.contains);
-  const cast=actors(C,scene,p=>{
-    const h=surfaceHeight(C,globe,p,false);
-    return Number.isFinite(h)?h+field.delta({lon:p.longitude/rad,lat:p.latitude/rad}):h;
-  },lakes.contains,true);
+  const cast=actors(C,scene,lakes.contains);
   const scree=rubble(C,scene,lakes.contains,field,ground);
   scree?.ready.catch(failure);
   const state={travel:0,lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
@@ -258,12 +255,19 @@ async function boot(){
   }
   function stepHeight(x,y){
     const z=ground(x,y),cut=passage(field.cuts,{lon:x,lat:y},z,state.walkZ,.3);
-    return cut?.height??scree?.top(x,y,z)??z;
+    return cut?.height??flora.top(x,y,scree?.top(x,y,z)??z);
+  }
+  function deckStep(lon,lat){
+    const q=state.deck,dy=(lat-state.lat)*111195;
+    const dx=wrap(lon-state.lon)*111195*Math.cos(state.lat*rad);
+    const h=boss.streets?.sample(q.x+dx,q.z-dy,q.y,.03)?.height;
+    return state.walkZ+(Number.isFinite(h)&&Math.abs(h-q.y)<=.8?h-q.y:0);
   }
   function support(lon,lat){
     const pond=terrainState.simulation.water.at({lon,lat});
     if(pond&&(pond.depth>.75||pond.ice>.04))return {height:pond.level,water:pond.ice<.04};
     const height=stepHeight(lon,lat);
+    if(flora.blocked({lon,lat,z:height+state.body.lift},state))return {height:Infinity};
     const water=(height<.2||lakes.contains(lon,lat))&&!(field.cell({lon,lat}).heat<-.1);
     const cut=field.cuts.length?passage(field.cuts,{lon,lat},ground(lon,lat),state.walkZ,.3):null;
     return {height,water,ceiling:cut?.ceiling};
@@ -534,11 +538,11 @@ async function boot(){
     $('places').append(b);
   }
   canvas.oncontextmenu=e=>e.preventDefault();
-  canvas.addEventListener('wheel',e=>{
+  for(const target of [canvas,belt.bar])target.addEventListener('wheel',e=>{
     e.preventDefault();
     if(watching){recenter();return}
     if(state.scout)return;
-    if(inGame()&&!e.ctrlKey&&!e.shiftKey){belt.wheel(e);return}
+    if(inGame()&&e.shiftKey){belt.wheel(e);return}
     const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
     if(state.free)flight.dolly(-delta);else zoom(goal+delta);
   },{passive:false});
@@ -780,7 +784,7 @@ async function boot(){
     camera.frustum.near=range<3000?.10:1;
     if(!state.scout&&!state.free&&!state.deck){
       const pond=terrainState.simulation.water.at(state);
-      const supportHeight=state.map?floor:pond&&(pond.depth>.75||pond.ice>.04)?pond.level:passage(field.cuts,state,surface,state.walkZ,.3)?.height??scree?.top(lon,lat,surface)??surface;
+      const supportHeight=state.map?floor:pond&&(pond.depth>.75||pond.ice>.04)?pond.level:passage(field.cuts,state,surface,state.walkZ,.3)?.height??flora.top(lon,lat,scree?.top(lon,lat,surface)??surface);
       if(!state.map){
         if(diveStart&&state.body.swimming&&readyAt(lon,lat,range,t)){
           state.body.depth=Math.max(0,scene.waterDepth(state,lakes.contains(lon,lat))-6);
@@ -859,7 +863,7 @@ async function boot(){
         if(rock.z<1||lakeHere)scene.waterContact.move(rock,rock,(lakeHere?floor:0)-rock.z,rock.r);
       }
       grass.tick(observer,floor,t);
-      flora.tick(observer,floor,t,dome.info.shared.beam);
+      flora.tick(observer,floor,t,dome.info.shared.beam,boss.frozen?0:dt);
     }
     const animalsReady=ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],playing&&!first?state:null,
@@ -867,7 +871,7 @@ async function boot(){
     // Keep the player's floor if the scout or DEV camera evicts the local tile.
     const standing=state.walkZ??surface;
     equipment.beforePose();
-    const hasModel=character.tick(state,standing,moving,boss.frozen?0:dt,state.deck?()=>standing:stepHeight,state.air,field.cell(state).heat<-.1,fauna.actors);
+    const hasModel=character.tick(state,standing,moving,boss.frozen?0:dt,state.deck?deckStep:stepHeight,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
     pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo);
     wounds.tick(dt,observer,playing&&!first);
@@ -875,9 +879,8 @@ async function boot(){
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!state.tool?.first&&!character.debug?.swimming&&!eyeDepth);
     terrainState.render(observer,floor);
     battle.render(boss,observer,dt,dome.info.shared.solarDisk,fauna);
-    const count=cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
+    cast.tick(observer,floor,t,moving,left,hasModel||!!state.dead,observer!==state||!playing||!!state.dead,state.body.lift);
     if(frames++%3===0){
-      $('gems').value=String(count);
       $('range').value=range>1000?(range/1000).toLocaleString('es',{maximumFractionDigits:1})+' km':Math.round(range)+' m';
       $('elevation').textContent='COTA '+Math.round(observer!==state?floor:standing)+' m';
       $('site').textContent=lat.toFixed(4)+'°  '+lon.toFixed(4)+'°';

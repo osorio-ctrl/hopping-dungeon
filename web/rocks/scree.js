@@ -4,7 +4,6 @@ import {stoneBody,moveStone,rockFloor,shove} from './dynamics.js';
 import {offset} from '../magic/coordinates.js';
 import {meshBuffers,viewPlanes,visibleStones} from '../instances.js';
 import {shadeMap,shadeHeader,shadeSource} from '../mage/shadows.js';
-import {aperture} from '../mage/visibility.js';
 import {fireSource,lightUniforms} from '../magic/surface.js';
 import {bytes} from '../assets.js';
 import {surfaceHeight} from '../grass/horizon.js';
@@ -30,8 +29,7 @@ void main(){
   gl_Position=czm_projection*eye;
 }`;
 const fragmentShaderSource=`
-uniform vec4 mageWindow;
-${aperture}
+
 ${shadeHeader}
 ${shadeSource}
 in vec3 local;
@@ -46,7 +44,6 @@ uniform vec3 detailPhase;
 ${groundSource}
 ${mineralSource}
 void main(){
-  if(betweenMageAndEye(czm_viewRotation*rock,mageWindow))discard;
   vec3 up=czm_model[2].xyz;
   vec3 n=normalize(cross(dFdx(rock),dFdy(rock)));
   float px=max(length(dFdx(rock)),length(dFdy(rock)));
@@ -228,7 +225,7 @@ export function rubble(C,scene,inLake,field,ground){
           strideInBytes:32,offsetInBytes:(index-1)*16,instanceDivisor:1}))]});
       const command=new C.DrawCommand({vertexArray,shaderProgram:shader,renderState:state,pass:C.Pass.OPAQUE,
         primitiveType:C.PrimitiveType.TRIANGLES,count:mesh.length/3,instanceCount:0,
-        uniformMap:{...shadeMap(u),mageWindow:()=>u.mageWindow,...lightUniforms(u),spellMap:()=>u.spellMap,spellEye:()=>u.spellEye,spellEast:()=>u.spellEast,spellNorth:()=>u.spellNorth,
+        uniformMap:{...shadeMap(u),...lightUniforms(u),spellMap:()=>u.spellMap,spellEye:()=>u.spellEye,spellEast:()=>u.spellEast,spellNorth:()=>u.spellNorth,
           sunWorld:()=>u.sunWorld,detailPhase:()=>u.detailPhase}});
       return {mesh:full[index%full.length],command,instances,magic:new Float32Array(272*8),extra:0};
     });

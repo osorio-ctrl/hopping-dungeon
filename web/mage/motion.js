@@ -3,6 +3,8 @@ import {destination} from '../terrain/terrain-stream.js';
 
 export const playRange=120;
 const turns=[0,.55,-.55,1,-1,1.36,-1.36,Math.PI/2,-Math.PI/2];
+// Three 25 cm risers fit within the Errant's leg reach. A metre is a wall.
+const maxStep=.76;
 const gravity=15,launch=8,rollTime=.57;
 export function locomotion(){
   return {lift:0,vy:0,speed:0,direction:0,swimming:false,action:'Idle',
@@ -68,7 +70,7 @@ export function advance(body,place,input,dt,sample){
           // visible. Holding forward against a flat wall must stay stationary.
           const [x,y]=destination(place.lon,place.lat,dir,.56);
           const edge=sample(...destination(x,y,direction,.19));
-          if(!Number.isFinite(edge.height)||edge.height>floor.height+.39||
+          if(!Number.isFinite(edge.height)||edge.height>floor.height+maxStep||
              Math.max(edge.height,floor.height+body.lift)+2.32>edge.ceiling)continue;
         }
         const stride=d*(1-.35*Math.abs(angle));
@@ -76,11 +78,12 @@ export function advance(body,place,input,dt,sample){
         const next=sample(lon,lat),rise=next.height-floor.height;
         if(!Number.isFinite(rise)){if(!angle)break;continue}
         const head=Math.max(next.height,floor.height+body.lift)+2.32;
-        if(head>next.ceiling||rise>body.lift+Math.max(.39,stride*1.5))continue;
+        if(head>next.ceiling||rise>body.lift+(airborne?.08:maxStep))continue;
         place.lon=lon;place.lat=clamp(lat,-89.99999,89.99999);
         place.travel=dir-(body.roll?Math.PI:0);
         if(angle)body.side=Math.sign(angle)*side;
-        if(airborne||rise< -Math.max(.27,stride*1.65))body.lift=Math.max(0,body.lift-rise);
+        if(airborne||rise< -maxStep)body.lift=Math.max(0,body.lift-rise);
+        else if(!water&&!next.water)body.stepOffset=clamp((body.stepOffset||0)-rise,-.38,.43);
         floor=next;travelled+=stride;
         break;
       }
@@ -97,6 +100,7 @@ export function advance(body,place,input,dt,sample){
   body.grace=Math.max(0,body.grace-dt);
   body.speed=dt?travelled/dt:0;
   body.swimming=!!floor.water&&!body.lift;
+  body.stepOffset=body.lift||body.swimming?0:(body.stepOffset||0)*Math.exp(-dt*16);
   body.phase=null;
   body.rate=1;
   if(body.lift){

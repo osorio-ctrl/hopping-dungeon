@@ -1,5 +1,4 @@
 import {scarShader} from './scars.js';
-import {deckAperture} from '../mage/visibility.js';
 import {foamVolume} from '../water/aeration.js';
 import {openings,glazing} from './glazing.js';
 import {brickwork} from './brickwork.js';
@@ -112,7 +111,7 @@ export function landFragment(globe){
  ${optics}
  ${foamVolume}
  ${glazing}
- ${globe?'uniform vec3 roomEye;'+deckAperture+scarShader:''}
+ ${globe?'uniform vec3 roomEye;'+scarShader:''}
  ${brickwork}
  void main(){
    ${globe?'if(kind<30&&kind!=4&&kind!=5&&missingCity(chart))discard;':''}
@@ -195,9 +194,6 @@ export function landFragment(globe){
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
-   // Cars and water use whale coordinates, not the street's height datum.
-   // Leave vegetation to the same silhouette pass as furniture.
-   if(kind>=3&&kind!=6&&cutDeck(kind>=30?1e6:chart.y))discard;
    out_FragColor=vec4(col,opacity);`:`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);
    col=mix(col,vec3(.084,.274,.319),fog*.59);

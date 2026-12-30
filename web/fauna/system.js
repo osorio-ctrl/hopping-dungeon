@@ -14,6 +14,7 @@ import {surfaceHeight} from '../grass/horizon.js';
 const modes={graze:'herbívoro',mixed:'omnívoro',hunt:'carnívoro',plankton:'planctívoro'};
 export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact){
   const info={storage:'sesión',cells:0,population:0,models:0,submitted:0,errors:0};
+  const walker=scene.walker=new C.Cartesian4();
   const tracks=scene.herdTracks=Array.from({length:8},()=>new C.Cartesian4());
   const ledger=archive(info),view=renderer(C,scene,mobile,info);
   const active=new Map(),point=new C.Cartographic(),visual=new Map();
@@ -151,6 +152,11 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
   function tick(observer,floor,t,date,beam,player,first,dt=.016){
     utc=date;
     for(const v of tracks)v.w=0;
+    walker.w=0;
+    if(!player.dead&&!player.deck&&!player.map&&!player.free&&Number.isFinite(player.walkZ)){
+      const q=delta(observer,player);
+      C.Cartesian4.fromElements(q.dx,q.dy,player.walkZ+(player.body?.lift||0)+.44,1.32,walker);
+    }
     if(observer.range>740||!Number.isFinite(floor)){
       view.hide();actors=[];
       if(anchor){save();active.clear();cells=[];sequence++;anchor=waiting=null;visual.clear();}
@@ -233,14 +239,26 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
           return Math.max(-.077,Math.min(.077,(scree.top(r.lon,r.lat,ground.h)-v.g.h)/k));
         }:null;
       }
-      if(d<36&&v.g&&!v.g.water&&s.id==='walrus')near.push({v,d,s});
+      if(d<36&&v.g&&!v.g.water&&Math.abs(v.alt||0)<13)
+        near.push({v,d,z:v.g.h+(v.alt||0)+.28*Math.min(2,s.size),radius:Math.max(.42,s.size*.92)});
       if(d<38&&v.g?.water)scene.waterContact?.move(v,v,-v.alt,Math.max(.16,s.size*.36),'animal');
       render.push(v);
     }
+    for(const b of scree.bodies)if(b.moved&&b.sleep<=.45){
+      const d=distance(observer,b);
+      if(d<36)near.push({v:b,d,z:b.z+.4*b.r,radius:b.r+.36});
+    }
+    for(const b of flora.logs)if(b.still<=.65){
+      for(const f of [.15,.5,.85]){
+        const at=i=>b.a[i]+(b.b[i]-b.a[i])*f;
+        const v=shift(b,at(0),at(1)),d=distance(observer,v);
+        if(d<36)near.push({v,d,z:at(2),radius:b.r+.8});
+      }
+    }
     near.sort((a,b)=>a.d-b.d);
     for(let i=0;i<Math.min(near.length,tracks.length);i++){
-      const {v,d,s}=near[i],q=delta(observer,v);
-      C.Cartesian4.fromElements(q.dx,q.dy,v.g.h,Math.min(3.3,s.size*1.24)*Math.min(1,(36-d)/6),tracks[i]);
+      const {v,d,z,radius}=near[i],q=delta(observer,v);
+      C.Cartesian4.fromElements(q.dx,q.dy,z,Math.min(3.3,radius)*Math.min(1,(36-d)/6),tracks[i]);
     }
     if(journal.open&&t>nextList){describe(observer);nextList=t+1700;}
     const ready=view.tick(observer,floor,render,t,utc,beam,v=>v.g);

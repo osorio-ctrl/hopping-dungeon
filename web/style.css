@@ -28,14 +28,14 @@ dialog::backdrop{background:#0009}form{float:right}h2{margin-top:5px}b{color:var
 @media(max-width:360px){header svg{display:none}}
 [hidden]{display:none!important}
 #globe{position:fixed;inset:0}
-header,#stats,#inventory,.travel{position:fixed;background:#0b1630de;padding:11px 15px;border:1px solid #435572;border-radius:6px}
+header,#stats,.travel{position:fixed;background:#0b1630de;padding:11px 15px;border:1px solid #435572;border-radius:6px}
 #stats{bottom:var(--pad);left:var(--pad);pointer-events:none}
-#inventory{top:calc(var(--pad) + 74px);left:var(--pad);color:#ffd575;pointer-events:none}
+
 .travel{display:flex;align-items:center;gap:10px;bottom:var(--pad);left:50%;transform:translateX(-50%);padding:6px}
 .travel button{padding:0 13px;font-size:14px;color:#ffe699}
 #distance{width:min(25vw,300px);accent-color:#ffdc86;cursor:pointer}
 #message{background:#0b1630ed;padding:14px;border-radius:6px}
-.clean :is(#stats,#inventory,.travel){display:none}
+.clean :is(#stats,.travel){display:none}
 .cesium-widget-credits{font-size:9px;max-width:100%}
 @media(max-width:850px){
   #stats{bottom:calc(var(--pad) + 75px);padding:7px}
@@ -43,7 +43,7 @@ header,#stats,#inventory,.travel{position:fixed;background:#0b1630de;padding:11p
   .travel{bottom:22px;gap:6px}
   #distance{width:36vw}
   header{padding:8px}
-  #inventory{top:calc(var(--pad) + 58px);padding:6px 10px}
+
   strong{font-size:12px;letter-spacing:.5px}
 }
 @media(max-height:450px){.zoom{bottom:38px}#stats{bottom:35px}.travel{padding:3px;bottom:26px}#distance{width:18vw}}
@@ -88,7 +88,7 @@ header small,#stats small{font-size:12px}
   #climate{top:calc(var(--pad) + 108px);font-size:11px;padding:10px}
 }
 @media(max-width:370px){#climate{font-size:10px}#stamp{font-size:9px}#weather svg{display:none}}
-@media(max-height:520px){#climate{top:var(--pad);left:50%;transform:translateX(-50%);width:min(340px,62vw);font-size:10px}.weather-open .tools button:not(#help){display:none}.weather-open header{max-width:16vw;overflow:hidden}.weather-open #weather{left:var(--pad);top:100px}.weather-open #inventory{display:none}}
+@media(max-height:520px){#climate{top:var(--pad);left:50%;transform:translateX(-50%);width:min(340px,62vw);font-size:10px}.weather-open .tools button:not(#help){display:none}.weather-open header{max-width:16vw;overflow:hidden}.weather-open #weather{left:var(--pad);top:100px}.weather-open }
 #message a{color:var(--cyan)}
 #mageTools{position:fixed;left:var(--pad);top:calc(var(--pad) + 129px);display:flex;gap:6px}
 #inspect,#leaves,#action,#closeMage{height:39px;background:#10172cec;border:1px solid #776455;color:#ffe297;font:700 14px monospace;border-radius:5px;padding:0 10px;cursor:pointer}
@@ -120,13 +120,13 @@ header small,#stats small{font-size:12px}
 #skyPanel #target{width:100%}
 .clean #skyPanel{display:none}
 #restoreSky{position:fixed;right:16px;bottom:24px;opacity:.48;border-radius:50%;z-index:12}
-@media(max-width:650px){#skyPanel{bottom:12px;right:12px;max-height:48dvh;width:calc(100vw - 24px)}body:has(#skyPanel:not([hidden])) :is(.travel,.zoom,#stats,#mageTools,#inventory,#weather,header,.tools){display:none}}
+@media(max-width:650px){#skyPanel{bottom:12px;right:12px;max-height:48dvh;width:calc(100vw - 24px)}body:has(#skyPanel:not([hidden])) :is(.travel,.zoom,#stats,#mageTools,#weather,header,.tools){display:none}}
 @media(max-height:550px){#skyPanel{bottom:10px;right:10px;max-height:calc(100dvh - 20px)}}
 
 /* Detached camera. The stick and the canvas own separate touch pointers. */
 #freeCamera{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:52px;min-width:48px;font-size:12px}
 #freeCamera:disabled{opacity:.5}
-#flightControls,.flying :is(.travel,#stats,#inventory,#mageTools,.zoom button:not(#freeCamera)){display:none}
+#flightControls,.flying :is(.travel,#stats,#mageTools,.zoom button:not(#freeCamera)){display:none}
 .flying #flightControls{display:block}
 .flying .zoom{bottom:calc(var(--pad) + 182px)}
 .flying #weather{left:var(--pad)}
@@ -208,7 +208,7 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 @media(max-width:630px){#arcana{bottom:93px}#castbar button{padding:0 8px;font-size:11px}#castbar{gap:4px}#arcana:has(#codex:not([hidden])){bottom:14px}#codex{max-height:94dvh}body:has(#codex:not([hidden])) :is(.travel,.zoom,#stats){visibility:hidden}}
 @media(max-height:555px){#arcana{bottom:83px}#arcana:has(#codex:not([hidden])){bottom:6px}#codex{max-height:95dvh}}
 @media(max-width:850px){body:has(#throw:not([hidden])) #stats{display:none}body:has(#throw:not([hidden])) #arcana{left:calc(50% - 23px)}body:has(#throw:not([hidden])) #arcana:has(#codex:not([hidden])){left:50%}}
-@media(max-width:620px){.aiming :is(#mageTools,header,#inventory){display:none}.aiming #weather{top:var(--pad)}.aiming #climate{top:calc(var(--pad) + 50px)}}
+@media(max-width:620px){.aiming :is(#mageTools,header){display:none}.aiming #weather{top:var(--pad)}.aiming #climate{top:calc(var(--pad) + 50px)}}
 
 /* Near the mage, reserve each thumb its own pointer surface. */
 #movement{--base:max(91px,calc(71px + env(safe-area-inset-bottom)));--diam:clamp(94px,28vw,126px)}
@@ -296,8 +296,8 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 .in-menu :is(#menuButton,#arcana,#flightControls,#movement),body:has(:is(#codex,#skyPanel,#mageView):not([hidden])) #menuButton{display:none!important}
 #gameMenu{position:fixed;inset:0;background:#050c1e61;z-index:20;display:flex;justify-content:flex-end}
 #journal{width:min(100%,382px);height:100%;overflow:auto;overscroll-behavior:contain;padding:max(22px,env(safe-area-inset-top)) 22px max(24px,env(safe-area-inset-bottom));background:linear-gradient(150deg,#152338f7,#080f20fa 85%);border-left:1px solid #91c3d444;box-shadow:-8px 0 36px #030a183b}
-#journal :is(header,#stats,#inventory,#mageTools,.travel,#weather,#freeCamera){position:static;inset:auto;transform:none;min-width:0;margin:0;padding:0;pointer-events:auto}
-#journal :is(header,#stats,#inventory,.travel,#mageTools){background:none;border:0;display:flex;align-items:center}
+#journal :is(header,#stats,#mageTools,.travel,#weather,#freeCamera){position:static;inset:auto;transform:none;min-width:0;margin:0;padding:0;pointer-events:auto}
+#journal :is(header,#stats,.travel,#mageTools){background:none;border:0;display:flex;align-items:center}
 #menuTitle,.options,#journal #stats,#journal .travel,#journal #mageTools{display:flex;align-items:center;justify-content:space-between;gap:7px}
 #menuTitle{padding:4px 0 19px}
 #menuTitle strong{font-size:16px;letter-spacing:2px}

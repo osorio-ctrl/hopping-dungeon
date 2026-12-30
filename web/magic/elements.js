@@ -430,7 +430,7 @@ export function elements(field,floor,fast,lake,random=Math.random,solid=fast,sto
       trail(e,b);
       const q=geo(b),top=field.cuts?.length?solid(q.lon,q.lat):floor(q.lon,q.lat);
       const z=Math.max(tunnelFloor(q,top,b.z),water.at(q)?.level??-Infinity);
-      if(field.hitAnimal?.(q,b,dt)){
+      if(field.hitAnimal?.(q,b,dt)||field.hitWood?.(q,b)){
         if(!Number.isFinite(z)||b.z>z+b.radius+.35)b.airHit={...q,h:b.z,air:true};
         e.wall=null;impactBall(e,b,impact);return;
       }

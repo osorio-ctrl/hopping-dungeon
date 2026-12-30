@@ -36,6 +36,16 @@ function limb(m,world,i,target,pole,grip){
  link(i+2,i+1,palm,fore,size(cross(fore,grip))>.18?grip:normal);
  identity(m[i+3]);
 }
+// Give both free hands a balance target on the outside of the torso.
+// The same two-link solver as the tool grips keeps wrists attached.
+export function balanceArms(m,world,rise){
+ for(const i of [11,23]){
+   const side=i===11?-1:1;
+   const p=pos(world(i)),lead=side*rise;
+   const hand=add(p,[side*(.31-.095*rise),.018+.068*rise+.026*lead,.105+.115*lead]);
+   limb(m,world,i,hand,[side*.28,-1,-.53],up);
+ }
+}
 export function stance(m,tool,action,twist){
  if(!tool||(!tool.block&&tool.id==='none'))return;
  const x=tool.x||0,y=tool.y||0,force=tool.force||0;

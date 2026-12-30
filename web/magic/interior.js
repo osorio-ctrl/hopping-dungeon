@@ -1,7 +1,6 @@
 import {offset,point} from './field.js';
 import {spring} from './walls.js';
 import {shadeMap,shadeHeader,shadeSource} from '../mage/shadows.js';
-import {aperture} from '../mage/visibility.js';
 
 // One row per local stamp. Coordinates are relative to the spell field in
 // east/north metres with absolute altitude. A cut subtracts only its arch.
@@ -102,13 +101,12 @@ export function interiors(C,scene,u,field,height){
         }`,
       fragmentShaderSource:`
         in vec4 local;in vec3 eye;flat in float own;
-        uniform vec4 mageWindow;uniform sampler2D wallMap;uniform float wallCount,surfTime;
-        ${aperture}
+        uniform sampler2D wallMap;uniform float wallCount,surfTime;
 ${shadeHeader}
 ${shadeSource}
         ${volumeSource}
         void main(){
-          if(local.z>local.w+.07||betweenMageAndEye(eye,mageWindow))discard;
+          if(local.z>local.w+.07)discard;
           vec3 p=local.xyz,n=normalize(cross(dFdx(p),dFdy(p)));
           float grit=fract(sin(dot(floor(p*5.),vec3(17.7,21.3,3.6)))*349.7);
           float seam=step(.89,fract(p.z*2.+sin(p.x*.9+p.y)*.24));
@@ -120,7 +118,7 @@ ${shadeSource}
         }`});
     cmd=new C.DrawCommand({vertexArray,shaderProgram:shader,count:mesh.length/5,modelMatrix:frame,
       pass:C.Pass.OPAQUE,cull:false,renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true}),
-      uniformMap:{...shadeMap(u),mageWindow:()=>u.mageWindow,wallMap:()=>u.wallMap,wallCount:()=>u.wallCount,surfTime:()=>u.surfTime}});
+      uniformMap:{...shadeMap(u),wallMap:()=>u.wallMap,wallCount:()=>u.wallCount,surfTime:()=>u.surfTime}});
   }
   scene.primitives.add({update(f){if(cmd&&u.wallCount&&f.passes.render)f.commandList.push(cmd)},
     isDestroyed:()=>false,destroy(){off();cmd?.vertexArray.destroy();shader?.destroy()}});

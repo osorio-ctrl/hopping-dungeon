@@ -1,3 +1,6 @@
+import {brushMap} from './contact.js';
+import {felling} from './felling.js';
+import {rockFloor} from '../rocks/dynamics.js';
 import {harvestLog,splinters} from '../combat/harvest.js';
 import {meshBuffers,viewPlanes} from '../instances.js';
 import {foliageStencil} from '../mage/visibility.js';
@@ -33,7 +36,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
     attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4}});
   const renderState=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
-  const uniformMap={...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
+  const uniformMap={...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
     visibility:()=>visibility,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
   function batch(vertices,count){
@@ -52,7 +55,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     const area=([,,,w,d,h])=>w*d+h*(w+d);
     const blocks=vertices.blocks;
     const lobes=blocks.slice().sort((a,b)=>area(b)-area(a));
-    return {draw,instances,blocks,crown:lobes.slice(0,16),tuft:lobes.slice(0,3)};
+    return {draw,instances,blocks,vertices,crown:lobes.slice(0,16),tuft:lobes.slice(0,3)};
   }
   function release(key){
     batches.get(key).draw.vertexArray.destroy();
@@ -74,6 +77,10 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     b.draw.instanceCount=n/8;
   }
   let current,pending,revision=0,terrainRevision=-1,dirtyRoots=false;
+  const wood=felling(C,scene,mobile,batch,(lon,lat)=>{
+    const q={lon,lat};
+    return rockFloor(field,q,height(lon,lat)+field.delta(q));
+  });
   const trunks=[],plants=[],cuts=harvestLog('flora');
   // Index the same roots used for harvest and camera occlusion. A root is
   // registered in all bins overlapped by its full collision radius.
@@ -94,20 +101,36 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     for(const key of keys)for(const a of bins.get(key)||[])found.add(a);
     return found;
   }
-  function strike(q,r,damage=false,near){
+  function strike(q,r,damage=false,near,velocity){
     if(!enabled||!current)return;
+    if(wood.logs.length){
+      const log=wood.hit(q,r,damage,velocity);
+      if(log)return log;
+    }
     for(const a of near??nearbyPlants(q,r)){
       if(Math.abs(a.lat-q.lat)*111195>a.radius+r||a.batch.gone.has(a.i)||q.z<a.z-r||q.z>a.z+a.height+r||distance(a,q)>a.radius+r)continue;
       if(damage){
         const rest=cuts.cut(a.id,a.tree?1/Math.max(1,Math.ceil(a.radius*4))+.001:1);
         splinters(scene,q,true,rest?6:18);
         if(!rest){
+          if(a.tree)wood.fell(a,velocity);
           a.batch.gone.add(a.i);dirtyRoots=true;light.hide();
           const j=trunks.indexOf(a);if(j!==-1)trunks.splice(j,1);
         }
       }
       return a;
     }
+  }
+  field.hitWood=(q,b)=>!!strike({...q,z:b.z},Math.min(2.5,b.radius),true,undefined,[b.u,b.v,b.w]);
+  function blocked(q,player){
+    if(!enabled||!trunks.length)return false;
+    for(const a of nearbyPlants(q,.23)){
+      if(!a.tree||a.batch.gone.has(a.i)||a.batch.roots[a.i+6]>1.5||
+        q.z+2.32<a.z||q.z>a.z+a.height)continue;
+      const d=distance(a,q);
+      if(d<a.radius+.23&&d+.00001<distance(a,player))return true;
+    }
+    return false;
   }
   function refreshRoots(){
     if(current.rootsReady&&terrainRevision===field.revision)return;
@@ -123,7 +146,16 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         const x=roots[i],y=roots[i+1];
         if(Math.abs(x)>175||Math.abs(y)>175)continue;
         const q=pointAt(center,x,y),h=current.floor+roots[i+2]+.015;
-        if((b.ids?.[i/8]&&cuts.remaining(b.ids[i/8])===0)||uprooted(field,q,h)){gone.add(i);continue;}
+        const id=b.ids?.[i/8];
+        if(id&&cuts.remaining(id)===0){gone.add(i);continue;}
+        if(uprooted(field,q,h)){
+          if(tree&&id&&Math.hypot(x,y)<85){
+            const size=roots[i+3];
+            cuts.cut(id,1);
+            wood.fell({...q,z:h,height:size,radius:clamp(size*.044,.08,1.8),batch:b,i});
+          }
+          gone.add(i);continue;
+        }
         if(key>=0&&Math.hypot(x,y)<100){
           const size=roots[i+3],a={...q,z:h+field.delta(q),height:size,tree,
             radius:tree?clamp(size*.044,.08,1.8):clamp(size*.29,.14,.65),id:b.ids[i/8],batch:b,i};
@@ -231,6 +263,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       for(const [key,rec] of prepared){
         if(rec.fresh){batches.set(key,rec.fresh);rec.fresh=null}
         const b=batches.get(key);b.ids=rec.ids;
+        b.detailed=key%20<10;
         b.roots=rec.roots;b.packed=rec.packed;
         b.draw.modelMatrix=plan.frame;
         b.draw.boundingVolume=plan.bounds;
@@ -243,7 +276,8 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   }
   // Reproject after new terrain tiles settle, even if the camera hasn't moved.
   const off=globe.tileLoadProgressEvent.addEventListener(()=>revision++);
-  function tick(observer,floor,ms,beam){
+  function tick(observer,floor,ms,beam,dt){
+    wood.tick(observer,dt,field.revision);
     const {lon,lat,range}=observer;
     seconds=ms*.001;
     enabled=false;
@@ -304,6 +338,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       info.submitted=0;
       if(!enabled)return;
       // Wind is animated in the shader. Reuse uploaded roots for a stationary camera.
+      wood.draw(state);
       const changed=view.update(current.frame,state.cullingVolume.planes);
       for(const b of batches.values()){
         if(changed||dirtyRoots)compact(b);
@@ -314,7 +349,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       }
       dirtyRoots=false;
     },
-    destroy(){destroyed=true;off();light.destroy();woods.destroy();for(const key of batches.keys())release(key);shader.destroy();}
+    destroy(){destroyed=true;off();wood.destroy();light.destroy();woods.destroy();for(const key of batches.keys())release(key);shader.destroy();}
   });
-  return {ready,tick,info,trunks,strike,candidates:nearbyPlants,lighting:light.uniforms,get lookup(){return lookup;}};
+  return {ready,tick,info,trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:nearbyPlants,lighting:light.uniforms,get lookup(){return lookup;}};
 }

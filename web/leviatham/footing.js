@@ -140,10 +140,9 @@ export function deckCamera(C,camera,boss,state,pitch){
  q.axes=M.multiply(enu,world,new M());
  q.rotate=(x,y,z)=>{const v=M.multiplyByPointAsVector(q.axes,new V(x,y,z),new V());return [v.x,v.y,v.z]};
  q.frame=M.multiplyByTranslation(world,new V(0,0,state.body.lift+.025),new M());
- // The camera can orbit through the shell of a room. Do not retract the
- // boom at every chair, doorway or ceiling: the visibility pass cuts them out.
+ // Respect the obstacle solver even when the room is narrower than the framing distance.
  const pivot=2.06+state.body.lift;
- const arm=max(range,2.48*camera.frustum.projectionMatrix[5]);
+ const arm=state.follow?range:max(range,2.48*camera.frustum.projectionMatrix[5]);
  const focus=M.multiplyByTranslation(world,new V(0,0,pivot),new M());
  q.focus=M.getTranslation(focus,q.focus||new V());
  q.cameraHeight=pivot+arm*sin(pitch);

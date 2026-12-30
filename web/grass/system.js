@@ -1,3 +1,4 @@
+import {brushMap} from '../flora/contact.js';
 import {corners as boxCorners} from '../blocks.js';
 import {offset} from '../magic/coordinates.js';
 import {shadeMap} from '../mage/shadows.js';
@@ -109,7 +110,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     material.uniforms.tuftAtlas=atlas;
     shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,attributeLocations:attributes});
     uniformMap={...shadeMap(material.uniforms),...plantUniforms(material.uniforms),airWind:()=>material.uniforms.airWind,airShift:()=>shift,localMap:()=>material.uniforms.localMap,
-      ...Object.fromEntries(Array.from({length:8},(_,i)=>['herd'+i,()=>scene.herdTracks[i]])),
+      ...brushMap(scene),
       grassNoise:()=>wind,pool:()=>pool,currentMap:()=>current||context.defaultTexture,player:()=>player,viewPos:()=>view,
       sunWorld:()=>material.uniforms.sunWorld,
       surfaceAtlas:()=>material._textures.atlas??context.defaultTexture,

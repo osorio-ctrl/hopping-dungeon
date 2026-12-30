@@ -1,7 +1,7 @@
 import {arsenal,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,seaMove,geo} from './battle.js';
 import {phenomena} from './phenomena.js';
 import {scarShader} from './scars.js';
-import {deckAperture,foliageStencil} from '../mage/visibility.js';
+import {foliageStencil} from '../mage/visibility.js';
 import {streetGlass} from './streets.js';
 import {glazing,surfaceLight} from './glazing.js';
 import {streetView,streetBlocks} from './streetView.js';
@@ -121,7 +121,6 @@ ${scarShader}
 flat in int deckLayer;
 uniform bool furniture;
 uniform float dissolve;
-${deckAperture}
 void main(){
  if(dissolve>0.){
    vec3 cell=floor(cityPoint/65.);
@@ -131,7 +130,6 @@ void main(){
    if(mask-dissolve<.048){out_FragColor=vec4(.14,.84,1.,1.);return;}
  }
  bool cityLayer=deckLayer==6||(deckLayer>=14&&deckLayer<=20);
- if(!furniture&&deckLayer<21&&cutDeck(cityLayer?deckHeight:1e6))discard;
  if(cityLayer&&missingCity(cityPoint))discard;
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
@@ -387,8 +385,6 @@ export function worldBoss(C,scene,water,env){
        });
        cmd=buffers(C,scene,model,{
          ...model.damage.mask.uniforms,
-         deckWindow:()=>scene.globe.material.uniforms.mageWindow,
-         deckFloor:()=>rider&&scene.globe.material.uniforms.mageFloor.y>=0?rider.y+.06:-1e5,
          combatGlow:()=>glow,dissolve:()=>active?.dissolve||0,mantle:()=>active?.id==='ram'?active.charge:0,whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
      }
      if(boss.wound)sheet.sync(boss.wound);

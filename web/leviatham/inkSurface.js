@@ -36,7 +36,7 @@ export function inkSurface(C,scene){
        axis:()=>C.Cartesian2.fromElements(j===1?texelSize.x:0,j===2?texelSize.y:0,axis)}}));
    }
    stage=scene.postProcessStages.add(new C.PostProcessStage({name:'LeviathamSPH',fragmentShader:lens,
-    uniforms:{deckWindow:()=>scene.globe.material.uniforms.mageWindow,frontMap:()=>targets[3].getColorTexture(0),thicknessMap:()=>targets[0].getColorTexture(0),
+    uniforms:{frontMap:()=>targets[3].getColorTexture(0),thicknessMap:()=>targets[0].getColorTexture(0),
       texelSize:()=>texelSize,pixels:()=>pixels,seconds:()=>seconds}}));
  }
  function resize(w,h){

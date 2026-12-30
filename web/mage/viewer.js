@@ -328,7 +328,7 @@ canvas.onpointermove=e=>{
  if(dist>0)return scale(distance()/dist);
  yaw+=(e.x-prev.x)*.009;pitch=lim(pitch+(e.y-prev.y)*.009,-1.45,1.45);dirty=true;
 };
-canvas.onwheel=e=>{if(belt&&!portrait&&!e.shiftKey)return belt.wheel(e);e.preventDefault();scale(Math.exp(-e.deltaY*.001));};
+for(const target of belt?[canvas,belt.bar]:[canvas])target.onwheel=e=>{if(belt&&!portrait&&e.shiftKey)return belt.wheel(e);e.preventDefault();scale(Math.exp(-e.deltaY*.001));};
 window.onblur=()=>belt?.cancel();
 window.onkeydown=e=>{
  if(e.key==='Escape'&&window.parent!==window)window.parent.postMessage({closeMage:true},'*');

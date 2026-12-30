@@ -1,0 +1,119 @@
+import {offset,point} from '../magic/coordinates.js';
+import {clamp} from '../world.js';
+
+// A severed trunk is a rigid segment with two equal endpoint masses.
+// Integrate locally in metres, never in degrees or Earth-centred coordinates.
+export function timber(root,angle,velocity=[],standing=true){
+  const r=root.radius,length=Math.max(2*r,root.height*.78);
+  const heading=Math.hypot(velocity[0],velocity[1])>.1?Math.atan2(velocity[1],velocity[0]):angle;
+  const x=Math.cos(heading),y=Math.sin(heading),z=root.z;
+  const a=[0,0,z],b=standing?[0,0,z+length]:[length*x,length*y,z];
+  const speed=clamp(.7+Math.hypot(velocity[0]||0,velocity[1]||0)*.085,1,3);
+  return {lon:root.lon,lat:root.lat,a,b,r,length,heading,angle,spin:0,roll:0,
+    va:[0,0,0],vb:[x*speed,y*speed,0],age:0,still:0,grounded:false,
+    mass:Math.PI*r*r*length*510,hp:Math.max(2,Math.ceil(r*5))};
+}
+
+export function nearestWood(log,q){
+  const [x,y]=offset(log,q),{a,b,length}=log;
+  const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2];
+  const f=clamp(((x-a[0])*u+(y-a[1])*v+((q.z??a[2])-a[2])*w)/(length*length),0,1);
+  const dx=x-a[0]-f*u,dy=y-a[1]-f*v,z=a[2]+f*w;
+  return {f,dx,dy,z,d:Math.hypot(dx,dy,(q.z??z)-z)};
+}
+export function kickWood(log,f,v){
+  const k=Math.min(.6,180/Math.max(1,log.mass));
+  for(let i=0;i<3;i++){
+    const a=clamp((v[i]||0)*k,-4,4);
+    log.va[i]+=(1-f)*a;log.vb[i]+=f*a;
+  }
+  log.still=0;
+}
+function constrain(a,b,length){
+  const d=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+  const t=.5*(1-length/Math.max(.00001,d));
+  for(let i=0;i<3;i++){
+    const correction=(b[i]-a[i])*t;
+    a[i]+=correction;b[i]-=correction;
+  }
+}
+export function advanceWood(log,dt,ground){
+  if(dt<=0||log.still>.65)return false;
+  const {a,b,va,vb,r,length}=log;
+  const n=Math.ceil(Math.min(dt,.1)*75),t=Math.min(dt,.1)/n;
+  let landed=false;
+  for(let j=0;j<n;j++){
+    log.age+=t;
+    const oldA=a.slice(),oldB=b.slice();
+    va[2]-=9.81*t;vb[2]-=9.81*t;
+    for(let i=0;i<3;i++){a[i]+=t*va[i];b[i]+=t*vb[i];}
+    constrain(a,b,length);
+    const horizontal=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const sideX=horizontal>.001?(a[1]-b[1])/horizontal:0;
+    const sideY=horizontal>.001?(b[0]-a[0])/horizontal:1;
+    // A vertical cut rests at the stump. Its side takes over as it tips.
+    const clearance=r*horizontal/length;
+    let contact=false,tip=false;
+    for(let i=0;i<=6;i++){
+      const f=i/6,h=1-f,x=h*a[0]+f*b[0],y=h*a[1]+f*b[1];
+      const bed=ground(x,y);
+      const depth=bed+clearance-(h*a[2]+f*b[2]);
+      if(!Number.isFinite(depth)||depth<0)continue;
+      const k=depth/(h*h+f*f);
+      a[2]+=k*h;b[2]+=k*f;
+      contact=true;
+      if(i>=3)tip=true;
+    }
+    constrain(a,b,length);
+    if(tip&&!log.grounded){log.grounded=true;landed=true;}
+    for(let i=0;i<3;i++){
+      const u=(a[i]-oldA[i])/t,v=(b[i]-oldB[i])/t;
+      va[i]=clamp(u,-45,45);vb[i]=clamp(v,-45,45);
+    }
+    if(contact){
+      if(!log.grounded){
+        va[0]*=.12;va[1]*=.12;
+      }else{
+        // Roll across the axis. Use samples on either side of the log to
+        // detect downhill acceleration on a stepped surface.
+        const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,d=Math.max(.55,r*1.3);
+        const slope=(ground(x-sideX*d,y-sideY*d)-ground(x+sideX*d,y+sideY*d))/(2*d);
+        const accel=Number.isFinite(slope)?6.54*clamp(slope,-1,1):0;
+        for(const v of [va,vb]){
+          const speed=sideX*v[0]+sideY*v[1];
+          const roll=speed+accel*t;
+          const damped=Math.sign(roll)*Math.max(0,Math.abs(roll)-.48*t)*Math.exp(-.35*t);
+          const slide=Math.exp(-4.7*t);
+          v[0]=(v[0]-speed*sideX)*slide+damped*sideX;
+          v[1]=(v[1]-speed*sideY)*slide+damped*sideY;
+          if(v[2]>0)v[2]*=.66;
+        }
+        log.spin=-.5*((va[0]+vb[0])*sideX+(va[1]+vb[1])*sideY)/r;
+      }
+    }
+    log.roll+=log.spin*t;
+    log.still=contact&&log.grounded&&Math.hypot(...va,...vb)<.12?log.still+t:0;
+  }
+  return landed;
+}
+
+// The original tree's local Z follows the trunk. Rotate the bark around
+// that axis without rotating the Earth or rebuilding any vertex buffers.
+export function trunkFrame(C,log,frame,out){
+  const V=C.Cartesian3,M=C.Matrix4,{a,b,heading,roll}=log;
+  const up=V.normalize(new V(b[0]-a[0],b[1]-a[1],b[2]-a[2]),new V());
+  const side=new V(-Math.sin(heading),Math.cos(heading),0);
+  const x=V.normalize(V.cross(side,up,new V()),new V()),y=V.cross(up,x,new V());
+  const rot=C.Matrix3.fromRotationZ(roll-heading);
+  const basis=new C.Matrix3(x.x,y.x,up.x,x.y,y.y,up.y,x.z,y.z,up.z);
+  C.Matrix3.multiply(basis,rot,rot);
+  M.fromRotationTranslation(rot,new V(...a),out);
+  return M.multiplyTransformation(frame,out,out);
+}
+
+export function sampleWood(log,ground){
+  return (x,y)=>{
+    const p=point(log,x,y);
+    return ground(p.lon,p.lat);
+  };
+}

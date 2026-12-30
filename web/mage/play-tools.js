@@ -108,7 +108,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      return true;
    }
    const q=geographic(p);
-   if(near?.plants?.length!==0&&flora.strike(q,r,sword,near?.plants))return true;
+   if((flora.logs.length||near?.plants?.length!==0)&&flora.strike(q,r,sword,near?.plants,velocity))return true;
    if(near?.rocks?.length!==0&&scree?.strike(q,r,sword,near?.rocks))return true;
    const floor=ground.collision?ground.collision(q,r):ground(q.lon,q.lat);
    if(Number.isFinite(floor)&&q.z<=floor+r){

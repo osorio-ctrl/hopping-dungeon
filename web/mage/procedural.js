@@ -1,5 +1,5 @@
 import {attention,tresses} from './attention.js';
-import {stance,hold} from './stance.js';
+import {stance,hold,balanceArms} from './stance.js';
 import {drape} from './drape.js';
 import {hairDynamics} from './hair.js';
 import {drawStaff,sampleAction,staffPhase} from './handling.js';
@@ -89,7 +89,8 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    }
    const t=body&&gait?stride:phase,w=t*2*Math.PI;
    phaseOfStep=w;
-   rig.sample(gait?'Idle':action,t);
+   const flight=body&&(action==='Jump'||action==='Fall');
+   rig.sample(gait||flight?'Idle':action,flight?0:t);
    if(gait){m[6][5]=1;m[6][13]=.15;}
    if(gait||action==='Idle'){
      const amplitude=gait?clamp(speed/2,.16,1)*(.43+.46*run):0;
@@ -129,14 +130,21 @@ export function pose(C,actor,rig,hair=hairDynamics()){
        twist(m[i+5],0,-.1-.61*run+.11*reach);
        twist(m[i+5],2,sign*.08);
      }
-   }else if(body&&(action==='Jump'||action==='Fall')){
+   }else if(flight){
      const rise=clamp((body.vy||0)/8,-1,1);
+     const tuck=1-rise*rise;
      m[1][13]=restHip;
-     twist(m[3],0,rise*.19);
+     twist(m[3],0,.065+.10*rise);
      for(const i of [7,19]){
-       twist(m[i],0,-.23*rise);twist(m[i+1],0,.28*Math.abs(rise));
-       twist(m[i+4],2,(i===7?1:-1)*(.32-.26*rise));
+       const lead=i===7?1:-1;
+       const bend=.34+.81*tuck+.12*lead;
+       for(let j=i;j<=i+2;j++)m[j].set([1,0,0,0,0,1,0,0,0,0,1,0]);
+       const thigh=-bend*.58-lead*(.16+.23*tuck);
+       twist(m[i],0,thigh);
+       twist(m[i+1],0,bend);
+       twist(m[i+2],0,.15*tuck-thigh-bend);
      }
+     balanceArms(m,world,rise);
    }
  }
  let prior,transition,changeTime=1;
@@ -162,7 +170,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      else staff=sampleAction(rig,m,action,phase,twist,body?.action==='Walk');
      if(gait)legs.forEach((i,j)=>m[i].set(gait[j]));
    }
-   const state=cast?'magic':action==='Charge'?'Charge':body?.action||action;
+   const state=cloth&&body&&(action==='Jump'||action==='Fall')?'air':cast?'magic':action==='Charge'?'Charge':body?.action||action;
    if(state!==prior){
      if(prior&&(cloth||cast||prior==='magic'||prior==='Charge'||state==='Charge')){
        transition=true;changeTime=0;
@@ -172,7 +180,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    }
    if(transition){
      changeTime+=dt;
-     const f=clamp(changeTime/.19,0,1);
+     const f=clamp(changeTime/(state==='air'?.115:.19),0,1);
      for(const i of [1,2,3,4,7,8,9,10,11,12,13,19,20,21,22,23,24,25]){
        blend(m[i],from[i],1-f*f*(3-2*f));
      }
@@ -260,14 +268,19 @@ export function pose(C,actor,rig,hair=hairDynamics()){
        y=.158+swing*(action==='Run'?.175:.085);
      }
      const heel=ground(x,z-.06),toe=ground(x,z+.17);
-     const bank=ground(x+.069,z)-ground(x-.069,z);
+     const left=ground(x-.069,z),right=ground(x+.069,z);
      const weight=clamp((.30-y)/.095,0,1);
-     contacts.push({i,x,y,z,dy:(.72*heel+.28*toe)*weight,weight,
-       pitch:clamp(-atan2(toe-heel,.23),-.65,.65),roll:clamp(atan2(bank,.138),-.55,.55)});
+     // A stair edge is a height discontinuity, never a slanted sole.
+     const top=Math.max(heel,toe,left,right),bottom=Math.min(heel,toe,left,right);
+     const ledge=top-bottom>.045;
+     const support=ledge&&top-bottom<.37?top:(left+right)*.5;
+     contacts.push({i,x,y,z,dy:support*weight,weight,
+       pitch:ledge?0:clamp(-atan2(toe-heel,.23),-.12,.12),
+       roll:ledge?0:clamp(atan2(right-left,.138),-.09,.09)});
    }
    const low=contacts.length?Math.max(-.145,Math.min(...contacts.map(q=>q.dy))):0;
    sink+=(low-sink)*(1-Math.exp(-dt*19));
-   if(grounded)m[1][13]+=sink;
+   if(grounded)m[1][13]+=sink+(body?.stepOffset||0)/scale;
    for(const q of contacts){
      const {i,x,y,z,weight,dy}=q;
      if(!weight)continue;

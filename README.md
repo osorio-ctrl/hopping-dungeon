@@ -4,7 +4,7 @@
 
 # Hopping Dungeon · Tierra 3D
 
-Elige un punto del planeta y acerca la cámara hasta ver al Errante corriendo por la ladera. Recoge cristales a pie, nada en lagos y mares o aléjate hasta ver la Tierra completa. Abre el menú con **Esc** en ordenador o **☰** en celular. Allí encontrarás los controles de cámara, los destinos, la hora, el clima y los créditos de Cesium.
+Elige un punto del planeta y acerca la cámara hasta ver al Errante corriendo por la ladera. Nada en lagos y mares o aléjate hasta ver la Tierra completa. Abre el menú con **Esc** en ordenador o **☰** en celular. Allí encontrarás los controles de cámara, los destinos, la hora, el clima y los créditos de Cesium.
 
 ## Bestiarios · Fauna marina y aves
 
@@ -143,7 +143,7 @@ La magia está desactivada. El Errante empieza con las manos libres. Los enlaces
 
 ### Herramientas
 
-Gira la rueda o desliza los iconos sobre los cuernos. Durante la selección, el mundo se ralentiza y pierde nitidez. La selección se confirma al dejar de girar la rueda durante 560 ms o al soltar el dedo. El arma activa aparece en dorado y el escudo equipado en turquesa. Los iconos desaparecen después de unos dos segundos. En **Errante 3D** también puedes ver el agarre y el recorrido de las armas con WebGL 2. Los impactos y la vista en primera persona se prueban en el mapa.
+Usa **Mayús + rueda** o desliza los iconos sobre los cuernos. Durante la selección, el mundo se ralentiza y pierde nitidez. La selección se confirma al dejar de girar la rueda durante 560 ms o al soltar el dedo. El arma activa aparece en dorado y el escudo equipado en turquesa. Los iconos desaparecen después de unos dos segundos. En **Errante 3D** también puedes ver el agarre y el recorrido de las armas con WebGL 2. Los impactos y la vista en primera persona se prueban en el mapa.
 
 | Tecla | Equipo | Cómo se usa |
 | --- | --- | --- |
@@ -190,7 +190,7 @@ En ordenador, mantén el botón izquierdo para dibujar cerca de la maga, incluso
 - **Regular el área**. Usa la rueda mientras mantienes el botón izquierdo o pulsa − y + con otro dedo. El radio va del 50 % al 200 %. El círculo marca la zona prevista. El viento y los obstáculos pueden desviar el proyectil.
 - **Lanzar o cancelar**. Suelta para lanzar. El botón derecho o × cancelan antes de la salida del proyectil y conservan el hechizo en órbita. Arrastra con el botón derecho para girar la cámara. Al terminar un símbolo puedes esperar la flecha y arrastrar directamente. Si sueltas sin arrastrar, la magia queda en órbita.
 - **Lanzar rápido**. Desliza en línea recta con una magia en órbita. Desliza a la derecha para lanzar hacia la derecha de la pantalla, o hacia abajo para lanzar hacia ti. La cámara y el zoom no modifican el alcance. Con la onda de agua, un deslizamiento lanza una bola y la puntería mantenida prepara un chorro.
-- **Explorar**. Gira la cámara con dos dedos o el botón derecho. **Caminar** recupera el control normal y conserva la magia. Puedes mirar hacia arriba desde tercera persona. Un círculo con borde degradado deja ver a la maga detrás del terreno y las rocas. Los árboles y las plantas conservan su tamaño y muestran en dorado la parte de su silueta que ocultan.
+- **Explorar**. Gira la cámara con dos dedos o el botón derecho. **Caminar** recupera el control normal y conserva la magia. Puedes mirar hacia arriba desde tercera persona. La cámara se acerca ante paredes y obstáculos y recupera la distancia al despejarse la vista. Los árboles y las plantas conservan su tamaño y muestran en dorado la parte de su silueta que ocultan.
 - **Perforar una pared**. Apunta al pie de una ladera empinada hasta que aparezca **Pared**. Lanza Tierra (V o tecla 3) para abrir una galería con suelo, paredes y techo. En una montaña gruesa, vuelve a disparar al fondo para prolongarla. Si hay poca roca encima, la abertura puede quedar a cielo abierto. Fuego (∧ o tecla 1) deja una quemadura localizada a la altura del impacto.
 
 El [reconocedor](web/magic/wizard/symbols.js), el [trazo](web/magic/wizard/trace.js) y el [simulador de fluidos](web/magic/wizard/fluid.js) proceden del APK de Ultimate Wizard facilitado por el autor. Se usan los 16 signos elementales y las 120 fusiones del juego 3D. Los dos signos secretos del duelo 2D quedan fuera de este grimorio.
@@ -273,7 +273,7 @@ Con el Errante, mantén **C** para bajar y **Espacio** para subir. Al soltar, fl
 
 ## Cámara en tercera persona
 
-La cámara sigue al Errante, compara el espacio disponible a ambos lados y ajusta la inclinación y la distancia ante desniveles, vegetación y edificios. Arrastra con el botón derecho o usa Q y E para cambiar de rumbo. Pulsa F para centrar la vista. Usa Mayús con la rueda o los botones de zoom para pasar del personaje al mapa. Los modos de observación de fauna se conservan por separado.
+La cámara sigue al Errante, compara el espacio disponible a ambos lados y ajusta la inclinación y la distancia ante desniveles, vegetación y edificios. Arrastra con el botón derecho o usa Q y E para cambiar de rumbo. Pulsa F para centrar la vista. Usa la rueda o los botones de zoom para pasar del personaje al mapa. Los modos de observación de fauna se conservan por separado.
 
 ## Cómo jugar
 
@@ -287,7 +287,6 @@ La cámara sigue al Errante, compara el espacio disponible a ambos lados y ajust
 | Elegir un punto | De lejos, toca el planeta para centrar la cámara. En modo Caminar, a 120 m o menos, toca el suelo para caminar |
 | Probar la vegetación | **Pasto** muestra u oculta las plantas y la cobertura lejana. **Giro** rota la cámara hasta que vuelvas a pulsarlo o gires a mano |
 | Girar e inclinar | Cerca del Errante usa el botón derecho, dos dedos o un dedo en modo Caminar. Desde lejos usa dos dedos o el botón derecho. También sirven Q/E y las flechas |
-| Recoger cristales | Pasa a menos de 3,5 m. El contador se conserva durante la sesión |
 | Nadar | El Errante nada automáticamente al entrar en un lago o en el mar. Mantén C para bajar o Espacio para subir. En móvil usa **Bajar** o **Subir**. Sobre el hielo camina |
 | Consultar el clima | **Clima** muestra viento, temperatura, humedad, presión, nubes, ascenso y turbulencia. Elige superficie, 700 o 300 hPa |
 | Ajustar la imagen | Cambia el tamaño del píxel entre 1× y 4× |
@@ -306,7 +305,7 @@ El relieve usa elevaciones geográficas a escala vertical 1:1. El motor conserva
 
 Toda la Tierra está disponible sin conexión. Montenvers, Aconcagua y Río de Janeiro tienen mosaicos adicionales incluidos. En otras zonas, el juego solicita los datos de mayor resolución a medida que avanzas. Si faltan datos utiliza el atlas ETOPO. La [guía de geografía y materiales](web/README.md) detalla la resolución y las fuentes.
 
-El Errante es una malla 3D animada. Los árboles y las plantas del herbario son mallas 3D. Las rocas, el hielo y los cristales usan sprites pixel art orientados hacia la cámara. Las rocas y plantas son decorativas. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
+El Errante es una malla 3D animada. Los árboles y las plantas del herbario son mallas 3D. Las rocas son vóxeles. Al cortar un árbol, el tronco cae y rueda según el terreno. El [prototipo de combate elemental](https://github.com/osorio-ctrl/hopping-dungeon/tree/feature/elemental-combat) se mantiene en su propia rama.
 
 ## Vegetación y agua
 

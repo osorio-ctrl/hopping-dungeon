@@ -1,3 +1,4 @@
+import {brushingSource} from './contact.js';
 import {optics} from './optics.js';
 import {plants} from '../magic/surface.js';
 import {side,spacing} from '../weather/air.js';
@@ -11,6 +12,8 @@ in vec4 spray;
 uniform sampler2D localMap;
 ${plants}
 uniform vec2 airShift;
+${brushingSource}
+uniform float baseAltitude;
 uniform vec3 focus;
 uniform vec3 eyeLocal;
 uniform vec3 sunWorld;
@@ -22,10 +25,11 @@ out vec3 woodPoint;
 out vec3 lightDir;
 void main(){
   float angle=traits.x,part=pigment.w;
-  bool dry=traits.z>.5,fallen=traits.z>1.5;
+  bool detached=traits.z>=4.;
+  bool dry=detached?traits.z>4.5:traits.z>.5,fallen=!detached&&traits.z>1.5;
   bool grove=traits.z<-.5;
   vec3 p=point;
-  vec4 traceGround=traceSpell(root.xy-focus.xy);
+  vec4 traceGround=detached?vec4(0.):traceSpell(root.xy-focus.xy);
   float size=root.w*visibility*(1.-smoothstep(.18,.77,traceGround.y));
   if(traceGround.x<-.09 || size<.01 || (dry && part>.5) || (part==2. && traits.y<.902)){
     gl_Position=vec4(2.,2.,2.,1.);
@@ -35,7 +39,7 @@ void main(){
   mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
   p.xy=turn*p.xy;
   float phase=angle*2.+seconds*1.83;
-  if(!fallen&&!grove){
+  if(!fallen&&!grove&&!detached){
     vec2 uv=.5+(root.xy-focus.xy+airShift)/${(side*spacing).toFixed(1)};
     vec2 wind=(textureLod(localMap,uv,0.).rg*255.-128.)/3.;
     vec2 direction=wind/max(1.,length(wind));
@@ -57,6 +61,17 @@ void main(){
   vec3 sun=sunWorld*mat3(czm_model);
   vec3 pos=root.xyz+p*size;pos.z+=traceGround.x;
   if(grove)pos.z=root.z+point.z*traits.w*visibility;
+  // Bend from the root on shrubs and at the touched leaves on trees.
+  // Skip the pressure calculation entirely outside the local interaction ring.
+  if(!grove&&!fallen&&!detached&&(size<2.5||part>.5)){
+    vec3 local=vec3(pos.xy-focus.xy,pos.z+baseAltitude);
+    if(dot(local.xy,local.xy)<(herd0.w>0.?1600.:2.)){
+      vec2 pressure=brushPressure(local);
+      float flex=smoothstep(.02,.54,p.z*size);
+      pos.xy+=pressure*flex*min(.37,.33*size);
+      pos.z-=dot(pressure,pressure)*flex*min(.18,.17*size);
+    }
+  }
   vec4 ec=czm_modelView*vec4(pos,1.);
   woodPoint=pos;
   lightDir=sun;
@@ -68,7 +83,7 @@ void main(){
   facet=vec3(sky,passLight,back*back*back*passLight);
   leafColor=pigment.rgb*traits.y;
   if(part==1.)leafColor*=mix(vec3(.76,.95,1.05),vec3(1.16,1.09,.83),sky);
-  if(spellFocus.z>.5)leafColor+=fireLight(pos.xy-focus.xy+spellFocus.xy)*(.29/(1.+abs(pos.z-root.z)*.36));
+  if(!detached&&spellFocus.z>.5)leafColor+=fireLight(pos.xy-focus.xy+spellFocus.xy)*(.29/(1.+abs(pos.z-root.z)*.36));
   if(dry)leafColor=mix(leafColor,vec3(.31,.26,.215),.35);
   gl_Position=czm_projection*ec;
 }`;

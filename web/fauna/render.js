@@ -2,7 +2,6 @@ import {cutGLSL,cutSheet,bindWildlife} from '../combat/skin.js';
 import {atlas,coatIndex,coatCount} from './coats.js';
 import {visibleGroups,wildlifeLimit,colonyLimit} from '../anywater/depth.js';
 import {reefModels} from '../anywater/bed.js';
-import {aperture} from '../mage/visibility.js';
 import {bytes} from '../assets.js';
 import {bones,decode,pose} from './rig.js';
 import {species,displaySize} from './species.js';
@@ -72,11 +71,9 @@ ${cutGLSL}
 in vec3 normal;
 in vec4 tone;
 in vec3 eyeSpace;
-uniform vec4 mageWindow;
-${aperture}
+
 void main(){
   if(woundRow>=0&&missingBlock(cuts,restCell,woundRow,ivec2(32)))discard;
-  if(betweenMageAndEye(eyeSpace,mageWindow))discard;
   float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
   if(mask>tone.x)discard;
   vec4 sampleColor=texture(coat,abs(st));
@@ -123,7 +120,7 @@ export function renderer(C,scene,mobile,info){
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,pass:C.Pass.OPAQUE,renderState:state,
       boundingVolume:new C.BoundingSphere(),cull:false,
       count:level.indices.length,primitiveType:C.PrimitiveType.TRIANGLES,
-      uniformMap:{cuts:()=>cuts.texture,mageWindow:()=>scene.globe.material.uniforms.mageWindow,coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
+      uniformMap:{cuts:()=>cuts.texture,coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
     return {packed,instances,draw,count:0};
   }
   function dispose(b){for(const l of b.levels)l.draw.vertexArray.destroy();b.coat.destroy();}

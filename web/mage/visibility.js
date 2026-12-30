@@ -1,14 +1,4 @@
-// Screen-space cutaway in drawing-buffer pixels. Dithering preserves opaque
-// depth writes at the feathered edge and works at every pixel-art resolution.
-export const aperture=`
-bool betweenMageAndEye(vec3 eyeSpace,vec4 aperture){
-  if(aperture.z<=0.||-eyeSpace.z>=aperture.w)return false;
-  float d=length(gl_FragCoord.xy-aperture.xy)/aperture.z;
-  if(d>=1.)return false;
-  float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
-  return threshold>=smoothstep(.64,1.,d);
-}`;
-
+// The lens and the foliage silhouette use the projected focus. No geometry is cut.
 export function placeWindow(C,scene,u,state,surface,visible){
   const cut=u.mageWindow;
   cut.z=0;
@@ -49,16 +39,6 @@ export function placeWindow(C,scene,u,state,surface,visible){
   u.mageFloor.x=feet?h-feet.y*h/canvas.clientHeight:0;
   u.mageFloor.y=scene.camera.positionCartographic.height-surface;
 }
-
-// Screen-space depth uses reciprocal clip W, independent of logarithmic Z.
-// Preserve the supporting surface unless the camera is looking up through it.
-export const deckAperture=aperture+`
-uniform vec4 deckWindow;
-uniform float deckFloor;
-bool cutDeck(float height){
-  return deckWindow.z>0.&&height>deckFloor&&
-    betweenMageAndEye(vec3(0.,0.,-1./gl_FragCoord.w),deckWindow);
-}`;
 
 // The foliage shaders already discard holes in their leaf and grass atlases.
 // Mark only surviving fragments that pass the scene depth test.
