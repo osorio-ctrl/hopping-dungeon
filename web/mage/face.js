@@ -92,6 +92,10 @@ export function paint(s,rgba=new Uint8Array(W*H*4)){
 export function gaze(state,actors,height,look){
  const tool=state.tool;
  if(tool?.id==='flute'&&!tool.perch&&!tool.block)return {x:0,y:-.1};
+ if(tool?.assist?.locked){
+   const [x,y,z]=tool.assist.point;
+   return {x:sin(look-Math.atan2(x,y)),y:Math.atan2(z-2.55,Math.hypot(x,y))};
+ }
  if(state.danger)return {x:-sin(state.danger.bearing-look)*1.6,y:.08};
  if(state.companion?.look)return state.companion.look;
  if(tool?.id==='bow')return {x:Number.isFinite(tool.yaw)?sin(look-tool.yaw):-(tool.x||0),y:tool.pitch??tool.y??0};

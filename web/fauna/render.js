@@ -206,12 +206,14 @@ export function renderer(C,scene,mobile,info){
       const waterLimit=(scene.boss?.tracking?112:mobile?76:98)+size*1.6;
       if(scene.diveDepth&&(!s.water&&height>g.h||length>waterLimit))continue;
       const facing=ex*dir.x+ey*dir.y+ez*dir.z;
-      if(!a.attack&&facing+size*1.55<length*cutoff)continue;
+      // Keep one focused skeleton live as it crosses the edge of the view.
+      const tracked=!!a.actor&&a.actor===scene.bowFocus;
+      if(!tracked&&!a.attack&&facing+size*1.55<length*cutoff)continue;
       const depthFade=scene.diveDepth?smooth((waterLimit-length)/24):1;
       const fade=smooth((max-d)/(max*.29))*depthFade*(a.fade??1);
       if(fade<=0)continue;
       M.multiplyByPoint(inverse,pos,pos);
-      list.push({a,s,model,x:pos.x,y:pos.y,z:pos.z,height,depth:g.h-height,length,fade,size,priority:length/(Math.min(size,4)+.75)*(t-a.lastSeen<125?.85:1)});
+      list.push({a,s,model,x:pos.x,y:pos.y,z:pos.z,height,depth:g.h-height,length,fade,size,priority:tracked?-1:length/(Math.min(size,4)+.75)*(t-a.lastSeen<125?.85:1)});
     }
     const work=[...queue].sort((a,b)=>a[1]-b[1]);
     for(const [id] of work){

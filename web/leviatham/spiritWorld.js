@@ -138,7 +138,7 @@ export function spiritWorld(C,scene,field){
      // Preserve AI and hit coordinates before culling the procedural pose.
      V.clone(place,bounds.center);
      bounds.radius=Math.max(a.size*(a.drops?3:1.45),a.resident?0:d*.065);
-     if(!a.attack&&frustum.computeVisibility(bounds)===C.Intersect.OUTSIDE)continue;
+     if(a!==scene.bowFocus&&!a.attack&&frustum.computeVisibility(bounds)===C.Intersect.OUTSIDE)continue;
      if(player?.deck&&a.resident&&d>Math.max(180,36*a.size))continue;
      sphere.radius=Math.max(sphere.radius,d+bounds.radius+100);
      M.multiplyByPoint(inverse,place,local);

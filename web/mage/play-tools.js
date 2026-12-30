@@ -123,6 +123,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  function move(e){
    if(panTouch&&e.pointerId===panTouch.id){
+     assist.manual();
      orbitBow(tool,e.clientX-panTouch.x,e.clientY-panTouch.y);
      panTouch.x=e.clientX;panTouch.y=e.clientY;return true;
    }
@@ -131,8 +132,9 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      // when the left button is released while the right is still held.
      if(e.button===0&&!(e.buttons&1))return release(e);
      const last=tool.cursor;
-     if(last&&(e.buttons&2||e.shiftKey)&&orbitBow(tool,e.clientX-last.x,e.clientY-last.y)){
-       track(e);return true;
+     if(last&&(e.buttons&2||e.shiftKey)&&tool.aim>0){
+       assist.manual();
+       if(orbitBow(tool,e.clientX-last.x,e.clientY-last.y)){track(e);return true}
      }
    }
    if(e.pointerType==='mouse'||tool.down&&e.pointerId===tool.pointer)track(e);
@@ -175,7 +177,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      tool.flip=.23;
    }
    tool.flip=max(0,(tool.flip||0)-dt);
-   if(tool.down&&tool.id==='bow'&&tool.held<.24)tool.aimBearing=state.bearing??state.travel??state.heading;
+   if(tool.down&&tool.id==='bow'&&!tool.tracking&&tool.held<.24)tool.aimBearing=state.bearing??state.travel??state.heading;
    belt.tick(dt);delay=max(0,delay-dt);
    if(!tool.aim)tool.orbitYaw=tool.orbitPitch=0;
    const stage=drawStage(tool);

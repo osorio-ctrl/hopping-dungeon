@@ -1,0 +1,57 @@
+import {clamp} from '../world.js';
+import {arrowSpeed,arrowDrag,arrowGravity,arrowRest} from './weapons.js';
+
+const {sin,cos,abs,hypot,atan2,exp,min,max}=Math;
+const wrap=x=>atan2(sin(x),cos(x));
+
+// A soft central zone filters the breathing and footfall motion of the
+// animated heart. Integrate angular velocity in radians, including at north.
+function steer(r,key,goal,dt,frequency,rate,accel,zone){
+ const velocity=key+'Rate';
+ let v=r[velocity]||0,angle=r[key];
+ for(let left=min(.1,dt);left>1e-8;left-=1/120){
+   const h=min(1/120,left),e=wrap(goal-angle);
+   const error=e*e*e/(e*e+zone*zone);
+   const stop=Math.sqrt(1.5*accel*abs(error));
+   const wanted=clamp(error*frequency*.5,-min(stop,rate),min(stop,rate));
+   v+=clamp((wanted-v)*(1-exp(-2*frequency*h)),-accel*h,accel*h);
+   angle+=v*h;
+ }
+ r[key]=angle;r[velocity]=v;
+}
+
+// Body faces the current target. The shoulder camera follows more slowly,
+// with a smaller vertical bandwidth and no roll or distance feedback.
+export function trackView(r,yaw,pitch,dt){
+ steer(r,'yaw',yaw,dt,13,1.56,6.5,.028);
+ steer(r,'pitch',pitch,dt,9,.62,3,.042);
+}
+export function followTarget(tool,state,row,dt){
+ const r=tool.tracking;
+ const [x,y,z]=row.point,d=hypot(x,y);
+ if(d<.24)return;
+ const yaw=atan2(x,y);
+ steer(r,'facing',yaw,dt,20,4.3,20,.006);
+ tool.aimBearing=r.facing;
+ const eye=state.deck?2.06:1.86-.59*(state.body?.immersionBlend||0);
+ const side=state.follow?.offset??0;
+ const parallax=clamp(atan2(side,d)-side/29,-.14,.14);
+ const pitch=clamp(atan2(eye-z,max(2.8,d))+.063,-.73,.69);
+ trackView(r,yaw-parallax,pitch,dt);
+ tool.orbitPitch=r.pitch-.084;
+}
+
+// Predict the intercept from the actual hand, with the same drag, speed and
+// gravity as the projectile. The arrow remains ballistic after release.
+export function intercept(grip,point,velocity,draw){
+ if(!velocity)return point;
+ const speed=arrowSpeed(draw);
+ let time=0,drop=0;
+ for(let i=0;i<5;i++){
+   const length=hypot(point[0]-grip[0]+velocity[0]*time,point[1]-grip[1]+velocity[1]*time,
+     point[2]-grip[2]+velocity[2]*time+drop);
+   time=clamp((Math.expm1(arrowDrag*length)/arrowDrag-arrowRest)/speed,0,1.65);
+   drop=.5*arrowGravity*time*time/(1+arrowDrag*length/3);
+ }
+ return point.map((v,i)=>v+velocity[i]*time);
+}

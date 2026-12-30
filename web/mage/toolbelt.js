@@ -50,6 +50,8 @@ export function toolbelt(host=document.body,onReturn=null){
  letter-spacing:1px;white-space:nowrap;text-shadow:0 2px 3px #000,0 0 6px #000}
  body:has(>.hd-sight:not([hidden])) #globe canvas{cursor:none}
  .hd-assist{position:fixed;pointer-events:none;z-index:8;width:12px;height:12px;transform:translate(-50%,-50%) rotate(45deg);border:1.5px solid;box-shadow:0 0 4px #10182e}
+ .hd-assist.locked{width:22px;height:22px;border-radius:50%;box-shadow:0 0 0 1px #10182ea0,inset 0 0 0 1px #10182e90}
+ .hd-assist.locked:after{content:'';position:absolute;inset:8px;background:currentColor;box-shadow:0 0 3px #182033}
  .hd-sight{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-50%);width:16px;height:16px;
  border:1px solid #fffc;border-radius:50%;box-shadow:0 0 3px #151515,inset 0 0 3px #151515}
  .hd-sight:after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#ffe3ab;width:3px;height:3px;border-radius:50%;box-shadow:0 1px 2px #000}

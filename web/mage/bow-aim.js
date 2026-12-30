@@ -1,5 +1,6 @@
 import {add,unit,forward,assistAxis,arrowSpeed,arrowDrag,arrowGravity,arrowRest} from './weapons.js';
 import {clamp} from '../world.js';
+import {intercept} from './bow-tracking.js';
 
 // DOM coordinates are CSS pixels in the viewport. Cesium expects CSS
 // pixels inside the canvas, even at non-native render resolutions.
@@ -26,7 +27,8 @@ export function cursorDepth(C,scene,pixel){
 const maxYaw=1.33,maxPitch=1.02;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const elevation=([x,y,z])=>Math.atan2(z,Math.hypot(x,y));
-const yawFrom=([x,y],bearing)=>wrap(Math.atan2(x,y)-bearing);
+const atanYaw=([x,y])=>Math.atan2(x,y);
+const yawFrom=(axis,bearing)=>wrap(atanYaw(axis)-bearing);
 export function bowReachable(vector,bearing){
  return Math.abs(yawFrom(vector,bearing))<=maxYaw&&Math.abs(elevation(vector))<=maxPitch;
 }
@@ -48,6 +50,7 @@ export function orbitBow(tool,dx,dy){
 export function bowView(tool,heading,tilt){
  const aim=tool?.aim||0;
  if(!aim)return {yaw:heading,pitch:tilt};
+ if(tool.tracking)return {yaw:tool.tracking.yaw,pitch:tilt*(1-aim)+aim*tool.tracking.pitch};
  const start=wrap((tool.aimBearing??heading)-heading);
  let arc=start+(tool.orbitYaw||0);
  if(aim>=1){
@@ -100,6 +103,14 @@ export function bowAxis(grip,target,draw,assist){
  let raw=blend===1?facing:constrain(trajectory(grip,target,draw),bearing,target.surface?maxYaw:1.05);
  if(blend>0&&blend<1)raw=unit(add(raw,add(facing,raw,-1),blend));
  if(assist){
+   if(assist.locked){
+     const point=intercept(grip,assist.point,assist.velocity,draw);
+     const axis=constrain(trajectory(grip,{point,surface:true},draw),bearing);
+     // Only the locked solution can leave the small cursor-assist cone.
+     // Preserve the forward limit while the hips are still turning.
+     const yaw=atanYaw(raw)+wrap(atanYaw(axis)-atanYaw(raw))*assist.weight;
+     return constrain(forward(yaw,elevation(raw)+(elevation(axis)-elevation(raw))*assist.weight),bearing);
+   }
    const toward=trajectory(grip,{point:assist.point,surface:true},draw);
    if(!Number.isFinite(bearing)||bowReachable(toward,bearing))raw=assistAxis(raw,toward,assist.weight,.29);
  }
