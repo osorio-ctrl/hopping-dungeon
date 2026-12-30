@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {build} from '../web/leviatham/geometry.js';
 import {loadDorsal} from '../web/leviatham/dorsal.js';
-import {passenger} from '../web/london/island.js';
+import {district,passenger} from '../web/london/island.js';
 import {landing,streetMap,streetFrame,strideOnDeck} from '../web/leviatham/footing.js';
 import {migratingSpine} from '../web/leviatham/motion.js';
 import {locomotion} from '../web/mage/motion.js';
 
-const model=build(await loadDorsal(path=>new Response(readFileSync('web/'+path)).body,true));
+const model=build(await loadDorsal(path=>new Response(readFileSync('web/'+path)).body,district));
 const map=streetMap(model),{sample,directory:d}=map,S=d.scale;
 function walk(x,z,a,b,y){
  const n=Math.ceil(Math.hypot(a-x,b-z)/.125);

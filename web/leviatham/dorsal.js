@@ -2,7 +2,6 @@
 import {random} from './body.js';
 import {relief} from './relief.js';
 import {grid} from './landscape.js';
-import {district} from '../london/island.js';
 import {boroughs} from './boroughs.js';
 import {fountain,thames} from './water.js';
 
@@ -101,7 +100,8 @@ function survey(land,london){
  };
 }
 
-export async function loadDorsal(read=download,walkable=false,terraced=walkable){
+export async function loadDorsal(read=download,buildCity=null,terraced=!!buildCity){
+ const custom=typeof buildCity==='function';
  const [land,london]=await Promise.all(charts.map((file,i)=>readChart(file,i===1,read)));
  const original=terraced?null:survey(land,london);
  const valley=terraced?relief(land.parts):null;
@@ -109,11 +109,11 @@ export async function loadDorsal(read=download,walkable=false,terraced=walkable)
    g.land.surface('Valle · terrazas y acantilados',6300,-1,valley.mesh,6060);
    for(const {name,x,reach,mesh} of land.parts)if(mesh.points[6]===4)g.land.surface(name,x,-1,mesh,reach);
    thames(g,london.parts.find(p=>p.name==='WATER').mesh);
-   const base=boroughs(g,london.parts,walkable,true);
-   const city=walkable?district(g,base,valley):base;
+   const base=boroughs(g,london.parts,custom,true);
+   const city=custom?buildCity(g,base,valley):base;
    const trees=valley.populate(g,land.roots);
    const {floor,meadow}=valley;
-   return {trees,city,floor,meadow,waterAt:valley.waterAt,source:walkable?'Londres voxel · TQ3280':'AccuCities TQ3280'};
+   return {trees,city,floor,meadow,waterAt:valley.waterAt,source:custom?'Londres voxel · TQ3280':'AccuCities TQ3280'};
  }
  return g=>{
    const chart=original?original(g):stepped(g);

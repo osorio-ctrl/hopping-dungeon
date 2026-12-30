@@ -1,10 +1,10 @@
-import {iron,stone,bone,oak,brass,red,ink,moss,road as previewRoad,plot} from './city.js';
+import {iron,stone,bone,oak,brass,red,ink,moss,plot} from './architecture.js';
 const shops=[
  ['HART & SONS','#183e3b','books'],['THE FOX','#6d2530','pub'],['BLOOM','#35564a','flowers'],
  ['BAKER & CO','#3b4858','cafe'],['PAPER MOON','#682535','books'],['CLARENDON','#284043','hotel'],
  ['ROSE TEA','#71462c','cafe'],['THE GALLERY','#2c3643','gallery']
 ];
-export function buildings({local,beam,sign,poster,rnd,stats,addresses,road=previewRoad,live=false,extra=[]}){
+export function buildings({local,beam,sign,poster,rnd,stats,addresses,road,live=false,extra=[],lots}){
  function terrace(x,s,id,show=false,lane=0){
    const [label,bg,kind]=show?['LYRIC THEATRE','#7d1e30','theatre']:shops[id%shops.length];
    const front=parseInt(bg.slice(1),16),clay=[0xa65236,0xbc8663,0xcfbda3,0x934638,0xb7603f,0xb5987e,0x86473e][id%7];
@@ -107,6 +107,7 @@ export function buildings({local,beam,sign,poster,rnd,stats,addresses,road=previ
            const a=-3.5+(j%3)*2.47,d=3.2+Math.floor(j/3)*3.69;
            b(a,.475,d,.715,.95,.711,stone,3);
            if(kind==='gallery')b(a,1.278,d,.449,.641,.449,brass,0,true,.7,.35);
+           else if(live)vase(a,.95,d,j);
            else for(let k=0;k<7;k++)b(a+rnd()*.45-.2,1.112+rnd()*.28,d+rnd()*.47-.24,.16,.41,.13,k%2?moss:red);
          }
          panel(-1.25,1.91,8.811,1.7,2.21,poster);
@@ -326,6 +327,10 @@ export function buildings({local,beam,sign,poster,rnd,stats,addresses,road=previ
    b(-3.65,roof+3.102,4,1.132,1.151,.861,clay,1,false);
    b(-3.65,roof+3.689,4,1.246,.124,.951,stone,0,false);
    for(let i=0;i<3;i++)b(-3.952+i*.309,roof+3.999,4,.215,.55,.211,oak,0,false);
+ }
+ if(lots){
+   for(const {x,s,id,show,lane} of lots)terrace(x,s,id,show,lane);
+   return;
  }
  for(const [x,s,id,lane] of extra)terrace(x,s,id,false,lane);
  for(let i=0;i<36;i++)for(const s of [-1,1]){
