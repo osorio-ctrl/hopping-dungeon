@@ -162,6 +162,10 @@ export function landFragment(globe){
      vec3 face=cross(dFdx(chart),dFdy(chart));
      vec3 N=face*inversesqrt(max(dot(face,face),1e-18));
      if(dot(V,N)<0.)N=-N;
+     ${globe?`
+     // The near meadow, voxel cliffs and every London facade share one
+     // cutaway. Leave horizontal ground at/below the rider's feet intact.
+     if(roomEye.x>0.&&(chart.y>roomEye.y+.08||abs(N.y)<.55)&&hdForeground(mageWindow))discard;`:''}
      if(kind==3){
      vec3 weight=pow(abs(N),vec3(4.));
      weight/=dot(weight,vec3(1.));
@@ -238,8 +242,8 @@ export function landFragment(globe){
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
-   if((kind==3||kind==8||kind==9)&&roomEye.x>0.&&chart.y>roomEye.y+.08&&hdForeground(mageWindow))discard;
-   if(treeBatch?(forestDeck&&hdForeground(mageWindow)):((kind<4||kind==6||kind==8||kind==9||kind==33)&&hdBlocker(mageWindow,false)))discard;
+   if(kind==33&&roomEye.x>0.&&hdForeground(mageWindow))discard;
+   if((kind<3||kind==6)&&hdBlocker(mageWindow,treeBatch&&forestDeck))discard;
    if(kind<30)col*=groundShadow(deckFromEye);
    out_FragColor=vec4(col,opacity);`:`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);

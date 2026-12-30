@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {advance,locomotion} from '../web/mage/motion.js';
 import {offset,point} from '../web/magic/coordinates.js';
-import {apertureRadius,placeWindow,coverBounds} from '../web/mage/visibility.js';
+import {apertureRadius,placeWindow,lensDepth} from '../web/mage/visibility.js';
 import {plantReef} from '../web/anywater/kelp.js';
 
 const origin={lon:86.925,lat:27.9879};
@@ -46,7 +46,8 @@ test('no automatic takeoff into roofs, water, missing tiles, narrow ledges or pr
 });
 test('the opening uses the short drawing-buffer dimension and is off in free flight or underwater',()=>{
   assert.equal(apertureRadius(640,360),apertureRadius(360,640));
-  assert.equal(apertureRadius(1000,800),368);
+  assert.equal(apertureRadius(1000,800),400);
+  assert.equal(apertureRadius(1000,800,true),432);
   const u={mageWindow:{z:12}};
   placeWindow(null,null,u,{free:true},1,true);
   assert.equal(u.mageWindow.z,0);
@@ -54,14 +55,19 @@ test('the opening uses the short drawing-buffer dimension and is off in free fli
   placeWindow(null,null,u,{},1,false);
   assert.equal(u.mageWindow.z,0);
 });
-test('small occluders are limited to the lens and the projected character, including close zoom',()=>{
-  const normal=coverBounds({},35,11),zoom=coverBounds({},70,5.5);
-  assert.equal(normal.z,1.25);
-  assert.ok(coverBounds({},140,2).z<1);
-  assert.ok(coverBounds({},35,11,true).y>normal.y);
-  assert.equal(normal.x,zoom.x*2);
-  assert.equal(normal.y,zoom.y*2);
-  assert.ok(1/normal.x<1/normal.y&&1/normal.y<apertureRadius(640,360));
+test('only objects at the lens fade and the cutaway stays wide at every pixel scale',()=>{
+  assert.equal(lensDepth(11),1.25);
+  assert.ok(lensDepth(2)<1);
+  for(const [width,height] of [[1360,640],[640,1360],[1920,1080],[768,768]]){
+    for(const block of [1,2,4]){
+      const w=width/block,h=height/block;
+      for(const deck of [false,true]){
+        const radius=apertureRadius(w,h,deck);
+        assert.equal(radius*block,apertureRadius(width,height,deck));
+        assert.ok(radius*1.4>=Math.min(w,h)*(deck?.75:.7));
+      }
+    }
+  }
 });
 test('reef plants are closed blocks seated on the rendered floor with fewer faces in the distance',()=>{
   const cells=64,base=[];

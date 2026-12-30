@@ -2,45 +2,32 @@ import {portalMap} from '../caves/portal.js';
 // Opaque voxel materials share a stable screen-door fade. Reject only
 // foreground fragments, keeping the normal depth buffer behind the opening.
 export const apertureSource=`
-uniform vec4 mageCover;
-bool hdFade(float r2,float opacity){
+uniform float mageLens;
+bool hdBlocker(vec4 focus,bool structure){
+  // Both paths use the same drawing-buffer circle. Small objects only
+  // fade when they reach the lens; their normal silhouette is preserved.
+  float reach=structure?focus.w:min(focus.w,mageLens);
+  float depthRatio=gl_FragCoord.w*reach;
+  if(focus.z<=0.||depthRatio<=1.)return false;
+  vec2 delta=(gl_FragCoord.xy-focus.xy)/focus.z;
+  float r2=dot(delta,delta);
   if(r2>=1.)return false;
-  if(r2<=.40&&opacity>=1.)return true;
+  float opacity=structure?1.:smoothstep(1.,1.38,depthRatio);
+  if(r2<=.49&&opacity>=1.)return true;
   float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
-  return threshold<opacity*(1.-smoothstep(.40,1.,r2));
+  return threshold<opacity*(1.-smoothstep(.49,1.,r2));
 }
 bool hdForeground(vec4 focus){
-  if(focus.z<=0. || gl_FragCoord.w<=0. || gl_FragCoord.w*focus.w<=1.)return false;
-  vec2 delta=gl_FragCoord.xy-focus.xy;
-  float r2=dot(delta,delta)/(focus.z*focus.z);
-  return hdFade(r2,1.);
-}
-// Small objects retain their normal depth and colour except at the lens.
-// mageCover.xy is the reciprocal projected extent of the character.
-bool hdBlocker(vec4 focus,bool wall){
-  float limit=wall?focus.w:mageCover.z;
-  if(focus.z<=0.||gl_FragCoord.w*limit<=1.)return false;
-  vec2 delta=gl_FragCoord.xy-focus.xy;
-  delta.y-=mageCover.w;
-  vec2 uv=delta*mageCover.xy;
-  float opacity=wall?1.:smoothstep(1.,1.38,gl_FragCoord.w*limit);
-  return hdFade(dot(uv,uv),opacity);
+  return hdBlocker(focus,true);
 }`;
 export const apertureHeader='uniform vec4 mageWindow;\n'+apertureSource;
 export const apertureMap=scene=>({
   ...portalMap(scene.globe.material.uniforms),
   mageWindow:()=>scene.globe.material.uniforms.mageWindow,
-  mageCover:()=>scene.mageCover??scene.globe.material.uniforms.mageWindow
+  mageLens:()=>scene.mageLens??0
 });
-export function coverBounds(out,pixelsPerMetre,depth,scout=false,deck=false){
-  const scale=Math.max(.01,pixelsPerMetre);
-  out.x=1/(scale*(scout?.83:.91));
-  out.y=1/(scale*(scout?.74:1.93));
-  out.z=Math.min(1.25,depth*.48);
-  out.w=scale*(scout?0:deck?-.32:.23);
-  return out;
-}
-export const apertureRadius=(w,h)=>.46*Math.min(w,h);
+export const lensDepth=depth=>Math.min(1.25,depth*.48);
+export const apertureRadius=(w,h,deck=false)=>(deck?.54:.50)*Math.min(w,h);
 export function placeWindow(C,scene,u,state,surface,visible){
   const cut=u.mageWindow;
   cut.z=0;
@@ -58,9 +45,9 @@ export function placeWindow(C,scene,u,state,surface,visible){
     const depth=inFront?-eye.z:state.deck.arm;
     cut.x=w*.5*(1+(inFront?eye.x*proj[0]/depth:0));
     cut.y=h*.5*(1+(inFront?eye.y*proj[5]/depth:0));
-    cut.z=Math.max(apertureRadius(w,h),3.75*h*proj[5]/(2*depth));
+    cut.z=Math.max(apertureRadius(w,h,true),3.75*h*proj[5]/(2*depth));
     cut.w=depth-.08;
-    coverBounds(scene.mageCover??=new C.Cartesian4(),h*proj[5]/(2*depth),depth,false,true);
+    scene.mageLens=lensDepth(depth);
     u.mageFloor.x=0;
     u.mageFloor.y=state.deck.cameraHeight;
     return;
@@ -76,8 +63,7 @@ export function placeWindow(C,scene,u,state,surface,visible){
   cut.x=screen.x*w/canvas.clientWidth;
   cut.y=h-screen.y*h/canvas.clientHeight;
   cut.z=apertureRadius(w,h);
-  const scale=h*scene.camera.frustum.projectionMatrix[5]/(2*depth);
-  coverBounds(scene.mageCover??=new C.Cartesian4(),scale,depth,!!state.scout);
+  scene.mageLens=lensDepth(depth);
   // Include branches that overlap the character's volume. The terrain itself
   // never uses this mask, so the supporting floor stays intact.
   cut.w=state.scout?depth+.18:depth+.52;
