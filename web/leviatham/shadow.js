@@ -69,7 +69,7 @@ export function shadowPass(C,context,body,island){
         uniformMap:{...uniformMap,castU:()=>axes[0],castV:()=>axes[1],castL:()=>axes[2]}});
     });
   }
-  const [inside,shell]=passes(body),land=island?passes(island):[];
+  const [inside,shell]=passes(body),land=passes(island);
   return {
     draw(inverse,u,v,l){
       for(const [i,axis] of [u,v,l].entries())C.Matrix4.multiplyByPointAsVector(inverse,axis,axes[i]);

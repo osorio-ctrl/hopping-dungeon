@@ -10,43 +10,34 @@ const spine=migratingSpine()(0,0,whale);
 function render(entities,detail){
  const gas=ribbons();
  paint(null,{time:3,entities},whale,spine,gas.tube,()=>{},detail);
- assert.equal(gas.dropped(),0);
- const data=gas.array(),indices=gas.indices();
+ const data=gas.array();
+ assert.ok(data.length>0&&data.length%30===0);
  assert.ok(data.every(Number.isFinite));
- assert.ok(indices.every(n=>n<data.length/10));
- const split=gas.opaqueIndices(),solid=gas.solidCount();
- assert.ok(indices.subarray(0,split).every(n=>n<solid));
- assert.ok(indices.subarray(split).every(n=>n>=solid));
+ assert.ok(data.byteLength<=gas.bytes);
  return gas;
 }
 function spire(i){
  return {kind:'spire',seed:i,at:geo(whale,[i*400,0,-5100]),age:3,
    depth:4500,top:9200,radius:140,power:1};
 }
-test('all twenty columns keep capped beam cores, split discharges and glowing shells in one indexed batch',()=>{
+test('classic pillars reach from the bed to twenty luminous tops',()=>{
  const columns=Array.from({length:20},(_,i)=>spire(i));
- let full;
  for(const detail of [0,1,2]){
    const gas=render(columns,detail),data=gas.array(),bases=new Set(),tops=new Set(),modes=new Set();
    for(let i=0;i<data.length;i+=10){
      const mode=data[i+6];modes.add(mode);
-     if(i<gas.solidCount()*10)assert.equal(mode,6);
-     if(mode!==6)continue;
-     if(data[i+2]<-9600)bases.add(Math.round(data[i]/400));
-     if(data[i+2]>4100)tops.add(Math.round(data[i]/400));
+     if(mode!==0)continue;
+     if(data[i+2]<=-9599)bases.add(Math.round(data[i]/400));
+     if(data[i+2]>4099)tops.add(Math.round(data[i]/400));
    }
    assert.equal(bases.size,20);assert.equal(tops.size,20);
-   for(const mode of [0,1,4,6])assert.ok(modes.has(mode));
-   const bytes=data.byteLength+gas.indices().byteLength;
-   assert.ok(bytes<3e6);
-   if(!detail)full=bytes;
-   else assert.ok(bytes<full);
+   for(const mode of [0,1,2,4])assert.ok(modes.has(mode));
  }
  const warning=render([{...spire(0),power:0,top:-4500}],0);
  assert.equal(warning.solidCount(),0);
- assert.ok(warning.indices().length);
+ assert.ok(warning.array().length);
 });
-test('whitewater and foam reach above the highest articulated part, even on a high passage',()=>{
+test('the classic vortex extends above a high passage',()=>{
  const arena=encounter(),p={...whale,z:16200};
  const a=start('vortex',p,null,true,arena);
  a.age=.01;
@@ -54,7 +45,7 @@ test('whitewater and foam reach above the highest articulated part, even on a hi
  joints[16*23+13]=3300;
  resolve(a,p,joints,null,1/60,{surface:()=>({z:0,wet:true,depth:4500})});
  const b=arena.entities.find(b=>b.kind==='funnel');
- assert.ok(b.height>=p.z+3300+4800);
+ assert.equal(b.height,p.z+1800);
  Object.assign(b,{age:3,power:1,phase:3,wet:true});
  for(const level of [0,1,2]){
    const data=render([b],level).array();
@@ -64,14 +55,14 @@ test('whitewater and foam reach above the highest articulated part, even on a hi
      if(data[j+6]===5)highest=Math.max(highest,z);
      if(data[j+6]===0)foam=Math.max(foam,z);
    }
-   assert.ok(highest>b.height-.1&&foam>p.z+3300);
+   assert.ok(highest>p.z&&foam>0);
  }
 });
-test('the shared strip keeps all faces and clears its two draw ranges between attacks',()=>{
+test('the classic stream draws two segments of eight quads and resets between attacks',()=>{
  const gas=ribbons();
  gas.tube([[0,0,0],[0,0,1],[0,0,2]],1,6,1,8);
- assert.equal(gas.solidCount(),27);
- assert.equal(gas.opaqueIndices(),96);
+ assert.equal(gas.solidCount(),96);
+ assert.equal(gas.array().length,960);
  gas.clear();
- assert.equal(gas.indices().length+gas.solidCount()+gas.opaqueIndices(),0);
+ assert.equal(gas.array().length+gas.solidCount(),0);
 });

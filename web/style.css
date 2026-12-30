@@ -402,10 +402,3 @@ body:has(#guardLife:not([hidden])) #injuries{top:calc(85px + env(safe-area-inset
 #showcase button{background:#16405d;border:1px solid #3982a3;color:white;padding:8px 12px;border-radius:7px;cursor:pointer}
 #showcase button:hover{background:#236992}
 @media(max-width:580px){#showcase strong{flex-basis:100%;text-align:center}}
-
-#whaleRoute {position:fixed;inset:0;pointer-events:none;padding:clamp(16px,3vw,44px);display:flex;flex-wrap:wrap;align-content:flex-start;justify-content:space-between;gap:16px;background:linear-gradient(#031128cc,transparent 36%);font:600 14px system-ui}
-#whaleRoute small {letter-spacing:.15em;color:#ffe3ab}
-#whaleRoute h1 {margin:5px 0;color:#fff1d0;font:normal clamp(34px,5vw,66px) Georgia,serif}
-#whaleRoute span {font:600 13px monospace;text-shadow:0 1px 4px #001423}
-#whaleRoute a,#whaleRoute button {display:inline-block;pointer-events:auto;background:#091c30df;color:#c3fff5;border:1px solid #b3f0f544;text-decoration:none;border-radius:7px;padding:12px;margin-right:6px}
-#whaleRoute div:last-child {position:absolute;bottom:4%;right:3%}

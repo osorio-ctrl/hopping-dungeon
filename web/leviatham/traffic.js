@@ -277,7 +277,7 @@ export const motorStride=14;
 // are streamed, in two resolutions, to both renderers.
 export function addTraffic(model,flow){
  if(!model.city?.lanes)return;
- const sim=model.traffic=traffic(model.city.lanes,flow,model.city.walkable?23:224);
+ const sim=model.traffic=traffic(model.city.lanes,flow);
  const groups=[];
  for(const {type,name} of fleet)for(const far of [false,true]){
    const patch={name:'Tráfico · '+name,x:4300,reach:1400,motor:true,mesh:vehicleMesh(type,far),
@@ -286,13 +286,13 @@ export function addTraffic(model,flow){
  }
  const signals={name:'Semáforos · London Bridge',x:5092,reach:140,motor:true,mesh:vehicleMesh(9),
    roots:new Float32Array(2*motorStride),until:2400,instances:2};
- if(!model.city.walkable)model.landscape.push(signals);
+ model.landscape.push(signals);
  const advance=sim.update;
  sim.update=(dt,spine,pose,eye)=>{
    advance(dt,spine,pose);
    const a=-Math.atan(.19);
    signals.instances=0;
-   if(!model.city.walkable)for(const t of [-1,1]){
+   for(const t of [-1,1]){
      const x=5092+t*(26*cos(a)+270*sin(a)),z=t*(270*cos(a)-26*sin(a));
      if(model.damage?.missing(x,1166,z))continue;
      const {P,X,Y,Z}=poseAt(spine,x);

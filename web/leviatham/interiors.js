@@ -96,13 +96,9 @@ export function interiors(map,damage){
      if(owner[k]&&abs(across)<1.4-radius&&heights[k]>height+3.8)continue;
      return {height:Infinity};
    }
-   const slab=height;
    if(!st)for(const [u,v,w,l,lo,hi] of fixtures(i,p,j)){
      if(abs(x-u)<w+radius&&abs(z-v)<l+radius&&
-         !damage?.clear(max(u-w,min(u+w,x)),slab+lo,min(v+l,max(v-l,z)),slab+hi)){
-        if(slab+lo>feet+3.52)ceiling=min(ceiling,slab+lo);
-        else height=max(height,slab+hi);
-      }
+         !damage?.clear(max(u-w,min(u+w,x)),height+lo,min(v+l,max(v-l,z)),height+hi))return {height:Infinity};
    }
    return {height,ceiling,broken};
  }

@@ -32,9 +32,9 @@ export function mountainPass(){
    }
  };
 }
-export function passDisplay(replay,exit){
+export function passDisplay(){
  const node=document.createElement('div');
- node.style.cssText='position:fixed;left:50%;bottom:5%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;width:max-content;padding:10px 16px;color:white;background:#0a182bcc;border:1px solid #ffffff42;border-radius:10px;z-index:15;font:600 14px system-ui;max-width:94vw;font-variant-numeric:tabular-nums';
+ node.style.cssText='position:fixed;left:50%;bottom:5%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:10px 16px;color:white;background:#0a182bcc;border:1px solid #ffffff42;border-radius:10px;z-index:15;font:600 14px system-ui;max-width:94vw;font-variant-numeric:tabular-nums';
  const label=document.createElement('span');
  const inspect=document.createElement('button');
  inspect.textContent='Ver corte';inspect.hidden=true;
@@ -42,11 +42,9 @@ export function passDisplay(replay,exit){
  let trial;
  inspect.onclick=()=>{trial.inspect=!trial.inspect;inspect.textContent=trial.inspect?'Ver vuelo':'Ver corte'};
  node.append(label,inspect);
- for(const [title,run] of [['Repetir',replay],['Volver al juego',exit]]){
-   const button=document.createElement('button');
-   button.textContent=title;button.onclick=run;
-   button.style.cssText='cursor:pointer;color:#b3eaff;background:none;border:0;padding:6px;font:inherit';
-   node.append(button);
+ for(const [title,url] of [['Repetir',location.href],['Jugar',location.pathname]]){
+   const a=document.createElement('a');a.textContent=title;a.href=url;
+   a.style.cssText='color:#b3eaff;text-decoration:none';node.append(a);
  }
  document.body.append(node);
  return boss=>{

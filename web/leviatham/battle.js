@@ -275,15 +275,6 @@ export function resolve(a,p,s,player,dt=.016,env={}){
    if(id==='cry')e.shake=max(e.shake,.52);
    summon(a,p,env);
  }
- // The animated arch of the back may be kilometres above the head.
- // Keep the crest above the highest joint without shrinking on each dive.
- if(id==='vortex'&&u>=0){
-   let top=p.z;
-   for(let i=0;i<s.length/16;i++)top=max(top,p.z+bone(p,s,i)[2]);
-   for(const b of e.entities)if(b.kind==='funnel'){
-     b.height=max(b.height,top-b.at.z+4800);
-   }
- }
  if(id==='beam'&&a.strength>0){
    const desired=unit(local(a.mouth,a.target)),front=opening.direction;
    // A finite steering speed gives a lateral dodge time to clear the core.
@@ -401,7 +392,7 @@ function summon(a,p,env){
  if(id==='vortex'){
    const bed=surface(env,p),at={lon:p.lon,lat:p.lat,z:bed.z};
    spawn('funnel',at,13,0,{spin:0,phase:0,hand:sin(a.seed)>0?1:-1,core:480,
-     depth:at.z-bottom(bed),height:max(11000,p.z-at.z+4800)});
+     depth:at.z-bottom(bed),height:max(8500,p.z-at.z+1800)});
  }
  if(id==='dragons')for(let i=0;i<3;i++){
    let at=around(p,2200+r()*1450,p.heading+(i-1)*1.8);

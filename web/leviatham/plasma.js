@@ -1,4 +1,4 @@
-import {unit} from '../mage/weapons.js';
+import {add,unit} from '../mage/weapons.js';
 export const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
 export const axes=v=>{
  const x=unit(cross(v,Math.abs(v[2])>.92?[0,1,0]:[0,0,1]));
@@ -66,71 +66,40 @@ void main(){
  col+=vec3(.45,.42,.23)*smoothstep(.84,1.24,power);
  out_FragColor=vec4(col,min(1.,alpha*field.z));
 }`;
-// Reuse each strip vertex across adjacent triangles. Index and vertex
-// buffers are allocated once and only their used prefixes go to Cesium.
-const circles=new Map();
-function circle(steps){
- if(!circles.has(steps)){
-   const values=new Float32Array((steps+1)*3);
-   for(let i=0;i<=steps;i++){
-     const a=i*2*PI/steps;
-     values.set([cos(a),sin(a),a],3*i);
-   }
-   circles.set(steps,values);
- }
- return circles.get(steps);
-}
-export function ribbons(capacity=65535){
+export function ribbons(capacity=165000){
  const data=new Float32Array(capacity*10);
- const indices=capacity>65535?new Uint32Array(capacity*6):new Uint16Array(capacity*6);
- let used=0,count=0,solid=0,opaque=0,dropped=0;
+ let used=0,solid=0;
+ function put(v){
+   for(let j=0;j<10;j++)data[used++]=v[j];
+ }
  function tube(points,radius,mode,gain=1,steps=10,phase=0){
-   if(gain<.005||points.length<2)return;
-   const stride=steps+1;
-   if(used+stride*points.length>capacity){dropped++;return}
-   const core=mode===6&&used===solid,angles=circle(steps);
-   let sx=0,sy=0,sz=0,len=0;
+   if(gain<.005||points.length<2||used+60*steps*(points.length-1)>data.length)return;
+   const core=mode===6&&used===solid*10;
+   let prev=null,side=null,len=0;
    for(let i=0;i<points.length;i++){
      const q=points[i],a=points[i-1]||q,b=points[i+1]||q;
-     let x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2];
-     const inv=1/(Math.sqrt(x*x+y*y+z*z)||1);
-     x*=inv;y*=inv;z*=inv;
-     if(!i||Math.abs(sx*x+sy*y+sz*z)>.97){
-       if(Math.abs(z)>.92){sx=-z;sy=0;sz=x}
-       else{sx=y;sy=-x;sz=0}
-     }
-     let ux=sy*z-sz*y,uy=sz*x-sx*z,uz=sx*y-sy*x;
-     const scale=1/(Math.sqrt(ux*ux+uy*uy+uz*uz)||1);
-     ux*=scale;uy*=scale;uz*=scale;
-     sx=y*uz-z*uy;sy=z*ux-x*uz;sz=x*uy-y*ux;
-     const r=typeof radius==='number'?radius:radius[i];
-     len+=Math.hypot(q[0]-a[0],q[1]-a[1],q[2]-a[2]);
+     const v=unit(add(b,a,-1));
+     if(!side||Math.abs(side[0]*v[0]+side[1]*v[1]+side[2]*v[2])>.97)side=axes(v)[0];
+     const up=unit(cross(side,v));side=unit(cross(v,up));
+     const row=[],r=typeof radius==='number'?radius:radius[i];
+     len+=Math.hypot(...add(q,a,-1));
      for(let j=0;j<=steps;j++){
-       const c=angles[j*3],s=angles[j*3+1],nx=sx*c+ux*s,ny=sy*c+uy*s,nz=sz*c+uz*s;
-       const k=used*10;
-       data[k]=q[0]+r*nx;data[k+1]=q[1]+r*ny;data[k+2]=q[2]+r*nz;
-       data[k+3]=len*.002+phase;data[k+4]=angles[j*3+2];data[k+5]=gain;data[k+6]=mode;
-       data[k+7]=nx;data[k+8]=ny;data[k+9]=nz;
-       if(i&&j){
-         const v=used-stride;
-         indices[count++]=v-1;indices[count++]=v;indices[count++]=used;
-         indices[count++]=v-1;indices[count++]=used;indices[count++]=used-1;
+       const phi=2*PI*j/steps,n=add(side.map(x=>x*cos(phi)),up,sin(phi));
+       row.push([...add(q,n,r),len*.002+phase,phi,gain,mode,...n]);
+       if(prev&&j){
+         put(prev[j-1]);put(prev[j]);put(row[j]);put(prev[j-1]);put(row[j]);put(row[j-1]);
        }
-       used++;
      }
+     prev=row;
    }
-   if(core){solid=used;opaque=count}
+   if(core)solid=used/10;
  }
- return {tube,solidCount:()=>solid,opaqueIndices:()=>opaque,dropped:()=>dropped,
-   clear:()=>{used=count=solid=opaque=dropped=0},array:()=>data.subarray(0,used*10),
-   indices:()=>indices.subarray(0,count),bytes:data.byteLength,indexBytes:indices.byteLength};
+ return {tube,solidCount:()=>solid,clear:()=>{used=solid=0},array:()=>data.subarray(0,used),bytes:data.byteLength};
 }
 export function plasma(C,scene){
  const stream=ribbons(),context=scene.context;
  const buf=C.Buffer.createVertexBuffer({context,sizeInBytes:stream.bytes,usage:C.BufferUsage.DYNAMIC_DRAW});
- const indexBuffer=C.Buffer.createIndexBuffer({context,sizeInBytes:stream.indexBytes,
-   indexDatatype:C.IndexDatatype.UNSIGNED_SHORT,usage:C.BufferUsage.DYNAMIC_DRAW});
- const va=new C.VertexArray({context,indexBuffer,attributes:[0,3,7].map((offset,index)=>({index,vertexBuffer:buf,
+ const va=new C.VertexArray({context,attributes:[0,3,7].map((offset,index)=>({index,vertexBuffer:buf,
    componentsPerAttribute:index===1?4:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:40,offsetInBytes:offset*4}))});
  const shader=C.ShaderProgram.fromCache({context,attributeLocations:{position:0,params:1,norm:2},vertexShaderSource:vs,fragmentShaderSource:fs});
  let time=0,dead=false;
@@ -144,10 +113,9 @@ export function plasma(C,scene){
    update(frame){
      const d=stream.array();
      if(!frame.passes.render||!d.length)return;
-     const indices=stream.indices();
-     buf.copyFromArrayView(d);indexBuffer.copyFromArrayView(indices);
-     shaft.count=stream.opaqueIndices();
-     cmd.offset=shaft.count;cmd.count=indices.length-shaft.count;
+     buf.copyFromArrayView(d);
+     shaft.count=stream.solidCount();
+     cmd.offset=shaft.count;cmd.count=d.length/10-shaft.count;
      if(shaft.count)frame.commandList.push(shaft);
      if(cmd.count)frame.commandList.push(cmd);
    }});

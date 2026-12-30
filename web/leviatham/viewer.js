@@ -1,5 +1,3 @@
-import {lightModel} from './islandView.js';
-import {software} from './software.js';
 import {arsenal} from './battle.js';
 import {preview} from '../audio/bank.js';
 import {animal as playSpecies,attackSound} from '../audio/fauna.js';
@@ -12,8 +10,7 @@ import {fleet} from './vehicles.js';
 import {worldScale} from '../fauna/species.js';
 import {leviatham} from './motion.js';
 import {renderer} from './render.js';
-import {islandEnabled} from './island.js';
-import {bodyOnly,build,add,sub,unit,cross,mul} from './geometry.js';
+import {build,add,sub,unit,cross,mul} from './geometry.js';
 import {deck} from './body.js';
 import {loadDorsal} from './dorsal.js';
 // Station, transverse offset, radius, elevation, yaw and chart altitude.
@@ -75,7 +72,7 @@ const $=id=>document.getElementById(id),canvas=document.querySelector('canvas');
 if(parent!==window)$('live').onclick=e=>{e.preventDefault();parent.postMessage({trackLeviatham:true},'*')};
 else if(location.protocol==='file:')$('live').hidden=true;
 const sim=leviatham(),{cos,sin}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-sim.escort=escort().filter(a=>islandEnabled||!a.resident);
+sim.escort=escort();
 let spirit;
 const listenCreature=preview(),hear=document.createElement('button');
  hear.textContent='Escuchar';$('speed').before(hear);
@@ -147,7 +144,7 @@ function camera(){
  return {opacity:Math.max(0,skin),cut:skin<0?-skin:0,eye:add(aim,dir,radius),aim,vertical,zoom,station};
 }
 function focus(i){
- spirit=i<=-10?sim.escort.find(a=>a.index===-10-i):null;listAttacks();
+ spirit=i<=-10?sim.escort[-10-i]:null;listAttacks();
  $('disperse').hidden=!spirit;$('skin').hidden=!!spirit;
  followType=vehicleViews.get(i);tracked=null;
  city=i>=0;eyeView=i===-2||i<=-4;
@@ -169,12 +166,8 @@ $('skin').onchange=()=>{
  if(Number(value)<0&&(city||eyeView&&station===2580)){focus(-1);$('skin').value=value}
  dirty=true;
 };
-if(islandEnabled)landmarks.forEach(([name],i)=>$('place').add(new Option(name,i)));
-$('place').add(new Option(islandEnabled?'Recorrido por Londres':'Recorrer el lomo',-3));
-if(!islandEnabled){
- $('along').setAttribute('aria-label','Recorrer el lomo');
- for(const a of document.querySelectorAll('.title .source'))a.hidden=true;
-}
+landmarks.forEach(([name],i)=>$('place').add(new Option(name,i)));
+$('place').add(new Option('Recorrido por Londres',-3));
 const shoal=document.createElement('optgroup');shoal.label='Escolta fantasmal';
 for(const a of sim.escort)shoal.append(new Option('Ánima · '+species[a.kind].name,-10-a.index));
 $('place').append(shoal);
@@ -236,41 +229,15 @@ if(parent!==window)$('switchMoth').onclick=e=>{e.preventDefault();parent.postMes
 if(parent!==window)$('exit').onclick=e=>{e.preventDefault();parent.postMessage({closeMage:true},'*')};
 if(location.protocol==='file:'&&parent===window)$('exit').hidden=true;
 new ResizeObserver(()=>dirty=true).observe(canvas);
-const options=new URLSearchParams(location.search);
-const soft=options.get('cpu')==='1'||!canvas.getContext('webgl2',{alpha:false,antialias:false});
-let restarting=false;
-function recover(){
- if(restarting)return;
- restarting=true;
- const u=new URL(location.href);
- u.searchParams.set('cpu','1');
- location.replace(u.href);
-}
-if(!soft&&location.protocol.startsWith('http'))canvas.addEventListener('webglcontextlost',recover,{once:true});
 async function start(){
  try{
- let model,draw,streets;
- if(soft){
-   model=await lightModel();
-   sim.escort=[];shoal.remove();
-   for(const opt of [...$('place').options])if(+opt.value>=0)opt.remove();
-   floor=deck;traffic={cars:[]};
-   draw=software(canvas,model);
- }else{
-   if(!islandEnabled){
-     model=bodyOnly();floor=deck;traffic={cars:[]};
-   }else{
-     model=build(await loadDorsal());
-     streets=streetMap(model);
-     for(const a of sim.escort)if(a.resident)patrol(a,streets,0,0);
-     floor=model.floor;obstacle=model.city.obstacle;
-   }
-   draw=renderer(canvas,model);
-   if(islandEnabled)traffic=model.traffic;
- }
+ const model=build(await loadDorsal());
+ const streets=streetMap(model);
+ for(const a of sim.escort)if(a.resident)patrol(a,streets,0,0);
+ floor=model.floor;obstacle=model.city.obstacle;
+ const draw=renderer(canvas,model);traffic=model.traffic;
  let last=0,active;
  function frame(t){
-   if(soft&&playing&&!dirty&&t-last<40){requestAnimationFrame(frame);return}
    const dt=last?Math.min(.105,(t-last)/1000):0;last=t;
    if(playing){
      const h=dt*Number($('speed').value);sim.step(h);
@@ -281,7 +248,7 @@ async function start(){
    }
    if(playing||dirty){
      for(const a of sim.escort)if(a.resident&&playing)patrol(a,streets,sim.time,dt*Number($('speed').value));
-     model.advance?.(playing?dt*Number($('speed').value):0,sim.spine);
+     model.advance(playing?dt*Number($('speed').value):0,sim.spine);
      for(const a of sim.escort)if(!a.hp&&playing)lifeCycle(a,dt*Number($('speed').value),{});
      if(spirit){
        $('disperse').disabled=!spirit.hp;
@@ -292,7 +259,7 @@ async function start(){
      const car=targetCar();
      const detail=spirit?(spirit.resident?'Londres · Guardia fantasmal':'Escolta fantasmal'):car?(car.state==='road'?Math.round(Math.max(0,car.speed)*3.6/worldScale)+' km/h':car.state==='fall'?'En caída':'Flotando'):
        followType!=null?'Esperando vía libre':$('place').value==='26'?traffic.cars.filter(c=>c.state==='road').length+' en circulación':'';
-     $('stage').textContent=[names[sim.stage||sim.mode],detail,soft?'Vista ligera':''].filter(Boolean).join(' · ');
+     $('stage').textContent=[names[sim.stage||sim.mode],detail].filter(Boolean).join(' · ');
      if(active!==sim.mode){
        active=sim.mode;
        const leap=buttons.find(b=>b.dataset.mode==='Breach');
@@ -306,10 +273,6 @@ async function start(){
  if(view&&[...$('place').options].some(o=>o.value===view)&&view!=='-3')focus(Number(view));
  if(new URLSearchParams(location.search).has('dive'))maneuver('Dive');
  frame(0);$('error').hidden=true;
- }catch(e){
-   if(!soft&&location.protocol.startsWith('http')){console.warn(e);recover();return}
-   $('error').textContent=e.message||'No se pudo preparar la ballena.';
-   console.error(e);
- }
+}catch(e){$('error').textContent=e.message;console.error(e)}
 }
 start();

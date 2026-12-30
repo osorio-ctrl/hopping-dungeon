@@ -1,5 +1,3 @@
-import {plantWind} from '../flora/wind.js';
-import {optics as leafOptics} from '../flora/optics.js';
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
 import {apertureHeader} from '../mage/visibility.js';
 import {scarShader} from './scars.js';
@@ -14,8 +12,6 @@ import {count} from './motion.js';
 export const attributes={site:0,tone:1,spray:2,base:3,placement:4,carForward:5,carUp:6};
 export function landVertex(globe){
  return `
- ${plantWind}
- ${globe?'uniform vec2 deckWind;uniform bool plantFlex;':'const vec2 deckWind=vec2(2.1,.7);'}
  in vec3 site;
  in vec4 tone;
  in vec4 spray;
@@ -35,33 +31,21 @@ export function landVertex(globe){
    float angle=placement.x;
    mat2 rotation=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
    vec3 p=site;
-   if(kind<3||kind==6)p=site.xzy;
+   if(kind<3)p=site.xzy;
    vec2 offset=vec2(0.);
    vec3 color=tone.rgb;
    detail=spray;
    if(kind<3||kind==6){
      p.xz=rotation*p.xz;
-     vec3 local=p.xzy;
-     if(kind==6){
-       float phase=clock*2.1-dot(base.xz,vec2(.72,.38))+angle;
-       local.xy+=deckWind/max(.06,length(deckWind))*sqrt(min(1.,length(deckWind)*.16))
-         *pow(max(0.,p.y),1.4)*(.28+.29*sin(phase));
-     }else{
-       swayPlant(local,float(kind),angle,base.w,clock,deckWind);
-       detail.xy=rotation*spray.xy;
+     float phase=angle+clock*1.73+dot(base.xz,vec2(.063,.082));
+     float gust=sin(phase)+.32*sin(phase*2.12+p.z*8.);
+     p.xz+=vec2(1.,.36)*p.y*p.y*gust*(kind==6?.21:.028);
+     if(kind==1||kind==2){
+       float roll=spray.z+gust*.09;
+       offset=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*spray.xy*base.w;
+       detail.xy=(vec2(mod(spray.w,4.),3.-floor(spray.w*.25))+sign(spray.xy)*.48+.5)*.25;
+       color*=.66+.46*p.y+.14*p.x;
      }
-     ${globe?`if(plantFlex){
-       if(kind==6){
-         float bend=pow(max(0.,local.z),1.4);
-         local.xy+=carUp.yz*bend;
-         local.z*=1.-min(.88,length(carUp.yz)*.65)*bend;
-       }else if(carUp.x>0.&&(kind>0||base.w<2.5)){
-         float w=(1.-smoothstep(.18,1.,length(local*base.w-carForward)/carUp.x))*smoothstep(0.,.3,local.z*base.w);
-         local.xy+=carUp.yz*w/base.w;
-         local.z-=dot(carUp.yz,carUp.yz)*w*.85/base.w;
-       }
-     }`:''}
-     p=local.xzy;
      p=base.xyz+base.w*p;
    }else if(kind==5){
      p.z+=spray.y*(1.3*sin(p.x*1.78-clock*3.)+.6*sin(p.y*.2+clock*4.));
@@ -79,10 +63,6 @@ export function landVertex(globe){
      vec3 side=cross(carUp,carForward);
      p=base.xyz+mat3(side,carUp,carForward)*p;
      detail.x=placement.x;detail.y=placement.y;
-   }
-   if(kind==4){
-     p.y+=.08*sin(p.x*.062+clock*.82)+.035*sin(p.z*.11-clock*1.05);
-     detail.z=1.;
    }
    chart=p;
    float x=clamp(placement.y<0.?p.x:placement.y,0.,14400.);
@@ -126,7 +106,7 @@ export function landVertex(globe){
 
 export function landFragment(globe){
  return `
- uniform sampler2D waterTile;
+ uniform sampler2D leafSheet,waterTile;
  ${globe?'uniform sampler2D riverSlopes;uniform float rippleStrength;':''}
  ${globe?shadeHeader+shadeSource+'in vec3 deckFromEye;uniform float clock;':'out vec4 frag;'}
  in vec3 tint,chart,surfaceView;
@@ -143,26 +123,15 @@ export function landFragment(globe){
    vec3 sun=normalize(vec3(-.48,.82,.38));
    vec3 V=normalize(surfaceView);
    float crestAlpha=.95;
-   if(kind<3||kind==6){
-     vec3 face=cross(dFdx(chart),dFdy(chart));
-     vec3 N=face*inversesqrt(max(dot(face,face),1e-18));
-     if(dot(V,N)<0.)N=-N;
-     float sky=kind==6?1.:clamp(-detail.w-1.+dot(detail.xy,sun.xz),0.,1.);
-     float passLight=kind==1||kind==2?(1.-${leafOptics.skin})*exp(-mix(${leafOptics.thin},${leafOptics.dense},detail.z)):0.;
-     float diffuse=dot(N,sun);
-     if(kind==1)col*=mix(vec3(.76,.95,1.05),vec3(1.16,1.09,.83),sky);
-     float scatter=passLight*(${leafOptics.scatter}*max(0.,-diffuse)+.43*pow(max(0.,dot(-V,sun)),3.));
-     col*=vec3(.55,.61,.67)+.24*sky+vec3(1.,.93,.71)*(.53*max(0.,diffuse)*(.38+.62*sky)+scatter);
+   if(kind==1||kind==2){
+     vec4 leaf=texture(leafSheet,detail.xy);
+     if(leaf.a<.36)discard;
+     col*=leaf.rgb*(kind==2?1.32:.87);
+     col+=vec3(.52,.31,.04)*max(0.,leaf.r-leaf.b);
    }else if(kind==3||(kind>=8&&kind<30)){
      vec3 face=cross(dFdx(chart),dFdy(chart));
      vec3 N=face*inversesqrt(max(dot(face,face),1e-18));
      if(dot(V,N)<0.)N=-N;
-     if(kind==10||kind==11){
-       // Survey walls lie on a metre grid. Select the material plane
-       // from the face, without feeding tiny derivative errors into UVs.
-       vec3 a=abs(N);
-       N=a.x>max(a.y,a.z)?vec3(sign(N.x),0,0):a.z>a.y?vec3(0,0,sign(N.z)):vec3(0,sign(N.y),0);
-     }
      if(kind==3){
      vec3 weight=pow(abs(N),vec3(4.));
      weight/=dot(weight,vec3(1.));
@@ -171,11 +140,7 @@ export function landFragment(globe){
           +.52*texture(waterTile,(chart.xz+chart.y*vec2(.3,-.7))/6.).r;
      float light=.5+.69*max(0.,dot(N,sun))+.12*N.y;
      col*=light*(.68+.47*grain);
-     // Exposed risers show soil and strata instead of stretching the turf.
-     float wall=1.-smoothstep(.12,.74,abs(N.y));
-     float strata=.92+.08*fract(sin(floor(chart.y*1.6)*27.4)*183.19);
-     col=mix(col,vec3(.285,.225,.193)*light*strata*(.78+.28*grain),wall*.82);
-     col+=vec3(.024,.032,.048)*(1.-N.y);
+     col+=vec3(.04,.065,.091)*(1.-N.y);
      }else{
        if(kind>=10)col=londonBlocks(chart,N,col,kind,detail,sun,V);
        else col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
@@ -233,7 +198,7 @@ export function landFragment(globe){
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
-   if(treeBatch?(forestDeck&&hdForeground(mageWindow)):((kind==3||kind==33)&&hdBlocker(mageWindow,false)))discard;
+   if(treeBatch?(forestDeck&&hdForeground(mageWindow)):((kind<4||kind==6||kind==33)&&hdBlocker(mageWindow,false)))discard;
    if(kind<30)col*=groundShadow(deckFromEye);
    out_FragColor=vec4(col,opacity);`:`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);

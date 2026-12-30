@@ -1,4 +1,3 @@
-import {frameBudget} from '../water/budget.js';
 import {weaponRenderer} from '../mage/weapons.js';
 import {plasma} from './plasma.js';
 import {paint} from './manifestations.js';
@@ -25,7 +24,6 @@ uniform vec2 focusUV;
 uniform vec4 burst;
 uniform vec2 omen;
 uniform vec3 cue;
-uniform float detail;
 in vec2 v_textureCoordinates;
 ${speedLines}
 float levelAt(vec2 uv){
@@ -53,21 +51,18 @@ void main(){
  float shock=exp(-32.*abs(r-.68*(1.-burst.w)))*burst.w;
  vec2 bent=clamp(uv+delta*(.092*wave+.083*shock+.009*omen.y*sin(90.*r-burst.x*6.)*exp(-8.*r)),0.,1.);
  vec3 rgb=texture(colorTexture,bent).rgb;
- float marks=cue.x>.001?speedMask(uv,focusUV,mod(burst.x*2.15,100.),cue.x,.115):0.;
+ float marks=speedMask(uv,focusUV,mod(burst.x*2.15,100.),cue.x,.115);
  if(cue.y>=1.){
    out_FragColor=vec4(vec3(silhouette(bent,r,marks)),1.);
    return;
  }
  rgb.rb+=vec2(.055,-.029)*wave;
  vec3 bloom=vec3(0.);
- float taps=detail>1.5?3.:detail>.5?5.:8.;
- if(omen.x>.001)for(int i=0;i<8;i++){
-   if(float(i)>=taps)break;
+ for(int i=0;i<8;i++){
    float phi=2.4*float(i);
-   vec2 d=vec2(cos(phi),sin(phi))*(2.+float(i)*19.2/taps)/czm_viewport.zw;
+   vec2 d=vec2(cos(phi),sin(phi))*(2.+float(i)*2.4)/czm_viewport.zw;
    bloom+=highlights(bent+d);
  }
- bloom*=8./taps;
  float vignette=dot(uv-.5,uv-.5);
  rgb*=mix(vec3(1.),vec3(.57,.72,.93)-.43*vignette,omen.x);
  rgb+=bloom*.085*omen.x+vec3(.01,.14,.36)*exp(-5.*r)*omen.x;
@@ -76,18 +71,12 @@ void main(){
  out_FragColor=vec4(rgb,1.);
 }`;
 export function phenomena(C,scene){
- let renderer,fx,stage,detail=0;
- const budget=frameBudget();
- scene.attackStats=budget.stats;
+ let renderer,fx,stage;
  const uv=new C.Cartesian2(),burst=new C.Cartesian4(),omen=new C.Cartesian2(),cue=new C.Cartesian3();
  function clear(){renderer?.mesh.clear();fx?.clear();if(stage)stage.enabled=false}
  function draw(a,p,frame,e,wave,cinema){
    clear();
    if(!a&&!e.entities.length&&!e.flash)return;
-   // The median can hide repeated long frames. Keep a lighter shell mesh
-   // while the 95th percentile is over the 120 Hz presentation budget.
-   const level=budget.update(performance.now(),true);
-   detail=Math.max(level,budget.stats.p95>1000/budget.stats.target?1:0);
    const at=e.flash&&e.flashAt||a?.mouth||e.entities[0]?.at||p;
    const q=C.SceneTransforms.worldToWindowCoordinates(scene,C.Cartesian3.fromDegrees(at.lon,at.lat,at.z));
    uv.x=q?q.x/scene.canvas.clientWidth:.5;uv.y=q?1-q.y/scene.canvas.clientHeight:.5;
@@ -98,11 +87,11 @@ export function phenomena(C,scene){
    C.Cartesian4.fromElements(e.time,a?.age||0,cinema&&a?.id==='cry'?a.strength:0,cinema?e.flash:0,burst);
    C.Cartesian2.fromElements(Math.max(a?.charge||0,e.entities.length?.45:0),cinema?a?.dissolve||0:0,omen);
    if(!stage)stage=scene.postProcessStages.add(new C.PostProcessStage({name:'LeviathanOmen',fragmentShader:post,
-     uniforms:{focusUV:()=>uv,burst:()=>burst,omen:()=>omen,cue:()=>cue,detail:()=>detail}}));
+     uniforms:{focusUV:()=>uv,burst:()=>burst,omen:()=>omen,cue:()=>cue}}));
    stage.enabled=true;
    renderer??=weaponRenderer(C,scene,68000,65000,false);fx??=plasma(C,scene);
    renderer.setFrame(frame);fx.frame(frame,e.time);
-   paint(a,e,p,wave,fx.tube,renderer.mesh.segment,detail);
+   paint(a,e,p,wave,fx.tube,renderer.mesh.segment);
  }
  return {draw,clear,destroy(){if(stage)scene.postProcessStages.remove(stage)}};
 }

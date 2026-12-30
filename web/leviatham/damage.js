@@ -53,7 +53,7 @@ export function cityDamage(model,storage){
      put(bins,box(x,y+h*.72,z,r*2,h*.5,r*2,0x60914c,0,true),x,z,r+1,r+1);
    }
  }
- if(!city.walkable)for(const t of [-1,1]){
+ for(const t of [-1,1]){
    const a=-Math.atan(.19),x=5092+t*(26*cos(a)+270*sin(a)),z=t*(270*cos(a)-26*sin(a));
    const b=box(x,1166,z,1.7,11,1.7,0x39404a);
    b.signal={x,y:1166,z};put(bins,b,x,z,2,2);

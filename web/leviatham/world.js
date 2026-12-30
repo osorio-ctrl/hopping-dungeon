@@ -6,7 +6,7 @@ import {foliageStencil} from '../mage/visibility.js';
 import {streetGlass} from './streets.js';
 import {glazing,surfaceLight} from './glazing.js';
 import {streetView,streetBlocks} from './streetView.js';
-import {landing,streetMap,streetFrame,passengerSpine,courseVector} from './footing.js';
+import {streetMap,streetFrame,passengerSpine,courseVector} from './footing.js';
 import {collideHull,deflect} from './collision.js';
 import {leviathamGrid} from '../combat/volume.js';
 import {cutSheet,cutGLSL} from '../combat/skin.js';
@@ -21,8 +21,7 @@ import {organs,fins,lighting} from './appearance.js';
 import {jawShader,jawPoint} from './jaw.js';
 import {shadeHeader,shadeSource,shadeMap} from '../mage/shadows.js';
 import {loadDorsal} from './dorsal.js';
-import {islandEnabled} from './island.js';
-import {build,bodyOnly} from './geometry.js';
+import {build} from './geometry.js';
 import {migration} from './migration.js';
 import {destination} from '../terrain/terrain-stream.js';
 
@@ -156,14 +155,14 @@ function buffers(C,scene,model,uniformMap){
      cube.push(...p,...normal);
    }
  }
- // All streets/landmarks share the bestiary's source.
+ // The atlas and all streets/landmarks share the bestiary's source.
  // Keep street details separate so a close flyby sees the same pavement.
  for(const {layer,lod,values:v} of model.batches){
    if(lod&&layer!==6)continue;
    const data=layer===1?skin:lod===1?street:lod===2?trim:inside;
    for(let i=0;i<v.length;i+=18){
      if(layer===0&&Math.max(Math.abs(v[i+3]),Math.abs(v[i+7]),Math.abs(v[i+11]))<13)continue;
-     if(layer===6&&(((Math.round(v[i+12]*255)<<16)|(Math.round(v[i+13]*255)<<8)|Math.round(v[i+14]*255))===streetGlass)){
+     if(layer===6&&((Math.round(v[i+12]*255)<<16)|(Math.round(v[i+13]*255)<<8)|Math.round(v[i+14]*255))===streetGlass){
        for(let k=0;k<18;k++)panes.push(v[i+k]);
        panes.push(18);continue;
      }
@@ -172,7 +171,7 @@ function buffers(C,scene,model,uniformMap){
    }
  }
  const {context}=scene;
- const buffer=a=>C.Buffer.createVertexBuffer({context,typedArray:a instanceof Float32Array?a:new Float32Array(a),usage:C.BufferUsage.STATIC_DRAW});
+ const buffer=a=>C.Buffer.createVertexBuffer({context,typedArray:new Float32Array(a),usage:C.BufferUsage.STATIC_DRAW});
  const corners=buffer(cube);
  function mesh(data,instances=buffer(data)){
    const attr=(index,offset,n=3)=>({index,vertexBuffer:index<2?corners:instances,componentDatatype:C.ComponentDatatype.FLOAT,
@@ -191,53 +190,34 @@ function buffers(C,scene,model,uniformMap){
  // As in the bestiary, write the nearest skin depth before blending it.
  // Keep these commands together so overlapping voxels never stack opacity.
  const solid=mesh(inside),shell=mesh(skin);
+ const props=[street,trim].map(data=>pass(mesh(data),data.length/19));
+ if(panes.length)props.push(pass(mesh(panes),panes.length/19,{depthMask:false,blending:C.BlendingState.ALPHA_BLEND}));
+ // Keep the exterior buffers intact for free flight. Only refresh nearby
+ // street furniture after the player crosses a neighbourhood boundary.
+ const nearby=[street,trim].map((data,i)=>{
+   const select=streetBlocks(new Float32Array(data),i?225:495);
+   const gpu=C.Buffer.createVertexBuffer({context,sizeInBytes:data.length*4,usage:C.BufferUsage.DYNAMIC_DRAW});
+   const cmd=pass(mesh(null,gpu),0);
+   return {cmd,submit(q,list){
+     select(q,values=>{
+       cmd.instanceCount=values.length/19;
+       if(values.length)gpu.copyFromArrayView(values);
+     });
+     if(cmd.instanceCount)list.push(cmd);
+   }};
+ });
  const commands=[
    pass(solid,inside.length/19),
    pass(shell,skin.length/19,{colorMask:{red:false,green:false,blue:false,alpha:false}}),
    pass(shell,skin.length/19,{depthTest:{enabled:true,func:C.DepthFunction.EQUAL},
      depthMask:false,blending:C.BlendingState.ALPHA_BLEND})
  ];
- if(!islandEnabled){
-   const shadow=shadowPass(C,context,{source:vertex,attributes,draws:commands.slice(0,2)});
-   return {commands,shadow,boundingVolume,modelMatrix,destroy(){
-     shadow.destroy();solid.destroy();shell.destroy();shaderProgram.destroy();
-   }};
- }
- // The spectator sees the skyline long before the street props. Keep one
- // compact CPU copy and upload each detail level only if the camera uses it.
- const city=[street,trim,panes].map(data=>new Float32Array(data));
- const props=[],nearby=[];
- function showCity(list,range,rider){
-   for(let i=0;i<3;i++){
-     const data=city[i];
-     if(!data.length)continue;
-     if(rider&&i<2){
-       if(!nearby[i]){
-         const select=streetBlocks(data,i?225:495);
-         const gpu=C.Buffer.createVertexBuffer({context,sizeInBytes:data.byteLength,usage:C.BufferUsage.DYNAMIC_DRAW});
-         nearby[i]={select,gpu,cmd:pass(mesh(null,gpu),0)};
-       }
-       const {select,gpu,cmd}=nearby[i];
-       select(rider,values=>{
-         cmd.instanceCount=values.length/19;
-         if(values.length)gpu.copyFromArrayView(values);
-       });
-       if(cmd.instanceCount)list.push(cmd);
-     }else if(rider||range<(i===0?5800:2100)){
-       const state=i===2?{depthMask:false,blending:C.BlendingState.ALPHA_BLEND}:{};
-       props[i]??=pass(mesh(data),data.length/19,state);
-       if(i!==2)list.push(props[i]);
-     }
-   }
-   // Transparent panes follow the shell depth pass.
-   if(rider||range<2100)return props[2];
- }
  // Keep structural cutaways, stencil-writing props and glass in draw order.
  const rooms=[0,1,2].map(i=>({data:new Float32Array(19*1024),size:0,capacity:0}));
  let last=[Infinity,Infinity,Infinity];
  function drawRooms(q,homes,list){
-   C.Cartesian3.fromElements(q.x,q.y,q.z,visitor);
    if(!homes)return;
+   C.Cartesian3.fromElements(q.x,q.y,q.z,visitor);
    if(Math.hypot(q.x-last[0],q.z-last[2])>3.8||Math.abs(q.y-last[1])>1.35){
      last=[q.x,q.y,q.z];
      for(const room of rooms)room.size=0;
@@ -286,7 +266,7 @@ function buffers(C,scene,model,uniformMap){
  }
  const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume);
  const shadow=shadowPass(C,context,{source:vertex,attributes,draws:commands.slice(0,2)},gardens.island);
- return {commands,showCity,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p?.cmd.vertexArray.destroy();for(const p of props)p?.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
+ return {commands,props,nearby,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
  const heading=p.viewHeading??(p.heading-(p.yaw||0)*.72+2.13);
@@ -318,7 +298,7 @@ export function worldBoss(C,scene,water,env){
  const localSpine=new Float32Array(count*16);
  let drawFluid=false;
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
- const ink=islandEnabled?inkSurface(C,scene):null,sheet=cutSheet(C,scene.context,1,128,96);
+ const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
  let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
  function attach(spine,p){
    bindBody(boss,grid,p,1,cell=>{
@@ -339,13 +319,11 @@ export function worldBoss(C,scene,water,env){
    preview(id){if(arsenal.some(row=>row[0]===id)){reset();previewing=true;pending=id}},
    startPass(pass){
      reset();boss.pass=pass;pass.restore=env.field.earth.sandbox();
-     pass.saved=boss.wound;pass.wasDead=boss.dead;boss.dead=false;
-     delete boss.wound;boss.probeIn=0;
+     pass.saved=boss.wound;delete boss.wound;boss.probeIn=0;
    },
    cancelPreview(){
      if(boss.pass){
-       boss.pass.restore();boss.wound=boss.pass.saved;boss.dead=boss.pass.wasDead;
-       boss.pass=null;boss.probeIn=0;reset();
+       boss.pass.restore();boss.wound=boss.pass.saved;boss.pass=null;boss.probeIn=0;reset();
      }
      if(previewing)reset();
    },
@@ -353,7 +331,7 @@ export function worldBoss(C,scene,water,env){
      C.Cartesian4.fromElements(centre.x*.001,centre.y*.001,centre.z*.001,0,origin);
      // Reuse the light-space depths between updates. Keep their world
      // origin moving with the spine, even during a high-speed dive.
-     if(!shadowTexture||Math.abs(utc-shadowTime)>=(rider?125:65)){
+     if(!rider||!shadowTexture||Math.abs(utc-shadowTime)>=125){
        shadowTexture=cmd.shadow.draw(inverse,u,v,l);shadowTime=utc;
      }
      return shadowTexture;
@@ -363,12 +341,12 @@ export function worldBoss(C,scene,water,env){
      const h=contact(boss,q,r,path,cache);
      if(!h)return false;
      if(damage(boss,h,power,[0,0,24])){
-       boss.dead=true;boss.pose.stage='Corazón arrancado';visible=false;ink?.hide();boss.crest=0;
+       boss.dead=true;boss.pose.stage='Corazón arrancado';visible=false;ink.hide();boss.crest=0;
      }
      return true;
    },
    receive(q,m,u,v){
-     if(!islandEnabled||!visible||!cmd||!boss.pose||!m)return false;
+     if(!visible||!cmd||!boss.pose||!m)return false;
      C.Cartesian3.fromDegrees(q.lon,q.lat,0,C.Ellipsoid.WGS84,target);
      C.Matrix4.multiplyByPoint(inverse,target,target);
      const [x,,z]=toWhaleFrame(target,course);
@@ -420,24 +398,10 @@ export function worldBoss(C,scene,water,env){
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },
    // Both spectator and rider need the final camera after combat shake.
-   land(actor,altitude,heading,reach){
-     if(!islandEnabled||!visible||!boss.spine||!boss.chart||!cmd||boss.dead||previewing||boss.pass)return;
-     const V=C.Cartesian3,M=C.Matrix4;
-     const point=V.fromDegrees(actor.lon,actor.lat,altitude);
-     const inv=M.inverseTransformation(boss.chart,new M());
-     const local=M.multiplyByPoint(inv,point,new V());
-     const q=landing(boss.spine,toWhaleFrame(local,course),boss.streets,reach);
-     if(!q)return;
-     const forward=M.multiplyByPointAsVector(C.Transforms.eastNorthUpToFixedFrame(point),
-       new V(Math.sin(heading),Math.cos(heading),0),new V());
-     const view=toWhaleFrame(M.multiplyByPointAsVector(inv,forward,new V()),course);
-     const proj=a=>a.reduce((v,c,i)=>v+c*view[i],0);
-     return {x:q.x,y:q.y,z:q.z,lift:q.lift,travel:Math.atan2(proj(q.frame.X),-proj(q.frame.Z))};
-   },
    drawWater(){if(drawFluid)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,!!rider)},
    draw(player,dt){
      rider=player?.deck;
-     drawFluid=false;ink?.hide();boss.spine=null;
+     drawFluid=false;ink.hide();boss.spine=null;
      boss.crest=0;
      if(boss.dead||boss.pass?.inspect)return;
      mend(boss,dt);
@@ -447,7 +411,7 @@ export function worldBoss(C,scene,water,env){
      const wasVisible=visible;
      visible=!!player?.deck||range<370000;
      if(!visible)return;
-     if(islandEnabled&&!cmd&&!populate){
+     if(!cmd&&!populate){
        if(!loading)loading=loadDorsal().then(make=>{populate=make}).catch(error=>{
          console.error('Leviatham · No se pudo cargar Londres',error);
          setTimeout(()=>{loading=null},10000);
@@ -455,21 +419,18 @@ export function worldBoss(C,scene,water,env){
        return;
      }
      if(!cmd){
-       const model=islandEnabled?build(populate):bodyOnly();
-       grid=leviathamGrid(model);
-       if(islandEnabled){
-         boss.streets=streetMap(model);
-         model.damage=boss.streets.damage;
-         model.damage.setPosition((x,y,z)=>boss.spine&&streetFrame(boss.spine,x,y,z).pos);
-         model.damage.setSea((x,z)=>{
-           if(!boss.spine||boss.pose.z>2500)return -Infinity;
-           const f=streetFrame(boss.spine,x,0,z);
-           const up=courseVector(boss.pose,f.Y)[2];
-           return up>.15?(-boss.pose.z-courseVector(boss.pose,f.pos)[2])/up:-Infinity;
-         });
-       }
+       const model=build(populate);
+       grid=leviathamGrid(model);boss.streets=streetMap(model);
+       model.damage=boss.streets.damage;
+       model.damage.setPosition((x,y,z)=>boss.spine&&streetFrame(boss.spine,x,y,z).pos);
+       model.damage.setSea((x,z)=>{
+         if(!boss.spine||boss.pose.z>2500)return -Infinity;
+         const f=streetFrame(boss.spine,x,0,z);
+         const up=courseVector(boss.pose,f.Y)[2];
+         return up>.15?(-boss.pose.z-courseVector(boss.pose,f.pos)[2])/up:-Infinity;
+       });
        cmd=buffers(C,scene,model,{
-         ...model.damage?.mask.uniforms,
+         ...model.damage.mask.uniforms,
          combatGlow:()=>glow,dissolve:()=>active?.dissolve||0,mantle:()=>active?.id==='ram'?active.charge:0,whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
      }
      if(boss.wound)sheet.sync(boss.wound);
@@ -485,7 +446,7 @@ export function worldBoss(C,scene,water,env){
      const power=funnel?.power??(active?.id==='veil'?0:active?.charge||0);
      Object.assign(storm,{lon:source.lon,lat:source.lat,strength:previewing?0:power,vortex:!!funnel,
        column:funnel?{x:0,y:0,spin:funnel.spin,lift:18,core:funnel.core}:null});
-     if(islandEnabled)cmd.gardens.flow.force=funnel&&Math.hypot(...offset(p,funnel.at))<4200?
+     cmd.gardens.flow.force=funnel&&Math.hypot(...offset(p,funnel.at))<4200?
        {id:'vortex',f:power,beam:[],heading:p.heading,z:p.z,beat}:null;
      attach(wave,p);
      const ramming=active?.id==='ram'&&active.strength>.05&&!active.collided;
@@ -496,7 +457,7 @@ export function worldBoss(C,scene,water,env){
          if(ramContact(active,at,hit.wet)&&!previewing)env.impact?.(at,'ram',!!hit.wet,1);
        }
        if(hit&&!hit.glance){
-         if(hit.fatal){boss.dead=true;visible=false;ink?.hide();boss.crest=0;return}
+         if(hit.fatal){boss.dead=true;visible=false;ink.hide();boss.crest=0;return}
          deflect(arena,p,hit);
          boss.pass?.report(hit,env.field.earth.delta(hit.q));
          sheet.sync(boss.wound);
@@ -505,14 +466,11 @@ export function worldBoss(C,scene,water,env){
      // Rebuild even when the passenger's city coordinates have not changed.
      // The next camera, traffic, residents and draw calls share this frame.
      const spine=boss.spine=rider?passengerSpine(wave,rider.x,localSpine):wave;
-     if(islandEnabled&&(range<56000||player?.deck)){
+     if(range<56000||player?.deck){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
-       cmd.gardens.wind(-u*course.x-v*course.y,v*course.x-u*course.y,dt);
-       cmd.gardens.flow.deck.rider=rider;
        cmd.gardens.flow.update(dt,spine,p,[-u*course.x-v*course.y,v*course.x-u*course.y]);
        cmd.gardens.cars?.update(dt,spine,p,rider&&streetFrame(spine,rider.x,rider.y,rider.z).pos);
-       boss.gardenStats=cmd.gardens.stats;
        boss.traffic=cmd.gardens.cars?.stats;
        boss.cars=cmd.gardens.cars?.cars;
        boss.hydraulics=cmd.gardens.flow.stats;
@@ -526,11 +484,11 @@ export function worldBoss(C,scene,water,env){
      C.Transforms.eastNorthUpToFixedFrame(centre,C.Ellipsoid.WGS84,cmd.modelMatrix);
      boss.chart=cmd.modelMatrix;
      effects.draw(active,p,boss.chart,arena,wave,env.cinema);
-     drawFluid=islandEnabled&&(!!rider||range<56000&&!(active?.dissolve>.56));
+     drawFluid=!!rider||range<56000&&!(active?.dissolve>.56);
      C.Matrix4.inverseTransformation(cmd.modelMatrix,inverse);
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
-     if(islandEnabled&&(range<56000||player?.deck)){
+     if(range<56000||player?.deck){
        const level=cmd.gardens.flow.seaAt(along,side)[0];
        if(Math.abs(level)>=.2)boss.crest=level;
        if(rider){
@@ -552,27 +510,27 @@ export function worldBoss(C,scene,water,env){
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};
  scene.primitives.add({update(frame){if(boss.visible&&cmd&&frame.passes.render){
-     if(!islandEnabled){frame.commandList.push(...cmd.commands);return}
      boss.streets.damage.mask.sync(C,scene.context);
      const [inside,depth,skin]=cmd.commands;
      if(rider){
        const list=frame.commandList;
-       const glass=cmd.showCity(list,distance,rider);
+       for(const p of cmd.nearby)p.submit(rider,list);
        list.push(inside);
        cmd.gardens.draw(list,station,distance,rider,streetView(C,boss,frame));
        list.push(depth,skin);
-       if(glass)list.push(glass);
+       if(cmd.props[2])list.push(cmd.props[2]);
        cmd.drawRooms(rider,boss.streets.homes,list);
        cmd.drawDebris(list);
        return;
      }
      frame.commandList.push(inside);
      const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
-     const glass=cmd.showCity(frame.commandList,cityRange);
+     if(cityRange<5800)frame.commandList.push(cmd.props[0]);
+     if(cityRange<2100)frame.commandList.push(cmd.props[1]);
      if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance);
      frame.commandList.push(depth,skin);
-     if(glass)frame.commandList.push(glass);
+     if(cityRange<2100&&cmd.props[2])frame.commandList.push(cmd.props[2]);
    }},
-   isDestroyed:()=>disposed,destroy(){disposed=true;effects.destroy();ink?.destroy();sheet.destroy();cmd?.destroy();}});
+   isDestroyed:()=>disposed,destroy(){disposed=true;effects.destroy();ink.destroy();sheet.destroy();cmd?.destroy();}});
  return boss;
 }

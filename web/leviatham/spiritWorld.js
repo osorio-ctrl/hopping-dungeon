@@ -11,9 +11,8 @@ import {spectral,spectralIn,spectralOut} from './spectral.js';
 const streamCaster={attributes:{motePosition:0,moteColor:1,moteSize:2},fragment:spiritDepth,
  vertex:spectralIn+'void main(){gl_Position=projectLocal(motePosition);tint=moteColor;}'};
 
-import {islandEnabled} from './island.js';
 export function spiritWorld(C,scene,field){
- const {context}=scene,V=C.Cartesian3,M=C.Matrix4,realm=guard((...args)=>field.hurtPlayer?.(...args),islandEnabled);
+ const {context}=scene,V=C.Cartesian3,M=C.Matrix4,realm=guard((...args)=>field.hurtPlayer?.(...args));
  const {group}=realm;
  field.spirits=group;
  field.blastSpirit=(q,r,power)=>{
@@ -139,10 +138,7 @@ export function spiritWorld(C,scene,field){
      // Preserve AI and hit coordinates before culling the procedural pose.
      V.clone(place,bounds.center);
      bounds.radius=Math.max(a.size*(a.drops?3:1.45),a.resident?0:d*.065);
-     if(a!==scene.bowFocus&&!a.attack&&frustum.computeVisibility(bounds)===C.Intersect.OUTSIDE){
-       if(d<70)scene.focusCandidate?.(a,place,a.size,true);
-       continue;
-     }
+     if(!a.attack&&frustum.computeVisibility(bounds)===C.Intersect.OUTSIDE)continue;
      if(player?.deck&&a.resident&&d>Math.max(180,36*a.size))continue;
      sphere.radius=Math.max(sphere.radius,d+bounds.radius+100);
      M.multiplyByPoint(inverse,place,local);

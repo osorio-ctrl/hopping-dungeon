@@ -1,4 +1,4 @@
-import {lightWorld} from './leviatham/lightWorld.js';
+import {repairTransparency,openWorld,WorldContextError} from './graphics.js';
 import {restoreMenu} from './combat/restore.js';
 import {contactPaths,movePebbles} from './flora/motion.js';
 import {sandContacts} from './magic/sand.js';
@@ -21,8 +21,6 @@ import {frameBudget} from './water/budget.js';
 import {liveOcean} from './water/live.js';
 import {migration,nextPassage} from './leviatham/migration.js';
 import {mountainPass,passDisplay} from './leviatham/pass.js';
-import {repairTransparency,previewErrors,openWorld,WorldContextError} from './leviatham/graphics.js';
-import {islandEnabled} from './leviatham/island.js';
 import {worldBoss,followPose} from './leviatham/world.js';
 import {depthAt,buoyancy} from './anywater/depth.js';
 import {seabed} from './anywater/bed.js';
@@ -79,22 +77,13 @@ const number=(key,def,min,max)=>query.has(key)&&Number.isFinite(+query.get(key))
 function picture(name){
   const img=new Image();img.src=asset('maps/'+name+'.png');return img.decode().then(()=>img);
 }
-function failure(e,offerExit=false){
+function failure(e){
   document.body.classList.remove('loading');
   console.error(String(e),e.stack);
   $('message').hidden=false;
   $('message').textContent='Error del visor 3D. '+e.message;
-  if(offerExit){
-    const exit=document.createElement('a');
-    exit.href='./?magia=1';exit.textContent='Volver al juego';
-    $('message').append(document.createElement('br'),exit);
-  }
   if(!globalThis.HD_FILES){
     const link=document.createElement('a');
-    for(const [href,label] of [['./leviatham.html','Bestiario'],['./?leviatham=1&cpu=1','Seguir a Leviatham · vista ligera']]){
-      const a=document.createElement('a');a.href=href;a.textContent=label;
-      $('message').append(document.createElement('br'),a);
-    }
     link.href='./maga.html';link.textContent='Abrir solo al Errante';
     $('message').append(document.createElement('br'),link);
   }
@@ -369,7 +358,6 @@ async function boot(){
   }
   function unboard(){
     if(!state.deck)return;
-    ignoreBackUntil=performance.now()+2600;
     const old=state.deck.home;$('addresses').hidden=true;
     delete state.deck;Object.assign(state,old);
     state.body=locomotion();rig={};walking=null;goal=Math.log(state.range);
@@ -460,30 +448,7 @@ async function boot(){
     view.offset=followRig.offset;
     return view;
   }
-  let ignoreBackUntil=0;
-  function touchDown(){
-    if(!boss.visible||state.dead||state.deck||watching||state.free||state.map||
-       performance.now()<ignoreBackUntil||menu.open||help.open)return;
-    const mount=state.scout;
-    if(mount?!keys.has('c'):!inGame())return;
-    const altitude=mount?mount.altitude:state.walkZ+state.body.lift;
-    if(!Number.isFinite(altitude))return;
-    const hit=boss.land(mount||state,altitude,mount?.orbitYaw??state.heading,mount?32:12);
-    if(!hit)return;
-    const {lon,lat,range,heading,tilt,walkZ,travel}=state;
-    const {lift,...q}=hit;
-    const vy=mount?mount.vertical:state.body.vy;
-    if(mount)endScout();
-    state.deck={...q,offset:0,home:{lon,lat,range,heading,tilt,walkZ,travel}};
-    state.heading=state.travel=q.travel;
-    state.body={...locomotion(),lift,vy:lift?clamp(vy||0,-7,3):0};
-    state.range=clamp(range,5,16);goal=Math.log(state.range);
-    walking=null;diveStart=false;rig={};followRig={};
-    $('boardCity').textContent='Volver a tierra';
-  }
-  if(!islandEnabled)$('boardCity').hidden=$('visitHomes').hidden=true;
   function boardCity(action){
-    if(!islandEnabled)return trackBoss(action);
     if(state.deck){unboard();if(menu.open)menu.toggle();return}
     if(boss.dead)return;
     const offset=action?nextPassage(Date.now(),action):watching?.offset||0;
@@ -553,20 +518,10 @@ async function boot(){
     endScout();flight.toggle(true);
     if(!state.free)return;
     delete state.free.initialAGL;
-    const offset=nextPassage(Date.now()-clockLag,action);
-    if(offset&&action!=='Overland')$('bossAction').value=action;
+    const offset=nextPassage(Date.now(),action);
+    if(offset)$('bossAction').value=action;
     watching={boss:true,offset};setSpin(false);dome.ui.reset();
   }
-  function watchMountain(){
-    trackBoss();
-    if(!watching?.boss)return;
-    passHUD?.(boss);
-    boss.startPass(mountainPass());
-    passHUD=passDisplay(watchMountain,recenter);
-    if(menu.open)menu.toggle();
-  }
-  $('mountainTrial').onclick=watchMountain;
-  $('landFlight').onclick=()=>{trackBoss('Overland');if(menu.open)menu.toggle()};
   for(const [id,name] of arsenal){
     $('bossStrike').add(new Option(name,id));
     $('attackChoice').add(new Option(name,id));
@@ -583,7 +538,7 @@ async function boot(){
     trackBoss(passage?.[0]);
     if(!watching?.boss)return;
     watching.originOffset=existing;
-    watching.offset=passage?watching.offset+passage[1]*1000:existing;
+    watching.offset=passage?watching.offset+clockLag+passage[1]*1000:existing;
     $('replayAttack').hidden=false;
     $('attackChoice').value=$('bossStrike').value=id;
     boss.preview(id);
@@ -903,7 +858,6 @@ async function boot(){
       if(axis('arrowright','arrowleft')||axis('arrowup','arrowdown'))setSpin(false);
       if(!watching)flight.step(dt,keys.has('shift'));
     }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
-    if(!first&&!boss.frozen)touchDown();
     const playing=inGame();
     if(!playing)walking=null;
     if(menu.open||help.open){
@@ -1049,13 +1003,13 @@ async function boot(){
     }
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck)boss.draw(playing?state:null,dt);
-    if(!state.deck)battle.camera(boss,camera);
+    battle.camera(boss,camera);
     if(playing&&!state.deck&&!state.free&&!state.scout&&!boss.frozen)giants.shock.apply(camera);
     caves.updateEye();
     let eyeDepth=0,inPool=false,probe;
     const geo=camera.positionCartographic;
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
-    if(state.deck)eyeDepth=Math.max(0,(state.deck.flood||0)-state.deck.cameraHeight);
+    if(state.deck)eyeDepth=immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
     else if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
     else if((state.free||playing)&&geo.height<floor+3+Math.max(0,boss.crest)){
       const pool=runoff().at(sampleEye);
@@ -1144,8 +1098,6 @@ async function boot(){
     terrainState.render(observer,floor);
     let deckEye;
     if(state.deck?.frame){
-      state.deck.plantPose=hasModel&&!state.dead?{joints:character.debug.joints,height:state.deck.y+state.body.lift+.025}:null;
-      state.deck.plantDt=boss.frozen?0:dt;
       const inv=C.Matrix4.inverseTransformation(state.deck.frame,new C.Matrix4());
       const p=C.Matrix4.multiplyByPoint(inv,eye,new C.Cartesian3());
       const f=C.Matrix4.multiplyByPointAsVector(inv,camera.directionWC,new C.Cartesian3());
@@ -1168,13 +1120,12 @@ async function boot(){
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
         if(relocating){relocating=false;return;}
-        if(query.get('colision')==='montana')requestAnimationFrame(watchMountain);
-        else if(['ciudad','valle'].includes(query.get('leviatham')))requestAnimationFrame(()=>{
+        if(query.get('colision')==='montana')requestAnimationFrame(()=>{
+          trackBoss();boss.startPass(mountainPass());passHUD=passDisplay();
+        });
+        else if(query.get('leviatham')==='ciudad')requestAnimationFrame(()=>{
           boardCity(query.get('maniobra'));
-          if(query.get('leviatham')==='valle'&&state.deck){
-            Object.assign(state.deck,{x:7630,z:890,y:1030});
-            state.range=16;zoom(Math.log(16));
-          }else if(query.has('edificio'))visit(Number(query.get('edificio')));
+          if(query.has('edificio'))visit(Number(query.get('edificio')));
         });
         else if(query.get('leviatham')==='1')requestAnimationFrame(()=>query.has("ataque")?watchStrike(query.get("ataque")):trackBoss(query.get("maniobra")));
       }
@@ -1186,15 +1137,8 @@ async function boot(){
   scene.preRender.addEventListener(()=>{
     if(state.deck)placeWindow(C,scene,mat.uniforms,state,state.walkZ,!!state.deck.focus&&!state.dead);
   });
-  const graphicsFailure=previewErrors({widget,boss,attack:$('attackChoice'),zone,
-    fail:failure,href:()=>location.href,navigate:url=>location.replace(url)});
-  scene.renderError.addEventListener((_,e)=>graphicsFailure(e,scene.context._gl?.isContextLost?.()));
-  canvas.addEventListener('webglcontextlost',event=>{
-    if(boss.previewing||boss.tracking||follow){
-      event.preventDefault();
-      graphicsFailure(new Error('WebGL context lost'),true);
-    }
-  });
+  scene.renderError.addEventListener((_,e)=>failure(e));
+  canvas.addEventListener('webglcontextlost',()=>failure(new Error('Se perdió la conexión con la GPU. Recarga la página para volver a intentarlo.')));
   if(query.has('debug'))window.hopping={field,caves,equipment,wounds,boss,bed,fauna,terrainState,ground,scree,flora,dome,character,lakes,climate,joins,shore,heights,grass,water,scene,state,terrain,widget,zoom,go};
   if(query.get('fps')==='1'){
     const meter=frameBudget(),counter=document.createElement('output');
@@ -1209,19 +1153,9 @@ async function boot(){
       if(!meter.stats.fps||now-lastReport<900)return;
       lastReport=now;
       const {fps,p95}=meter.stats;
-      const attack=boss.battle?.name;
-      counter.textContent=(attack?attack+' · ':'')+Math.round(fps)+' FPS   ·   p95 '+p95.toFixed(1)+' ms'+
-        (attack?' / 8.33 ms':'');
+      counter.textContent=Math.round(fps)+' FPS   ·   p95 '+p95.toFixed(1)+' ms';
     });
   }
   widget.useDefaultRenderLoop=true;
 }
-const follow=query.get('leviatham')==='1';
-if(follow&&query.get('cpu')==='1')lightWorld(picture).catch(failure);
-else boot().catch(error=>{
-  if(follow&&error instanceof WorldContextError){
-    console.warn(error);
-    return lightWorld(picture,error.message).catch(failure);
-  }
-  failure(error);
-});
+boot().catch(failure);

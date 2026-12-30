@@ -1,6 +1,5 @@
 // TQ3280 by AccuCities, adapted under CC BY-SA 4.0. See CREDITS.md.
 import {random} from './body.js';
-import {relief} from './relief.js';
 import {grid} from './landscape.js';
 import {boroughs} from './boroughs.js';
 import {fountain,thames} from './water.js';
@@ -72,11 +71,10 @@ function ground({points:p,indices:idx}){
  };
 }
 
-function survey(land,london){
+export async function loadDorsal(read=download){
+ const [land,london]=await Promise.all(charts.map((file,i)=>readChart(file,i===1,read)));
  const valley=land.parts.find(p=>p.name.startsWith('Valle')).mesh;
  const floor=ground(valley);
- const lakes=land.parts.filter(p=>p.mesh.points[6]===4).map(p=>ground(p.mesh));
- const waterAt=(x,z)=>Math.max(0,...lakes.map(sample=>sample(x,z)||0));
  return g=>{
    const r=random(8841);
    for(const {name,x,reach,mesh} of land.parts)g.land.surface(name,x,-1,mesh,reach);
@@ -96,27 +94,6 @@ function survey(land,london){
      g.land.plant(0,x,y,z,1.2+3*r(),6.28*r(),x);
      if(r()<.07)g.land.plant(45+Math.floor(5*r()),x,y-.3,z,2+5*r(),6.28*r(),x);
    }
-   return {trees,city,floor,waterAt,source:'AccuCities TQ3280'};
- };
-}
-
-export async function loadDorsal(read=download,buildCity=null,terraced=!!buildCity){
- const custom=typeof buildCity==='function';
- const [land,london]=await Promise.all(charts.map((file,i)=>readChart(file,i===1,read)));
- const original=terraced?null:survey(land,london);
- const valley=terraced?relief(land.parts):null;
- function stepped(g){
-   g.land.surface('Valle · terrazas y acantilados',6300,-1,valley.mesh,6060);
-   for(const {name,x,reach,mesh} of land.parts)if(mesh.points[6]===4)g.land.surface(name,x,-1,mesh,reach);
-   thames(g,london.parts.find(p=>p.name==='WATER').mesh);
-   const base=boroughs(g,london.parts,custom,true);
-   const city=custom?buildCity(g,base,valley):base;
-   const trees=valley.populate(g,land.roots);
-   const {floor,meadow}=valley;
-   return {trees,city,floor,meadow,waterAt:valley.waterAt,source:custom?'Londres voxel · TQ3280':'AccuCities TQ3280'};
- }
- return g=>{
-   const chart=original?original(g):stepped(g);
    // The fountain rises from the lake, behind the western island.
    g.group('Fuente del lago',6910);
    fountain(g,6910,918,-120);
@@ -126,6 +103,6 @@ export async function loadDorsal(read=download,buildCity=null,terraced=!!buildCi
      ]),80);
    }
    g.layer=0;g.detail=0;
-   return chart;
+   return {trees,city,floor,source:'AccuCities TQ3280'};
  };
 }

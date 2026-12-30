@@ -64,42 +64,24 @@ function wyrm(b,p,t,tube,bar){
    }
  }
 }
-export function paint(a,e,p,wave,tube,segment,detail=0){
- const reduced=detail>0,low=detail>1;
+export function paint(a,e,p,wave,tube,segment){
  const t=e.time,up=[0,0,1],X=[1,0,0],Y=[0,1,0];
  const bar=(v,w,r,d=r,c=ice,n=up,end=1)=>segment(v,w,r,d,c,n,end);
  const dot=(q,r,c)=>bar(add(q,up,-r*.5),add(q,up,r*.5),r,r,c);
- function ring(q,r,width,axis=up,mode=1,gain=1,phase=0,steps=reduced?24:36){
+ function ring(q,r,width,axis=up,mode=1,gain=1,phase=0){
    if(r<2)return;
    const [x,y]=axes(axis);
-   tube(series(steps+1,u=>radial(q,x,y,2*PI*u,r)),width,mode,gain,reduced?4:5,phase);
- }
- // All capped shafts precede the translucent layers in the shared stream.
- function shaft(from,to,axis,length,r,gain,sides,phase=0){
-   const cap=min(.5,length*.002);
-   const mid=series(sides>20?17:6,u=>add(from,axis,length*u));
-   tube([add(from,axis,-cap),...mid,add(to,axis,cap)],[0,...mid.map(()=>r),0],6,gain,sides,phase);
-   return mid;
- }
- function mantle(mid,r,f,sides,phase=0){
-   tube(mid,r*1.025,1,.58*f,sides,phase);
-   tube(mid,r*1.24,4,f,max(8,sides-6),phase);
- }
- const columns=new Map();
- for(const b of e.entities){
-   if(b.kind!=='spire'||b.age<0||!(b.power>.005))continue;
-   const length=b.top+b.depth;
-   if(length<1)continue;
-   const base=add(local(p,b.at),up,-b.depth);
-   const r=b.radius*smooth(min(1,b.power*2.4));
-   const mid=shaft(base,add(base,up,length),up,length,r,b.power,low?10:reduced?12:18,b.seed);
-   columns.set(b,{mid,r,length});
+   tube(series(37,u=>radial(q,x,y,2*PI*u,r)),width,mode,gain,5,phase);
  }
  function jet(from,to,r,f){
    const d=add(to,from,-1),length=Math.hypot(...d);
    if(length<1||r<1||f<.005)return;
    const axis=unit(d),[x,y]=axes(axis);
-   const mid=shaft(from,to,axis,length,r,f,reduced?24:32);
+   // Reserve the first vertices for a depth-writing, capped cylinder.
+   // A player looking straight into the attack must see a solid disc.
+   const mid=series(25,u=>add(from,d,u));
+   const cap=min(.5,length*.002);
+   tube([add(from,axis,-cap),...mid,add(to,axis,cap)],[0,...mid.map(()=>r),0],6,f,32);
    const throat=a.opening.throat;
    if(throat){
      const base=[...throat.map(s=>s.center),from];
@@ -107,9 +89,9 @@ export function paint(a,e,p,wave,tube,segment,detail=0){
      tube(base,widths,6,f,32);
      tube(base,widths.map(w=>w*1.13),1,f,24);
    }
-   mantle(mid,r,f,reduced?20:32);
-   for(let j=0;j<(low?2:4);j++){
-     const path=series(reduced?35:55,(u,i)=>radial(add(from,d,u),x,y,j*1.57+u*length*.0011-t*6+sin(i*2+t*11)*.13,r*(1.08+.055*sin(i*43-j+t*9))));
+   tube(mid,r*1.025,1,.58*f,32);tube(mid,r*1.24,4,f,24);
+   for(let j=0;j<4;j++){
+     const path=series(55,(u,i)=>radial(add(from,d,u),x,y,j*1.57+u*length*.0011-t*6+sin(i*2+t*11)*.13,r*(1.08+.055*sin(i*43-j+t*9))));
      tube(path,r*(j%2?.024:.044),0,.8*f,5);
    }
    for(let j=0;j<5;j++){
@@ -117,7 +99,7 @@ export function paint(a,e,p,wave,tube,segment,detail=0){
      ring(add(from,d,v),r*(1.08+.64*v),r*.034,axis,1,f*(1-v));
    }
    // Short, branching discharges stream outwards from the ionised rim.
-   for(let i=0;i<(low?5:reduced?8:12);i++){
+   for(let i=0;i<12;i++){
      const start=(i*.618+t*.76)%1,angle=i*2.4+t*.8;
      const arc=series(13,(u,j)=>radial(add(from,d,start+u*min(.11,1-start)),x,y,
        angle+.7*u+.11*sin(t*21+j*7),r*(1.04+sin(u*PI)*(.43+.26*sin(17*j+i+t*13)))));
@@ -157,7 +139,7 @@ export function paint(a,e,p,wave,tube,segment,detail=0){
          tube(orbit,17,1,k,4);
        }
      }
-     for(let i=0;i<(low?85:reduced?156:270);i++){
+     for(let i=0;i<270;i++){
        const m=(i*.618+t*(.38+.1*sin(i)))%1,theta=i*2.4+t*1.9;
        const v=radial(add(q,dir,(1-m)*1600),x,y,theta,120+1750*(1-m));
        bar(v,add(v,unit(add(q,v,-1)),36+124*m),16*k,16*k,i%4?ice:white,up,.12);
@@ -170,9 +152,8 @@ export function paint(a,e,p,wave,tube,segment,detail=0){
      const r=series(37,u=>300+1520*pow(sin(PI*(.13+.85*u)),1.6)+40*cos(u*22-t*7));
      const opacity=veil?.66*sin(a.dissolve*PI)+.038:k;
      tube(points,r,1,opacity,24);tube(points,r.map(x=>x*1.16),4,opacity,20);
-     const strands=low?6:reduced?8:10;
-     for(let j=0;j<strands;j++){
-       const line=points.map((v,i)=>radial(v,x,y,j*2*PI/strands+i*.24+t*3,r[i]*(1+.09*sin(i+j*t))));
+     for(let j=0;j<10;j++){
+       const line=points.map((v,i)=>radial(v,x,y,j*.628+i*.24+t*3,r[i]*(1+.09*sin(i+j*t))));
        tube(line,22,1,opacity,4);
        for(let i=0;i<35;i+=2){
          const v=line[i],g=(t+i*.15+j*.53)%1;
@@ -188,39 +169,19 @@ export function paint(a,e,p,wave,tube,segment,detail=0){
    const q=local(p,b.at),u=b.age;
    if(b.kind==='wyrm')wyrm(b,p,t,tube,bar);
    if(b.kind==='spire'){
-     const r=b.radius,g=b.power,core=columns.get(b);
-     const base=add(q,up,-b.depth),sides=low?12:reduced?16:24;
-     // Keep the ground warning and the sea-floor source during charge.
-     ring(q,r*(1.8+.3*sin(t*9)),24,up,0,1,b.seed,sides);
-     if(!low||!core)ring(q,r*(1+3*((u*.8)%1)),32,up,2,.76,b.seed,sides);
-     if(b.depth>10)ring(base,r*2.1,25,up,1,.94,b.seed,sides);
-     if(core){
-       const {mid,length,r:width}=core;
-       mantle(mid,width,g,low?9:reduced?12:16,b.seed);
-       // The leading cap burns through the water before breaking the surface.
-       const tip=mid[mid.length-1];
-       ring(tip,width*1.12,width*.09,up,0,g,b.seed,sides);
-       if(!low)tube([add(tip,up,-width*.5),tip,add(tip,up,width*.46)],
-         [width*1.1,width*1.32,width*.06],1,g,sides,b.seed);
-       const at=(v,a,d)=>radial(add(base,up,v*length),X,Y,a,d*width);
-       // Rising streamers, split corona bolts and travelling pressure rings.
-       for(let j=0;j<(low?1:2);j++){
-         const theta=b.seed+j*PI-u*6;
-         tube(series(low?12:21,(v,i)=>at(v,theta+v*length*.0011+.12*sin(i*7+t*13),
-           1.09+.05*sin(i*43-j+t*9))),width*(j?.026:.048),0,.86*g,4);
-         const v=(u*.86+j*.5)%1;
-         ring(add(base,up,v*length),width*(1.09+.57*v),width*.045,up,1,g*(1-v),b.seed,sides);
-       }
-       for(let j=0;j<(low?2:reduced?3:6);j++){
-         const start=(j*.618+u*.74)%1,a=b.seed+j*2.4+t*.8;
-         const arc=series(9,(v,i)=>at(start+v*min(.16,1-start),a+.6*v+.14*sin(t*18+7*i),
-           1.04+sin(PI*v)*(.52+.27*sin(i*17+j+t*13))));
-         tube(arc,series(9,v=>width*(.045-.041*v)),0,g,4);
-         if(!reduced)tube([arc[4],at(min(1,start+.04),a-.22,1.5),at(min(1,start+.07),a-.31,1.72)],
-           [width*.024,width*.014,0],0,g,4);
-       }
+     const z=b.top??-b.depth,r=b.radius,g=b.power;
+     const base=add(q,up,-b.depth);
+     ring(q,r*(1.8+.3*sin(t*9)),24,up,0,1);
+     ring(q,r*(1+3*((u*.8)%1)),32,up,2,.76);
+     if(b.depth>10)ring(base,r*2.1,25,up,1,.94);
+     const path=series(9,v=>add(base,up,Math.max(8,z+b.depth)*v));
+     tube(path,r*(.12+.51*g),0,.17+g*.78,8);
+     tube(path,r,1,.38+g*.55,10,b.seed);
+     if(z>-b.depth){
+       tube(path,r*2.2,4,g,8);
+       for(let j=0;j<2;j++)tube(path.map((v,i)=>radial(v,X,Y,i*1.4+PI*j+t*4,r*1.44)),18,2,g,4);
      }
-     for(let i=0;i<(low?6:reduced?11:20);i++){
+     for(let i=0;i<20;i++){
        const phase=(i*.37+u)%1;
        dot(radial(add(q,up,phase*(g*1780+220)),X,Y,i*2.4,r*(1+phase)),18+13*g,ice);
      }
@@ -239,7 +200,7 @@ export function paint(a,e,p,wave,tube,segment,detail=0){
    if(b.kind==='funnel'){
      const k=b.power;
      // The waist stays at sea level even above a deep trench.
-     const path=series(low?39:57,h=>{
+     const path=series(39,h=>{
        const z=h*(b.height+b.depth)-b.depth,v=z/b.height;
        return add(q,[620*sin(6*v+t)*v,510*v*cos(v*7+t),z]);
      });
@@ -247,13 +208,12 @@ export function paint(a,e,p,wave,tube,segment,detail=0){
        const h=(v[2]-q[2])/b.height;
        return k*(b.core+2450*max(0,h)**2+90*sin(10*h+t)+430*Math.exp(-Math.abs(h)*22));
      });
-     tube(path,w,5,k,reduced?20:28);
+     tube(path,w,5,k,28);
      tube(path,w.map(r=>r*.57),1,k,16);
      // Inward curling breakers accelerate and climb into the throat.
-     const breakers=low?5:7;
-     for(let i=0;i<breakers;i++){
+     for(let i=0;i<7;i++){
        const sheet=series(35,u=>{
-         const v=1-u,theta=i*PI*2/breakers+b.phase*(.5+u*.5)+b.hand*u*4.8;
+         const v=1-u,theta=i*PI*2/7+b.phase*(.5+u*.5)+b.hand*u*4.8;
          const r=(620+2950*v*v)*(1+.045*sin(i+u*23+t*5));
          return radial(add(q,up,18+k*(870*u**5+54*sin(i+u*21-t*6))),X,Y,theta,r);
        });
@@ -261,25 +221,18 @@ export function paint(a,e,p,wave,tube,segment,detail=0){
        tube(sheet,widths,5,k,6,i);
        tube(sheet.map((v,j)=>add(v,up,widths[j]*.86)),widths.map(r=>.22*r),0,.82*k,4);
      }
-     for(let i=0;i<(low?8:11);i++){
-       const spiral=path.map((v,j)=>{
-         const s=j*38/(path.length-1);
-         return radial(v,X,Y,i*2.4+b.phase*2+s*.41,w[j]*(.86+.23*sin(i*4+s*.25)));
-       });
+     for(let i=0;i<11;i++){
+       const spiral=path.map((v,j)=>radial(v,X,Y,i*2.4+b.phase*2+j*.41,w[j]*(.86+.23*sin(i*4+j*.25))));
        tube(spiral,42+7*i,i%3?5:1,k,5,i);
      }
-     // Carry the breaking whitewater lip all the way up the bent funnel.
-     const lips=low?5:8;
-     for(let i=0;i<lips;i++){
-       const h=(i/lips+u*.43)%1;
+     for(let i=0;i<5;i++){
+       const h=(i*.2+u*.43)%1;
        const arc=series(28,v=>radial(add(q,up,b.height*(h+.085*v)),X,Y,
          b.phase*1.3+i*2.51+v*3*b.hand,(690+2820*h*h)*(1+.08*sin(i+v*7+t))));
-       const widths=series(28,v=>k*(6+93*sin(v*PI)));
-       tube(arc,widths,5,k*(1-h*.32),6);
-       tube(arc.map((v,j)=>add(v,up,widths[j]*.86)),widths.map(r=>.22*r),0,k*.8,4);
+       tube(arc,series(28,v=>k*(6+93*sin(v*PI))),5,k*(1-h*.69),6);
      }
-     for(let i=0;i<(low?140:reduced?210:280);i++){
-       const h=(i*.618+t*.25)%1,j=Math.floor(h*(path.length-1));
+     for(let i=0;i<280;i++){
+       const h=(i*.618+t*.25)%1,j=Math.floor(h*38);
        const theta=b.phase*2+i+j*.37;
        const v=radial(path[j],X,Y,theta,w[j]*(1.04+.44*cos(i)));
        const twig=!b.wet&&i%4===0;
