@@ -98,8 +98,9 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    sampler:new C.Sampler({wrapS:C.TextureWrap.REPEAT,wrapT:C.TextureWrap.REPEAT,
      minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
  tile.generateMipmap();
+ let coverTrees=0;
  const roomEye=new C.Cartesian3(-20000,0,0);
- const uniformMap={...uniforms,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
+ const uniformMap={...uniforms,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const plantState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false},...foliageStencil(C)});
  const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:false,
@@ -131,6 +132,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    flow,cars,
    draw(list,station,distance,q,visible){
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
+     coverTrees=0;
      if(distance>52000)return;
      for(const batch of batches){
        const {p,cmd,plants,tiles,runs}=batch;
@@ -150,6 +152,16 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
            if(cmd.instanceCount)buffers.get(plants).copyFromArrayView(plants.subarray(0,cmd.instanceCount*6));
          }
          if(!cmd.instanceCount)continue;
+         if(p.name==='trees'&&!p.from&&q.treeEye&&coverTrees<2){
+           const eye=q.treeEye,dx=eye.x-q.x,dz=eye.z-q.z,len=Math.max(.01,dx*dx+dz*dz);
+           for(let k=0;k<cmd.instanceCount*6&&coverTrees<2;k+=6){
+             const x=plants[k]-q.x,z=plants[k+2]-q.z,size=plants[k+3];
+             const t=Math.max(0,Math.min(1,(x*dx+z*dz)/len));
+             const h=(q.y+1.46)*(1-t)+eye.y*t-plants[k+1];
+             const radius=.14+size*(h>size*.46?.26:.04);
+             if(h>=0&&h<=size*1.1&&(x-t*dx)**2+(z-t*dz)**2<radius*radius)coverTrees++;
+           }
+         }
        }else{
          if(!(q&&p.motor)&&!withinPatch(p,station,distance))continue;
          if(plants&&Number.isFinite(batch.x)){

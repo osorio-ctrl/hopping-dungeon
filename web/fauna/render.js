@@ -178,11 +178,11 @@ export function renderer(C,scene,mobile,info){
     const reduced=scene.seaDetailReduction||0;
     for(const a of actors){
       const s=species[a.kind],d=distance(a,observer);
-      const max=s.small?35:278;
-      if(d>max+48)continue;
+      const max=s.small?(mobile?56:82):298;
+      if(d>max+54)continue;
       const model=cache.get(s.id);
       if(!model&&!loads.has(s.id))queue.set(s.id,Math.min(d,queue.get(s.id)??Infinity));
-      if(!model&&d<(s.small?max:85))pending++;
+      if(!model&&d<(s.small?46:85))pending++;
       if(!model||d>max)continue;
       model.used=t;
       const g=ground(a);
@@ -201,13 +201,15 @@ export function renderer(C,scene,mobile,info){
       const length=Math.sqrt(ex*ex+ey*ey+ez*ez);
       // Distant silhouettes must not displace nearby
       // swimmers from the limited underwater draw budget.
-      if(scene.diveDepth&&(!s.water&&height>g.h||length>(scene.boss?.tracking?94:62)+size*1.6))continue;
+      const waterLimit=(scene.boss?.tracking?112:mobile?76:98)+size*1.6;
+      if(scene.diveDepth&&(!s.water&&height>g.h||length>waterLimit))continue;
       const facing=ex*dir.x+ey*dir.y+ez*dir.z;
       if(!a.attack&&facing+size*1.55<length*cutoff)continue;
-      const fade=smooth((max-d)/(max*.23))*(a.fade??1);
+      const depthFade=scene.diveDepth?smooth((waterLimit-length)/24):1;
+      const fade=smooth((max-d)/(max*.29))*depthFade*(a.fade??1);
       if(fade<=0)continue;
       M.multiplyByPoint(inverse,pos,pos);
-      list.push({a,s,model,x:pos.x,y:pos.y,z:pos.z,height,depth:g.h-height,length,fade,size,priority:length/(Math.min(size,4)+.75)});
+      list.push({a,s,model,x:pos.x,y:pos.y,z:pos.z,height,depth:g.h-height,length,fade,size,priority:length/(Math.min(size,4)+.75)*(t-a.lastSeen<125?.85:1)});
     }
     const work=[...queue].sort((a,b)=>a[1]-b[1]);
     for(const [id] of work){
@@ -227,7 +229,12 @@ export function renderer(C,scene,mobile,info){
     for(let i=0;i<chosen.length;i++)if(chosen[i].a.hatch&&!chosen[i].a.dead)wave.push(i);
     const count=chosen.length;
     for(let i=0;i<count;i++){
-      const {a,s,model,x,y,z,length,size,fade,depth}=chosen[i];
+      const {a,s,model,x,y,z,length,size,depth}=chosen[i];
+      // Stagger late atlas uploads and budget changes without re-fading
+      // animals when the camera briefly leaves and returns to the flock.
+      if(a.firstSeen==null||t-a.lastSeen>1200)a.firstSeen=t;
+      a.lastSeen=t;
+      const fade=chosen[i].fade*(a.attack||a.ragdoll||length<5?1:smooth((t-a.firstSeen+16)/460));
       const detail=a.haulout?14:(size*(mobile?15:23)+4)/(1+reduced*.48);
       const underwater=scene.diveDepth&&!scene.boss?.tracking;
       const level=model.levels[+(length>(underwater?Math.min(detail,32-reduced*8):detail))];

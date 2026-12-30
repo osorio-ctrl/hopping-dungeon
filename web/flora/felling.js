@@ -1,6 +1,6 @@
 import {plantGeometry,plantSolids} from './particles.js';
-import {closest,carve,notch,section,splitWood} from '../combat/carve.js';
-import {timber,attachCanopy,advanceWood,nearestWood,kickWood,sampleWood,trunkFrame} from './timber.js';
+import {plantContact,prune,carve,notch,section,splitWood} from '../combat/carve.js';
+import {timber,crushLeaves,attachCanopy,advanceWood,nearestWood,kickWood,sampleWood,trunkFrame} from './timber.js';
 import {point,offset} from '../magic/coordinates.js';
 import {splinters} from '../combat/harvest.js';
 
@@ -23,10 +23,6 @@ export function felling(C,scene,mobile,batch,ground){
     const {draw}=log.part;
     draw.instanceCount=1;
     if(kind===0)attachCanopy(log,log.boxes,a.height);
-    if(log.crown){
-      log.pressure=new C.Cartesian4();
-      draw.uniformMap={...draw.uniformMap,crownPressure:()=>log.pressure};
-    }
     log.frame=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(a.lon,a.lat,0));
     draw.modelMatrix=trunkFrame(C,log,log.frame,new C.Matrix4());
     log.ground=sampleWood(log,ground);
@@ -46,12 +42,11 @@ export function felling(C,scene,mobile,batch,ground){
     b.part=batch(plantGeometry(b.boxes),1);
     b.part.instances.copyFromArrayView(new Float32Array([0,0,0,b.height,b.angle,b.light,b.kind===0?4:5,0]));
     b.part.draw.instanceCount=1;
-    delete b.crown;delete b.pressure;
-    if(!b.kind)attachCanopy(b,b.boxes,b.height);
-    if(b.crown){
-      b.pressure=new C.Cartesian4();
-      b.part.draw.uniformMap={...b.part.draw.uniformMap,crownPressure:()=>b.pressure};
+    if(!b.dirtyLeaves){
+      delete b.crown;
+      if(!b.kind)attachCanopy(b,b.boxes,b.height);
     }
+    b.dirtyLeaves=false;
     b.part.draw.modelMatrix=trunkFrame(C,b,b.frame,new C.Matrix4());
   }
   function hit(q,r,damage,v){
@@ -62,9 +57,17 @@ export function felling(C,scene,mobile,batch,ground){
       const u=C.Matrix4.multiplyByPoint(inv,C.Cartesian3.fromDegrees(q.lon,q.lat,q.z),new C.Cartesian3());
       const c=Math.cos(b.angle),s=Math.sin(b.angle);
       const at=[c*u.x+s*u.y,c*u.y-s*u.x,u.z].map(x=>x/b.height);
-      const h=closest(b.boxes,at,r/b.height);
+      const h=plantContact(b.boxes,at,r/b.height);
       if(!h)continue;
       if(!damage)return b;
+      if(h.box[6]){
+        b.boxes=carve(b.boxes,prune(h.at,b.height,damage));
+        b.dirtyLeaves=true;
+        splinters(scene,q,false,2);
+        if(!b.boxes.length)remove(i);
+        return {leaf:true};
+      }
+      b.dirtyLeaves=false;
       kickWood(b,p.f,v||[1,0,1]);
       const cut=notch(h.at,b.height,damage,h.box[6]>0);
       b.boxes=carve(b.boxes,cut);
@@ -115,10 +118,23 @@ export function felling(C,scene,mobile,batch,ground){
         scene.foley?.('fallWood',power,0,location(b,.65));
       }
       trunkFrame(C,b,b.frame,b.part.draw.modelMatrix);
+      if(b.crown&&(b.grounded||b.crown.compression>0||b.b[2]-b.a[2]<b.length*.56)&&
+          (b.age>=(b.crushAt||0)||b.still>.65)){
+        b.crushAt=b.age+(b.grounded?.12:.055);
+        const removed=crushLeaves(b,b.ground,(x,y,z,block)=>{
+          const [r,g,blue]=block[8];
+          const color=((255*r&255)<<16)|((255*g&255)<<8)|(255*blue&255);
+          scene.fragment?.({...point(b,x,y),z},.108,color,[x*.12,y*.12,1.8]);
+        });
+        if(removed)b.dirtyLeaves=true;
+      }
     }
   }
   function draw(state){
-    for(const b of logs)state.commandList.push(b.part.draw);
+    for(const b of logs){
+      if(b.dirtyLeaves){b.part.draw.vertexArray.destroy();remesh(b)}
+      state.commandList.push(b.part.draw);
+    }
   }
   function destroy(){while(logs.length)remove(logs.length-1);}
   return {logs,fell,hit,tick,draw,destroy,top};

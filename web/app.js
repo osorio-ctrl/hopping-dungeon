@@ -1,3 +1,4 @@
+import {restoreMenu} from './combat/restore.js';
 import {sandContacts} from './magic/sand.js';
 import {footing,bedFooting,plantFeet,pushOff,swimOrigin,chest} from './mage/wading.js';
 import {caveWorld,destination as caveDestination} from './caves/world.js';
@@ -604,6 +605,7 @@ async function boot(){
     diveAt(p.lon,p.lat);diveStart=kind==='marina';
     state.tilt=6;state.range=kind==='gruta'?6:11;zoom(Math.log(state.range));
   };
+  restoreMenu(field,state);
   $('visitReef').onclick=()=>diveAt(-38.6,-3.5);
   $('visitDeep').onclick=()=>diveAt(-70,16);
   $('far').onclick=()=>zoom(Math.log(followLimit));
@@ -1055,6 +1057,7 @@ async function boot(){
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,hasModel?character.caster:null,dome.info,t);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,(!!state.scout||hasModel&&!character.debug?.swimming)&&!eyeDepth);
+    flora.updateCover(state,standing,dt);
     sand(state,observer,hasModel?character.debug:null,fauna.visible,dt,first||menu.open||help.open||boss.frozen);
     terrainState.render(observer,floor);
     let deckEye;
@@ -1062,7 +1065,7 @@ async function boot(){
       const inv=C.Matrix4.inverseTransformation(state.deck.frame,new C.Matrix4());
       const p=C.Matrix4.multiplyByPoint(inv,eye,new C.Cartesian3());
       const f=C.Matrix4.multiplyByPointAsVector(inv,camera.directionWC,new C.Cartesian3());
-      deckEye={x:state.deck.x+p.x,y:state.deck.y+state.body.lift+.025+p.z,z:state.deck.z-p.y,heading:Math.atan2(f.x,f.y)};
+      deckEye=state.deck.treeEye={x:state.deck.x+p.x,y:state.deck.y+state.body.lift+.025+p.z,z:state.deck.z-p.y,heading:Math.atan2(f.x,f.y)};
     }
     battle.render(boss,observer,dt,dome.info.shared.solarDisk,fauna,{
       eye:{...sampleEye,z:geo.height,heading:camera.heading},deckEye,ground,wave:water.height,

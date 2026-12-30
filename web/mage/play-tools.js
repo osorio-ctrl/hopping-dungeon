@@ -203,9 +203,15 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    const q=geographic(p);
    const weapon=sword?'sword':'arrow';
    const plant=(flora.logs.length||near?.plants?.length!==0)&&flora.strike(q,r,weapon,near?.plants,velocity,origin);
-   if(plant)return impact(!plant.leaf&&(plant.tree||plant.va)?(sword?'chop':'arrowWood'):'leaf');
+   if(plant?.leaf){
+     if(!near?.rustled){
+       impact('leaf',.65);
+       if(near)near.rustled=true;
+     }
+     if(!sword)for(let i=0;i<3;i++)velocity[i]*=.993;
+   }else if(plant)return impact(plant.tree||plant.va?(sword?'chop':'arrowWood'):'leaf');
    if(near?.rocks?.length!==0&&scree?.strike(q,r,weapon,near?.rocks))return impact(sword?'stone':'arrowRock');
-   if(field.grassStrike?.(q,r,weapon)&&!sword)return impact('leaf');
+   if(field.grassStrike?.(q,r,weapon)&&!sword&&!near?.rustled){impact('leaf',.5);if(near)near.rustled=true}
    const terrain=weaponTerrain(q,r,weapon,scene,field,ground,lakeAt);
    if(terrain){
      if(terrain.material==='leaf')return impact('leaf');

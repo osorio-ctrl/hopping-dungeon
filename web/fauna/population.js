@@ -288,15 +288,15 @@ export function openingGroup(c,player,lookup,ground,utc,score){
   let n=7904;
   const r=()=>seed(c.serial,Math.floor(player.lat*1e5),++n);
   const env=lookup(player.lon,player.lat);
-  const nearby=new Set(c.animals.filter(a=>distance(a,player)<19).map(a=>a.kind));
+  const nearby=new Set(c.animals.filter(a=>distance(a,player)<40).map(a=>a.kind));
   const s=chooseGroup(player,env,g,g.depth??400,r,true,nearby);
   if(!s)return;
   const heading=player.heading,cs=Math.cos(heading),sn=Math.sin(heading);
   const count=groupSize(s,r,2),chosen=[];
   for(const side of [-1,1]){
     const candidates=[];
-    for(const ahead of s.size>2.5?[8,13,19,26,35]:[4,8,13,19,26,35]){
-      const across=side*(ahead===4?4.45:ahead===8?3.35:4.35+ahead*.18);
+    for(const ahead of s.size>2.5?[42,52,64,76,88]:[30,36,43,51,62,75]){
+      const across=side*(3.25+ahead*.17);
       const p=shift(player,sn*ahead+cs*across,cs*ahead-sn*across);
       const floor=ground(p);
       if(!floor?.water||!canSpawn(s,p,floor)||floor.depth<s.size*.6)continue;

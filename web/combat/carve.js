@@ -17,6 +17,7 @@ export function closest(boxes,p,r,woodOnly=false){
 export function carve(boxes,cut){
   const keep=[];
   for(const b of boxes){
+    if(cut[6]&&!b[6]){keep.push(b);continue}
     const lo=b.slice(0,3).map((v,k)=>v-b[k+3]/2),hi=b.slice(0,3).map((v,k)=>v+b[k+3]/2);
     if(lo.some((l,k)=>l>=cut[k+3]-1e-7||hi[k]<=cut[k]+1e-7)){keep.push(b);continue}
     const part=(k,l,h)=>{
@@ -34,6 +35,17 @@ export function carve(boxes,cut){
     }
   }
   return keep;
+}
+// The seventh component makes the persisted cut foliage-only. Never
+// remove a branch behind a leaf unless the weapon actually reaches it.
+export function prune(at,height,weapon){
+ const pitch=Math.max(.075,height*.007)/height;
+ const r=weapon==='arrow'?Math.max(.19/height,.015):Math.max(.39/height,.028);
+ return [...at.map(x=>pitch*Math.floor((x-r)/pitch)),...at.map(x=>pitch*Math.ceil((x+r)/pitch)),1];
+}
+export function plantContact(boxes,p,r){
+ const hit=closest(boxes,p,r);
+ return hit?.box[6]?closest(boxes,p,r,true)??hit:hit;
 }
 export function notch(p,scale,weapon,soft=false){
   const cell=Math.min(.09,.072/scale);
@@ -78,7 +90,7 @@ export function splitWood(boxes,z){
 
 // Consolidate nearby sword passes in the same horizontal kerf. Measure
 // the next bite from the remaining face, even if the bark is already gone.
-export function chop(boxes,hit,scale,from,band){
+export function chop(boxes,hit,scale,from,band,original=boxes){
  const at=hit.at;
  const z=Number.isFinite(band)&&Math.abs(at[2]-band)*scale<.46?band:at[2];
  const wood=boxes.filter(b=>b[9]&&Math.abs(b[2]-z)<=b[5]/2);
@@ -87,11 +99,11 @@ export function chop(boxes,hit,scale,from,band){
  const side=from[axis]<0?-1:1;
  const across=1-axis;
  const front=Math.max(...wood.map(b=>side*b[axis]+b[axis+3]*.5));
- const centre=at[across];
+ const centre=wood.reduce((n,b)=>n+b[across],0)/wood.length;
  const span=1.48/scale;
  const reach=Math.max(.025,.32/scale);
  // A remote branch or a separate root cannot sever the trunk.
- if(!wood.some(b=>[0,1].every(i=>Math.abs(at[i]-b[i])<=b[i+3]/2+.45/scale)))return;
+ if(!original.some(b=>b[9]&&Math.abs(b[2]-z)<=b[5]/2&&[0,1].every(i=>Math.abs(at[i]-b[i])<=b[i+3]/2+.45/scale)))return;
  const cut=[0,0,z-.158/scale,0,0,z+.158/scale];
  cut[axis]=side>0?front-reach:-front-.48/scale;
  cut[axis+3]=side>0?front+.48/scale:-front+reach;

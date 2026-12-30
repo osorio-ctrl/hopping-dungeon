@@ -313,6 +313,9 @@ dialog.catalog{width:min(1020px,96vw);max-height:93dvh;padding:18px}
 #journal button:focus-visible{outline-offset:2px;outline-width:1px}
 #journal #resume,#travelHere{width:100%;background:#92e1d4;color:#0c2534;border:0;font-size:14px}
 #journal #travelHere{margin-top:12px}
+#journal #restoreWorld{width:100%}
+#restoreQuestion p{font:13px/1.5 system-ui;color:#cedcea;margin:0 0 12px}
+#journal #restoreNow{background:#f5cf89;color:#172035;border-color:transparent}
 #journal h3{font-size:11px;letter-spacing:1.7px;color:#f5cf89;text-transform:uppercase;margin:20px 0 12px;display:flex;align-items:center;gap:10px}
 #journal h3:after{content:"";height:1px;background:#efc87342;flex:1}
 .options>*{flex:auto}

@@ -139,7 +139,7 @@ test('game and inspector generate airborne and aquatic poses without sampling au
  assert.ok(heights[0]>heights[1]&&heights[0]>heights[2]);
  assert.ok(heights[3]<0&&heights[4]>heights[2]);
 });
-test('canopy compression changes the rigid trunk trajectory and rebounds without changing its length',()=>{
+test('fragile canopies slow the impact slightly and cannot hold the log above the ground',()=>{
  for(const fps of [30,60,120]){
    const make=()=>timber({radius:.28,height:10,z:0},0,[7,0,0]);
    const leafy=make(),bare=make();
@@ -153,6 +153,8 @@ test('canopy compression changes the rigid trunk trajectory and rebounds without
      assert.ok(Math.abs(Math.hypot(...leafy.a.map((v,k)=>v-leafy.b[k]))-leafy.length)<1e-5);
    }
    assert.equal(contacts,1);
-   assert.ok(peak>.4&&leafy.crown.compression<peak&&difference>.2);
+   assert.ok(peak>0&&leafy.crown.compression<peak&&difference<.24);
+   assert.ok(leafy.impactSpeed<bare.impactSpeed&&leafy.impactSpeed>bare.impactSpeed*.75);
+   assert.ok(leafy.still>.65&&Math.abs(leafy.b[2]-leafy.r)<.01);
  }
 });

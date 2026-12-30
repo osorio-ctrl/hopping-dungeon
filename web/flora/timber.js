@@ -52,35 +52,61 @@ export function attachCanopy(log,blocks,height){
     }
     if(weight>0)lobes.push({f:clamp(z*height/(weight*log.length),.35,1.35),radius:radius*height*.85});
   }
-  if(lobes.length)log.crown={lobes,compression:0,rate:0};
+  if(lobes.length)log.crown={lobes,compression:0};
 }
 
+// Contact only absorbs downward velocity. No spring, static support or
+// restitution: the bark still has to land on the terrain.
 function cushion(log,ground,h,horizontal){
   const {a,b,va,vb,crown,length}=log;
   const spread=clamp(horizontal/length,0,1);
-  let pressure=0,touched=false;
-  for(const {f,radius} of crown.lobes){
-    const u=1-f;
+  let pressure=0;
+  for(const lobe of crown.lobes){
+    const {f,radius}=lobe,u=1-f;
+    if(lobe.spent||radius<=0)continue;
     const x=u*a[0]+f*b[0],y=u*a[1]+f*b[1];
     const depth=ground(x,y)+radius*spread-(u*a[2]+f*b[2]);
     if(!(depth>0))continue;
-    touched=true;
     const speed=u*va[2]+f*vb[2];
+    if(speed>=0)continue;
     const ratio=clamp(depth/radius,0,1);
     pressure=Math.max(pressure,ratio);
-    if(!log.grounded)log.impactSpeed=Math.max(log.impactSpeed||0,-speed);
-    const force=clamp(32*ratio-4.2*speed,0,72)/crown.lobes.length;
-    const impulse=h*force/(u*u+f*f);
+    const loss=Math.min(-speed*.09,h*10,(lobe.budget??=.65));
+    lobe.budget-=loss;
+    const impulse=loss/(u*u+f*f);
     va[2]+=u*impulse;vb[2]+=f*impulse;
-    for(let j=0;j<2;j++){
-      const drag=(u*va[j]+f*vb[j])*h*ratio*1.8;
-      va[j]-=drag*u;vb[j]-=drag*f;
-    }
-    log.spin*=Math.exp(-h*ratio*2.4);
+    if(lobe.budget<.001||ratio>.58)lobe.spent=true;
   }
-  crown.rate+=h*(195*(pressure-crown.compression)-15*crown.rate);
-  crown.compression=clamp(crown.compression+h*crown.rate,0,1);
-  return touched;
+  crown.compression=Math.max(pressure,crown.compression*Math.exp(-10*h));
+}
+
+// Project the local voxel boxes using the exact roll, fall and instance
+// rotation used for drawing. Only fragile material can shatter here.
+export function crushLeaves(log,ground,emit){
+  const {basis:m,height,angle,a}=log;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  const upX=m[2]*c+m[5]*s,upY=m[5]*c-m[2]*s;
+  const cache=new Map(),keep=[];
+  let lost=0;
+  for(const box of log.boxes){
+    if(!box[6]){keep.push(box);continue}
+    const x=(c*box[0]-s*box[1])*height,y=(s*box[0]+c*box[1])*height,z=box[2]*height;
+    const east=a[0]+x*m[0]+y*m[3]+z*m[6],north=a[1]+x*m[1]+y*m[4]+z*m[7];
+    const h=a[2]+x*m[2]+y*m[5]+z*m[8];
+    const bottom=h-.5*height*(Math.abs(upX)*box[3]+Math.abs(upY)*box[4]+Math.abs(m[8])*box[5]);
+    const key=Math.round(east)*65536+Math.round(north);
+    if(!cache.has(key))cache.set(key,ground(east,north));
+    const bed=cache.get(key);
+    // The collision breaks a thin layer above the contact patch too.
+    const shock=log.grounded?Math.min(.8,(log.impactSpeed||0)*.044):.04;
+    if(!(bottom<=bed+shock)){keep.push(box);continue}
+    if(lost++<12)emit?.(east,north,Math.max(bed+.1,h),box);
+  }
+  if(lost){
+    log.boxes=keep;log.shattered=(log.shattered||0)+lost;
+    if(!keep.some(b=>b[6]))delete log.crown;
+  }
+  return lost;
 }
 
 export function advanceWood(log,dt,ground){
@@ -106,8 +132,8 @@ export function advanceWood(log,dt,ground){
     const sideY=horizontal>.001?(b[0]-a[0])/horizontal:1;
     // A vertical cut rests at the stump. Its side takes over as it tips.
     const clearance=r*horizontal/length;
-    const soft=log.crown&&cushion(log,ground,t,horizontal);
-    let contact=false,tip=!!soft;
+    if(log.crown)cushion(log,ground,t,horizontal);
+    let contact=false,tip=false;
     for(let i=0;i<=6;i++){
       const f=i/6,h=1-f,x=h*a[0]+f*b[0],y=h*a[1]+f*b[1];
       const bed=ground(x,y);
@@ -124,7 +150,7 @@ export function advanceWood(log,dt,ground){
     constrain(a,b,length);
     if(tip&&!log.grounded){log.grounded=true;landed=true;}
     if(contact){
-      if(!log.grounded&&!soft){
+      if(!log.grounded){
         va[0]*=.12;va[1]*=.12;
       }else{
         // Roll across the axis. Use samples on either side of the log to
@@ -145,8 +171,7 @@ export function advanceWood(log,dt,ground){
       }
     }
     log.roll+=log.spin*t;
-    log.still=(contact||soft)&&log.grounded&&Math.hypot(...va,...vb)<.12&&
-      Math.abs(log.crown?.rate||0)<.12?log.still+t:0;
+    log.still=contact&&log.grounded&&Math.hypot(...va,...vb)<.12?log.still+t:0;
   }
   return landed;
 }
@@ -161,10 +186,7 @@ export function trunkFrame(C,log,frame,out){
   const rot=C.Matrix3.fromRotationZ(roll-heading);
   const basis=new C.Matrix3(x.x,y.x,up.x,x.y,y.y,up.y,x.z,y.z,up.z);
   C.Matrix3.multiply(basis,rot,rot);
-  if(log.pressure){
-    log.pressure.x=rot[2];log.pressure.y=rot[5];log.pressure.z=rot[8];
-    log.pressure.w=log.crown.compression;
-  }
+  log.basis=rot;
   M.fromRotationTranslation(rot,new V(...a),out);
   return M.multiplyTransformation(frame,out,out);
 }

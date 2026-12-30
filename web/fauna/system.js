@@ -200,7 +200,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     const render=[],near=[];
     for(const a of actors){
       const s=species[a.kind],d=distance(observer,a);
-      if(!opacity(a)||d>332||s.small&&d>55)continue;
+      if(!opacity(a)||d>332||s.small&&d>(mobile?104:136))continue;
       let v=visual.get(a.id);
       if(!v||v.kind!==a.kind){
         v={...a,stamp:t,next:0,angle:a.heading};

@@ -4,7 +4,7 @@ import {readdirSync,readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {catalog,displaySize,worldScale, fungi,species} from '../web/fauna/species.js';
 import {decode} from '../web/fauna/rig.js';
-import {cellAt,animal,migrateCell,seedCell,simulate,shift,vicinity} from '../web/fauna/ecology.js';
+import {cellAt,animal,migrateCell,seedCell,simulate,shift,vicinity,distance} from '../web/fauna/ecology.js';
 import {canSpawn} from '../web/fauna/ranges.js';
 import {openingGroup,populate} from '../web/fauna/population.js';
 
@@ -41,7 +41,8 @@ test('coastal schools use wet patches, persist on reload and leave depleted cell
   const c=make();c.animals=[];
   populate(c,cell,lookup,shore,150,utc);
   openingGroup(c,center,lookup,shore,utc,()=>1);
-  assert.ok(c.animals.some(a=>a.herd.endsWith(':arrival')));
+  const arrivals=c.animals.filter(a=>a.herd.endsWith(':arrival'));
+  assert.ok(arrivals.length&&arrivals.every(a=>distance(center,a)>30));
   assert.ok(c.animals.every(a=>shore(a).water&&species[a.kind].water));
   assert.equal(new Set(c.animals.map(a=>a.id)).size,c.animals.length);
   const saved=structuredClone(c);saved.animals=[];

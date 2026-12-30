@@ -1,3 +1,4 @@
+import {forestCover} from './sight.js';
 import {brushMap} from './contact.js';
 import {felling} from './felling.js';
 import {rockFloor} from '../rocks/dynamics.js';
@@ -5,7 +6,7 @@ import {harvestLog,splinters} from '../combat/harvest.js';
 import {meshBuffers,viewPlanes} from '../instances.js';
 import {foliageStencil,apertureMap} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
-import {chop,closest,carve,notch,journal,localHit,section,splitWood} from '../combat/carve.js';
+import {chop,plantContact,prune,carve,notch,journal,localHit,section,splitWood} from '../combat/carve.js';
 import {offset} from '../magic/coordinates.js';
 import {foliage,groveMesh,plantGeometry,plantSolids} from './particles.js';
 import {point as pointAt} from '../magic/coordinates.js';
@@ -38,8 +39,17 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
     attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4}});
   const renderState=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
-  const unloaded=new C.Cartesian4();
-  const uniformMap={crownPressure:()=>unloaded,...apertureMap(scene),...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
+  let forest=0;
+  function updateCover(state,surface,dt){
+    const p=state.scout||state;
+    const pos=scene.camera.positionCartographic;
+    const z=state.scout?p.altitude:surface+(state.body.lift||0)+1.46;
+    const covered=enabled&&uniforms.mageWindow.z>0&&Number.isFinite(z)&&forestCover(trunks,
+      {lon:pos.longitude/rad,lat:pos.latitude/rad,z:pos.height},{lon:p.lon,lat:p.lat,z});
+    forest=covered?Math.min(1,forest+dt*6):0;
+    info.treeCover=forest;
+  }
+  const uniformMap={groveCover:()=>forest,...apertureMap(scene),...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
     visibility:()=>visibility,airWind:()=>uniforms.airWind,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
   function batch(vertices,count,tree=true){
@@ -105,7 +115,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     for(const key of keys)for(const a of bins.get(key)||[])found.add(a);
     return found;
   }
-  const edits=journal('flora'),pieces=new Map();
+  const edits=journal('flora'),pieces=new Map(),pendingCuts=new Map();
   function freePart(id){
     const old=pieces.get(id);
     if(old)old.part.draw.vertexArray.destroy();
@@ -133,9 +143,11 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   }
   function strike(q,r,damage=false,near,velocity,origin){
     if(!enabled||!current)return;
+    let leaves;
     if(wood.logs.length){
       const log=wood.hit(q,r,damage,velocity);
-      if(log)return log;
+      if(log?.leaf)leaves=log;
+      else if(log)return log;
     }
     for(const a of near??nearbyPlants(q,r)){
       const b=a.batch;
@@ -148,14 +160,14 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       }
       const original=b.roots[a.i+6]>.5?(b.dryBoxes??=plantSolids(b.vertices,a.tree,true)):(b.liveBoxes??=plantSolids(b.vertices,a.tree));
       const boxes=a.boxes||original;
-      const hit=closest(boxes,p,r/a.height);
+      const hit=plantContact(boxes,p,r/a.height);
       if(!hit)continue;
       if(damage){
-        const mark=edits.get(a.id)||{cuts:[]};
+        const mark=pendingCuts.get(a.id)?.mark||edits.get(a.id)||{cuts:[]};
         const from=origin&&!fallen?localHit(a,origin,...offset(a,origin)):p;
-        const bite=damage==='sword'&&a.tree&&mark.stump==null&&!fallen&&!hit.box[6]&&chop(boxes,hit,a.height,from,mark.band);
+        const bite=damage==='sword'&&a.tree&&mark.stump==null&&!fallen&&!hit.box[6]&&chop(boxes,hit,a.height,from,mark.band,original);
         if(bite)mark.band=bite.z;
-        const cut=bite?.cut||notch(hit.at,a.height,damage,!a.tree||hit.box[6]>0);
+        const cut=hit.box[6]?prune(hit.at,a.height,damage):bite?.cut||notch(hit.at,a.height,damage,!a.tree);
         let rest=carve(boxes,cut);
         mark.cuts.push(cut);
         const z=bite?.z??hit.at[2];
@@ -165,13 +177,29 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
           if(split.trunk.some(t=>t[9]))wood.fell({...a,z:a.z+z*a.height},velocity,split.trunk);
           const j=trunks.indexOf(a);if(j>=0)trunks.splice(j,1);
         }
-        edits.save(a.id,mark);
-        replace(a,rest);
-        splinters(scene,q,!hit.box[6],damage==='arrow'?3:8);
-        return {...a,leaf:!!hit.box[6]};
+        // Make the hole available to the very next arrow substep, while
+        // rebuilding the mesh and saving the journal once per frame.
+        a.boxes=rest;
+        const fresh=!pendingCuts.has(a.id);
+        pendingCuts.set(a.id,{a,mark});
+        if(hit.box[6]){
+          if(fresh)splinters(scene,q,false,3);
+          leaves={id:a.id,tree:a.tree,leaf:true};
+          continue;
+        }
+        splinters(scene,q,true,damage==='arrow'?3:8);
+        return {...a,leaf:false};
       }
       return a;
     }
+    return leaves;
+  }
+  function flushCuts(){
+    for(const {a,mark} of pendingCuts.values()){
+      edits.save(a.id,mark);
+      replace(a,a.boxes);
+    }
+    pendingCuts.clear();
   }
   field.hitWood=(q,b)=>!!strike({...q,z:b.z},Math.min(2.5,b.radius),true,undefined,[b.u,b.v,b.w]);
   function blocked(q,player){
@@ -405,6 +433,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     isDestroyed:()=>destroyed,
     update(state){
       if(!state.passes.render)return;
+      if(pendingCuts.size)flushCuts();
       info.submitted=0;
       if(!enabled)return;
       // Wind is animated in the shader. Reuse uploaded roots for a stationary camera.
@@ -422,5 +451,5 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     },
     destroy(){destroyed=true;off();wood.destroy();for(const id of pieces.keys())freePart(id);light.destroy();woods.destroy();for(const key of batches.keys())release(key);shader.destroy();}
   });
-  return {ready,tick,info,trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:(q,r)=>plants.filter(a=>Math.abs(a.lat-q.lat)*111195<=a.reach+r&&distance(a,q)<=a.reach+r),lighting:light.uniforms,get lookup(){return lookup;}};
+  return {ready,tick,updateCover,info,trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:(q,r)=>plants.filter(a=>Math.abs(a.lat-q.lat)*111195<=a.reach+r&&distance(a,q)<=a.reach+r),lighting:light.uniforms,get lookup(){return lookup;}};
 }

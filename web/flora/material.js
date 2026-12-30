@@ -23,7 +23,6 @@ uniform vec3 eyeLocal;
 uniform vec3 sunWorld;
 uniform float seconds;
 uniform float visibility;
-uniform vec4 crownPressure;
 out vec3 leafColor;
 out vec3 canopyUV;
 out vec3 facet;
@@ -45,13 +44,6 @@ void main(){
   if(fallen)p.xz=vec2(p.z,-p.x+.05+p.z*traits.w);
   mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
   p.xy=turn*p.xy;
-  if(detached&&part>.5){
-    // Compress the lower half toward the woody axis, preserving attachment
-    // to branches. The normal is up in the rolling log's frame.
-    vec3 up=crownPressure.xyz;
-    float sag=max(0.,-dot(p.xy,up.xy));
-    p+=up*(sag*.86*crownPressure.w);
-  }
   float phase=angle*1.27+seconds*2.38;
   if(!fallen&&!grove&&!detached){
     vec2 uv=.5+(root.xy-focus.xy+airShift)/${(side*spacing).toFixed(1)};
@@ -119,6 +111,7 @@ void main(){
 export const fragmentShaderSource=`
 ${apertureHeader}
 uniform bool treeBatch;
+uniform float groveCover;
 in vec3 leafColor;
 in vec3 canopyUV;
 in vec3 facet;
@@ -139,6 +132,6 @@ void main(){
     col*=1.+contrast*(fleck-.5)*.32;
     col+=vec3(.043,.052,.009)*contrast*step(.87,fleck)*facet.x;
   }
-  if(treeBatch?hdForeground(mageWindow):hdBlocker(mageWindow,false))discard;
+  if(treeBatch&&groveCover>0.&&hdForeground(vec4(mageWindow.xy,mageWindow.z*groveCover,mageWindow.w)))discard;
   out_FragColor=vec4(col,1.);
 }`;
