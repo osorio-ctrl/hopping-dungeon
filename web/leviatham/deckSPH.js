@@ -1,3 +1,4 @@
+import {inLondon} from './footing.js';
 import {streetWater} from './streetWater.js';
 // Run the very same solver as leviatham-ink.html in the chart of the
 // moving back. Never sample the ribbons/overflow geometry as water.
@@ -35,6 +36,7 @@ export function deckSPH(model){
  const wet=new Uint8Array(water.initial);
  const data=new Float32Array((30000)*5);
  const stats={engine:'ink/SPH',particles:0,airborne:0,white:0,returned:0,filled:0,generated:0,recycled:0,jets:0};
+ let passenger;
  let carry=0,count=0,base=0,c=1,s=0,spine;
  const layers=model.landscape.filter(p=>[4,5].includes(p.mesh.points[6])||['falls','jet'].includes(p.name));
  for(const p of layers)p.count=0;
@@ -67,7 +69,7 @@ export function deckSPH(model){
    if(!jets.length)return;
    const jet=jets[nozzle%jets.length];
    frame(jet.x,jet.y,jet.z);
-   if(at[1]<=0)return;
+   if(!passenger&&at[1]<=0)return;
    // With a full lake draw from the intake, leaving the pump running.
    // Otherwise new mass comes from the spring, including after spills.
    if(++pulse%3===0){
@@ -99,7 +101,7 @@ export function deckSPH(model){
      const x=p[j],y=p[j+1],z=p[j+2];
      if(occupied[cell(x,z)])continue;
      frame(x,y,z);
-     if(at[1]<=0)continue;
+     if(!passenger&&at[1]<=0)continue;
      if(water.n>=water.initial||water.n+free.n>=water.x.length){
        while(--intake>=0){
          const k=cell(water.x[intake],water.z[intake]);
@@ -179,7 +181,7 @@ export function deckSPH(model){
    spring();
    // Continuous wind pressure. A timed lateral impulse was kicking the
    // lake across the deck every seven seconds, even on a steady course.
-   const speed=Math.hypot(wx,wz),power=min(1,speed/12);
+   const speed=Math.hypot(wx,wz),power=min(1,speed/12)*(passenger?.085:1);
    const dx=wx/max(.01,speed),dz=wz/max(.01,speed);
    phase=(phase+step*(1.15+1.3*power))%(2*Math.PI);
    // Tangential gravity from the moving spine. The solver integrates
@@ -193,8 +195,12 @@ export function deckSPH(model){
        water.w[i]+=step*105*pressure*dz;
        water.v[i]+=step*245*pressure;
      }
-     // Project gravity onto the rolled lateral axis too. Otherwise a
-     // sideways lake keeps clinging to the street at ninety degrees.
+     // In the passenger frame SPH's native down axis is deck down.
+     // Retain pressure waves, jets and drainage over actual edges.
+     if(passenger){
+       if(water.life[i]<.23){water.u[i]*=.984;water.w[i]*=.984}
+       continue;
+     }
      water.w[i]-=530*step*(sample(spine,x,9)*c-sample(spine,x,8)*s);
      water.u[i]-=530*step*slope;
      water.v[i]+=530*step*(1-sample(spine,x,5)*c+sample(spine,x,4)*s);
@@ -202,13 +208,14 @@ export function deckSPH(model){
    water.step(step);
    for(let i=water.n-1;i>=0;i--){
      const x=water.x[i],y=water.y[i],z=water.z[i];
-     const inverted=sample(spine,x,5)*c-sample(spine,x,4)*s<0;
+     const inverted=!passenger&&sample(spine,x,5)*c-sample(spine,x,4)*s<0;
      // Detach at the edge, not after a long fall in the bending chart.
      // Keep the spring and short hops above real terrain in the solver.
      const floorY=water.life[i]>.1?map.height(x,z):y;
      const clear=(floorY< -4000&&water.v[i]<0)||
        (inverted&&water.life[i]>.23&&y>floorY+55);
      const spill=clear||y<175||abs(z)>=2100||x<=220||x>=12400;
+     if(!spill&&passenger)continue;
      if(!spill&&base>4600+7600*abs(s))continue;
      frame(x,y,z);
      if(at[1]<=0){
@@ -221,9 +228,9 @@ export function deckSPH(model){
    moveFrame(pose,dt,hit);
    const gain=1-Math.exp(-1.65*dt);
    wx+=(wind[0]-wx)*gain;wz+=(wind[1]-wz)*gain;
-   water.wind=max(-1,min(1,wz/35));
+   water.wind=max(-1,min(1,wz/35))*(passenger?.06:1);
    carry=min(.1,carry+dt);
-   if(base<5000||wet.includes(1))recharge();
+   if(!passenger&&(base<5000||wet.includes(1)))recharge();
    while(carry+1e-10>=step){tick(hit);carry-=step}
    lastBones.set(bones);
    previous={z:base,c,s,heading:pose.heading||0,lon:pose.lon,lat:pose.lat};
@@ -235,10 +242,13 @@ export function deckSPH(model){
  // keep running once at whale scale even as passengers board or leave.
  let detail;
  function visit(q,streets,elapsed){
-   if(!q){detail?.update(null);return}
+   if(!q||passenger){
+     detail?.update(null);
+     if(q)q.flood=0;
+     return;
+   }
    detail??=streetWater(streets);
-   const gravity=j=>-9.81*(sample(spine,q.x,j+1)*c-sample(spine,q.x,j)*s);
-   detail.update(q,water,elapsed,gravity(0),gravity(8),gravity(4));
+   detail.update(q,water,elapsed,0,0,-9.81);
    return detail.stats;
  }
  // ENU data for the globe, including the separate displaced ocean spray.
@@ -247,7 +257,7 @@ export function deckSPH(model){
    count=0;
    const focus=detail?.focus;
    function write(x,y,z,r,f){
-     if(y<0||count>=30000)return;
+     if((!passenger&&y<0)||count>=30000)return;
      const j=count++*5;
      data[j]=-course.x*x-course.y*z;data[j+1]=-course.y*x+course.x*z;
      data[j+2]=y-base;data[j+3]=r;data[j+4]=f;
@@ -256,7 +266,10 @@ export function deckSPH(model){
      frame(x,y,z);write(at[0],at[1],at[2],r,f);
    });
    for(const sim of [water,free]){
-     if(sim===free)freeIndex=count*5;
+     if(sim===free){
+       freeIndex=count*5;
+       if(passenger&&passenger.dryCity)break;
+     }
      const a=sim.pack();
      for(let j=0;j<a.length;j+=4){
        const f=a[j+3],r=f<0?-6.8*f:34;
@@ -271,11 +284,22 @@ export function deckSPH(model){
          const d=focus?max(abs(x-focus.x),abs(z-focus.z)):Infinity;
          if(d<76)continue;
          const radius=r*min(1,(d-76)/52);
-         frame(x,y,z);write(at[0],at[1],at[2],radius,f);
+         // Render the same simulated parcels overhead without feeding
+         // their visual displacement back into pressure or mass transfer.
+         const city=passenger&&inLondon(passenger.x,passenger.z);
+         if(city){
+           if(!inLondon(x,z))continue;
+           frame(x,max(passenger.y+205,1510)+(y-1100)*.4,z);
+         }else{
+           if(passenger&&(inLondon(x,z)||Math.hypot(x-passenger.x,z-passenger.z)<180))continue;
+           frame(x,y,z);
+         }
+         write(at[0],at[1],at[2],radius,f);
        }else write(x,y,z,r,f);
      }
    }
    end=count*5;
+   if(passenger&&inLondon(passenger.x,passenger.z))return data.subarray(0,end);
    // Pressure jets and the lifted sea sheet already use horizontal metres.
    for(const p of spray){
      const jet=p.stream==='pressure',wave=p.stream==='tidal';
@@ -303,5 +327,5 @@ export function deckSPH(model){
    for(let i=0;i<used;i++)erase(water,water.n-1);
    return used;
  }
- return {water,free,stats,visit,update,pack,drawParcels,get freeIndex(){return freeIndex},get end(){return end}};
+ return {set rider(q){passenger=q},water,free,stats,visit,update,pack,drawParcels,get freeIndex(){return freeIndex},get end(){return end}};
 }

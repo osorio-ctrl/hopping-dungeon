@@ -6,7 +6,7 @@ import {foliageStencil} from '../mage/visibility.js';
 import {streetGlass} from './streets.js';
 import {glazing,surfaceLight} from './glazing.js';
 import {streetView,streetBlocks} from './streetView.js';
-import {streetMap,streetFrame,passengerSpine,courseVector} from './footing.js';
+import {landing,streetMap,streetFrame,passengerSpine,courseVector} from './footing.js';
 import {collideHull,deflect} from './collision.js';
 import {leviathamGrid} from '../combat/volume.js';
 import {cutSheet,cutGLSL} from '../combat/skin.js';
@@ -103,6 +103,7 @@ void main(){
  float alpha=layer==1?.46:1.;
  ${surfaceLight}
  if(layer==6||layer>=14){
+   if(layer==6)light=pigment.rgb*(.72+.28*max(0.,dot(normalize(basis*faceNormal),normalize(vec3(-.32,.84,.39)))));
    float ripple=.5+.5*sin(.004*x+clock*5.+p.z*.003);
    light+=vec3(.025,.41,.96)*combatGlow.y*(.13+.5*ripple)*(layer==16||layer==18?1.6:.52);
  }
@@ -398,6 +399,20 @@ export function worldBoss(C,scene,water,env){
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },
    // Both spectator and rider need the final camera after combat shake.
+   land(actor,altitude,heading,reach){
+     if(!visible||!boss.spine||!boss.chart||!cmd||boss.dead||previewing||boss.pass)return;
+     const V=C.Cartesian3,M=C.Matrix4;
+     const point=V.fromDegrees(actor.lon,actor.lat,altitude);
+     const inv=M.inverseTransformation(boss.chart,new M());
+     const local=M.multiplyByPoint(inv,point,new V());
+     const q=landing(boss.spine,toWhaleFrame(local,course),boss.streets,reach);
+     if(!q)return;
+     const forward=M.multiplyByPointAsVector(C.Transforms.eastNorthUpToFixedFrame(point),
+       new V(Math.sin(heading),Math.cos(heading),0),new V());
+     const view=toWhaleFrame(M.multiplyByPointAsVector(inv,forward,new V()),course);
+     const proj=a=>a.reduce((v,c,i)=>v+c*view[i],0);
+     return {x:q.x,y:q.y,z:q.z,lift:q.lift,travel:Math.atan2(proj(q.frame.X),-proj(q.frame.Z))};
+   },
    drawWater(){if(drawFluid)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,!!rider)},
    draw(player,dt){
      rider=player?.deck;
@@ -470,6 +485,7 @@ export function worldBoss(C,scene,water,env){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
        cmd.gardens.wind(-u*course.x-v*course.y,v*course.x-u*course.y,dt);
+       cmd.gardens.flow.deck.rider=rider;
        cmd.gardens.flow.update(dt,spine,p,[-u*course.x-v*course.y,v*course.x-u*course.y]);
        cmd.gardens.cars?.update(dt,spine,p,rider&&streetFrame(spine,rider.x,rider.y,rider.z).pos);
        boss.gardenStats=cmd.gardens.stats;

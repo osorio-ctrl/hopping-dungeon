@@ -80,6 +80,10 @@ export function landVertex(globe){
      p=base.xyz+mat3(side,carUp,carForward)*p;
      detail.x=placement.x;detail.y=placement.y;
    }
+   if(kind==4){
+     p.y+=.08*sin(p.x*.062+clock*.82)+.035*sin(p.z*.11-clock*1.05);
+     detail.z=1.;
+   }
    chart=p;
    float x=clamp(placement.y<0.?p.x:placement.y,0.,14400.);
    int n=min(${count-2},int(x*.005));
@@ -153,6 +157,12 @@ export function landFragment(globe){
      vec3 face=cross(dFdx(chart),dFdy(chart));
      vec3 N=face*inversesqrt(max(dot(face,face),1e-18));
      if(dot(V,N)<0.)N=-N;
+     if(kind==10||kind==11){
+       // Survey walls lie on a metre grid. Select the material plane
+       // from the face, without feeding tiny derivative errors into UVs.
+       vec3 a=abs(N);
+       N=a.x>max(a.y,a.z)?vec3(sign(N.x),0,0):a.z>a.y?vec3(0,0,sign(N.z)):vec3(0,sign(N.y),0);
+     }
      if(kind==3){
      vec3 weight=pow(abs(N),vec3(4.));
      weight/=dot(weight,vec3(1.));

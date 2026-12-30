@@ -103,7 +103,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    return buffers.get(data);
  }
  const vegetation=garden(model);
- const batches=model.landscape.concat(vegetation.patches).filter(p=>![4,5].includes(p.mesh.points[6])&&!["jet","falls"].includes(p.name)).map(p=>{
+ const batches=model.landscape.concat(vegetation.patches).filter(p=>p.mesh.points[6]!==5&&!p.name.startsWith('WATER')&&!["jet","falls"].includes(p.name)).map(p=>{
    const {mesh,roots}=p;
    const tiles=mesh.tiles||(p.name.startsWith('Barrios')?districts(mesh):null);
    const plant=['trees','grass','understory'].includes(p.name);
@@ -140,6 +140,13 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
      const moved=q&&vegetation.select(q);
      for(const batch of batches){
        const {p,cmd,plants,tiles,runs}=batch;
+       // Calm surveyed water is only the passenger's local skin. The
+       // dynamic ocean and SPH remain available to exterior cameras.
+       if(p.mesh.points[6]===4){
+         if(q&&!q.dryCity&&Math.abs(q.x-p.x)<p.reach+1800)list.push(cmd);
+         continue;
+       }
+       if(q&&isWater(p))continue;
        if(p.count===0||p.instances===0)continue;
        if(p.local){
          if(!q)continue;

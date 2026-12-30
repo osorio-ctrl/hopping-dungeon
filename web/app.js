@@ -355,6 +355,7 @@ async function boot(){
   }
   function unboard(){
     if(!state.deck)return;
+    ignoreBackUntil=performance.now()+2600;
     const old=state.deck.home;$('addresses').hidden=true;
     delete state.deck;Object.assign(state,old);
     state.body=locomotion();rig={};walking=null;goal=Math.log(state.range);
@@ -444,6 +445,27 @@ async function boot(){
     }else followRig.offset=0;
     view.offset=followRig.offset;
     return view;
+  }
+  let ignoreBackUntil=0;
+  function touchDown(){
+    if(!boss.visible||state.dead||state.deck||watching||state.free||state.map||
+       performance.now()<ignoreBackUntil||menu.open||help.open)return;
+    const mount=state.scout;
+    if(mount?!keys.has('c'):!inGame())return;
+    const altitude=mount?mount.altitude:state.walkZ+state.body.lift;
+    if(!Number.isFinite(altitude))return;
+    const hit=boss.land(mount||state,altitude,mount?.orbitYaw??state.heading,mount?32:12);
+    if(!hit)return;
+    const {lon,lat,range,heading,tilt,walkZ,travel}=state;
+    const {lift,...q}=hit;
+    const vy=mount?mount.vertical:state.body.vy;
+    if(mount)endScout();
+    state.deck={...q,offset:0,home:{lon,lat,range,heading,tilt,walkZ,travel}};
+    state.heading=state.travel=q.travel;
+    state.body={...locomotion(),lift,vy:lift?clamp(vy||0,-7,3):0};
+    state.range=clamp(range,5,16);goal=Math.log(state.range);
+    walking=null;diveStart=false;rig={};followRig={};
+    $('boardCity').textContent='Volver a tierra';
   }
   function boardCity(action){
     if(state.deck){unboard();if(menu.open)menu.toggle();return}
@@ -845,6 +867,7 @@ async function boot(){
       if(axis('arrowright','arrowleft')||axis('arrowup','arrowdown'))setSpin(false);
       if(!watching)flight.step(dt,keys.has('shift'));
     }else state.range=Math.exp(Math.abs(delta)<.0001?goal:Math.log(state.range)+step);
+    if(!first&&!boss.frozen)touchDown();
     const playing=inGame();
     if(!playing)walking=null;
     if(menu.open||help.open){
@@ -987,12 +1010,12 @@ async function boot(){
     }
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck)boss.draw(playing?state:null,dt);
-    battle.camera(boss,camera);
+    if(!state.deck)battle.camera(boss,camera);
     caves.updateEye();
     let eyeDepth=0,inPool=false,probe;
     const geo=camera.positionCartographic;
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
-    if(state.deck)eyeDepth=immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
+    if(state.deck)eyeDepth=Math.max(0,(state.deck.flood||0)-state.deck.cameraHeight);
     else if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
     else if((state.free||playing)&&geo.height<floor+3+Math.max(0,boss.crest)){
       const pool=runoff().at(sampleEye);

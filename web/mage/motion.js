@@ -9,8 +9,8 @@ const turns=[0,.55,-.55,1,-1,1.36,-1.36,Math.PI/2,-Math.PI/2];
 // threshold and roofs are always tested against the full standing capsule.
 const maxStep=.76;
 const stepReach=(a,b)=>a.terrain&&b.terrain?1.01:maxStep;
-const gravity=15,launch=8,rollTime=.57;
-function jumpClearance(sample,lon,lat,dir,floor,next,velocity){
+const earthGravity=15,launch=8,rollTime=.57;
+function jumpClearance(sample,lon,lat,dir,floor,next,velocity,gravity){
   const apex=velocity*velocity/(2*gravity);
   const rise=next.height-floor.height;
   if(!next.terrain||next.water||rise>apex-.025||floor.height+apex+2.32>floor.ceiling)return false;
@@ -32,6 +32,7 @@ export function locomotion(){
 // Heights are relative to the current support, so refining the mesh under a
 // stationary actor cannot trigger a fall. Only horizontal travel changes support.
 export function advance(body,place,input,dt,sample){
+  const gravity=input.gravity??earthGravity;
   const start=sample(place.lon,place.lat);
   if(!Number.isFinite(start.height))return false;
   body.reach=null;
@@ -142,7 +143,7 @@ export function advance(body,place,input,dt,sample){
         const reach=stepReach(floor,next);
         if(!angle&&!airborne&&!burst&&!water&&factor>=.46&&rise>reach){
           const velocity=launch*Math.sqrt(factor);
-          if(floor.terrain&&jumpClearance(sample,lon,lat,dir,floor,next,velocity)){
+          if(floor.terrain&&jumpClearance(sample,lon,lat,dir,floor,next,velocity,gravity)){
             body.vy=velocity;body.buffer=body.grace=0;body.autoJump=true;
             break;
           }

@@ -1,6 +1,6 @@
 import {trunkRadius,enteringTrunk} from '../flora/contact.js';
 import {swimDepth,chest} from '../mage/wading.js';
-import {add,mul,cross,unit} from './geometry.js';
+import {add,mul,cross,unit,dot,sub} from './geometry.js';
 import {cityDamage} from './damage.js';
 import {interiors} from './interiors.js';
 import {front} from './homes.js';
@@ -44,6 +44,34 @@ export function passengerSpine(source,x,out){
 export function courseVector(p,[x,y,z]){
  const back=x*cos(p.pitch)+y*sin(p.pitch),u=sin(p.heading),v=cos(p.heading);
  return [-u*back-v*z,-v*back+u*z,y*cos(p.pitch)-x*sin(p.pitch)];
+}
+
+export const inLondon=(x,z)=>x>=3000&&x<5600&&z>=-1300&&z<1300;
+
+// Invert the rendered spine, not just the heading of the migration.
+// Each iteration projects the residual on the local tangent.
+export function landing(chain,point,map,reach=12){
+ let best=Infinity,x=0;
+ for(let i=0;i<chain.length;i+=16){
+   const d=(point[0]-chain[i+12])**2+(point[1]-chain[i+13])**2+(point[2]-chain[i+14])**2;
+   if(d<best){best=d;x=i/16*200}
+ }
+ if(best>2500**2)return;
+ for(let j=0;j<8;j++){
+   const f=streetFrame(chain,x,0,0),r=sub(point,f.pos),dx=dot(r,f.X);
+   if(abs(dx)<.035){
+     const z=dot(r,f.Z),feet=dot(r,f.Y);
+     if(feet<140||abs(z)>1940)return;
+     const roof=map.sample(x,z,3000).height;
+     if(!Number.isFinite(roof)||feet<roof-1.05||feet>roof+reach)return;
+     if(map.blocked?.(x,z,roof,{x:x+10,z}))return;
+     return {x,y:roof,z,lift:max(0,feet-roof),frame:f};
+   }
+   const b=streetFrame(chain,min(14399,x+1),0,0);
+   const slope=dx-dot(sub(point,b.pos),b.X);
+   x+=dx/max(.42,min(2,slope));
+   if(x<240||x>=12360)return;
+ }
 }
 
 // The same bridge slabs, pavements and railings the renderer instances.
@@ -93,7 +121,7 @@ export function streetMap(model){
    }
  }
  function sample(x,z,feet=1150,radius=.43,clearance=3.7){
-   if(x<3000||x>=5600||z< -1300||z>=1300){
+   if(!inLondon(x,z)){
      const height=model.floor?.(x,z);
      return {height:height??Infinity,ceiling:Infinity,broken:false};
    }
@@ -112,7 +140,7 @@ export function streetMap(model){
      if(b.base>feet+clearance)ceiling=min(ceiling,b.base);
      else height=max(height,b.top);
    }
-   if(!Number.isFinite(height)||height<1110)return {height:Infinity};
+   if(!Number.isFinite(height)||height<1110)height=model.floor?.(x,z)??Infinity;
    return {height,ceiling,broken};
  }
  // Measure the finished pavement, including raised kerbs and boardwalks.
@@ -172,10 +200,10 @@ export function strideOnDeck(map,q,body,input,dt){
    const x=q.x+u*metre,z=q.z-v*metre;
    if(map.blocked?.(x,z,q.y+body.lift,q))return {height:q.y+100};
    const h=map.sample(x,z,q.y+body.lift,body.ragdoll?.07:undefined);
-   if(h.height<q.y-3&&!h.broken||h.height===Infinity)return {height:q.y+100};
-   return {...h,water:!!q.submerged,grippable:!q.submerged,ceiling:body.ragdoll?h.ceiling:h.ceiling-1.4};
+   if(!Number.isFinite(h.height))return {height:q.y+100};
+   return {...h,terrain:!q.submerged,water:!!q.submerged,grippable:!q.submerged,ceiling:(h.ceiling??Infinity)-(body.ragdoll?0:1.2)};
  };
- const moved=advance(body,place,input,dt,probe);
+ const moved=advance(body,place,{...input,gravity:12.5},dt,probe);
  // Deck probes are expressed relative to this frame's starting point.
  if(body.ledge){body.ledge.lon-=place.lon;body.ledge.lat-=place.lat}
  q.x+=place.lon*metre;q.z-=place.lat*metre;q.travel=place.travel;
@@ -198,7 +226,10 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  const world=M.multiply(boss.chart,local,new M());
  const foot=M.getTranslation(world,new V()),g=C.Cartographic.fromCartesian(foot);
  state.lon=g.longitude*180/Math.PI;state.lat=g.latitude*180/Math.PI;state.walkZ=g.height;
- deckImmersion(q,state.body,q.seaLevel??0,g.height,dt);
+ // The surrounding sea is outside the passenger's gravity volume.
+ q.dryCity=inLondon(q.x,q.z);
+ if(q.dryCity)q.flood=0;
+ deckImmersion(q,state.body,0,0,dt);
  const enu=M.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(foot),new M());
  q.axes=M.multiply(enu,world,new M());
  q.rotate=(x,y,z)=>{const v=M.multiplyByPointAsVector(q.axes,new V(x,y,z),new V());return [v.x,v.y,v.z]};

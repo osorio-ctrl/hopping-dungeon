@@ -27,7 +27,7 @@ if(kind==10&&length(chart.xz-roomEye.xz)<39.&&abs(chart.y-roomEye.y)<7.8){
 `;
 export const surfaceLight=`
 if(layer>=14){
- float shine=max(0.,dot(N,normalize(vec3(-.32,.84,.39))));
+ float shine=max(0.,dot(normalize(basis*faceNormal),normalize(vec3(-.32,.84,.39))));
  vec3 warm=vec3(1.,.835,.64);
  vec3 local=vec3(mod(p.x,5.)-2.5,mod(p.y,8.)-4.,mod(p.z,5.)-2.5);
  float pool=1./(1.+dot(local.xz,local.xz)*.19);
