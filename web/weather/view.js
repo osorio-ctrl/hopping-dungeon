@@ -23,7 +23,9 @@ function fill(bytes,g,field,layer,cover){
     const v=key==='speed'?Math.sqrt(g.u[i]**2+g.v[i]**2):g[key][i];
     bytes[i*4]=128+g.u[i]*3;bytes[i*4+1]=128+g.v[i]*3;
     bytes[i*4+2]=255*(v-low)/(high-low);
-    bytes[i*4+3]=cover[i]*2.55;
+    // Only the global texture uses alpha for cloud cover. The local one
+    // carries transient pressure alongside horizontal wind for vegetation.
+    bytes[i*4+3]=cover?cover[i]*2.55:(g.wash?.[i]??0)*255;
   }
 }
 function texture(C,context,w,h,repeat){
@@ -39,7 +41,7 @@ export function weather(C,scene,mat,data,buffers,ground,query,affect){
   u.airMap=globalMap.map;u.localMap=micro.map;
   const info={model,local,shift:new C.Cartesian2(),get threaded(){return !!worker;}};
   let pending;
-  let layer=0,field='viento',open=false,dirty=true,last=0,nextLocal=0,nextRead=0,seconds=0,elapsed=0;
+  let layer=0,field='viento',open=false,dirty=true,last=0,nextLocal=0,nextWash=0,nextRead=0,seconds=0,elapsed=0;
   let busy=false;
   let worker=simulationThread(result=>{
     model.accept(result);busy=false;dirty=true;
@@ -91,9 +93,13 @@ export function weather(C,scene,mat,data,buffers,ground,query,affect){
     // Keep the regional wind, without reconstructing a ground-level grid.
     const close=range<6500&&!state.deck;
     if(close){
-      if(t>=nextLocal||Math.hypot(...local.offset(lon,lat))>30){
-        local.update(lon,lat,h,t,model,seconds);nextLocal=t+100;
-        micro.update(local.cells,field,0,local.cells.cloud);
+      const refresh=t>=nextLocal||Math.hypot(...local.offset(lon,lat))>30;
+      if(refresh){local.update(lon,lat,h,t,model,seconds);nextLocal=t+100}
+      const sources=scene.giantPrey?.wind?.sources;
+      if(refresh||t>=nextWash&&(sources?.length||local.cells.wash)){
+        const changed=local.downwash(sources,refresh);
+        if(refresh||changed)micro.update(local.cells,field,0);
+        nextWash=t+30;
       }
       [east,north]=local.offset(lon,lat);
     }else nextLocal=0;
@@ -103,7 +109,8 @@ export function weather(C,scene,mat,data,buffers,ground,query,affect){
     // gusts affect the individual water cells, never the whole viewport.
     state.offshore=model.offshore(lon,lat);
     state.windAt=close?(x,y)=>local.at(east+x,north+y):()=>air;
-    u.airWind.x=air.u;u.airWind.y=air.v;
+    // Never broadcast a local wing impulse to the entire distant forest.
+    u.airWind.x=air.ambientU??air.u;u.airWind.y=air.ambientV??air.v;
     info.shift.x=east;info.shift.y=north;
     u.microWeight=close&&!layer?clamp((6500-range)/5400,0,1):0;
     if(close){

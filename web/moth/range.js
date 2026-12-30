@@ -37,6 +37,12 @@ function create(c,p,rabbit,sex,r,age){
     clock:7*r,phase:0,speed:0,mode:rabbit?'walk':'fly',time:0,
     hunger:.18+r*.46,fatigue:.18+.49*(1-r),cool:0,leap:0,turn:0,air:rabbit?0:1};
 }
+// Bilinear terrain support, matching the wild-prey vertex shader.
+export function surveyHeight(survey,x,y){
+  const i=clamp(4+4*x/survey.r,0,7.999),j=clamp(4+4*y/survey.r,0,7.999);
+  const d=(i|0)+(j|0)*9,g=survey.grid,m=i%1,n=j%1;
+  return (1-n)*(g[d]*(1-m)+g[d+1]*m)+n*(g[d+9]*(1-m)+g[d+10]*m);
+}
 // Survey a square in east/north space. The same samples drive the feet,
 // take-off envelope and terrain correction in the vertex shader.
 export function survey(a,land,heading=a.heading,lead=0){

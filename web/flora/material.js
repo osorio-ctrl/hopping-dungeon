@@ -52,8 +52,13 @@ void main(){
   p.xy=turn*p.xy;
   if(!fallen&&!grove&&!detached){
     vec2 uv=.5+(root.xy-focus.xy+airShift)/${(side*spacing).toFixed(1)};
-    vec2 wind=(textureLod(localMap,uv,0.).rg*255.-128.)/3.;
+    vec4 localAir=textureLod(localMap,uv,0.);
+    vec2 wind=(localAir.rg*255.-128.)/3.;
     // Continuous low frequency wind. Phase is fixed to the tree, never the camera.
+    // The stem stays anchored. The crown and shoots take the pressure.
+    float load=localAir.a*p.z*p.z;
+    p.xy+=wind/max(4.,length(wind))*load*min(.48/size,.22);
+    p.z-=load*min(.14/size,.10);
     wind=mix(airWind,wind,.12);
     if(!swayPlant(p,part,angle,size,seconds,wind)){gl_Position=vec4(2.,2.,2.,1.);return;}
   }

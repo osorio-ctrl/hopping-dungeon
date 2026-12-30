@@ -47,7 +47,7 @@ export function specimen(canvas){
   }
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
 
-  texture(1,'localMap',1,new Uint8Array([128,128,0,255]));
+  texture(1,'localMap',1,new Uint8Array([128,128,0,0]));
   let count=0,height=1,span=1,last,far=false;
   const wind=new Uint8Array([128,128,0,255]);
   function load(source,species,id,reduced){

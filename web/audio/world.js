@@ -105,10 +105,11 @@ export function foley(ctx,bus,noise,embedded){
    tone(182+83*pull,211+91*pull,.149,.15,pan,wait,'noise',.029,14);
  }
  function cue(key,strength=1,pan=0,source){
-   const out=at(source,key==='flute'?200:85,key==='flute'?21:9),{clip,tone}=out;
+   const out=key==='mothWind'?at(source,255,82):at(source,key==='flute'?200:85,key==='flute'?21:9);
+   const {clip,tone}=out;
    if(!Number.isFinite(strength+pan)||strength<=0)return;
    if(['pain','anger','joy','sad'].includes(key)){voice(key,out);return}
-   if(!ready('fx-'+key,key==='swing'?.29:key==='bow'?.1:key==='flute'?1.25:.085))return;
+   if(!ready('fx-'+key,key==='mothWind'?.36:key==='swing'?.29:key==='bow'?.1:key==='flute'?1.25:.085))return;
    if(key==='swing'){
      tone(440,3100,.093,.38*strength,pan-.15,0,'noise',.045);
      tone(3140,234,.23,.48*strength,pan+.15,.074,'noise',.027);
@@ -121,6 +122,11 @@ export function foley(ctx,bus,noise,embedded){
      }
    }else if(key==='pet'){
      animal(out,{id:'giyerno',size:.45},.89);
+   }else if(key==='mothWind'){
+     const gain=strength*(scene?.sub ? .23 : 1);
+     clip('gust',1.5*gain,.77,pan,0,.19,.92,.14,.22);
+     tone(420,85,.89,.36*gain,pan,0,'noise',.15,.73);
+     tone(1750,390,.59,.104*gain,pan,.08,'noise',.11,.62);
    }else if(key==='flap'){
      tone(860,226,.21,.33*strength,pan,0,'noise',.061,.9);
      clip('gust',.67*strength,1.52,pan,0,.37,.21,.037,.16);

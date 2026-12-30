@@ -54,6 +54,9 @@ export function forestLight(C,context,woods,mobile){
         const c=Math.cos(a),s=Math.sin(a);
         const wind=windAt?.(u-focus.x,v-focus.y);
         const uWind=.88*breeze.x+.12*(wind?.u||0),vWind=.88*breeze.y+.12*(wind?.v||0);
+        const pressure=wind?.wash||0;
+        const bend=pressure?pressure*Math.min(.48/h,.22)/Math.max(4,wind.speed):0;
+        const pushX=bend?wind.u*bend:0,pushY=bend?wind.v*bend:0;
         const speed=Math.hypot(uWind,vWind);
         const amp=Math.sqrt(Math.min(1,speed*.16))/Math.max(.06,speed);
         const phase=a*1.27+seconds*.78;
@@ -67,10 +70,10 @@ export function forestLight(C,context,woods,mobile){
         for(const [bx,by,bz,width,depth,height,part,rho] of blocks){
           if(dry&&part||part===2&&roots[i+5]<.902)continue;
           const fallen=dry>1;
-          const dz=fallen?-bx+.05+bz*roots[i+7]:bz;
+          const dz=fallen?-bx+.05+bz*roots[i+7]:bz-pressure*bz*bz*Math.min(.14/h,.10);
           const sway=fallen?0:bz*bz;
           const gust=.54+.54*Math.sin(phase+1.5*bz)+.19*Math.sin(phase*1.81+.9*bz);
-          const east=(driftX*gust-driftY*cross)*sway,north=(driftY*gust+driftX*cross)*sway;
+          const east=(pushX+driftX*gust-driftY*cross)*sway,north=(pushY+driftY*gust+driftX*cross)*sway;
           const dx=(fallen?bz:bx)-sx*dz+east*c+north*s;
           const dy=by-sy*dz+north*c-east*s;
           const w=fallen?height:width,d=depth,l=fallen?width:height;

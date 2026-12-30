@@ -14,6 +14,11 @@ function read(g,x,y,n,rows,repeat){
   const d=b===rows-1?0:n;
   const o={};
   for(const key of keys)o[key]=interpolate(g[key],i,j,i+d,j+d,x-a,y-b);
+  if(g.wash){
+    o.wash=interpolate(g.wash,i,j,i+d,j+d,x-a,y-b);
+    o.ambientU=interpolate(g.ambient.u,i,j,i+d,j+d,x-a,y-b);
+    o.ambientV=interpolate(g.ambient.v,i,j,i+d,j+d,x-a,y-b);
+  }
   o.speed=Math.hypot(o.u,o.v);
   return o;
 }
@@ -134,6 +139,48 @@ export function surfaceAir(a,lat,z,water,sx,sy,forest,gust){
     pressure:a.pressure*Math.exp(-dz/8434),turb:clamp(a.turb+Math.abs(lift)*6+Math.abs(gust)*10,0,100)};
 }
 
+// Reuse the 5 m weather lattice and its terrain samples. Only visit cells
+// inside the two projected wings. Always start from the clean forecast.
+export function wingLayer(cells,offset){
+  let base,cache,pressure;
+  const mid=(side-1)/2;
+  return (sources,refreshed)=>{
+    if(!base&&!sources?.length)return false;
+    if(!base){
+      base=cells.ambient=cache??={u:new Float32Array(side*side),v:new Float32Array(side*side),w:new Float32Array(side*side)};
+      cells.wash=pressure??=new Float32Array(side*side);
+      refreshed=true;
+    }
+    for(const key of ['u','v','w']){
+      if(refreshed)base[key].set(cells[key]);
+      else cells[key].set(base[key]);
+    }
+    cells.wash.fill(0);
+    if(!sources?.length){base=null;delete cells.wash;delete cells.ambient;return true}
+    for(const {q,radius,dx,dy,strength,floor} of sources){
+      const [cx,cy]=offset(q.lon,q.lat);
+      const left=Math.max(0,Math.ceil(mid+(cx-radius)/spacing));
+      const right=Math.min(side-1,Math.floor(mid+(cx+radius)/spacing));
+      const back=Math.max(0,Math.ceil(mid+(cy-radius)/spacing));
+      const front=Math.min(side-1,Math.floor(mid+(cy+radius)/spacing));
+      for(let j=back;j<=front;j++)for(let i=left;i<=right;i++){
+        const x=((i-mid)*spacing-cx)/radius,y=((j-mid)*spacing-cy)/radius;
+        const r2=x*x+y*y;
+        if(r2>=1)continue;
+        const at=j*side+i;
+        const relief=Math.max(0,1-Math.abs(cells.z[at]-floor)/radius);
+        const fade=clamp((mid-Math.max(Math.abs(i-mid),Math.abs(j-mid)))/3,0,1);
+        const load=strength*(1-r2)**2*relief*fade;
+        cells.u[at]+=load*(10*dx+18*x);
+        cells.v[at]+=load*(10*dy+18*y);
+        cells.w[at]-=load*6;
+        cells.wash[at]=Math.min(1,cells.wash[at]+load);
+      }
+    }
+    return true;
+  };
+}
+
 // The texture is a moving cache of samples on a fixed geographic lattice.
 // A one-cell halo keeps slopes identical at both edges after a recenter.
 export function patch(data,ground,affect){
@@ -195,5 +242,5 @@ export function patch(data,ground,affect){
       for(const key of keys)cells[key][i]=a[key];
     }
   }
-  return {cells,update,at,offset};
+  return {cells,update,at,offset,downwash:wingLayer(cells,offset)};
 }

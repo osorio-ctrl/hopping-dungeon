@@ -1,3 +1,4 @@
+import {surveyHeight} from './range.js';
 import {vertex} from './grip.js';
 import {point,offset} from '../magic/coordinates.js';
 import {knockdown} from '../mage/impact.js';
@@ -13,11 +14,7 @@ export function contactPatch(v,a,player,survey){
   const state={...u,rabbit:a.rabbit,frames:v.frames,habit:[u.habit.x,u.habit.y,u.habit.z]};
   const sb=sin(u.bank),cb=cos(u.bank);
   const scratch=new Float32Array(16),[ox,oy]=offset(survey,a);
-  function height(x,y){
-    const i=clamp(4+4*(x+ox)/survey.r,0,7.999),j=clamp(4+4*(y+oy)/survey.r,0,7.999);
-    const d=(i|0)+(j|0)*9,g=survey.grid,m=i%1,n=j%1;
-    return (1-n)*(g[d]*(1-m)+g[d+1]*m)+n*(g[d+9]*(1-m)+g[d+10]*m);
-  }
+  const height=(x,y)=>surveyHeight(survey,x+ox,y+oy);
   function scan(p,old,base){
     if(!p)return;
     const b=p.data,t=u.tween,l=old?.data??b;

@@ -1,4 +1,5 @@
 import {giantContact,contactPatch} from './contact.js';
+import {mothWind} from './downwash.js';
 import {tremors} from './footfalls.js';
 import {archive} from '../fauna/archive.js';
 import {distance,delta} from '../fauna/ecology.js';
@@ -7,7 +8,7 @@ import {wildView} from './wild-view.js';
 import {clamp} from '../world.js';
 
 export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field){
-  const contact=giantContact(terrain),shock=tremors(field,scene);
+  const contact=giantContact(terrain),shock=tremors(field,scene),wind=mothWind(scene);
   const store=archive({}),view=wildView(C,scene,mobile),cache=new WeakMap();
   let cells=[],last,token=0,elapsed=0,saved=0,observer,all=[],cursor=0;
   const save=()=>store.save(cells);
@@ -49,7 +50,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field){
     // Wait before seeding or moving herds so food() has a valid lookup.
     if(!flora.lookup)return;
     observer=p;
-    if(p.range>20500||Math.abs(p.lat)>73){view.tick([],beam);all=[];return}
+    if(p.range>20500||Math.abs(p.lat)>73){view.tick([],beam);wind.sources.length=0;all=[];return}
     if(!last||distance(last,p)>1800)load({lon:p.lon,lat:p.lat});
     if(scene.boss?.frozen)dt=0;
     elapsed+=dt;
@@ -78,6 +79,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field){
     }
     list.sort((a,b)=>a.d-b.d);
     view.tick(list,beam);
+    wind.tick(list,p,dt,view);
     const walking=!player.map&&!player.deck&&!player.free&&!player.scout&&Number.isFinite(player.walkZ);
     shock.tick(all,player,dt);
     let next;
@@ -90,5 +92,5 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field){
     }
     contact.update(player,next,dt);
   }
-  return {tick,contact,shock,get animals(){return all},get cells(){return cells}};
+  return {tick,contact,shock,wind,get animals(){return all},get cells(){return cells}};
 }
