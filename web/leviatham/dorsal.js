@@ -66,6 +66,6 @@ export async function loadDorsal(read=download){
      ]),80);
    }
    g.layer=0;g.detail=0;
-   return {trees,city,floor,meadow,source:'AccuCities TQ3280'};
+   return {trees,city,floor,meadow,waterAt:valley.waterAt,source:'AccuCities TQ3280'};
  };
 }

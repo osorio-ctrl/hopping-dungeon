@@ -63,5 +63,5 @@ export function relief(parts){
    }
    return trees;
  }
- return {mesh,floor,meadow,populate};
+ return {mesh,floor,meadow,populate,waterAt:(x,z)=>water[cell(x,z)]||0};
 }

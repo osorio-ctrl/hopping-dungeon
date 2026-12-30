@@ -42,3 +42,10 @@ test('city water is above the player even during a dive, with no street flood',(
  for(let i=2;i<a.length;i+=5)assert.ok(a[i]>q.y+75);
  assert.ok(d.water.n>0);
 });
+
+test('Only the local bed and lake set immersion outdoors, never global sea level',()=>{
+ const lake=map.sample(7310,0);
+ assert.ok(lake.column>1.8&&lake.height>model.floor(7310,0));
+ assert.equal(map.sample(7300,980).column,0);
+ assert.equal(map.sample(5100,1.52).column,undefined);
+});

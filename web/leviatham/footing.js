@@ -122,8 +122,11 @@ export function streetMap(model){
  }
  function sample(x,z,feet=1150,radius=.43,clearance=3.7){
    if(!inLondon(x,z)){
-     const height=model.floor?.(x,z);
-     return {height:height??Infinity,ceiling:Infinity,broken:false};
+     const bed=model.floor?.(x,z);
+     if(!Number.isFinite(bed))return {height:Infinity,ceiling:Infinity};
+     const level=model.waterAt?.(x,z)||0;
+     const height=max(bed,level-chest);
+     return {height,column:max(0,level-height),ceiling:Infinity,broken:false};
    }
    const room=homes?.sample(x,z,feet,radius);
    if(room)return room;
@@ -228,7 +231,7 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  state.lon=g.longitude*180/Math.PI;state.lat=g.latitude*180/Math.PI;state.walkZ=g.height;
  // The surrounding sea is outside the passenger's gravity volume.
  q.dryCity=inLondon(q.x,q.z);
- if(q.dryCity)q.flood=0;
+ q.flood=q.dryCity?0:(boss.streets?.sample(q.x,q.z,q.y).column||0);
  deckImmersion(q,state.body,0,0,dt);
  const enu=M.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(foot),new M());
  q.axes=M.multiply(enu,world,new M());
