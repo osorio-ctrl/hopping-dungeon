@@ -168,17 +168,19 @@ export function stoneReef(verts,indices,anchor,bed,mobile,lake,cuts){
 
 // Sample the same depth function as swimming. Replace the sloping triangles
 // with one stepped surface, merging level runs and omitting buried faces.
-export function sandBed(verts,indices,sample,step,half){
+export function sandBed(verts,indices,sample,step,half,deformation){
   const n=half*2,depths=new Float32Array(n*n);
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     const z=sample((i+.5-half)*step,(j+.5-half)*step);
     depths[j*n+i]=Math.min(-.12,Math.round(z*4)*.25);
   }
   const index=x=>Math.min(n-1,Math.max(0,Math.floor(x/step+half)));
-  const bed=(x,y)=>depths[index(x)+index(y)*n];
+  const bed=(x,y)=>depths[index(x)+index(y)*n]-(deformation?.(x,y)??0);
   function face(x,y,z,dx,dy,ey,ez){
     const k=verts.length/6;
     verts.push(x,y,z,0,0,0, x+dx,y+dy,z,0,0,0, x+dx,y+dy+ey,z+ez,0,0,0, x,y+ey,z+ez,0,0,0);
+    if(deformation)for(let i=k*6;i<verts.length;i+=6)
+      verts[i+2]-=deformation(verts[i],verts[i+1]);
     indices.push(k,k+1,k+2,k,k+2,k+3);
   }
   for(let j=0;j<n;j++){
@@ -186,7 +188,12 @@ export function sandBed(verts,indices,sample,step,half){
     let start=0;
     for(let i=0;i<n;i++){
       const k=i+j*n,x=(i-half)*step,z=depths[k];
-      if(i===n-1||i-start===2||depths[k+1]!==z){
+      // End a run at every displaced corner and its neighbours. Keep
+      // undisturbed stretches merged, without flattening a sloping face.
+      const split=deformation&&(deformation(x,y)||deformation(x,y+step)||
+        deformation(x+step,y)||deformation(x+step,y+step)||
+        deformation(x+2*step,y)||deformation(x+2*step,y+step));
+      if(split||i===n-1||i-start===2||depths[k+1]!==z){
         face((start-half)*step,y,z,(i+1-start)*step,0,step,0);
         start=i+1;
       }

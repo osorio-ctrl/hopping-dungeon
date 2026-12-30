@@ -101,7 +101,7 @@ export function terrainEffects(C,scene,mat,field,height){
      const e=field.edits[i];
      if(e.burn>0&&!e.wall)add(e,1.1,e.burn*Math.min(3,e.r*.39)*(1-(field.cell(e).wet||0)));
    }
-   const active=observer.range<4000&&(field.edits.length||field.damp||n);
+   const active=observer.range<4000&&(field.edits.length||field.earth.holes.length||field.damp||n);
    u.spellFocus.z=u.spellEye.z=active?1:0;
    if(!active)return;
    if(version!==field.revision){

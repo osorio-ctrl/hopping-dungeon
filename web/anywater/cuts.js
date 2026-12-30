@@ -8,7 +8,25 @@ export function marineCuts(){
  let marks=[],origin,level,dirty=false,step;
  const bins=new Map(),sand=new Map(),cuts=new Map();
  const bin=(x,y)=>Math.floor(x)+512*Math.floor(y);
- const sandKey=(x,y)=>Math.floor(x/step)+512*Math.floor(y/step);
+ // Sample depressions on shared mesh corners. Collision interpolates the
+ // same two triangles as sandBed, even where a mark crosses a terrace.
+ const corner=(i,j)=>sand.get(i+512*j)||0;
+ function interpolate(x,y,read){
+   const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j;
+   return (1-Math.max(u,v))*read(i,j)+Math.min(u,v)*read(i+1,j+1)
+     +(u>v?(u-v)*read(i+1,j):(v-u)*read(i,j+1));
+ }
+ function dent(x,y,amount){
+   const weight=(i,j)=>{
+     const t=Math.max(0,1-((i-x)**2+(j-y)**2)/3.24);
+     return t*t*(3-2*t);
+   };
+   const scale=amount/interpolate(x,y,weight);
+   for(let j=Math.ceil(y-1.8);j<=y+1.8;j++)for(let i=Math.ceil(x-1.8);i<=x+1.8;i++){
+     const w=weight(i,j);
+     if(w>0)sand.set(i+512*j,corner(i,j)+scale*w);
+   }
+ }
  function index(map,b){
    for(let i=Math.floor(b[0]-b[3]/2);i<=b[0]+b[3]/2;i++)
     for(let j=Math.floor(b[1]-b[4]/2);j<=b[1]+b[4]/2;j++){
@@ -25,8 +43,7 @@ export function marineCuts(){
      const [x,y]=offset(origin,mark);
      if(Math.max(Math.abs(x),Math.abs(y))>105)continue;
      if(mark.sand){
-       const id=sandKey(x,y);
-       sand.set(id,(sand.get(id)||0)+mark.sand);
+       dent(x/step,y/step,mark.sand);
      }else index(cuts,[x,y,mark.z-level,...mark.span]);
    }
  }
@@ -61,13 +78,13 @@ export function marineCuts(){
      return hit.box[6]?'leaf':'stone';
    }
    if(z<=bed(x,y)+r){
-     record({...point(origin,(Math.floor(x/step)+.5)*step,(Math.floor(y/step)+.5)*step),sand:weapon==='arrow'?.25:.5});
+     record({lon:q.lon,lat:q.lat,sand:weapon==='arrow'?.25:.5});
      return 'stone';
    }
    // An explicit miss inside the loaded mesh outranks the coarse depth
    // chart. Undefined means the caller still needs a distant bed sample.
    return false;
  }
- const depth=(x,y)=>sand.get(sandKey(x,y))||0;
- return {strike,split,depth,reset,get dirty(){return dirty},extra:q=>sand.size?depth(...offset(origin,q)):0};
+ const depth=(x,y)=>sand.size?interpolate(x/step,y/step,corner):0;
+ return {strike,split,depth,reset,get deformation(){return sand.size?depth:null},get dirty(){return dirty},extra:q=>sand.size?depth(...offset(origin,q)):0};
 }

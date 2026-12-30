@@ -54,7 +54,7 @@ export function landscape(storage,fields){
  // The same rock index, scale and strike angle survive travel and reload.
  function quarry(q,rock){
    dens.disturb(q,rock.radius*2.1);
-   const cut={...q,dir:rock.angle,r:rock.radius*2.1,h:-rock.radius*.81,
+   const cut={...q,dir:rock.angle,r:rock.radius*2.1,h:-(rock.depth??rock.radius*.81),
      shape:'cut',kind:rock.mesh%5,rise:1,age:0};
    const evicted=edits.length===256?edits[0]:null;
    write(cut);if(anchor)rebuild();
@@ -113,22 +113,46 @@ export function landscape(storage,fields){
    return earth.delta(q)+relief(q)+(dens.active.size?dens.delta(q):0);
  }
  function relief(q){
-   if(!anchor||!edits.length)return 0;
+   if(!anchor||(!edits.length&&!earth.holes.length))return 0;
    const [x,y]=offset(anchor,q),u=x+half,v=y+half;
    if(u<0||v<0||u>=N-1||v>=N-1)return 0;
    const i=(Math.floor(v)*N+Math.floor(u))*4,f=u%1,g=v%1;
    return ((pixels[i]*(1-f)+pixels[i+4]*f)*(1-g)+(pixels[i+4*N]*(1-f)+pixels[i+4*N+4]*f)*g-96)*.125;
  }
  function cell(q){
-   if(!anchor||(!edits.length&&!films.size))return {};
+   if(!anchor||(!edits.length&&!earth.holes.length&&!films.size))return {};
    const [x,y]=offset(anchor,q);
    if(Math.max(Math.abs(x),Math.abs(y))>half-1)return {};
    const i=((Math.round(y)+half)*N+Math.round(x)+half)*4;
    return {char:pixels[i+1]/255,wet:pixels[i+2]/255,heat:(pixels[i+3]-128)/127};
  }
+ // Old 28 cm columns remain readable without rewriting the save. Blend
+ // neighbours by maximum depth so a row of cuts cannot sum into a chasm.
+ let legacyAnchor,legacyCount,legacyPixels;
+ function oldGround(){
+   if(!earth.holes.length)return;
+   if(legacyAnchor!==anchor||legacyCount!==earth.holes.length){
+     legacyAnchor=anchor;legacyCount=earth.holes.length;
+     legacyPixels=new Uint8Array(N*N);
+     for(const d of earth.holes){
+       const [x,y]=offset(anchor,d);
+       if(Math.max(Math.abs(x),Math.abs(y))>half+4)continue;
+       const radius=Math.min(4,1.35+d.depth*.6);
+       for(let j=Math.max(-half,Math.ceil(y-radius));j<=Math.min(half-1,y+radius);j++)
+       for(let i=Math.max(-half,Math.ceil(x-radius));i<=Math.min(half-1,x+radius);i++){
+         const t=1-((i-x)**2+(j-y)**2)/(radius*radius);
+         if(t<=0)continue;
+         const k=(j+half)*N+i+half;
+         legacyPixels[k]=Math.max(legacyPixels[k],Math.round(8*Math.min(6,d.depth)*smooth(t)));
+       }
+     }
+   }
+   for(let i=0;i<legacyPixels.length;i++)pixels[i*4]-=legacyPixels[i];
+ }
  function rebuild(){
    fires.length=0;
    new Uint32Array(pixels.buffer).fill(0x80000060);
+   oldGround();
    for(const e of edits){
      const [cx,cy]=offset(anchor,e),r=e.r;
      if(Math.abs(cx)>half+r||Math.abs(cy)>half+r)continue;
@@ -209,6 +233,7 @@ export function landscape(storage,fields){
  }
  function tick(dt,focus,air,canBurn){
    earth.select(focus);
+   if(legacyCount!==earth.holes.length){dirty=true;legacyAnchor=null;legacyCount=earth.holes.length}
    time+=dt;elapsed+=dt;
    if(saveIn&&(saveIn-=dt)<=0)save();
    if(!anchor||Math.hypot(...offset(anchor,focus))>32)recenter(focus);
@@ -285,5 +310,5 @@ export function landscape(storage,fields){
  }
  return {dens,earth,squall,soak,wake,get damp(){return films.size>0},impact,quarry,settle,flying,tick,delta,cell,affect,save,pixels,fires,get anchor(){return anchor},get revision(){return revision+earth.version},
   get edits(){return edits},get sources(){return sources},get saved(){return saved},
-  clear(){earth.clear();dens.clear();films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
+  clear(){earth.clear();legacyAnchor=legacyPixels=null;dens.clear();films.clear();flying.length=0;edits=[];sources=[];dirty=true;save()}};
 }

@@ -132,8 +132,8 @@ export function seabed(C,scene,data,mobile,shore){
     const frame=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(anchor.lon,lat,h));
     const verts=[],indices=[],step=mobile?2:1.5,half=mobile?44:64;
     cuts.reset(anchor,h,step);
-    const floor=(x,y)=>-depthAt(data,shift(anchor,x,y),lake,shore)-cuts.depth(x,y);
-    const bed=sandBed(verts,indices,floor,step,half),sandEnd=verts.length;
+    const floor=(x,y)=>-depthAt(data,shift(anchor,x,y),lake,shore);
+    const bed=sandBed(verts,indices,floor,step,half,cuts.deformation),sandEnd=verts.length;
     support=bed;
     reef=stoneReef(verts,indices,anchor,bed,mobile,lake,cuts);
     const items=reefAt(data,anchor,lake,shore).filter(p=>{

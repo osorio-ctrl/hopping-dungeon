@@ -5,7 +5,6 @@ import {toolbelt} from './toolbelt.js';
 import {add,heldSword,heldBow,sweep,shot,fly,weaponRenderer,arrowRest} from './weapons.js';
 import {bowAxis,bowTarget,cursorPixel,cursorDepth,edgePan} from './bow-aim.js';
 import {offset,point} from '../magic/coordinates.js';
-import {splinters} from '../combat/harvest.js';
 import {hasArm} from '../combat/injury.js';
 
 const {min,max,hypot}=Math;
@@ -237,9 +236,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(terrain){
      if(terrain.material==='leaf')return impact('leaf');
      if(hypot(x,y)>.76&&terrain.soil!==undefined){
-       field.dens.disturb(q,.42);
-       field.earth.dig(q,terrain.soil,sword);
-       splinters(scene,q,false,10);
+       // Sample the existing continuous terrain profile at the actual hit.
+       field.quarry({lon:q.lon,lat:q.lat},{angle:state.heading,radius:.55,mesh:1,depth:sword?.4455:.2});
      }
      return impact(sword?'stone':'arrowRock',.45+.55*Math.abs(velocity[2])/max(.01,speed));
    }

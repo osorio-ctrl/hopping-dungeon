@@ -1,7 +1,9 @@
+import {sandBed} from '../web/anywater/reef.js';
 import {marineCuts} from '../web/anywater/cuts.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {carve,closest,notch,section,splitWood} from '../web/combat/carve.js';
+import {landscape,point} from '../web/magic/field.js';
 import {excavations} from '../web/combat/earth.js';
 import {bodyFrame,bindBody,damage,mend,lining} from '../web/combat/injury.js';
 import {volume} from '../web/combat/volume.js';
@@ -23,16 +25,36 @@ test('A notch removes solids, preserves material and opens a path for a second s
  const chip=weapon=>total(carve(original,notch([0,0,.5],1,weapon)));
  assert.ok(chip('sword')<chip('arrow')&&chip('arrow')<1);
 });
-test('A small arrow cut and an overlapping sword cut survive a reload together with large terraced impacts',()=>{
- const s=storage(),land=excavations(s);
- const q=land.dig({lon:0,lat:0},90,false);
- assert.equal(land.delta(q),-.14);
- land.dig(q,89.86,true);
- land.crush({lon:2,lat:0},500,300);
+test('Weapon impacts deform the same sampled surface used for support and survive reload',()=>{
+ const s=storage(),field=landscape(s),q={lon:6.911,lat:45.926};
+ field.tick(.01,q);
+ field.quarry(q,{angle:0,radius:.55,mesh:1,depth:.2});
+ const weak=field.delta(q);
+ assert.ok(weak<0);
+ field.quarry(q,{angle:0,radius:.55,mesh:1});
+ const deep=field.delta(q);
+ assert.ok(deep<weak);
+ for(const x of [.1,.25,.5,.75]){
+   const h=field.delta(point(q,x,0));
+   assert.ok(h>deep&&h<0);
+   assert.ok(Math.abs(h-deep*(1-x))<1e-6);
+ }
+ assert.equal(field.delta(point(q,4,0)),0);
+ assert.equal(field.earth.holes.length,0);
+ field.save();
+ const reload=landscape(s);
+ reload.tick(.01,q);
+ assert.equal(reload.delta(q),deep);
+ assert.equal(reload.earth.delta(q),0);
+});
+test('Large impacts have a continuous slope with no abrupt rim or steps',()=>{
+ const s=storage(),land=excavations(s),q={lon:2,lat:0};
+ land.crush(q,500,300);
  const reload=excavations(s);
- assert.ok(Math.abs(reload.delta(q)+.42)<1e-6);
- assert.equal(reload.delta({lon:2,lat:0}),-180);
- assert.equal(reload.delta({lon:2.01,lat:0}),0);
+ assert.equal(reload.delta(q),-180);
+ assert.ok(reload.delta(point(q,100,0))<reload.delta(point(q,101,0)));
+ assert.ok(Math.abs(reload.delta(point(q,299.9,0)))<.001);
+ assert.equal(reload.delta(point(q,301,0)),0);
 });
 test('Old spell water is removed only once at spawn',()=>{
  const s=storage(),k='hopping.runoff.2',data='[[6.911,45.926,8,0],[4,45,3,0]]';
@@ -82,13 +104,40 @@ test('Reef rock, flexible kelp and sand retain cuts across seabed rebuilds',()=>
  land.reset(a,0,1.5);
  assert.ok(total(land.split(rock))<total([rock]));
  assert.ok(total(land.split(leaf))<total([leaf]));
- assert.equal(land.depth(10,0),.5);
+ assert.ok(Math.abs(land.depth(10,0)-.5)<1e-7);
+ const vertices=[],indices=[];
+ const bed=sandBed(vertices,indices,floor,1.5,12,land.deformation);
+ assert.ok(Math.abs(bed(10,0)+10.5)<1e-7);
+ assert.ok(bed(11,0)>bed(10,0)&&bed(11,0)<-10);
+ assert.equal(bed(16,0),-10);
+ let inclined=0;
+ for(let k=0;k<indices.length;k+=3){
+   const tri=indices.slice(k,k+3).map(j=>vertices.slice(j*6,j*6+3));
+   const [x,y,z]=[0,1,2].map(i=>tri.reduce((sum,p)=>sum+p[i],0)/3);
+   if(Math.abs(z+10)>1e-6)inclined++;
+   assert.ok(Math.abs(bed(x,y)-z)<1e-7);
+ }
+ assert.ok(inclined>1);
 });
 
-test('The local cut slots can be reused without rebuilding the old ground elsewhere',()=>{
- const storage1=storage(),land=excavations(storage1);
- for(let i=0;i<48;i++)land.dig({lon:i/100,lat:0},800,false);
- const later=excavations(storage1);
- later.select({lon:0,lat:0});
- assert.equal(later.delta({lon:0,lat:0}),-.14);
+test('Old weapon columns blend into the relief when revisiting, without double damage or lost marks',()=>{
+ const s=storage(),q={lon:0,lat:0};
+ const cuts=Array.from({length:48},(_,i)=>({lon:i/100,lat:0,z:800,size:.14,depth:.5}));
+ cuts.push({...cuts[0],lon:.2/111195});
+ s.setItem('hd.excavation.1',JSON.stringify(cuts));
+ const field=landscape(s);
+ field.tick(.01,q);
+ assert.equal(field.delta(q),-.5);
+ assert.ok(field.delta(point(q,.4,0))<0);
+ field.tick(.01,cuts[47]);
+ assert.equal(field.delta(cuts[47]),-.5);
+ field.tick(.01,q);
+ assert.equal(field.delta(q),-.5);
+ field.earth.crush({lon:2,lat:0},500,300);
+ field.save();
+ const reload=landscape(s);
+ reload.tick(.01,q);
+ assert.equal(reload.delta(q),-.5);
+ reload.clear();reload.tick(.01,q);
+ assert.equal(reload.delta(q),0);
 });

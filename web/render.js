@@ -1,5 +1,5 @@
 import {portalSource,portalUniforms} from './caves/portal.js';
-import {earthUniforms,earthCut} from './combat/earth-view.js';
+import {earthUniforms} from './combat/earth-view.js';
 import {denUniforms,landCut} from './fauna/den-view.js';
 import {shadeUniforms,shadeSource} from './mage/shadows.js';
 import {uniforms,groundColor,fireSource} from './magic/surface.js';
@@ -66,7 +66,6 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   vec3 eyeWorld=czm_inverseViewRotation*eye;
   if(caveEye.w>0.&&caveOpen(-eyeWorld))discard;
   ${landCut}
-  ${earthCut}
   vec2 pos=coastOffset-vec2(dot(eyeWorld,coastEast),dot(eyeWorld,coastNorth));
   float lake=0.;
   if(lakeWindow.w>0.){
