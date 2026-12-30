@@ -5,11 +5,11 @@ vec2 diveWarp(vec2 uv,float t,float metres){
  vec2 p=uv*vec2(28.,34.);
  vec2 q=sin(p.yx+vec2(1.8,-1.32)*t+.48*cos(p*.73-t));
  q+=.44*cos(p*1.76+q+t*1.43);
- return clamp(uv+q*.0033*smoothstep(0.,.65,metres),.001,.999);
+ return clamp(uv+q*.00135*smoothstep(0.,.65,metres),.001,.999);
 }
 vec3 blueScatter(float d,float vertical,float energy){
  float up=smoothstep(-.72,.88,vertical);
- vec3 tint=mix(vec3(.012,.056,.171),vec3(.046,.434,.626),up);
+ vec3 tint=mix(vec3(.014,.072,.224),vec3(.025,.526,.816),up);
  return vec3(.001,.006,.024)+energy*tint*exp(-d*vec3(.029,.019,.014));
 }
 float shafts(vec2 q,float t){

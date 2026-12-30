@@ -253,7 +253,8 @@ async function boot(){
     const top=ground(lon,lat),cut=!state.map&&passage(field.cuts,{lon,lat},top,state.walkZ);
     const lake=lakes.contains(lon,lat);
     if(state.body.swimming&&(top<.2||lake)){
-      return {height:top-scene.waterDepth({lon,lat},lake),solid:false};
+      const rock=bed.passage({lon,lat},z-top,.21);
+      return {height:top+Math.max(-scene.waterDepth({lon,lat},lake),rock.floor),ceiling:top+rock.ceiling,solid:false};
     }
     const height=cut?.height??scree?.top(lon,lat,top)??top;
     return {height:Number.isFinite(height)?height:z,ceiling:cut?.ceiling,solid:!cut&&height>state.walkZ+1};
@@ -277,6 +278,10 @@ async function boot(){
     const height=cut?.height??flora.top(lon,lat,stone);
     if(flora.blocked({lon,lat,z:height+state.body.lift},state))return {height:Infinity};
     const water=(height<.2||lakes.contains(lon,lat))&&!(field.cell({lon,lat}).heat<-.1);
+    if(water&&state.body.swimming&&state.body.depth>.5){
+      const z=-state.body.depth,rock=bed.passage({lon,lat},z,.41);
+      if(rock.floor>z-1.28||rock.ceiling<z+1.48)return {height,water,ceiling:height};
+    }
     return {height,water,ceiling:cut?.ceiling,terrain:!cut&&height===stone};
   }
   function stopControls(){
@@ -366,7 +371,11 @@ async function boot(){
       if(!Number.isFinite(floor))return false;
       const lat=state.lat+y/111195,lon=state.lon+x/(111195*Math.max(.001,Math.cos(state.lat*rad)));
       const h=floor+lift+z;
-      const rise=state.body.swimming?0:stepHeight(lon,lat)-h+r;
+      if(state.body.swimming){
+        const rock=bed.passage({lon,lat},h,r);
+        return rock.floor>h-r||rock.ceiling<h+r;
+      }
+      const rise=stepHeight(lon,lat)-h+r;
       if(rise>0)return rise;
       // Foreground trees fade in the shader instead of pumping the zoom.
       return false;
@@ -732,7 +741,12 @@ async function boot(){
       if(dive)body.holdDepth=(body.depth||0)>1.5;
       if((body.depth||0)<.6)body.holdDepth=false;
       if(entering&&body.swimming&&body.sink>.1)terrainState.simulation.displace(state,.075,body.sink);
-      buoyancy(body,dive,body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0,dt,input.run||keys.has('shift'));
+      const waterDepth=body.swimming?(terrainState.simulation.water.at(state)?.depth??scene.waterDepth(state,lakes.contains(state.lon,state.lat))):0;
+      const rock=bed.passage(state,-(body.depth||0),.41);
+      buoyancy(body,dive,Math.min(waterDepth,-rock.floor),dt,input.run||keys.has('shift'));
+      if(body.swimming&&body.depth<1.52-rock.ceiling){
+        body.depth=1.52-rock.ceiling;body.sink=Math.max(0,body.sink);
+      }
       if(walking&&(!moved&&!body.autoJump||remaining<=state.body.speed*dt+.05))walking=null;
       if(moved)left=Math.sin(direction-state.heading)<0;
       return moved;
