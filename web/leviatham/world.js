@@ -400,19 +400,20 @@ export function worldBoss(C,scene,water,env){
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },
    // Both spectator and rider need the final camera after combat shake.
-   drawWater(sky,time){
+   drawWater(sky,time,body){
      if(!drawFluid)return;
      const {flow,fade,sea}=cmd.gardens;
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const eye=toWhaleFrame(target,course);
      const opacity=fade.update(boss.spine,eye,observer,!!boardingPoint,delta);
      const vector=v=>toWhaleFrame(C.Matrix4.multiplyByPointAsVector(inverse,v,target),course);
-     if(fade.nearest&&sky&&!scene.diveDepth){
+     if(sky&&(fade.nearest&&!scene.diveDepth||Number.isFinite(rider?.lake))){
        const [u,v]=water.info?.wind||[0,0];
-       sea.update(boss.spine,eye,fade.nearest,time,boss.pose,{u,v},vector,sky.solarDisk,sky.lunarDisk);
+       sea.update(boss.spine,eye,fade.nearest,time,boss.pose,{u,v},vector,sky.solarDisk,sky.lunarDisk,rider,body);
      }
      flow.stats.deckOpacity=opacity;
      flow.stats.localSea=sea.active;
+     flow.stats.lakeAir=sea.airCount;
      if(opacity>0||flow.parts.length)ink.draw(flow,course,cmd.modelMatrix,!!rider,opacity);
    },
    draw(player,dt){

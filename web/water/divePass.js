@@ -84,11 +84,11 @@ export const divePass=`  if(diveDepth>.001){
       vec2 slope=.016*ripple+.42*clamp(waterSlope,vec2(-.4),vec2(.4))*exp(-path*.1);
       vec3 normal=normalize(up-east*slope.x-north*slope.y);
       vec3 rd=refract(ray,-normal,1.333);
-      float weight=smoothstep(.36,.64,incidence);
+      float weight=smoothstep(.36,.64,incidence)*smoothstep(-.025,.28,distanceEye-path);
       vec3 through=fog*(.62+.15*glints);
       if(dot(rd,rd)>.5&&dot(rd,up)>0.){
         float fresnel=.02+.98*pow(1.-sat(dot(rd,normal)),5.);
-        through=mix(through,outsideSea(rd,up,sun,phase),1.-fresnel);
+        through=mix(through,outsideSea(rd,up,sun,phase),(1.-fresnel)*smoothstep(0.,.27,dot(rd,normal)));
       }
       vec3 atten=exp(-path*vec3(.084,.049,.032));
       c=mix(c,through*atten+fog*(1.-atten),weight);

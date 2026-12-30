@@ -1,3 +1,4 @@
+import {chest} from './wading.js';
 import {swimBearing} from './aquatic.js';
 import {bowPose,bowTarget,bowAxis,cursorPixel} from './bow-aim.js';
 import {errantGeometry} from './caster.js';
@@ -114,10 +115,10 @@ export function mage(C,scene,query,widget,inLake){
     const {lon,lat,range,heading,travel}=state,free=state.scout||state.free||state.map;
     if(!actor||failed)return false;
     const water=!!state.body.swimming;
-    const ridingWet=water&&!!state.deck;
-    const body=ridingWet||range<=playRange&&!free&&!menu.value?state.body:null;
+    const swimmingNow=water&&!state.body.ledge&&!state.body.ragdoll&&!free;
+    const body=swimmingNow||range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
-    const action=ridingWet?'Swim':(water&&menu.value==='Idle'?'Swim':menu.value)||motion;
+    const action=swimmingNow?'Swim':menu.value||motion;
     const base=surface+(body?.lift??0);
     const immersion=body?.immersionBlend??(water&&action==='Swim'?1:0);
     const height=base+.025-.805*immersion;
@@ -142,7 +143,15 @@ export function mage(C,scene,query,widget,inLake){
       }
     }
     if(!actor.show)return false;
-    if(state.deck?.frame)C.Matrix4.clone(state.deck.frame,frame);
+    if(state.deck?.frame){
+      C.Matrix4.clone(state.deck.frame,frame);
+      // The chart follows the feet at chest depth. Align the swimming
+      // rig to the same waterline as the ocean, leaving collision intact.
+      if(Number.isFinite(state.deck.lake)){
+        const lift=(chest-.805)*immersion;
+        for(let i=0;i<3;i++)frame[12+i]+=frame[8+i]*lift;
+      }
+    }
     else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;

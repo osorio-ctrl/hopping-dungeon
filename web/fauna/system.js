@@ -264,5 +264,10 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
     if(!loadedAt||waiting&&cells.length<9)return t-loadTime>12000;
     return ready||!actors.length||t-loadedAt>9000;
   }
-  return {tick,info,save,hideNests:nests.clear,get cells(){return cells;},get actors(){return actors;},get visible(){return visible;}};
+  function deckTick(observer,floor,local,t,utc,beam,frame){
+    visible=[];
+    if(!frame){view.hide();return false}
+    return view.tick(observer,floor,local,t,utc,beam,a=>a.g,frame);
+  }
+  return {tick,deckTick,info,save,hideNests:nests.clear,get cells(){return cells;},get actors(){return actors;},get visible(){return visible;}};
 }

@@ -24,6 +24,7 @@ import {depthAt,buoyancy} from './anywater/depth.js';
 import {seabed} from './anywater/bed.js';
 import {species,worldScale} from './fauna/species.js';
 import {shift} from './fauna/ecology.js';
+import {residents,localObserver} from './leviatham/valleyFauna.js';
 import {wildlife} from './fauna/system.js';
 import {giantPrey} from './moth/wild.js';
 import {wingWind} from './fauna/wing-wind.js';
@@ -386,6 +387,7 @@ async function boot(){
     }
     menu.toggle();
   },ground);
+  const localFauna=residents();
   const wounds=combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,lakes,stepHeight,()=>{if(state.deck){Object.assign(state.deck,passenger(state.deck.offset));state.body=locomotion()}else go(state.lon,state.lat)});
   equipment=playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakes.contains,rotate);
   flightViewer(widget);
@@ -457,7 +459,7 @@ async function boot(){
     const q=state.deck;
     if(touch)Object.assign(q,touch,{placed:true});
     else if(query.get('zona')==='londres'){q.london=true;q.travel=Math.PI/2}
-    else if(query.get('zona')==='lago')Object.assign(q,{x:7310,z:0});
+    else if(query.get('zona')==='lago')Object.assign(q,{x:7310,z:-339});
     else if(query.get('zona')==='piel')Object.assign(q,{x:7310,z:0,flank:1});
     state.travel=state.heading=q.flank?(q.flank>0?0:Math.PI):q.travel;state.tilt=16;state.range=11;zoom(Math.log(11));
     state.body=locomotion();diveStart=false;$('action').value='';
@@ -1023,7 +1025,10 @@ async function boot(){
     }
     eyeDepth=scene.diveDepth;
     if(state.free)state.free.immersion=eyeDepth;
-    boss.drawWater(dome.info.shared,t);
+    const rider=state.deck;
+    if(rider)rider.wildlife=rider.frame&&boss.streets?.chart&&!rider.flank?
+      localFauna(boss.streets.chart,rider,boss.frozen?0:dt,t,view.utc,mobile):[];
+    boss.drawWater(dome.info.shared,t,state.body);
     mat.uniforms.submerged=eyeDepth;
     const lakeHere=lakes.contains(lon,lat);
     // On the whale the camera follows the valley at a few metres, even when
@@ -1052,6 +1057,7 @@ async function boot(){
     }
     scene.wingWind.begin(boss.frozen?0:dt);
     if(!ready||state.deck){field.dens.clear();fauna.hideNests()}
+    if(rider)fauna.deckTick(localObserver(rider),rider.y+state.body.lift+.025,rider.wildlife,t,view.utc,dome.info.shared.beam,rider.frame);
     const animalsReady=ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
     if(ready)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],playing&&!first?state:null,

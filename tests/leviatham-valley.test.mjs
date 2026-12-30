@@ -316,3 +316,62 @@ test('the close-up Earth steps match the moving feet, with rooted grass, flowers
  update(7310,0,false);
  assert.equal(land.instances+grass.instances,0);
 });
+
+import {residents} from '../web/leviatham/valleyFauna.js';
+import {species} from '../web/fauna/species.js';
+import {nearReef} from '../web/leviatham/lakeReef.js';
+
+test('the flooded ledge opens into the hull and vertical swim input drives the pose in both directions',()=>{
+ const q={x:7310,z:-339,y:948-chest,lake:948};
+ assert.ok(chart.groundAt(q.x,q.z).opening);
+ const {tick,body}=ride(q);
+ for(let i=0;i<170;i++)tick({dive:true});
+ assert.ok(q.inside&&body.sink>0&&body.sink===q.sink);
+ for(let i=0;i<50;i++)tick({rise:true});
+ assert.ok(body.sink<0&&body.sink===q.sink);
+});
+
+test('normal residents move in the local lake and on dry land without leaving their habitat',()=>{
+ for(const [x,z,water] of [[7310,-339,true],[4256,886,false]]){
+   const q={x,z,y:water?946:chart.groundAt(x,z).height};
+   const step=residents(),utc=Date.UTC(2026,5,11);
+   const start=step(chart,q,0,0,utc);
+   assert.ok(start.length>=10&&start.length<=56);
+   const locations=start.map(a=>[a.id,a.kind,a.x,a.z]);
+   assert.deepEqual(residents()(chart,q,0,0,utc).map(a=>[a.id,a.kind,a.x,a.z]),locations);
+   assert.ok(new Set(start.map(a=>a.kind)).size>=3);
+   for(let i=0;i<90;i++){
+     for(const a of step(chart,q,1/30,i*1000/30,utc)){
+       const h=chart.groundAt(a.x,a.z);
+       assert.ok(species[a.kind]&&!a.ghost&&!a.dead);
+       assert.equal(a.g.water,water);
+       assert.ok(!chart.town?.occupied(a.x,a.z,.65));
+       if(water)assert.ok(a.alt<0&&h.level+a.alt>h.height&&a.g.h===h.level);
+       else assert.ok(a.dry&&a.g.h===h.height);
+     }
+   }
+   assert.ok(start.some((a,i)=>a.x!==locations[i][2]));
+   assert.ok(step(chart,q,.01,4000,utc,true).length<=30);
+ }
+});
+
+test('corals and voxel outcrops share local anchors on bone and organ faces',()=>{
+ const rocks=chart.reef.find(p=>p.rock).roots;
+ const corals=chart.reef.filter(p=>p.internal&&!p.rock);
+ assert.ok(rocks.length>0&&corals.reduce((n,p)=>n+p.roots.length,0)===rocks.length);
+ const levels=new Set();
+ for(const {layer,values:v} of model.batches)if(layer>=2&&layer<=5){
+   for(let j=0;j<v.length;j+=18)levels.add(layer+'/'+Math.fround(v[j+1]+v[j+7]*.5));
+ }
+ const groups=new Set();
+ for(let i=0;i<rocks.length;i+=6){
+   for(const layer of [2,3,4,5])if(levels.has(layer+'/'+rocks[i+1]))groups.add(layer);
+ }
+ assert.ok(groups.has(2)&&groups.has(3)&&groups.has(4)&&groups.has(5));
+ let visible=0;
+ for(const p of chart.reef){
+   assert.ok(p.roots.every(Number.isFinite)&&p.mesh.points.every(Number.isFinite));
+   if(!p.internal)visible+=nearReef(p,{x:7310,z:-339,y:938},p.roots.slice());
+ }
+ assert.ok(visible>0&&visible<2000);
+});

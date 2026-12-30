@@ -86,7 +86,7 @@ export function drawAir(C,scene,pool,mobile){
   }
   scene.primitives.add({update(f){if(active&&f.passes.render)f.commandList.push(cmd)},
     isDestroyed:()=>false,destroy(){scene.bubbleMap=null;target?.destroy();air?.shaderProgram.destroy();cmd?.vertexArray.destroy();cmd?.shaderProgram.destroy()}});
-  return function update(close){
+  function update(close,localFrame){
     scene.bubbleMap=null;
     active=close&&pool.particles.length>0;
     if(!active)return;
@@ -101,7 +101,7 @@ export function drawAir(C,scene,pool,mobile){
           depthTest:{enabled:true},depthMask:false,blending:C.BlendingState.ALPHA_BLEND})});
     }
     const a=pool.anchor;
-    cmd.modelMatrix=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(a.lon,a.lat,0));
+    cmd.modelMatrix=localFrame??C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(a.lon,a.lat,0));
     let i=0;
     for(const p of pool.particles){
       if(scene.diveDepth&&!p.air)continue;
@@ -116,4 +116,6 @@ export function drawAir(C,scene,pool,mobile){
       active=false;submerged(cmd.count);
     }
   };
+  update.hide=()=>{active=false};
+  return update;
 }

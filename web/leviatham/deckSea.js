@@ -1,3 +1,4 @@
+import {drawAir} from '../water/bubbleBridge.js';
 // Place the unmodified local ocean in the moving chart. Its built-in
 // shoreline mask bounds the draw without changing the ocean's wave field.
 import {createSea} from '../water/renderer.js';
@@ -29,20 +30,38 @@ export function deckSea(gl,layers,mobile=false){
      return sample(x,-n)===undefined?1:-1;
    };
    sea=createSea(gl,mobile);
-   simulation=simulateWater({ground:bed,lakes:{},shore:{},runoff:()=>null,mobile,flags:{bubbles:false}});
+   simulation=simulateWater({ground:bed,lakes:{},shore:{},runoff:()=>({at:()=>null}),mobile,flags:{bubbles:false}});
  }
- function locate(spine,eye,near,time,altitude,air=wind){
+ function locate(spine,eye,near,time,altitude,air=wind,rider,body,depth=0,bubbles=false){
    frame=null;
-   if(!near)return;
+   const aboard=Number.isFinite(rider?.lake)&&!!body;
+   if(!near&&!aboard)return;
    if(!sea)init();
    // Project the eye onto the chart, including the bend between knots.
-   let x=near.x,z=near.z;
-   for(let k=0;k<2;k++){
-     const f=streetFrame(spine,x,near.y,z),v=sub(eye,f.pos);
-     x+=dot(v,f.X);z+=dot(v,f.Z);
+   let x,z;
+   if(aboard){
+     x=rider.x;z=rider.z;
+   }else{
+     x=near.x;z=near.z;
+     for(let k=0;k<2;k++){
+       const f=streetFrame(spine,x,near.y,z),v=sub(eye,f.pos);
+       x+=dot(v,f.X);z+=dot(v,f.Z);
+     }
    }
+   // Velocity and wakes belong to the moving island. The motion of the
+   // entire whale must not inject horizontal momentum into its lake.
    const q=point(origin,x,-z);
-   simulation.tick({...q,range:0,air,windAt:()=>air},0,time);
+   simulation.flags.bubbles=aboard&&bubbles;
+   // Global submersion can be kilometres deeper than the local lake.
+   // Emit at the swimmer in the same vertical frame as the bubble pass.
+   const swimmer=aboard?{depth:rider.dive??0,swimming:body.swimming}:null;
+   simulation.tick({...q,range:0,air,windAt:()=>air,body:swimmer,
+     walkZ:aboard?rider.y-rider.lake:undefined},0,time,depth);
+   if(aboard)for(const a of rider.wildlife??[]){
+     if(a.g.water&&a.g.h===rider.lake&&-a.alt<a.radius+1)
+       simulation.contact.move(a,a,-a.alt,a.radius,'animal');
+   }
+   if(depth||!near)return;
    const state=simulation.output;
    const [a,b]=offset(origin,state.anchor);
    const h=sample(a,-b)??near.y;
@@ -88,7 +107,7 @@ export function deckSea(gl,layers,mobile=false){
    const view={clip,depth:planes,eye:camera,sun:local(axes,sun),moon:local(axes,moon),radius:68};
    return sea.draw(view,{...state,mask,maskRevision:maskId},bed,depth,texture);
  }
- const deck={locate,draw,get active(){return !!frame},destroy(){
+ const deck={locate,draw,get air(){return simulation?.air},get active(){return !!frame},destroy(){
    sea?.destroy();if(texture)gl.deleteTexture(texture);
  }};
  return deck;
@@ -126,7 +145,8 @@ export function galleryBed(gl){
 // draw the local sea into the copy, before the independent SPH overlay.
 export function globeSea(C,scene,layers){
  const deck=deckSea(scene.context._gl,layers,matchMedia('(pointer: coarse)').matches);
- let stage,view;
+ let stage,view,mist;
+ const localFrame=new C.Matrix4(),translation=new C.Cartesian3();
  function init(){
    stage=new C.PostProcessStage({name:'LeviathamLocalSea',sampleMode:C.PostProcessStageSampleMode.LINEAR,
      fragmentShader:`uniform sampler2D colorTexture;
@@ -144,11 +164,20 @@ export function globeSea(C,scene,layers){
    scene.postProcessStages.add(stage);
  }
  return {
-   hide(){view=null;if(stage)stage.enabled=false},
+   hide(){view=null;if(stage)stage.enabled=false;mist?.hide()},
+   get airCount(){return deck.air?.particles.length||0},
    get active(){return !!view&&!!stage?.ready},
-   update(spine,eye,near,time,pose,air,vector,sun,moon){
+   update(spine,eye,near,time,pose,air,vector,sun,moon,rider,body){
      const s=Math.sin(pose.pitch),c=Math.cos(pose.pitch);
-     deck.locate(spine,eye,near,time,p=>pose.z+p[1]*c-p[0]*s,air);
+     deck.locate(spine,eye,near,time,p=>pose.z+p[1]*c-p[0]*s,air,rider,body,
+       scene.diveDepth||0,scene.waterEffects?.bubbles!==false);
+     if(deck.air?.anchor&&rider?.frame&&Number.isFinite(rider.lake)){
+       mist??=drawAir(C,scene,deck.air,matchMedia('(pointer: coarse)').matches);
+       const [x,y]=offset(origin,deck.air.anchor);
+       C.Cartesian3.fromElements(x-rider.x,y+rider.z,rider.lake-rider.y-.025-body.lift,translation);
+       C.Matrix4.multiplyByTranslation(rider.frame,translation,localFrame);
+       mist(true,localFrame);
+     }
      if(!deck.active)return;
      if(!stage)init();
      const cam=scene.camera,m=cam.frustum.projectionMatrix;

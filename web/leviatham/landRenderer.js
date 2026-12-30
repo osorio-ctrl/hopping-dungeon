@@ -1,3 +1,4 @@
+import {nearReef} from './lakeReef.js';
 import {meadows} from './meadow.js';
 import {londonDeck,drawTown} from './londonDeck.js';
 import {dorsal} from './voxelHull.js';
@@ -34,7 +35,7 @@ export function deckLayers(model){
    if(kind===4)return p.roots[5]<0&&p.mesh.indices?[{...p,count:p.mesh.indices.length}]:[];
    if(kind===5||p.name==='jet'||p.name==='falls')return [];
    return [p];
- }).concat(chart?londonDeck(chart).layers:[]);
+ }).concat(chart?.reef??[],chart?londonDeck(chart).layers:[]);
 }
 const layout=motor=>[[3,0],[4,3],[4,7],[4,0],[motor?4:2,4],[3,motor?8:0],[3,motor?11:0]];
 
@@ -80,7 +81,7 @@ export function gardenViewer(gl,model,program,camera,bones){
    });
    if(mesh.indices)buffer(mesh.indices,gl.ELEMENT_ARRAY_BUFFER);
    gl.bindVertexArray(null);
-   return {p,vao};
+   return {p,vao,near:p.name==='lakeReef'?roots.slice():null};
  });
  const render=(use,station,range,actor,cut,eye,dt,across)=>{
 
@@ -93,7 +94,19 @@ export function gardenViewer(gl,model,program,camera,bones){
    gl.uniform2fv(center,meadow.center);
    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,leaves);gl.activeTexture(gl.TEXTURE0);
    const blend=gl.isEnabled(gl.BLEND);
-   for(const {p,vao} of batches){
+   for(const batch of batches){
+     const {p,vao,near}=batch;
+     if(near){
+       const at=fade.nearest;
+       if(!at||range>100||p.internal)continue;
+       if(batch.at!==at){
+         batch.at=at;
+         batch.count=nearReef(p,at,near);
+         gl.bindBuffer(gl.ARRAY_BUFFER,instances.get(p.roots));
+         if(batch.count)gl.bufferSubData(gl.ARRAY_BUFFER,0,near,0,batch.count*6);
+       }
+       if(!batch.count)continue;
+     }
      if(p.town&&!drawTown(p,station,range))continue;
      if(!withinPatch(p,station,range)||p.count===0||p.instances===0)continue;
      if(p.meadow&&p.uploaded!==p.revision){
@@ -113,7 +126,7 @@ export function gardenViewer(gl,model,program,camera,bones){
      const water=isWater(p);
      if(water){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}
      gl.bindVertexArray(vao);
-     if(p.mesh.indices)gl.drawElementsInstanced(gl.TRIANGLES,p.mesh.indices.length,gl.UNSIGNED_INT,0,p.instances??p.roots.length/6);
+     if(p.mesh.indices)gl.drawElementsInstanced(gl.TRIANGLES,p.mesh.indices.length,gl.UNSIGNED_INT,0,batch.count??p.instances??p.roots.length/6);
      else gl.drawArraysInstanced(gl.TRIANGLES,0,p.count??p.mesh.points.length/11,p.instances??p.roots.length/6);
      if(water&&!blend)gl.disable(gl.BLEND);
    }
@@ -144,7 +157,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  const roomEye=new C.Cartesian3(-20000,0,0);
  const meadow=meadows(dorsal(model)),center=new C.Cartesian2(-20000,0);
  const layers=deckLayers(model).concat(meadow.layers),sea=globeSea(C,scene,layers);
- const uniformMap={...uniforms,meadowCenter:()=>center,localDeckSea:()=>sea.active,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
+ const uniformMap={...uniforms,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const plantState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false},...foliageStencil(C)});
  const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:false,
@@ -158,7 +171,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  const batches=layers.map(p=>{
    const {mesh,roots}=p;
    const tiles=mesh.tiles??(p.name.startsWith('Barrios')?districts(mesh):null);
-   const plant=['trees','grass','understory'].includes(p.name);
+   const plant=['trees','grass','understory','lakeReef'].includes(p.name);
    // Near and far trees share their original roots but need distinct
    // instance buffers when showing both levels at street height.
    const instances=plant?roots.slice():roots;
@@ -169,10 +182,10 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor||p.town?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
    const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees'},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:p.town?p.instances:roots.length/6});
-   return {p,cmd,tiles,runs:[],plants:plant?instances:null,x:Infinity,z:Infinity};
+   return {p,cmd,tiles,runs:[],plants:plant?instances:null,x:Infinity,y:Infinity,z:Infinity};
  });
  return {
-   island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>!p.meadow&&castsIsland(p)).map(b=>b.cmd)},
+   island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>p.name!=='lakeReef'&&!p.meadow&&castsIsland(p)).map(b=>b.cmd)},
    flow,cars,sea,fade:deckFade(layers),
    draw(list,station,distance,q,visible){
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
@@ -197,10 +210,13 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
          });
          continue;
        }
+       if(p.name==='lakeReef'&&(!q||distance>p.until||(!p.internal&&(q.y<810||q.y>1040))))continue;
        if(q&&plants){
-         if((batch.x-q.x)**2+(batch.z-q.z)**2>=18**2){
+         const reef=p.name==='lakeReef';
+         if((batch.x-q.x)**2+(batch.z-q.z)**2+(reef?(batch.y-q.y)**2:0)>=18**2){
+           batch.y=q.y;
            batch.x=q.x;batch.z=q.z;
-           cmd.instanceCount=localPlants(p,q,plants);
+           cmd.instanceCount=(reef?nearReef:localPlants)(p,q,plants);
            if(cmd.instanceCount)buffers.get(plants).copyFromArrayView(plants.subarray(0,cmd.instanceCount*6));
          }
          if(!cmd.instanceCount)continue;

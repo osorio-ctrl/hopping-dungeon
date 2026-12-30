@@ -1,3 +1,4 @@
+import {lakeReef,anatomyReef} from './lakeReef.js';
 // One chart for the moving renderer, collision, swimming and climbing.
 // Keep the survey intact: the hydraulic solver owns its original substrate.
 import {localTerraces,projectSurvey,terraceHeight,terraceStep} from '../terrain/terraces.js';
@@ -45,17 +46,20 @@ export function dorsal(model){
      if(y!==undefined)return y;
    }
  }
- // Open only the deep, continuously flooded part of the lake. Leave the
- // islands, banks, river and shallows in place. localTerraces closes the
- // rim down to the same underside that becomes the chamber ceiling.
- const quant=terraceStep(15);
+ // Cut through both faces of the rock wherever the flooded cell opens
+ // into the actual cavity. Keep the islands and the load-bearing skin rim.
+ const sites=[],quant=terraceStep(15);
  for(let i=0;i<top.length;i++){
    if(!top[i])continue;
    const x=x0+(i%n+.5)*step,z=z0+(floor(i/n)+.5)*step;
    const rows=skin(x),cap=rows.at(-1);
    top[i]=terraceHeight(top[i],quant);
    base[i]=terraceHeight(min(base[i]||cap.lo,cap.lo,top[i]-step),quant);
-   if(x>6500&&x<8300&&abs(z)<cap.inner-32&&surface(x,z)-top[i]>=20){
+   const water=surface(x,z);
+   const lake=water===948&&x>6500&&x<8500;
+   if(lake)sites.push(i);
+   if((lake&&water>top[i]||x>6500&&x<8300&&water-top[i]>=20)&&
+      abs(z)+step/2+1<cap.inner&&[-9.5,9.5].every(dx=>abs(z)+step/2+1<skin(x+dx)?.at(-1)?.inner)){
      holes[i]=1;top[i]=base[i]=0;
    }
  }
@@ -120,6 +124,7 @@ export function dorsal(model){
    return [rgb[i],rgb[i+1],rgb[i+2]];
  }
  const chart={sample,groundAt,elevation,pigment,interior,side,surface,mesh,skin};
+ chart.reef=lakeReef(grid,top,base,holes,sites,elevation).concat(anatomyReef(model));
  cache.set(model,chart);
  return chart;
 }

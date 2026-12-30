@@ -50,7 +50,12 @@ export function landVertex(globe){
    }else if(kind==5){
      p.z+=spray.y*(1.3*sin(p.x*1.78-clock*3.)+.6*sin(p.y*.2+clock*4.));
    }
-   if(kind==35){
+   if(kind==9&&spray.w<0.){
+     if(spray.y>1.5&&spray.y<4.5)p.x+=.12*spray.x*spray.x*sin(clock*1.42+base.x*.7+base.z*.5);
+     if(placement.y< -1.5)p.yz=vec2(-p.z,p.y);
+     p.xz=rotation*p.xz;
+     p=base.xyz+base.w*p;
+   }else if(kind==35){
      color=mod(floor(placement.x/vec3(65536.,256.,1.)),256.)/255.;
      p.y*=base.w;p+=base.xyz;kind=3;
    }
@@ -138,7 +143,7 @@ export function landFragment(globe){
  ${optics}
  ${foamVolume}
  ${glazing}
- ${globe?'uniform vec3 roomEye;uniform bool treeBatch,forestDeck;'+scarShader+apertureHeader:''}
+ ${globe?'uniform vec3 roomEye;uniform bool treeBatch,forestDeck,insideLake;'+scarShader+apertureHeader:''}
  ${brickwork}
  void main(){
    ${globe?'if(kind<30&&kind!=4&&kind!=5&&missingCity(chart))discard;':''}
@@ -167,11 +172,13 @@ export function landFragment(globe){
      col+=vec3(.04,.065,.091)*(1.-N.y);
      }else{
        if(kind>=10)col=londonBlocks(chart,N,col,kind,detail,sun,V);
+       else if(kind==9&&detail.w<0.)col*=.82+.27*N.y+.23*max(0.,dot(sun,N));
        else if(kind==9)col=col*1.35+vec3(.16,.1,.03);
        else col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
      }
      ${globe?openings:''}
    }else if(kind==4){
+     ${globe?'if(insideLake)discard;':''}
      if(detail.z<0.||(localDeckSea&&length(surfaceView)<41.))discard;
      col=coastSurface(chart.xz*.013,clock,vec3(0,1,0),V,sun,2.8,vec3(.52,.67,.6),.31*(1.-smoothstep(.02,.65,detail.w)),1.);
    }else if(kind==5){

@@ -139,7 +139,7 @@ export function deckImmersion(q,body,level,altitude,dt){
  }
  body.swimming=swimming;
  body.depth=swimming?max(0,column-chest):0;
- body.sink=0;
+ body.sink=swimming&&Number.isFinite(q.lake)?q.sink||0:0;
  const blend=body.immersionBlend||0;
  body.immersionBlend=blend+(Number(swimming)-blend)*(1-Math.exp(-dt*9));
 }

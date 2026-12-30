@@ -163,10 +163,13 @@ export function renderer(C,scene,mobile,info){
     cache.set(id,{source:model,levels:model.levels.map(level=>batch(level,coat)),rig:model.rig,height:model.height,coat,used:now});
     loads.delete(id);
   }
-  function tick(observer,floor,actors,t,utc,beam,ground){
+  function tick(observer,floor,actors,t,utc,beam,ground,deckFrame){
     now=t;sun=beam;list.length=0;queue.clear();
     const dt=last<0?0:clamp((t-last)*.001,0,.15);last=t;
-    if(!anchor||distance(anchor,observer)>350){
+    if(deckFrame){
+      anchor=null;frame=deckFrame;
+      inverse=M.inverseTransformation(frame,inverse??new M());
+    }else if(!anchor||distance(anchor,observer)>350){
       anchor={lon:observer.lon,lat:observer.lat};
       frame=C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(anchor.lon,anchor.lat,floor));
       inverse=M.inverseTransformation(frame,new M());
@@ -199,7 +202,8 @@ export function renderer(C,scene,mobile,info){
         Math.max(-(g.depth??200)+.025,alt-model.height*size*(s.body==='whale'?.76:.55)):alt);
       if(d<43&&s.body!=='fungus')a.contact={size,height:Math.max(.06,model.height*size),z:height};
       if(!scene.diveDepth&&g.h-height>model.height*size+9)continue;
-      const pos=V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
+      const pos=deckFrame?M.multiplyByPoint(frame,V.fromElements(a.x-observer.x,observer.z-a.z,height-floor,temp),temp):
+        V.fromDegrees(a.lon,a.lat,height,C.Ellipsoid.WGS84,temp);
       const ex=pos.x-eye.x,ey=pos.y-eye.y,ez=pos.z-eye.z;
       const length=Math.sqrt(ex*ex+ey*ey+ez*ez);
       // Distant silhouettes must not displace nearby
@@ -210,7 +214,7 @@ export function renderer(C,scene,mobile,info){
       // Keep one focused skeleton live as it crosses the edge of the view.
       const tracked=!!a.actor&&a.actor===scene.bowFocus;
       if(!tracked&&!a.attack&&facing+size*1.55<length*cutoff){
-        if(d<47&&s.body!=='fungus'&&(a.fade??1)>.2)scene.focusCandidate?.(a.actor,pos,size);
+        if(!deckFrame&&d<47&&s.body!=='fungus'&&(a.fade??1)>.2)scene.focusCandidate?.(a.actor,pos,size);
         continue;
       }
       const depthFade=scene.diveDepth?smooth((waterLimit-length)/24):1;
