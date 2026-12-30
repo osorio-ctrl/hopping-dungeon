@@ -1,5 +1,5 @@
 import {plus,minus,times,normal,norm,dot,cross,rotate} from './steps.js';
-import {warp,bendMoth} from './steering.js';
+import {warp,bendMoth,wingPoint} from './steering.js';
 import {mix,smooth,unit} from './pilot.js';
 const {sin,cos,abs,sign}=Math;
 const corners=Array.from({length:8},(_,i)=>[i&1,(i>>1)&1,i>>2].map(k=>k-.5));
@@ -20,18 +20,7 @@ export function vertex(data,j,index,state){
  if(id===8||state.rabbit)return [x,y,z];
  const s=sign(data[j]);
  if(id===1||id===2){
-   const rear=id-1,r=(abs(x)-3)*69.5/69;
-   const delay=rear*(1-F+F*smooth((-z-12)/23));
-   const fold=state.fold||0;
-   const angle=((.11+.055*sin(1.8*t+delay))*(1-(state.openPose||0))+F*(.59*sin(t*4.4-.46*delay-r*.012)+.19))*(1-fold);
-   const spread=[s*(2.5+cos(angle)*r-sin(angle)*y),8.3+sin(angle)*r+cos(angle)*y,z];
-   const d=data[j+2]+1.012*data[j+11]*c-5;
-   const rise=.46*r+(.64-.19*rear)*d,o=.42+.045*sin(t*1.65-.28*rear)+rear*.17;
-   const folded=[s*(3.35-y*cos(o)+rise*sin(o)),7.2+y*sin(o)+rise*cos(o),4-.81*r+.55*d];
-   const span=Math.max(0,.34*r+.34*(z-5)+rear*2);
-   const low=mix([s*(2.5+span),8.6+y-.47*span-.041*r,6-.81*r+.58*(z-5)],
-     [s*(2.5+.82*span),Math.max(-6,8.6-.29*span-.104*r)+y,5-.77*r+.55*(z-5)],state.sleep||0);
-   [x,y,z]=mix(mix(spread,low,fold),folded,state.perched);
+   [x,y,z]=wingPoint(x,y,z,s,id-1,state,data[j+2]+1.012*data[j+11]*c);
    const pitch=state.pitch||0,tilt=Math.min(pitch,1.570796*Math.min(1,Math.max(0,(-(state.floorY??-100)-9)/60)));
    return rotate([x,y+state.breath,z],tilt);
  }else if(id===3||id===7){

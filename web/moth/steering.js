@@ -1,3 +1,24 @@
+// CPU counterpart of the giant moth's vertex shader. Both the rider's
+// contact points and Giyerno's feathers use the same span and phase delay.
+export function wingPoint(x,y,z,s,rear,state,foldZ=z){
+ const {sin,cos,abs,min,max}=Math;
+ const t=state.clock,F=state.flight,r=(abs(x)-3)*69.5/69;
+ const k=min(1,max(0,(-z-12)/23)),delay=rear*(1-F+F*k*k*(3-2*k));
+ const fold=state.fold||0,sleep=state.sleep||0,perched=state.perched||0;
+ const angle=((.11+.055*sin(1.8*t+delay))*(1-(state.openPose||0))+F*(.59*sin(t*4.4-.46*delay-r*.012)+.19))*(1-fold);
+ const X=s*(2.5+cos(angle)*r-sin(angle)*y),Y=8.3+sin(angle)*r+cos(angle)*y;
+ if(!fold&&!perched)return [X,Y,z];
+ const d=foldZ-5,rise=.46*r+(.64-.19*rear)*d,o=.42+.045*sin(t*1.65-.28*rear)+rear*.17;
+ const span=max(0,.34*r+.34*(z-5)+rear*2);
+ const mix=(a,b,t)=>a+(b-a)*t;
+ const lowX=s*(2.5+span*(1-.18*sleep));
+ const lowY=mix(8.6+y-.47*span-.041*r,max(-6,8.6-.29*span-.104*r)+y,sleep);
+ const lowZ=mix(6-.81*r+.58*(z-5),5-.77*r+.55*(z-5),sleep);
+ return [mix(mix(X,lowX,fold),s*(3.35-y*cos(o)+rise*sin(o)),perched),
+   mix(mix(Y,lowY,fold),7.2+y*sin(o)+rise*cos(o),perched),
+   mix(mix(z,lowZ,fold),4-.81*r+.55*d,perched)];
+}
+
 // A finite-speed steering wave, expressed in the chest frame. Integrate
 // each link along its own heading, retaining its rest length at any speed.
 export class Steering{

@@ -81,6 +81,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      tool.flip=.23;
    }
    tool.flip=max(0,(tool.flip||0)-dt);
+   if(tool.down&&tool.id==='bow'&&tool.held<.24)tool.aimBearing=state.bearing??state.travel??state.heading;
    belt.tick(dt);delay=max(0,delay-dt);
    state.tool=tool;
  }

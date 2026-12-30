@@ -39,6 +39,11 @@ export function orbitCamera(s,dt,height,range,pitch,probe,inside=false){
   if(cushion<bottom){s.floor=bottom;s.floorVelocity=0}
   const blend=Math.max(0,.54-Math.abs(ideal-s.floor));
   const eye=clamp(Math.max(ideal,s.floor)+blend*blend/2.16,bottom,top);
+  // When the hill lifts the eye, preserve the zoom along the orbit arc.
+  if(!inside&&eye>ideal&&eye>pivot&&eye-pivot<range){
+    const shorter=Math.sqrt(range*range-(eye-pivot)**2);
+    if(shorter<span&&probe(shorter,pivot).height+.38<=eye)span=shorter;
+  }
   const angle=Math.atan2(eye-pivot,span);
   // Blend in the extra look rotation, avoiding a discontinuity at horizontal
   // when there is a hillside behind the player.
@@ -46,63 +51,93 @@ export function orbitCamera(s,dt,height,range,pitch,probe,inside=false){
   return {pivot,range:Math.hypot(eye-pivot,span),angle,look:t*t*(3-2*t)*Math.max(0,angle-pitch)};
 }
 
-// Compare the clearance of the boom, the head and two shoulder rays.
-// Hysteresis avoids flipping sides between two trees of similar width.
+// Stay on the requested orbit. A passing occluder must not start an
+// orbit search or forcibly zoom the player in and out every few frames.
 export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false){
- const arm=Math.min(20,distance),pitch=clamp(tilt,aiming?-.56:.085,.66);
- rig.wait=(rig.wait||0)-dt;
- if(rig.wait<=0||rig.aiming!==aiming){
-   rig.wait=.145;rig.aiming=aiming;
-   let best=-Infinity;
-   for(const yaw of (aiming?[0,.21,-.21]:[0,-.42,.42,-.9,.9,-1.4,1.4])){
-     const h=heading+yaw,c=Math.cos(h),s=Math.sin(h);
-     for(const angle of (aiming?[pitch,Math.max(pitch,.26),Math.max(pitch,.48)]:[pitch,.51,.78,.09])){
-       let clear=arm;
-       const count=Math.ceil(arm/(rig.city?.52:.74));
-       for(let i=1;i<=count;i++){
-         const d=arm*i/count,x=-s*d*Math.cos(angle),y=-c*d*Math.cos(angle),z=1.92+d*Math.sin(angle);
-         if(blocked(x,y,z,.38)){clear=Math.max(.65,d-.52);break}
-       }
-       let space=0;
-       for(const sign of [-1,1]){
-         const d=clear*.66,b=sign*1.56;
-         if(!blocked(-s*d+c*b,-c*d-s*b,1.92+d*Math.sin(angle),.36))space++;
-       }
-       const score=clear/arm*7+space*.48-Math.abs(yaw)*.93-Math.abs(angle-pitch)*1.9-
-         Math.abs((rig.side||0)-yaw)*.28-Math.abs((rig.pitch??pitch)-angle)*.36;
-       if(score>best){
-         best=score;rig.sideGoal=yaw;rig.pitchGoal=angle;rig.avoidPitch=angle===pitch?-1:angle;
-         rig.distanceGoal=clear<arm&&distance<=20?clear:distance;
-       }
-     }
-   }
- }
- const approach=1-Math.exp(-dt*6);
- rig.side=(rig.side||0)+(rig.sideGoal-(rig.side||0))*approach;
- if(Math.abs(rig.side)<.0001)rig.side=0;
- if(aiming)rig.pitchGoal=Math.max(rig.avoidPitch??-1,pitch);
- rig.pitch=(rig.pitch??pitch)+(rig.pitchGoal-(rig.pitch??pitch))*approach;
- // During a shoulder change the interpolated ray can pass through a
- // different obstacle. Shorten this ray too, even in a narrow doorway.
- const yaw=heading+rig.side;
- rig.check=(rig.check||0)-dt;
- if(rig.check<=0||Math.abs(yaw-rig.checkedYaw)>.06||distance>rig.checkedDistance+.3){
-   rig.check=.044;rig.checkedYaw=yaw;rig.checkedDistance=distance;
-   rig.limit=Infinity;
-   const x=-Math.sin(yaw)*Math.cos(rig.pitch),y=-Math.cos(yaw)*Math.cos(rig.pitch);
-   const z=Math.sin(rig.pitch),count=Math.ceil(arm/(rig.city?.52:.74));
+ const pitch=clamp(tilt,aiming?-.56:.085,.76);
+ const length=Math.min(20,distance),step=rig.city ? .42 : .51;
+ function trace(yaw,angle,radius){
+   const s=-Math.sin(yaw)*Math.cos(angle),c=-Math.cos(yaw)*Math.cos(angle),z=Math.sin(angle);
+   const count=Math.ceil(length/step);
+   let lift=0,limit=Infinity,trunk=false;
    for(let i=1;i<=count;i++){
-     const d=arm*i/count;
-     if(blocked(x*d,y*d,1.92+z*d,.38)){
-       rig.limit=Math.max(.58,d-.52);break;
+     const d=length*i/count;
+     const hit=blocked(s*d,c*d,1.86+z*d,radius);
+     if(!hit)continue;
+     // A hillside changes elevation, not zoom. Keep the radius of the
+     // orbit fixed while lifting the eye over the highest visible riser.
+     if(typeof hit==='number'){
+       lift=Math.max(lift,Math.atan2(z*d+hit+.24,d*Math.cos(angle))-angle);
+       continue;
+     }
+     trunk=hit==='trunk';
+     limit=Math.max(.68,d-.4);
+     break;
+   }
+   return {limit,lift,trunk};
+ }
+ const delta=heading-(rig.heading??heading);
+ rig.heading=heading;
+ rig.manual=Math.abs(delta)>.0001 ? .29 : Math.max(0,(rig.manual||0)-dt);
+ rig.wait=(rig.wait??0)-dt;
+ if(rig.wait<=0||rig.aiming!==aiming||Math.abs(heading-rig.lastYaw)>.09||
+    Math.abs(pitch-rig.lastPitch)>.06||Math.abs(length-rig.lastRange)>.32){
+   rig.lastYaw=heading;rig.lastPitch=pitch;rig.lastRange=length;
+   rig.wait=.055;rig.aiming=aiming;
+   const hit=trace(heading,pitch,.26);
+   if(hit.lift>(rig.liftGoal||0)-.035){
+     rig.liftGoal=Math.min(.83-pitch,hit.lift);rig.levelDelay=.52;
+   }else if(rig.levelDelay<=0)rig.liftGoal=Math.min(.83-pitch,hit.lift);
+   const obstacle=Number.isFinite(hit.limit)&&!(hit.trunk&&rig.manual);
+   rig.trunk=hit.trunk;
+   if(!obstacle){
+     rig.blockTime=0;
+     if(rig.centerDelay<=0)rig.detour=0;
+   }else{
+     rig.centerDelay=.48;
+     // Try a single shoulder only after a sustained obstruction. Commit
+     // to that side until the original line has remained clear.
+     if(!aiming&&!rig.manual&&!rig.detour&&(rig.arm==null||rig.blockTime>.24)&&hit.limit<length*.74){
+       for(const offset of [-.32,.32,-.6,.6]){
+         const side=trace(heading+offset,pitch,.32);
+         if(!Number.isFinite(side.limit)&&side.lift<.12){rig.detour=offset;if(rig.arm==null)rig.side=offset;break}
+       }
      }
    }
+   rig.obstacle=obstacle;
+   const line=rig.side||rig.lift?trace(heading+(rig.side||0),pitch+(rig.lift||0),.26):hit;
+   const clear=line.trunk&&rig.manual?Infinity:line.limit;
+   if(clear<(rig.stop??Infinity)+.24){
+     rig.stop=clear;rig.releaseDelay=.48;
+   }else if(rig.releaseDelay<=0)rig.stop=clear;
+   rig.contact=clear;
  }
- const target=Math.min(rig.distanceGoal,distance,rig.limit);
- // Only an actual obstruction can force a hard stop.
- rig.arm=Math.min(rig.limit,follow(rig,'reach',target,dt,target<(rig.arm??target)?21:11));
- if(rig.arm<rig.reach){rig.reach=rig.arm;rig.reachVelocity=0}
- return {heading:heading+rig.side,pitch:rig.pitch,range:rig.arm};
+ for(const key of ['centerDelay','releaseDelay','levelDelay'])rig[key]=Math.max(0,(rig[key]||0)-dt);
+ rig.blockTime=rig.obstacle?(rig.blockTime||0)+dt:0;
+ rig.side??=0;rig.sideVelocity??=0;rig.lift??=0;rig.liftVelocity??=0;
+ follow(rig,'side',aiming?0:rig.detour||0,dt,10);
+ if(Math.abs(rig.side)<.001&&!rig.detour){rig.side=rig.sideVelocity=0}
+ follow(rig,'lift',rig.liftGoal||0,dt,rig.liftGoal>rig.lift?10:5);
+ if(!rig.liftGoal&&rig.lift<.0002)rig.lift=rig.liftVelocity=0;
+ const angle=clamp(follow(rig,'pitch',pitch,dt,19)+rig.lift,-.56,.83);
+ // A short traversal through a tree uses the existing silhouette. Walls
+ // at the actual eye still take priority over damping.
+ const direct=rig.contact;
+ let target=distance;
+ if(distance<=20&&(rig.blockTime>(rig.trunk ? .32 : .13)||rig.retracted||rig.city))target=Math.min(distance,rig.stop??Infinity);
+ if(rig.detour&&(!Number.isFinite(direct)||Math.abs(rig.detour-rig.side)>.03))target=distance;
+ if(rig.arm==null)rig.arm=rig.city?target:distance;
+ if(!rig.retracted&&!rig.obstacle&&!Number.isFinite(rig.stop))rig.arm=distance;
+ const speed=target<rig.arm?9:4.8;
+ const travel=clamp((target-rig.arm)*(1-Math.exp(-dt*6)),-speed*dt,speed*dt);
+ rig.arm+=travel;
+ if(distance<=20&&Number.isFinite(direct)){
+   const d=rig.arm,span=d*Math.cos(angle),yaw=heading+rig.side;
+   if(blocked(-Math.sin(yaw)*span,-Math.cos(yaw)*span,1.86+d*Math.sin(angle),.16)===true)
+     rig.arm=Math.min(rig.arm,direct);
+ }
+ rig.retracted=rig.arm<distance-.06;
+ return {heading:heading+rig.side,pitch:angle,range:rig.arm};
 }
 
 // Keep both travel endpoints in world coordinates. The scout and the player

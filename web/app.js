@@ -360,12 +360,10 @@ async function boot(){
       if(!Number.isFinite(floor))return false;
       const lat=state.lat+y/111195,lon=state.lon+x/(111195*Math.max(.001,Math.cos(state.lat*rad)));
       const h=floor+lift+z;
-      if(stepHeight(lon,lat)>h-r&&!state.body.swimming)return true;
-      return !!flora.strike({lon,lat,z:h},r,false);
-    }
-    if(walking&&state.body.speed&&Number.isFinite(state.travel)){
-      const t=state.travel-state.heading;
-      state.heading+=Math.atan2(Math.sin(t),Math.cos(t))*(1-Math.exp(-dt*3.2));
+      const rise=state.body.swimming?0:stepHeight(lon,lat)-h+r;
+      if(rise>0)return rise;
+      const plant=flora.strike({lon,lat,z:h},r,false);
+      return plant?.tree?'trunk':false;
     }
     const tool=state.tool,aim=tool?.aim||0;
     const delta=(tool?.aimBearing??state.heading)-state.heading;
@@ -650,6 +648,11 @@ async function boot(){
     if(menu.open)return;
     if(e.key==='Home'&&!help.open){e.preventDefault();$('near').click();return}
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
+    if(state.scout&&e.code==='Space'){
+      e.preventDefault();
+      if(!boss.frozen&&!e.repeat)state.scout.moving=!state.scout.moving;
+      return;
+    }
     if((state.free||state.scout)&&(e.code==='Space'||e.key.toLowerCase()==='c')){
       e.preventDefault();keys.add(e.key.toLowerCase());return;
     }
@@ -681,9 +684,9 @@ async function boot(){
     const input=pad.read(),x=axis('d','a')+input.x,y=axis('w','s')+input.y;
     if(!state.map&&state.range<=playRange){
       if(state.dead)return false;
-      let strength=Math.hypot(x,y),direction=(state.tool?.id==='bow'&&state.tool.down?state.tool.aimBearing:state.heading)+Math.atan2(x,y),remaining;
+      let strength=Math.hypot(x,y),direction=(state.tool?.id==='bow'&&state.tool.aim>0&&state.tool.down?state.tool.aimBearing:state.heading)+Math.atan2(x,y),remaining;
       const pace=1-.62*(state.tool?.aim||0);
-      const aiming=state.tool?.id==='bow'&&(state.tool.down||state.tool.fire);
+      const aiming=state.tool?.id==='bow'&&state.tool.aim>0&&(state.tool.down||state.tool.fire);
       if(strength)walking=null;
       if(walking){
         const east=state.deck?walking.x-state.deck.x:wrap(walking.lon-state.lon)*Math.cos(state.lat*rad)*111195;
@@ -754,8 +757,8 @@ async function boot(){
       equipment.pet.step(boss.frozen||menu.open||help.open?0:dt,{
         x:clamp(input.x+axis('d','a')+axis('arrowright','arrowleft'),-1,1),
         y:clamp(input.y+axis('w','s'),-1,1),
-        rise:Number(input.rise||keys.has(' ')||keys.has('arrowup')),
-        dive:Number(input.dive||keys.has('c')||keys.has('arrowdown')),boost:keys.has('shift')
+        toggle:input.jump,forward:keys.has('arrowup'),stop:keys.has('arrowdown'),
+        land:input.dive||keys.has('c'),boost:keys.has('shift')
       });
     }
     const moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);
@@ -923,7 +926,7 @@ async function boot(){
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,boss.frozen?0:dt,state.deck?deckStep:stepHeight,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
-    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo);
+    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,character.debug,dome.info,t,hasModel&&!state.deck);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,hasModel&&!character.debug?.swimming&&!eyeDepth);
