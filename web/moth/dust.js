@@ -1,4 +1,4 @@
-import {offset} from '../magic/coordinates.js';
+import {offset,point} from '../magic/coordinates.js';
 
 // Integrate density through each expanding ball in eye space. Sample noise
 // in world axes so that orbiting the camera does not rotate the dust.
@@ -41,16 +41,28 @@ void main(){
   for(int i=0;i<SAMPLES;i++){
     vec3 q=p+stepDir*span*((float(i)+.5)*2./float(SAMPLES)-1.);
     float grain=haze(q*3.6+vec3(cloud.y,t*1.7,0.));
-    sum+=max(0.,1.-dot(q,q))*smoothstep(.14,.72,grain);
+    float core=1.-smoothstep(.16,.65,dot(q,q));
+    sum+=max(0.,1.-dot(q,q))*mix(.44*core,1.,smoothstep(.14,.72,grain));
   }
-  float alpha=(1.-exp(-sum*span*4./float(SAMPLES)))*smoothstep(0.,.08,t)*(1.-smoothstep(.19,1.,t));
-  alpha*=smoothstep(.7,2.2,d)*.76;
+  float alpha=(1.-exp(-sum*span*4./float(SAMPLES)))*smoothstep(0.,.08,t)*(1.-smoothstep(.54,1.,t));
+  alpha*=smoothstep(.7,1.7,d)*.68;
   vec3 color=mix(vec3(.24,.21,.23),vec3(.87,.72,.52),daylight)*(.85+.24*span);
   out_FragColor=vec4(color*alpha,alpha);
 }`;
 
-export function pawDust(C,scene,mobile){
-  const {context}=scene,cap=mobile?16:36,clouds=[];
+// Metres, measured from the local floor. Keep the inner 40% of each
+// rising lobe dense. A second faster ring rolls out along the terrain.
+export function plume(paw,jump,t,seed=0,skirt=false){
+  const size=Math.max(115,90+.82*paw)*(jump?1.48:1);
+  const spread=1-Math.exp(-5*t);
+  const reach=paw*.68+size*spread*(skirt?1.88:1.15);
+  const radius=size*(.12+.94*(1-Math.exp(-6*t)))*(1+.012*seed)*(skirt?.53:1);
+  const height=radius*(skirt?.23+.22*t:.76+.30*t);
+  return {reach,radius,height};
+}
+
+export function pawDust(C,scene,mobile,terrain){
+  const {context}=scene,cap=mobile?28:52,clouds=[];
   const data=new Float32Array(cap*6*8);
   const buffer=C.Buffer.createVertexBuffer({context,typedArray:data,usage:C.BufferUsage.DYNAMIC_DRAW});
   const va=new C.VertexArray({context,attributes:[0,1].map(index=>({vertexBuffer:buffer,index,
@@ -70,11 +82,18 @@ export function pawDust(C,scene,mobile){
       frame.commandList.push(cmd);
     }});
   function emit(q,h,r,jump){
-    const n=mobile?4:7;
-    for(let i=0;i<n;i++){
-      const a=(i+Math.random()*.5)*Math.PI*2/n;
-      clouds.push({q,h,r,jump,age:0,life:(jump?3.7:2.6)+Math.random()*.7,
-        x:Math.sin(a),y:Math.cos(a),seed:Math.random()*17});
+    const phase=Math.random()*Math.PI*2;
+    for(const skirt of [false,true]){
+      const n=skirt?(mobile?3:5):(mobile?4:8);
+      for(let i=0;i<n;i++){
+        const a=phase+(i+Math.random()*.23+(skirt?.5:0))*Math.PI*2/n;
+        const x=Math.sin(a),y=Math.cos(a),seed=Math.random()*17;
+        const {reach}=plume(r,jump,.55,seed,skirt),p=point(q,x*reach,y*reach);
+        const floor=terrain(p.lon,p.lat);
+        const rise=Number.isFinite(floor)?floor-h:0;
+        clouds.push({q,h,r,jump,skirt,rise,x,y,seed,age:0,
+          life:(jump?6.8:4.9)*(skirt?.77:1)+Math.random()*.85,windX:0,windY:0});
+      }
     }
     if(clouds.length>cap)clouds.splice(0,clouds.length-cap);
   }
@@ -90,9 +109,10 @@ export function pawDust(C,scene,mobile){
     cmd.boundingVolume.radius=0;
     for(const b of clouds){
       const [dx,dy]=offset(q,b.q),t=b.age/b.life,w=p.air;
-      const reach=b.r*(.56+(b.jump?2:1.23)*(1-Math.exp(-3*t)));
-      const r=b.r*(.24+Math.sqrt(t)*(b.jump?1.12:.75))*(.83+.021*b.seed);
-      const x=dx+b.x*reach+(w?.u||0)*b.age,y=dy+b.y*reach+(w?.v||0)*b.age,z=b.h-h+r*(.18+t);
+      const {reach,radius:r,height}=plume(b.r,b.jump,t,b.seed,b.skirt);
+      b.windX+=(w?.u||0)*dt;b.windY+=(w?.v||0)*dt;
+      const x=dx+b.x*reach+b.windX,y=dy+b.y*reach+b.windY;
+      const z=b.h-h+height+b.rise*(1-Math.exp(-5*t));
       cmd.boundingVolume.radius=Math.max(cmd.boundingVolume.radius,Math.hypot(x,y,z)+2*r);
       for(let j=0;j<12;j+=2)data.set([x,y,z,r,corners[j],corners[j+1],t,b.seed],8*count++);
     }

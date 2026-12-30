@@ -10,7 +10,7 @@ import {clamp} from '../world.js';
 
 export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=terrain){
   const contact=giantContact(terrain),wind=mothWind(scene);
-  const dust=pawDust(C,scene,mobile);
+  const dust=pawDust(C,scene,mobile,terrain);
   const shock=tremors(field,scene,(q,r,jump,d)=>{
     if(d<r+180)flora.pulverize(q,r);
     const h=terrain(q.lon,q.lat);

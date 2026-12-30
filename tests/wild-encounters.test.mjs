@@ -3,12 +3,23 @@ import assert from 'node:assert/strict';
 import {animal,cellAt,delta,distance,shift,simulate} from '../web/fauna/ecology.js';
 import {species} from '../web/fauna/species.js';
 import {advance,refine,survey,surveyHeight,territory,bodyBase} from '../web/moth/range.js';
+import {plume} from '../web/moth/dust.js';
 import {animate} from '../web/moth/wild-pose.js';
 import {notice} from '../web/fauna/attention.js';
 import {tremors,pawEvents} from '../web/moth/footfalls.js';
 import {harvestLog} from '../web/combat/harvest.js';
 
 const origin=cellAt(7,46),utc=Date.UTC(2026,5,15,12);
+test('a mature plume has a dense core above 100 m even for a juvenile forepaw',()=>{
+  for(const r of [13,40,55,63])for(const t of [.3,.4,.5,.6,.7]){
+    const walk=plume(r,false,t),jump=plume(r,true,t);
+    for(const b of [walk,jump])assert.ok(b.height+.4*b.radius>100);
+    assert.ok(jump.height>walk.height);
+    const skirt=plume(r,false,t,0,true);
+    assert.ok(2*(skirt.reach+skirt.radius)>440);
+    assert.ok(skirt.height<skirt.radius);
+  }
+});
 const sea=()=>({water:true,h:0,depth:45,metres:45});
 const hill=p=>({h:1300+.47*delta(origin,p).dy,wet:false});
 function giant(rabbit,land=hill){
