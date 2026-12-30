@@ -12,6 +12,14 @@ import {landPixels} from './land.js';
 import {groundSource,coverSource} from './grass/ground.js';
 import {waterSource} from './anywater/surface.js';
 import {seaUniforms} from './anywater/ocean.js';
+// Vertex hooks in joins.js and magic/surface.js use highp on these two
+// shared samplers. Cesium Fabric generates unqualified fragment uniforms
+// with numeric suffixes. A differing sampler precision can prevent linking.
+export function matchTerrainSamplers(source){
+  return source.replace(/\buniform\s+sampler2D\s+((?:joinGrid|spellMap)_\d+)\s*;/g,
+    'uniform highp sampler2D $1;');
+}
+
 // The base terrain stays intact. Only shared edges use a draw-time correction.
 export function appearance(C,scene,atlas,data,rocks=false,walls=false){
   const canvas=document.createElement('canvas');
@@ -184,6 +192,7 @@ czm_material czm_getMaterial(czm_materialInput inputData){
 }`}
   });
   material.uniforms.atlas=palette;
+  material.shaderSource=matchTerrainSamplers(material.shaderSource);
   scene.globe.material=material;
   scene.postProcessStages.fxaa.enabled=false;
   return material;

@@ -57,6 +57,9 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree){
     return false;
   }
   function tick(p,dt,utc,beam,player){
+    // Terrain can be ready before the habitat maps finish decompressing.
+    // Wait before seeding or moving herds so food() has a valid lookup.
+    if(!flora.lookup)return;
     observer=p;
     if(p.range>20500||Math.abs(p.lat)>73){view.tick([],beam);all=[];return}
     if(!last||distance(last,p)>1800)load({lon:p.lon,lat:p.lat});
