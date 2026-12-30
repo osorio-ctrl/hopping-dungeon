@@ -2,6 +2,7 @@ import {galleryAir} from '../water/galleryAir.js';
 import {underwater} from '../water/underwater.js';
 import {waterFlags,optics} from '../water/coast.js';
 import {spiritViewer} from './spiritViewer.js';
+import {galleryBed} from './deckSea.js';
 import {gardenViewer} from './landRenderer.js';
 import {gazeAt,moveIris} from './gaze.js';
 import {organs,fins,lighting} from './appearance.js';
@@ -234,10 +235,11 @@ export function renderer(canvas,model){
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tile);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,64,64,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(atob(waves),x=>x.charCodeAt(0)));
  gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
+ const bed=galleryBed(gl);
  const gardens=gardenViewer(gl,model,program,camera,bones);
  const spirits=spiritViewer(gl,program,camera);
  const uniforms=new Map();
- return (actor,{eye,aim,vertical,zoom,station,opacity,cut})=>{
+ return (actor,{eye,aim,vertical,zoom,station,opacity,cut},dt=1/60)=>{
    const look=unit(sub(aim,eye)),right=unit(cross(look,vertical)),up=unit(cross(right,look)),range=Math.hypot(...sub(aim,eye));
    function use(p){
      gl.useProgram(p);
@@ -269,7 +271,7 @@ export function renderer(canvas,model){
    }
    }
    pass(0);
-   gardens(use,station,range,actor,cut);gl.useProgram(voxel);
+   const pending=gardens(use,station,range,actor,cut,eye,dt);gl.useProgram(voxel);
    // Resolve the nearest shell fragment first. No accumulation across
    // overlapping courses, internal faces or the far side of the whale.
    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
@@ -281,7 +283,15 @@ export function renderer(canvas,model){
    gl.disable(gl.BLEND);
    if(!cut&&actor.escort)spirits(use,actor,eye);
    gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+   if(!cut&&gardens.sea.active){
+     const near=Math.max(.65,range*.0004);
+     bed(gardens.sea,fb,canvas.width,canvas.height,{right,up,look,sx:canvas.height/canvas.width/zoom,sy:1/zoom,
+       planes:[near,132000,0],sun:unit([-.48,.82,.38]),moon:unit([.48,-.82,-.38])});
+     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tile);
+     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,target);
+   }
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);use(post);gl.drawArrays(gl.TRIANGLES,0,3);
    air(actor.time,eye[1]<0&&actor.height<1000,actor.speed*.02,canvas.height,-.27,-.2);
+   return pending;
  };
 }

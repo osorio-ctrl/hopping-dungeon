@@ -68,7 +68,7 @@ export function meshStream(){
    worker.onmessage=e=>{busy=false;ready=e.data}
    worker.onerror=stop
  }catch{stop()}
- return {stop,update(data,deck,t){
+ return {stop,get pending(){return !!worker&&busy},update(data,deck,t){
    if(!worker)return null
    if(!busy&&stamp!==t&&deck.end>0){
      const p=data.slice(0,deck.end)

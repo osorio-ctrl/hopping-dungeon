@@ -7,12 +7,14 @@ export const vertex=`
 in vec4 particle;
 in float frost;
 uniform mat4 localEye,projection;
-uniform float pixels;
+uniform float pixels,deckCount;
+flat out float spray;
 out vec3 info;
 void main(){
   vec4 e=localEye*vec4(particle.xyz,1.);
   gl_Position=projection*e;
   gl_PointSize=clamp(pixels*particle.w/max(.1,-e.z),1.8,144.);
+  spray=step(deckCount,float(gl_VertexID));
   info=vec3(-e.z,particle.w,frost);
 }`;
 const codec=`
@@ -23,6 +25,7 @@ vec4 packZ(float z){
 }`;
 export const splat=front=>codec+`
 in vec3 info;
+flat in float spray;
 void main(){
  vec2 p=gl_PointCoord*2.-1.;
  float h=1.-dot(p,p);
@@ -30,7 +33,7 @@ void main(){
  float z=max(.01,info.x-info.y*sqrt(h));
  float amount=h*h*.46;
  ${front?'gl_FragDepth=z*.00001;out_FragColor=packZ(z);':
- 'out_FragColor=vec4(amount,amount*(info.z<0.?4.:info.z),0.,h*.15);'}
+ 'out_FragColor=vec4(amount,amount*(info.z<0.?4.:info.z),amount*spray,h*.15);'}
 }`;
 export const bilateral=codec+`
 uniform sampler2D sourceMap;
@@ -55,7 +58,7 @@ void main(){
 export const compose=depthSource=>codec+optics+depthSource+`
 uniform sampler2D colorTexture,depthTexture,frontMap,thicknessMap;
 uniform vec2 texelSize;
-uniform float seconds,pixels,streetScale;
+uniform float seconds,pixels,streetScale,deckOpacity;
 in vec2 v_textureCoordinates;
 float zDelta(vec2 coord,float z){
  float d=unpackZ(texture(frontMap,coord))-z;
@@ -94,7 +97,9 @@ void main(){
  float sparkle=mix(1.,.13,farView);
  vec3 liquid=coastTint(behind,thick*2.4,.66*smoothstep(.36,1.,fluid.g/d)*sparkle,.65*pow(light,58.)*sparkle,fresnel,coastLens(p*.015,seconds));
  liquid=mix(liquid,mix(behind,vec3(.36,.56,.62),.26),.67*farView);
- out_FragColor=vec4(mix(sceneColor.rgb,liquid,smoothstep(.006,.11,d)),sceneColor.a);
+ // The blue channel holds independent sea spray and attack jets.
+ float alpha=mix(deckOpacity,1.,clamp(fluid.b/d,0.,1.));
+ out_FragColor=vec4(mix(sceneColor.rgb,liquid,alpha*smoothstep(.006,.11,d)),sceneColor.a);
 }`;
 
 export const meshVertex='in vec3 node;uniform mat4 localEye,projection;out float linearZ;void main(){vec4 v=localEye*vec4(node,1.);linearZ=-v.z;gl_Position=projection*v;}'

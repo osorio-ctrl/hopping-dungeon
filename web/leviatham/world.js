@@ -264,7 +264,7 @@ function buffers(C,scene,model,uniformMap){
    stream.copyFromArrayView(particles.subarray(0,count*19));
    debris.instanceCount=count;list.push(debris);
  }
- const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume);
+ const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume,scene);
  const shadow=shadowPass(C,context,{source:vertex,attributes,draws:commands.slice(0,2)},gardens.island);
  return {commands,props,nearby,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p?.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
@@ -296,7 +296,7 @@ export function worldBoss(C,scene,water,env){
  const vectors=()=>Array.from({length:count},()=>new C.Cartesian3());
  const centres=vectors(),tangents=vectors(),dorsals=vectors();
  const localSpine=new Float32Array(count*16);
- let drawFluid=false,deckOpacity=1,boardingPoint;
+ let drawFluid=false,observer,boardingPoint,delta=0;
  let station,distance,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
  let grid,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
@@ -398,10 +398,24 @@ export function worldBoss(C,scene,water,env){
      glow.x=active?.jaw||0;glow.y=active?.charge||0;
    },
    // Both spectator and rider need the final camera after combat shake.
-   drawWater(){if(drawFluid)ink.draw(cmd.gardens.flow,course,cmd.modelMatrix,!!rider,deckOpacity)},
+   drawWater(sky,time){
+     if(!drawFluid)return;
+     const {flow,fade,sea}=cmd.gardens;
+     C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
+     const eye=toWhaleFrame(target,course);
+     const opacity=fade.update(boss.spine,eye,observer,!!boardingPoint,delta);
+     const vector=v=>toWhaleFrame(C.Matrix4.multiplyByPointAsVector(inverse,v,target),course);
+     if(fade.nearest&&sky&&!scene.diveDepth){
+       const [u,v]=water.info?.wind||[0,0];
+       sea.update(boss.spine,eye,fade.nearest,time,boss.pose,{u,v},vector,sky.solarDisk,sky.lunarDisk);
+     }
+     flow.stats.deckOpacity=opacity;
+     flow.stats.localSea=sea.active;
+     if(opacity>0||flow.parts.length)ink.draw(flow,course,cmd.modelMatrix,!!rider,opacity);
+   },
    draw(player,dt){
      rider=player?.deck;
-     drawFluid=false;ink.hide();boss.spine=null;
+     drawFluid=false;ink.hide();cmd?.gardens.sea.hide();boss.spine=null;
      boss.crest=0;
      if(boss.dead||boss.pass?.inspect)return;
      mend(boss,dt);
@@ -506,20 +520,19 @@ export function worldBoss(C,scene,water,env){
      if(player)C.Cartesian3.fromDegrees(player.lon,player.lat,(player.walkZ??0)+1.4,C.Ellipsoid.WGS84,target);
      else C.Cartesian3.clone(scene.camera.positionWC,target);
      C.Matrix4.multiplyByPoint(inverse,target,target);
-     const observer=toWhaleFrame(target,course);
+     observer=toWhaleFrame(target,course);
      gazeAt(wave,observer,offsets,wasVisible?dt:Infinity);
-     // Only boarding switches off deck drops. Keep them off until the
-     // player clears the local SPH region, regardless of the camera zoom.
+     // Boarding holds the fade even when zoomed out. Also check the actual
+     // camera and player against the moving water when nobody is aboard.
      if(rider)boardingPoint=rider;
      else if(boardingPoint){
        const {x,y,z}=boardingPoint;
        const [a,b,d]=streetFrame(spine,x,y,z).pos;
        if(!player||Math.hypot(observer[0]-a,observer[1]-b,observer[2]-d)>=128)boardingPoint=null;
      }
-     deckOpacity=wasVisible?Math.max(0,Math.min(1,deckOpacity+(boardingPoint?-1:1)*dt*3)):Number(!boardingPoint);
-     if(boss.hydraulics)boss.hydraulics.deckOpacity=deckOpacity;
-     drawFluid=(!!rider||range<56000&&!(active?.dissolve>.56))&&
-       (deckOpacity>0||cmd.gardens.flow.parts.length>0);
+     if(!player)observer=null;
+     delta=dt;
+     drawFluid=!!rider||range<56000&&!(active?.dissolve>.56);
      C.Cartesian4.fromArray(offsets,0,gaze);
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};

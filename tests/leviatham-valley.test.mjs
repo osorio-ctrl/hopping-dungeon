@@ -10,6 +10,8 @@ import {deckSPH} from '../web/leviatham/deckSPH.js';
 import {migratingSpine} from '../web/leviatham/motion.js';
 
 import {deckLayers} from '../web/leviatham/landRenderer.js';
+import {deckFade} from '../web/leviatham/deckFade.js';
+import {streetFrame} from '../web/leviatham/footing.js';
 import {deckDrops} from '../web/leviatham/inkSurface.js';
 
 const requested=[];
@@ -107,8 +109,38 @@ test('boarding hides only the deck draw packet, not sea spray, pressure jets or 
  assert.ok(end>0);
  assert.equal(original.length,end+10);
  const half=deckDrops(pack(),end,.5);
- assert.equal(half[3],original[3]*.5);
+ assert.deepEqual(half,original); // opacity only, never shrink the drops
  assert.deepEqual(half.subarray(end),original.subarray(end));
  assert.deepEqual(deckDrops(pack(),end,0),original.subarray(end));
  assert.deepEqual(deckDrops(pack(),end,1),original);
+});
+
+test('camera proximity alone fades SPH smoothly on the moving river in both directions',()=>{
+ const fade=deckFade(deckLayers(model));
+ const spine=migratingSpine()(1,.4);
+ const eye=metres=>streetFrame(spine,4380,1110+metres,(banks[69][0]+banks[69][1])/2).pos;
+ const near=eye(20),far=eye(3200);
+ assert.equal(fade.update(spine,far,null,false,0),1);
+ for(const [camera,target] of [[near,0],[far,1]]){
+   let last=1-target;
+   for(let i=0;i<65;i++){
+     const value=fade.update(spine,camera,null,false,1/60);
+     assert.ok(Math.abs(value-last)<.031);
+     assert.ok(target?value>=last:value<=last);
+     last=value;
+   }
+   assert.equal(last,target);
+   assert.equal(fade.changing,false);
+ }
+ assert.ok(fade.update(spine,near,null,false,5)>.95);
+ for(let i=0;i<12;i++)fade.update(spine,far,near,false,.1);
+ assert.equal(fade.update(spine,far,near,false,.1),0);
+ assert.equal(fade.update(spine,far,null,true,.1),0);
+});
+test('an intermediate zoom holds a partial opacity even with time paused',()=>{
+ const fade=deckFade(deckLayers(model)),pose=migratingSpine()(0,0);
+ const eye=streetFrame(pose,4380,1885,(banks[69][0]+banks[69][1])/2).pos;
+ const value=fade.update(pose,eye,null,false,0);
+ assert.ok(value>.3&&value<.7);
+ assert.equal(fade.update(pose,eye,null,false,0),value);
 });

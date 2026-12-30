@@ -1,6 +1,8 @@
 import {whaleViewer} from '../water/whaleViewer.js';
 import {districts,visibleDistricts,localPlants} from './streetView.js';
 import {castsIsland} from './shadow.js';
+import {deckSea,globeSea} from './deckSea.js';
+import {deckFade} from './deckFade.js';
 import {deckSPH} from './deckSPH.js';
 import {addTraffic,motorStride} from './traffic.js';
 import {hydraulics} from './hydraulics.js';
@@ -35,7 +37,8 @@ export function gardenViewer(gl,model,program,camera,bones){
  gl.uniformBlockBinding(shader,gl.getUniformBlockIndex(shader,'Spine'),0);
  gl.bindBufferBase(gl.UNIFORM_BUFFER,0,bones);
  gl.activeTexture(gl.TEXTURE2);
- gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+ const leaves=gl.createTexture();
+ gl.bindTexture(gl.TEXTURE_2D,leaves);
  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,1024,0,gl.RGBA,gl.UNSIGNED_BYTE,leafPixels());
  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
@@ -49,7 +52,10 @@ export function gardenViewer(gl,model,program,camera,bones){
    gl.bufferData(type,data,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return buf;
  }
  const meshes=new Map(),instances=new Map();
- const batches=deckLayers(model).map(p=>{
+ const layers=deckLayers(model),fade=deckFade(layers);
+ const sea=deckSea(gl,layers,matchMedia('(pointer: coarse)').matches);
+ const localSea=gl.getUniformLocation(shader,'localDeckSea');
+ const batches=layers.map(p=>{
    const {mesh,roots}=p;
    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
    if(!meshes.has(mesh))meshes.set(mesh,buffer(mesh.points,gl.ARRAY_BUFFER,p.dynamic));
@@ -65,10 +71,14 @@ export function gardenViewer(gl,model,program,camera,bones){
    gl.bindVertexArray(null);
    return {p,vao};
  });
- return (use,station,range,actor,cut)=>{
+ const render=(use,station,range,actor,cut,eye,dt)=>{
 
    if(cut)return;
+   const opacity=fade.update(actor.spine,eye,null,false,dt);
+   sea.locate(actor.spine,eye,fade.nearest,actor.time*1000,p=>p[1]);
    use(shader);gl.disable(gl.CULL_FACE);
+   gl.uniform1i(localSea,sea.active);
+   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,leaves);gl.activeTexture(gl.TEXTURE0);
    const blend=gl.isEnabled(gl.BLEND);
    for(const {p,vao} of batches){
      if(!withinPatch(p,station,range)||p.count===0||p.instances===0)continue;
@@ -88,11 +98,14 @@ export function gardenViewer(gl,model,program,camera,bones){
      else gl.drawArraysInstanced(gl.TRIANGLES,0,p.count??p.mesh.points.length/11,p.roots.length/6);
      if(water&&!blend)gl.disable(gl.BLEND);
    }
-   drawWater(use);gl.enable(gl.CULL_FACE);
+   const pending=drawWater(use,opacity,dt);
+   gl.enable(gl.CULL_FACE);
+   return fade.changing||pending;
  };
+ return Object.assign(render,{sea});
 }
 
-export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume){
+export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,scene){
  const flow=hydraulics(model,deckSPH(model)),cars=addTraffic(model,flow);
  const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:landVertex(true),
    fragmentShaderSource:landFragment(true),attributeLocations:attributes});
@@ -110,7 +123,8 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
  tile.generateMipmap();
  let coverTrees=0;
  const roomEye=new C.Cartesian3(-20000,0,0);
- const uniformMap={...uniforms,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
+ const layers=deckLayers(model),sea=globeSea(C,scene,layers);
+ const uniformMap={...uniforms,localDeckSea:()=>sea.active,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const plantState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false},...foliageStencil(C)});
  const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:false,
@@ -121,7 +135,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
       usage:dynamic?C.BufferUsage.DYNAMIC_DRAW:C.BufferUsage.STATIC_DRAW,typedArray:data}));
    return buffers.get(data);
  }
- const batches=deckLayers(model).map(p=>{
+ const batches=layers.map(p=>{
    const {mesh,roots}=p;
    const tiles=p.name.startsWith('Barrios')?districts(mesh):null;
    const plant=['trees','grass','understory'].includes(p.name);
@@ -139,7 +153,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
  });
  return {
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>castsIsland(p)).map(b=>b.cmd)},
-   flow,cars,
+   flow,cars,sea,fade:deckFade(layers),
    draw(list,station,distance,q,visible){
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
      coverTrees=0;
@@ -194,7 +208,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume)
    },
    destroy(){
      for(const {cmd} of batches)cmd.vertexArray.destroy();
-     shaderProgram.destroy();tile.destroy();sheet.destroy();
+     sea.destroy();shaderProgram.destroy();tile.destroy();sheet.destroy();
    }
  };
 }

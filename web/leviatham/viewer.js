@@ -195,7 +195,7 @@ async function start(){
        $('disperse').disabled=!spirit.hp;
        $('disperse').textContent=spirit.hp?'Disipar':spirit.mode==='forming'?'Renaciendo…':spirit.mode==='burst'?'Espuma…':'Retorno · '+Math.ceil(6+spirit.variation*3-spirit.age)+' s';
      }
-     draw(sim,camera());dirty=false;
+     dirty=draw(sim,camera(),dt);
      $('altura').textContent=(sim.height/1000).toFixed(1).replace('.',',')+' km';
      const detail=spirit?'Escolta fantasmal':'';
      $('stage').textContent=[names[sim.stage||sim.mode],detail].filter(Boolean).join(' · ');

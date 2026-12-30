@@ -5,14 +5,12 @@ float readSceneDepth(highp sampler2D source,vec2 uv){return texture(source,uv).r
 vec4 sceneEye(vec2 uv,float depth){return czm_windowToEyeCoordinates(uv*czm_viewport.zw,depth);}
 `);
 export function deckDrops(data,end,amount){
- if(amount<=0)return data.subarray(end);
- if(amount<1)for(let i=3;i<end;i+=5)data[i]*=amount;
- return data;
+ return amount<=0?data.subarray(end):data;
 }
 export function inkSurface(C,scene){
  const {context,camera}=scene;
  const localEye=new C.Matrix4(),projection=new C.Matrix4(),texelSize=new C.Cartesian2();
- let pixels,seconds,street=0,stage,width,height,va,vb,targets=[],passes=[];
+ let pixels,seconds,deckCount=0,opacity=1,street=0,stage,width,height,va,vb,targets=[],passes=[];
  function init(){
    vb=C.Buffer.createVertexBuffer({context,usage:C.BufferUsage.STREAM_DRAW,sizeInBytes:30000*20});
    va=new C.VertexArray({context,attributes:[4,1].map((componentsPerAttribute,index)=>({
@@ -22,7 +20,7 @@ export function inkSurface(C,scene){
      const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:vertex,
        fragmentShaderSource:splat(front),attributeLocations:{particle:0,frost:1}});
      passes.push(new C.DrawCommand({vertexArray:va,shaderProgram,primitiveType:C.PrimitiveType.POINTS,
-       uniformMap:{pixels:()=>pixels,localEye:()=>localEye,projection:()=>projection}}));
+       uniformMap:{pixels:()=>pixels,deckCount:()=>deckCount,localEye:()=>localEye,projection:()=>projection}}));
    }
    for(const j of [1,2]){
      const axis=new C.Cartesian2();
@@ -31,7 +29,7 @@ export function inkSurface(C,scene){
        axis:()=>C.Cartesian2.fromElements(j===1?texelSize.x:0,j===2?texelSize.y:0,axis)}}));
    }
    stage=scene.postProcessStages.add(new C.PostProcessStage({name:'LeviathamSPH',fragmentShader:lens,
-    uniforms:{frontMap:()=>targets[3].getColorTexture(0),thicknessMap:()=>targets[0].getColorTexture(0),
+    uniforms:{deckOpacity:()=>opacity,frontMap:()=>targets[3].getColorTexture(0),thicknessMap:()=>targets[0].getColorTexture(0),
       streetScale:()=>street,texelSize:()=>texelSize,pixels:()=>pixels,seconds:()=>seconds}}));
  }
  function resize(w,h){
@@ -61,7 +59,13 @@ export function inkSurface(C,scene){
 
    // Rebuild depth and thickness directly from this pose. An asynchronous
    // surface in a previous course frame slips relative to the moving rig.
-   data=visibleDrops(data,localEye,projection,onDeck)
+   opacity=deckOpacity;
+   const end=opacity>0?flow.deck.end:0;
+   const deck=visibleDrops(data.subarray(0,end),localEye,projection,onDeck);
+   const spray=visibleDrops(data.subarray(end),localEye,projection,onDeck);
+   deckCount=deck.length/5;
+   data.set(spray,deck.length);
+   data=data.subarray(0,deck.length+spray.length);
    if(!data.length){hide();return}
    if(!stage)init();
    const scale=onDeck?Math.min(.68,680/Math.max(context.drawingBufferWidth,context.drawingBufferHeight)):

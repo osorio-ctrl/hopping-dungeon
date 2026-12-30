@@ -993,7 +993,7 @@ async function boot(){
     }
     eyeDepth=scene.diveDepth;
     if(state.free)state.free.immersion=eyeDepth;
-    boss.drawWater();
+    boss.drawWater(dome.info.shared,t);
     mat.uniforms.submerged=eyeDepth;
     const lakeHere=lakes.contains(lon,lat);
     // On the whale the camera follows the valley at a few metres, even when
