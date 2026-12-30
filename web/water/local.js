@@ -195,7 +195,14 @@ void main(){
  col=mix(col,mirror,clamp(fresnel+.075,0.,1.));
  float spec=max(0.,dot(N,normalize(V+L)));
  float edge=1.-smoothstep(0.,.79,path);
- float foam=edge*clamp(.17+breaking.x*1.6+.26*r.x+.38*a,0.,1.)+breaking.y+.21*smoothstep(.22,.45,breaking.x);
+ float crest=breaking.y;
+ if(crest>.008){
+   vec2 fizz=ripples(3.8*p+.39*r+.18*flow,clock*.78);
+   float pockets=sin(dot(fizz,vec2(3.1,2.3))+.79*r.y);
+   float flecks=smoothstep(-.29,.65,pockets+.38*r.x+.32*fizz.x);
+   crest*=clamp(.69+.22*r.x+.19*fizz.y+.49*flecks+.18*a,.20,1.44);
+ }
+ float foam=edge*clamp(.17+breaking.x*1.6+.26*r.x+.38*a,0.,1.)+min(crest,.86)+.21*smoothstep(.22,.45,breaking.x);
  col=mix(col,vec3(.98,1.,.99)*lighting,clamp(foam,0.,1.)*.91);
  float flash=pow(clamp(.16+.32*r.y+.28*a+.28*b+.31*breaking.x,0.,1.),5.);
  col+=vec3(1.,.955,.83)*lighting*(.66*pow(spec,440.)+.044*pow(spec,48.)+flash*(.16+.7*edge)*fine);

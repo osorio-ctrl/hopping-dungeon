@@ -9,7 +9,8 @@ import {aeration} from './aeration.js';
 // Physics runs in metres in a moving tangent frame. Inputs are callbacks and
 // plain data. An arbitrary host can consume the snapshots without a GPU.
 export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,mobile=false,flags=waterFlags()}){
-  const contact=contacts(disturb),waves=waveField(),air=aeration(Math.random,mobile?430:850);
+  const playerTrack={};
+  const contact=contacts(disturb,trail),waves=waveField(),air=aeration(Math.random,mobile?430:850);
   const output={slope:{x:0,y:0},revision:0,pixels:null};
   let sample=0,windOrigin,spinUp=0,active=false,then,lastUpload=-Infinity,lastMask=-Infinity,prior;
   const budget=frameBudget();
@@ -21,6 +22,10 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
       return waves.height(q)+surfaceLift(x+w.ox,y+w.oy,output.seconds,output.energy*(1-t*t*(3-2*t)))
     }
     return windOrigin?waves.sea.sample(...offset(windOrigin,q)):0;
+  }
+  function trail(track,q,time,u,v,w,depth,radius,crossing,player){
+    if(!active||waves.index(q)<0||runoff().at(q))return;
+    waves.wake.emit(track,q,time,u,v,w,depth,radius,crossing,player);
   }
   function disturb(q,m3,u=0,v=0,w=0,depth=0,spray=true){
     if(!m3)return;
@@ -90,7 +95,7 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
       // the first visible frame immediately, even on a rapid crossing.
       const write=(!dive||probe)&&(changed||!output.pixels||t-lastUpload>=(mobile||level===2?40:24));
       if(dive&&!probe)lastUpload=-Infinity;
-      if(write){output.pixels=waves.encode();output.revision++}
+      if(write){output.pixels=waves.encode(output.seconds);output.revision++}
       const i=waves.index(probe||state);
       if(i>=0&&(dive||probe)){
         output.slope.x=(waves.h[i+1]-waves.h[i-1])/(2*cell);
@@ -125,6 +130,7 @@ export function simulateWater({ground,residentHeight=ground,lakes,shore,runoff,m
       if(s<35&&Math.abs(depth-prior.depth)<2){
         const rise=(prior.depth-depth)/dt,exit=!wet&&prior.wet;
         if(exit||s>.08||Math.abs(rise)>.1){
+          if(!feet)trail(playerTrack,exit?prior:state,t*.001,x/dt,y/dt,rise,depth,.65,exit||!prior.wet,true);
           const m=exit?.09:dt*(.058+.048*Math.min(s,6));
           disturb(exit?prior:state,feet?Math.min(m,feet.depth*.12):m,x/dt,y/dt,exit?Math.max(2,rise):rise,depth,true);
         }

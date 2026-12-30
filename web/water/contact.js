@@ -2,7 +2,7 @@ import {section} from '../leviatham/body.js';
 import {offset,point} from '../magic/coordinates.js';
 // Contact sources keep no ownership of fluid parcels. Resolve crossing or
 // travel in metres and cap the work per tick even in very dense schools.
-export function contacts(disturb){
+export function contacts(disturb,trail){
  const history=new WeakMap()
  let budget=0,now=0,focus
  const info={impulses:0,crossings:0,whale:0}
@@ -24,6 +24,8 @@ export function contacts(disturb){
    const volume=Math.min(2.5,(crossing?.25:.042)*Math.min(12,speed)*Math.min(9,radius*radius+.12))
    if(category==='whale'&&(crossing||Math.abs(depth)<radius))
      info.wake={lon:q.lon,lat:q.lat,z:0,volume,speed,crossing}
+   if(category==='animal'||category==='whale')
+     trail?.(a,q,now,x/dt,y/dt,v,crossing?0:Math.max(0,depth-.4*radius),radius,crossing)
    disturb(q,volume,x/dt,y/dt,v,crossing?0:Math.max(0,depth-.4*radius),category==='animal'?.018:category==='whale'?.65:.11)
  }
  // Sample the moving hull at the station nearest the observer. The large

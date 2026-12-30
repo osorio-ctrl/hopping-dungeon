@@ -1,3 +1,4 @@
+import {surfaceWake} from './wake.js';
 import {windSea,waveAmplitude} from './swell.js';
 import {SPH} from './sph.js';
 import {offset,point} from '../magic/coordinates.js';
@@ -13,6 +14,7 @@ export function amplitude(speed,lake=false){
 export function waveField(){
   const sea=windSea(),swell=sea.state;
   const n=size,total=n*n,arr=()=>new Float32Array(total);
+  const wake=surfaceWake(n,cell);
   const h=arr(),v=arr(),foam=arr(),drive=arr(),wet=arr(),edge=arr();
   const pixels=new Uint8Array(total*4),tmp=arr(),white=arr();
   // 65² mobile parcels over a deep reservoir. Only the render samples
@@ -29,6 +31,7 @@ export function waveField(){
     edge[x+y*n]=t*t*(3-2*t);
   }
   function reset(){
+    wake.reset();
     for(const f of [h,v,foam,sx,sy,ux,uy])f.fill(0);
     anchor=null;carry=0;windAge=1;
   }
@@ -173,22 +176,24 @@ export function waveField(){
     interpolate(h,2);interpolate(v,2);interpolate(foam,2);
     for(let i=0;i<total;i++)if(wet[i]<.5)h[i]=v[i]=foam[i]=0;
   }
-  function encode(){
+  function encode(seconds=time){
+    if(anchor)wake.draw(anchor,seconds);
     for(let i=0;i<total;i++){
       const k=i*4,blend=clamp((wet[i]-.55)*2.22,0,1)*edge[i];
-      const p=Math.round(32768+h[i]*18000);
-      pixels[k]=p>>8;pixels[k+1]=p&255;pixels[k+2]=255*foam[i]*blend;pixels[k+3]=255*blend;
+      const p=Math.round(32768+(h[i]+wake.lift[i])*18000);
+      const whitecap=Math.max(foam[i],Math.min(1,1.11*wake.froth[i]));
+      pixels[k]=p>>8;pixels[k+1]=p&255;pixels[k+2]=255*whitecap*blend;pixels[k+3]=255*blend;
     }
     return pixels;
   }
-  return {particles,sea,reset,center,step,impulse,divide,encode,index,h,v,foam,wet,
+  return {wake,particles,sea,reset,center,step,impulse,divide,encode,index,h,v,foam,wet,
     height(q){
       if(!anchor)return 0;
       const i=index(q),[x,y]=offset(anchor,q);
       if(i<0)return sea.sample(x,y);
       if(wet[i]<.5)return 0;
       const w=edge[i]*clamp((wet[i]-.55)*2.22,0,1);
-      return h[i]*w+sea.sample(x,y)*(1-w);
+      return (h[i]+wake.lift[i])*w+sea.sample(x,y)*(1-w);
     },
     get anchor(){return anchor},get time(){return time}};
 }
