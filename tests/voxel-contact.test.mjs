@@ -60,3 +60,16 @@ test('a felled trunk retains length, settles, wakes on impact and rolls downhill
     advanceWood(b,1/30,ground);assert.ok(b.a[1]>0);
   }
 });
+test('stepped ground cannot inject vertical launch velocity after impact',()=>{
+  for(const hz of [30,60,120]){
+    const b=timber({lon:0,lat:0,z:2280,height:23,radius:.94},0,[5,3,0]);
+    const ground=(x,y)=>2280+Math.round(-x*1.26-y*.49)*.25;
+    for(let i=0;i<12*hz;i++){
+      advanceWood(b,1/hz,ground);
+      if(b.grounded)for(const end of [b.a,b.b]){
+        assert.ok(end[2]-ground(end[0],end[1])<2);
+      }
+    }
+    assert.ok(b.grounded);
+  }
+});

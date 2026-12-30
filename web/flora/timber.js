@@ -44,10 +44,17 @@ export function advanceWood(log,dt,ground){
   let landed=false;
   for(let j=0;j<n;j++){
     log.age+=t;
-    const oldA=a.slice(),oldB=b.slice();
     va[2]-=9.81*t;vb[2]-=9.81*t;
     for(let i=0;i<3;i++){a[i]+=t*va[i];b[i]+=t*vb[i];}
     constrain(a,b,length);
+    // Project velocity separately from penetration. A change of voxel
+    // height is a position correction, never a launch impulse of dz/dt.
+    const radial=((vb[0]-va[0])*(b[0]-a[0])+(vb[1]-va[1])*(b[1]-a[1])+
+      (vb[2]-va[2])*(b[2]-a[2]))/(2*length*length);
+    for(let i=0;i<3;i++){
+      const impulse=radial*(b[i]-a[i]);
+      va[i]+=impulse;vb[i]-=impulse;
+    }
     const horizontal=Math.hypot(b[0]-a[0],b[1]-a[1]);
     const sideX=horizontal>.001?(a[1]-b[1])/horizontal:0;
     const sideY=horizontal>.001?(b[0]-a[0])/horizontal:1;
@@ -61,15 +68,13 @@ export function advanceWood(log,dt,ground){
       if(!Number.isFinite(depth)||depth<0)continue;
       const k=depth/(h*h+f*f);
       a[2]+=k*h;b[2]+=k*f;
+      const stop=Math.max(0,-(h*va[2]+f*vb[2]))/(h*h+f*f);
+      va[2]+=stop*h;vb[2]+=stop*f;
       contact=true;
       if(i>=3)tip=true;
     }
     constrain(a,b,length);
     if(tip&&!log.grounded){log.grounded=true;landed=true;}
-    for(let i=0;i<3;i++){
-      const u=(a[i]-oldA[i])/t,v=(b[i]-oldB[i])/t;
-      va[i]=clamp(u,-45,45);vb[i]=clamp(v,-45,45);
-    }
     if(contact){
       if(!log.grounded){
         va[0]*=.12;va[1]*=.12;
