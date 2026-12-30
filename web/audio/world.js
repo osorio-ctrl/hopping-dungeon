@@ -1,4 +1,4 @@
-import {sampler,clamp} from './bank.js';
+import {sampler,clamp,motors} from './bank.js';
 import {animal,profile,attackSound,inWater as animalInWater} from './fauna.js';
 import {species} from '../fauna/species.js';
 import {limbContacts} from './contacts.js';
@@ -6,7 +6,7 @@ import {pathFor,project,doppler} from './distance.js';
 import {offset,point} from '../magic/coordinates.js';
 import {front,index,N,X,Z} from '../leviatham/homes.js';
 
-const {hypot,min,max,sin,abs}=Math;
+const {hypot,min,max,abs}=Math;
 const random=()=>.94+.12*Math.random();
 export function surface(state,site,shore,pond,rock,log){
  if(state.deck)return 'hard';
@@ -34,24 +34,24 @@ export function nearestDoor(homes,q,closest){
  return best;
 }
 
-// Mix short, different sections of loose masonry with individual stone
-// contacts. Larger bodies resonate lower. Only the impact has a bass thud.
-export function stoneSound({clip,tone},radius,speed,gain,pan,impact,wait=0){
+// Both rock contacts use the former log roll. The physics sets the
+// strength and spacing of the initial hit, bounces and rolling contacts.
+export function stoneSound({clip,tone},radius,gain,pan=0,wait=0){
+ const rate=clamp(.76/Math.sqrt(.8+radius),.46,1.06);
+ clip('wood',gain,rate*random(),pan,wait);
+ tone(193*rate,69*rate,.22,gain*.23,pan,wait);
+}
+
+// Each log contact uses the former falling-rock impact, including the
+// secondary clatter on fast rolls.
+export function rollingTimberSound({clip,tone},radius,speed,gain,pan=0,wait=0){
  const rate=clamp(.84/Math.sqrt(radius+.21),.43,1.4)*random();
- const crunch=impact?1.67+Math.random()*.55:3.12+Math.random()*1.44;
- const length=impact?.39:.245+Math.random()*.11;
- clip('rubble',gain*(impact?.77:.83),rate,pan,wait,crunch,length,.028,.21);
- clip('pebble',gain*(impact?1.25:.49),rate*(.72+Math.random()*.27),pan,wait+.011,0,.34,.003,.21);
- if(!impact){
-   tone(175*rate,84*rate,.25,.22*gain,pan,wait,'noise',.065,.92);
-   tone(102*rate,63*rate,.093,.066*gain,pan,wait,'sine',.018);
- }
- if(impact){
-   const power=gain*clamp(speed/7,.23,1);
-   tone(148*rate,49*rate,.19,.19*power,pan,wait,'sine',.005);
-   tone(395*rate,87*rate,.28,.44*power,pan,wait,'noise',.009,.83);
-   if(speed>4)clip('pebble',.63*gain,rate*1.15,pan*.8,wait+.084+Math.random()*.064,0,.23);
- }
+ clip('rubble',gain*.77,rate,pan,wait,1.67+Math.random()*.55,.39,.028,.21);
+ clip('pebble',gain*1.25,rate*(.72+Math.random()*.27),pan,wait+.011,0,.34,.003,.21);
+ const power=gain*clamp(speed/7,.23,1);
+ tone(148*rate,49*rate,.19,.19*power,pan,wait,'sine',.005);
+ tone(395*rate,87*rate,.28,.44*power,pan,wait,'noise',.009,.83);
+ if(speed>4)clip('pebble',.63*gain,rate*1.15,pan*.8,wait+.084+Math.random()*.064,0,.23);
 }
 
 // Both takes have a creak, a release and a later metallic clack.
@@ -69,7 +69,7 @@ export function foley(ctx,bus,noise,embedded){
  let scene,lastWake,doorAt;
  const at=(source={local:[0,0,1.4]},range,ref)=>project(bank,scene&&pathFor(scene,source,range,ref));
  let last=-1,nearDoor=false,parry=false,low=false,joy=false;
- let prev,oldCar,rev=0,voiceTime=0,nextAnimal=0,drift=0;
+ let prev,voiceTime=0,nextAnimal=0,drift=0;
  function voice(key,{clip,tone}=at()){
    if(ctx.currentTime<voiceTime&&key!=='pain'||!ready(key,key==='pain'?.46:4))return;
    voiceTime=ctx.currentTime+(key==='pain'?.82:1.35);
@@ -128,12 +128,14 @@ export function foley(ctx,bus,noise,embedded){
      clip('arrowRock',strength*.54,.74*random(),pan);
      tone(590,156,.14,.26*strength,pan,0,'noise',.006);
    }else if(key==='rollDemo'){
-     stoneSound(bank,.72,5,1,-.55,true);
-     for(let i=1;i<=9;i++)stoneSound(bank,.72,5-i*.44,.8-i*.062,-.55+i*.11,false,i*.109+i*i*.01);
+     stoneSound(bank,.72,1,-.55);
+     for(let i=1;i<=9;i++)stoneSound(bank,.72,.8-i*.062,-.55+i*.11,i*.109+i*i*.01);
    }else if(key==='dropDemo'){
-     stoneSound(bank,.94,9,1,pan,true);
-     stoneSound(bank,.94,3,.56,pan,true,.39);
-     stoneSound(bank,.94,1.8,.25,pan,true,.54);
+     stoneSound(bank,.94,1,pan);
+     stoneSound(bank,.94,.56,pan,.39);
+     stoneSound(bank,.94,.25,pan,.54);
+   }else if(key==='timber'){
+     for(let i=0;i<5;i++)rollingTimberSound(bank,.52,5-i*.65,.78,pan,i*.18);
    }else clip(key,strength,random(),pan);
  }
  function footMaterial(local){
@@ -256,33 +258,47 @@ export function foley(ctx,bus,noise,embedded){
      nextAnimal=now+1.1+1.7*Math.random();
    }
  }
+ let engines=new Set();
+ const collisions=new WeakSet();
+ function fadeMotors(next=new Set()){
+   for(const car of engines)if(!next.has(car))bed(motors[car.type],0,1,0,car);
+   engines=next;
+ }
  function street(q,boss){
    const closest={},door=nearestDoor(boss.streets?.homes,q,closest);
    if(!nearDoor&&door<6.8){doorAt={street:closest};cue('open',1,0,doorAt);nearDoor=true}
    if(nearDoor&&door>7.1){cue('close',1,0,doorAt);nearDoor=false}
-   let car,d=72;
-   const ear=scene.deckEye||q;
-   for(const a of boss.cars||[]){
-     if(a.destroyed||a.state!=='road')continue;
-     const dist=hypot(a.x-ear.x,a.z-ear.z,a.y-ear.y);
-     if(dist<d){d=dist;car=a}
+   const ear=scene.deckEye||q,nearby=[],next=new Set();
+   for(const car of boss.cars||[]){
+     const hit=car.collision;
+     if(hit&&!collisions.has(hit)){
+       collisions.add(hit);
+       const out=at({street:hit},156,18);
+       out.clip('crash',clamp(.23+Math.sqrt(hit.impulse)*.21,.28,1.55),1);
+     }
+     if(car.destroyed||car.state!=='road'||!motors[car.type])continue;
+     const d=hypot(car.x-ear.x,car.z-ear.z,car.y-ear.y);
+     if(d<78)nearby.push({car,d,rank:d*(engines.has(car)?.88:1)});
    }
-   if(!car){oldCar=null;bed('engine',0);return}
-   const path=pathFor(scene,{street:car},72,11);
-   const {clip,tone}=project(bank,path),v=.78,pan=0;
-   const approach=-car.speed*((car.x-ear.x)*car.fx+(car.z-ear.z)*car.fz)/max(1,d);
-   const hz=(car.type>=7?41:car.type===3?94:62)+abs(car.speed)*2.35;
-   const f=hz*doppler(approach,path.speed);
-   if(!Number.isFinite(f+pan)||!ready('engine',.14))return;
-   bed('engine',v*path.gain,clamp(f/93,.64,2.18),path.pan);
-   if(car.stun>.25&&ready('collision',1.05))clip('crash',v,random(),pan);
-   if(car.stall>2.7&&ready('horn',10))clip('horn',v,random(),pan);
-   if(car.braking&&car.speed>10&&ready('skid',2.2))clip('tyres',v,.94,pan,0,0,.62);
-   if(car!==oldCar)rev=f;
-   for(const n of [1,2,4])tone(n*rev,n*f,.32,v*.15/n,pan,0,'triangle',.11);
-   tone(880,410,.31,v*(.06+.012*abs(car.speed)),pan,0,'noise',.11);
-   if(car.braking&&car.speed>8&&ready('brakes',1.6))tone(2200,1150,.37,.07*v,pan,0,'noise',.052,12);
-   oldCar=car;rev=f;
+   // Hysteresis prevents two nearly equidistant engines swapping each frame.
+   nearby.sort((a,b)=>a.rank-b.rank);
+   for(const {car,d} of nearby.slice(0,4)){
+     const path=pathFor(scene,{street:car},78,10);
+     if(!path.gain)continue;
+     const approach=-car.speed*((car.x-ear.x)*car.fx+(car.z-ear.z)*car.fz)/max(1,d);
+     const speed=abs(car.speed),truck=car.type===4||car.type>=7;
+     const gear=Math.min(4,Math.floor(speed/(truck?5:7)));
+     const load=clamp(speed/((truck?6:8)+gear*(truck?4:5)));
+     const rpm=1+load*(truck?.48:car.type===3?.92:.67);
+     const rate=rpm*doppler(approach,path.speed);
+     const gain=(truck?.64:.53)*(.65+.35*load)*(car.braking?.84:1);
+     bed(motors[car.type],gain*path.gain,rate,path.pan,car);
+     next.add(car);
+     const out=project(bank,path);
+     if(car.stall>2.7&&ready('horn',10))out.clip('horn',.78,random());
+     if(car.braking&&speed>10&&ready('skid',2.2))out.clip('tyres',.78,.94,0,0,0,.62);
+   }
+   fadeMotors(next);
  }
  function rolling(scree,flora){
    for(const log of flora.logs){
@@ -293,8 +309,7 @@ export function foley(ctx,bus,noise,embedded){
      const path=pathFor(scene,{...point(log,mid(0),mid(1)),z:mid(2)},44,8);
      if(!path.gain||!ready('timber',max(.13,.49/(1+v))))continue;
      const gain=clamp((.13+v*.16)*(.55+log.r),.05,1.25);
-     const out=project(bank,path),rate=clamp(.76/Math.sqrt(.8+log.r),.46,1.06);
-     out.clip('wood',gain,rate*random());out.tone(193*rate,69*rate,.22,gain*.23);
+     rollingTimberSound(project(bank,path),log.r,v,gain);
    }
    // Rank using perceived pressure but apply the path only at playback.
    let hit,roll;
@@ -306,7 +321,7 @@ export function foley(ctx,bus,noise,embedded){
      const v=hypot(b.u,b.v);
      if(b.hitAge<.18&&b.hitSpeed>1.6){
        const gain=mass*clamp(.21+b.hitSpeed*.108),score=gain*path.gain;
-       if(!hit||score>hit.score)hit={r:b.r,v:b.hitSpeed,gain,path,score};
+       if(!hit||score>hit.score)hit={r:b.r,gain,path,score};
        b.hitSpeed=0;
      }
      if(!b.grounded||v<.18)continue;
@@ -314,10 +329,10 @@ export function foley(ctx,bus,noise,embedded){
      if(distance<(rockSteps.get(b)??.04))continue;
      rockSteps.set(b,distance+clamp(b.r*(.49+.52*Math.random()),.12,.91));
      const gain=mass*clamp(.06+v*.13,0,.87),score=gain*path.gain;
-     if(!roll||score>roll.score)roll={r:b.r,v,gain,path,score};
+     if(!roll||score>roll.score)roll={r:b.r,gain,path,score};
    }
    const event=hit||roll;
-   if(event)stoneSound(project(bank,event.path),event.r,event.v,event.gain,0,!!hit);
+   if(event)stoneSound(project(bank,event.path),event.r,event.gain);
  }
  function tick(world,wind,day,sub){
    const now=ctx.currentTime;
@@ -337,15 +352,9 @@ export function foley(ctx,bus,noise,embedded){
    prev={ref:q,lon:q.lon,lat:q.lat,altitude:q.altitude};
    drift+=(clamp((speed-12)/73)-drift)*.35;
    const jet=active&&!sub?drift:0;
-   bed('gust',jet>.028?jet:0,.87+.59*jet);
-   bed('window',jet>.06?jet*.81:0,.87+jet*.39);
-   if(!active||!local||!deck)bed('engine',0);
+   bed('window',jet>.025?jet*.93:0,.93+jet*.19);
+   if(!active||!local||!deck)fadeMotors();
    if(!active)return;
-   if(jet>.03){
-     const {tone}=bank;
-     tone(85,205,.21,jet*(.67+.23*sin(32*now)),0,0,'noise',.065,.64);
-     tone(1980,730,.2,jet*.27,sin(now*4)*.48,0,'noise',.05,.81);
-   }
    if(local&&deck)street(deck,boss);else nearDoor=false;
    if(!state.map)faunaTick(now,world,day,sub);
    if(!state.map&&!deck&&ready('rolling',.09))rolling(scree,flora);

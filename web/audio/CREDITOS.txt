@@ -1,6 +1,6 @@
 HOPPING DUNGEON  /  Créditos de sonido
 
-Salvo las aves del apartado 06, los Ogg se incluyen sin modificar. Durante la reproducción se ajustan tono, ganancia, duración, panorámica y filtros. Las adaptaciones de sonidos CC BY-SA conservan esa misma licencia. Las licencias de los medios se aplican a sus respectivos archivos.
+Salvo los motores, el choque y la alta velocidad del apartado 04 y las aves del apartado 06, los Ogg se incluyen sin modificar. Durante la reproducción se ajustan tono, ganancia, duración, panorámica y filtros. Las adaptaciones de sonidos CC BY-SA conservan esa misma licencia. Las licencias de los medios se aplican a sus respectivos archivos.
 
 CC0 1.0     https://creativecommons.org/publicdomain/zero/1.0/
 CC BY 3.0   https://creativecommons.org/licenses/by/3.0/
@@ -43,8 +43,23 @@ BlastwaveFx.com · CC BY 3.0 · Splash · http://soundbible.com/546-Fish-Splashi
 04   Fauna y vehículos
 Liil/Wilhelmine/Liil · animalworld_beluga, animalworld_beluga2, animalworld_leopardseal
 https://github.com/Skandarella/animalworld · Véase Animalworld-LICENSE.txt, incluida con el banco.
-Elkien3/cars · varios autores · CC0 · shortengine, tyresound, wind, horn, crash1
+Elkien3/cars · varios autores · CC0 · tyresound, horn
 https://github.com/Elkien3/cars/blob/master/license.txt
+
+Grabaciones de vehículos de Freesound · CC0 1.0
+Fragmentos en mono, filtrados y nivelados en Ogg Vorbis a 24 kHz. Los motores y el viento usan fundidos cruzados para cerrar los bucles. Alta velocidad combina dos tomas de carretera. Las revoluciones y el efecto Doppler se ajustan durante la conducción.
+motor_compact · Compacto, Hyundai i20 · compsgn120JP · https://freesound.org/people/compsgn120JP/sounds/776233/
+motor_sedan · Berlina, Toyota · chiliwau · https://freesound.org/people/chiliwau/sounds/772236/
+motor_suv · Todoterreno, Honda CR-V · AndrewAlexander · https://freesound.org/people/AndrewAlexander/sounds/369054/
+motor_sport · Deportivo, Ford Mustang · lmbubec · https://freesound.org/people/lmbubec/sounds/119449/
+motor_bus · Autobús, motor de autobús · bikesnbassboi · https://freesound.org/people/bikesnbassboi/sounds/540398/
+motor_police · Patrulla, referencia V6 diésel · Mihacappy · https://freesound.org/people/Mihacappy/sounds/819132/
+motor_van · Furgoneta, Ford Transit · joeffl · https://freesound.org/people/joeffl/sounds/842194/
+motor_fire · Bomberos, referencia diésel pesado · kyles · https://freesound.org/people/kyles/sounds/637514/
+motor_refuse · Recolector, camión de basura · mmplisskin · https://freesound.org/people/mmplisskin/sounds/254228/
+car_impact · Choque exterior, Peugeot 406 contra Ford Ka · PauliusI · https://freesound.org/people/PauliusI/sounds/346299/
+highway_window · Viento con el micrófono fuera de la ventanilla · felix.blume · https://freesound.org/people/felix.blume/sounds/685232/
+highway_window · Alta velocidad, Jeep Patriot con la ventanilla abierta · felix.blume · https://freesound.org/people/felix.blume/sounds/685077/
 
 05   Diseño del juego
 La flauta, Giyerno, las criaturas gigantes, la espada en movimiento y las llamadas recreadas se sintetizan con Web Audio. El banco identifica las muestras de referencia compartidas. La fauna marina sin llamada propia comparte las burbujas del pulpo. Los ataques de fauna usan burbujas en agua y ruido filtrado de aire en tierra.

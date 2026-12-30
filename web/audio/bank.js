@@ -2,8 +2,12 @@ import {birdSamples} from './birds.js';
 import {asset} from '../assets.js';
 // Shared by the game and the two bestiaries. No fetch before a gesture.
 const pair=key=>[1,2].map(i=>'default_'+key+'.'+i);
+// Same order as fleet in leviatham/vehicles.js. One field recording per type.
+export const motors=['motor_compact','motor_sedan','motor_suv','motor_sport','motor_bus',
+ 'motor_police','motor_van','motor_fire','motor_refuse'];
 export const samples={
- engine:['shortengine'],tyres:['tyresound'],window:['wind'],horn:['horn'],crash:['crash1'],
+ ...Object.fromEntries(motors.map(k=>[k,[k]])),
+ tyres:['tyresound'],window:['highway_window'],horn:['horn'],crash:['car_impact'],
  grass:pair('grass_footstep'),sand:pair('sand_footstep'),hard:pair('hard_footstep'),
  snow:pair('snow_footstep'),water:pair('water_footstep'),wood:pair('wood_footstep'),
  rubble:['building_collapse_large_01'],pebble:['sling_stone_05','sling_stone_07','mine_stone_03'],
@@ -15,7 +19,7 @@ export const samples={
  ...birdSamples,beluga:['animalworld_beluga','animalworld_beluga2'],seal:['animalworld_leopardseal'],
  pain:['male_death_31','male_death_07'],anger:['male_death_36'],sad:['male_death_56'],joy:['male_death_45']
 };
-const level={engine:.48,horn:.16,crash:.73,tyres:1.5,window:.79,grass:3.1,sand:.29,snow:.44,open:.28,close:.14,leaves:13,gust:.19,crickets:1.5,
+const level={horn:.16,crash:1.12,tyres:1.5,window:.79,grass:3.1,sand:.29,snow:.44,open:.28,close:.14,leaves:13,gust:.19,crickets:1.5,
  splash:1.35,stone:.82,chop:.59,leaf:1.5,water:.48,skin:.56,seal:2,beluga:2.6};
 export const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 
@@ -100,31 +104,41 @@ export function sampler(ctx,bus,noise,embedded){
    voice(s,s,power*(level[key]||1),pan,start,d,attack,.055,path);
    return true;
  }
- // One node per continuous bed. Fade before retiring it and avoid duplicate
- // starts when several simulation ticks arrive while decoding the same file.
- function bed(key,volume,rate=1,pan=0){
-   let entry=loops.get(key);
+ // Each audible car owns a loop even if another uses the same recording.
+ // Keep the most recent mix while the source decodes.
+ function bed(key,volume,rate=1,pan=0,owner=key){
+   let entry=loops.get(owner);
+   if(volume<.001){
+     if(!entry)return;
+     loops.delete(owner);
+     if(entry.s){
+       entry.g.gain.setTargetAtTime(0,ctx.currentTime,.072);
+       entry.s.stop(ctx.currentTime+.46);
+     }
+     return;
+   }
    if(!entry){
-     if(volume<.001)return;
-     entry={};loops.set(key,entry);
+     entry={};loops.set(owner,entry);
      read(samples[key][0]).then(buf=>{
-       if(!buf||loops.get(key)!==entry)return;
+       if(!buf||loops.get(owner)!==entry)return;
        const s=ctx.createBufferSource(),g=ctx.createGain();
        s.loop=true;s.buffer=buf;g.gain.value=0;
        if(ctx.createStereoPanner){
          entry.p=ctx.createStereoPanner();s.connect(g).connect(entry.p).connect(bus);
        }else s.connect(g).connect(bus);
-       s.start();entry.s=s;entry.g=g;
+       entry.s=s;entry.g=g;
+       s.playbackRate.value=entry.rate;
+       if(entry.p)entry.p.pan.value=entry.pan;
+       s.start(0,owner===key?0:Math.random()*buf.duration);
+       g.gain.setTargetAtTime(entry.volume,ctx.currentTime,.085);
      });
    }
-   if(!entry.s){if(volume<.001)loops.delete(key);return}
+   entry.volume=volume*(level[key]||1);entry.pan=clamp(pan,-1,1);entry.rate=rate;
+   if(!entry.s)return;
    const t=ctx.currentTime;
-   entry.g.gain.setTargetAtTime(volume*(level[key]||1),t,.21);
-   entry.p?.pan.setTargetAtTime(clamp(pan,-1,1),t,.09);
-   entry.s.playbackRate.setTargetAtTime(rate,t,.18);
-   if(volume<.001){
-     entry.s.stop(t+1.25);loops.delete(key);
-   }
+   entry.g.gain.setTargetAtTime(entry.volume,t,owner===key?.21:.09);
+   entry.p?.pan.setTargetAtTime(entry.pan,t,.09);
+   entry.s.playbackRate.setTargetAtTime(rate,t,owner===key?.18:.092);
  }
  function tone(f,to,d,power,pan=0,wait=0,type='sine',attack=.012,q=1.7,path){
    if(voices>=38||power<.0001)return;

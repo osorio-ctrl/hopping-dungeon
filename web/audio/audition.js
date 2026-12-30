@@ -1,3 +1,5 @@
+import {motors} from './bank.js';
+import {fleet} from '../leviatham/vehicles.js';
 import {catalog} from '../fauna/species.js';
 import {foley} from './world.js';
 import {animal,attackSound,profile} from './fauna.js';
@@ -45,7 +47,8 @@ const groups=[
  ['El Errante',{anger:'Rabia',pain:'Dolor',joy:'Alegría',sad:'Tristeza'}],
  ['Armas y materiales',{drawDemo:'Tensar arco',bow:'Disparar flecha',arrowWood:'Flecha en madera',arrowRock:'Flecha en roca',swing:'Espada',shield:'Bloqueo',stone:'Picar piedra',skin:'Cortar piel',chop:'Cortar tronco',leaf:'Cortar hojas',fallWood:'Árbol al caer',rollDemo:'Roca rodando',dropDemo:'Caída de roca',timber:'Tronco rodando'}],
  ['Pasos y agua',{grass:'Césped',sand:'Arena',hard:'Roca',wood:'Madera',snow:'Nieve',water:'Agua',splash:'Salpicadura',swim:'Nadar'}],
- ['Londres y ambiente',{open:'Abrir puerta',close:'Cerrar puerta',engine:'Motor',tyres:'Neumáticos',crash:'Choque',horn:'Bocina',gust:'Ráfaga',leaves:'Viento en hojas',crickets:'Grillos',window:'Alta velocidad'}]
+ ['Motores',Object.fromEntries(fleet.map(({name,type})=>[motors[type],name]))],
+ ['Londres y ambiente',{open:'Abrir puerta',close:'Cerrar puerta',tyres:'Neumáticos',crash:'Choque',horn:'Bocina',gust:'Ráfaga',leaves:'Viento en hojas',crickets:'Grillos',window:'Alta velocidad'}]
 ];
 for(const [title,sounds] of groups){
  const box=document.createElement('section'),heading=document.createElement('h2'),grid=document.createElement('div');
@@ -56,14 +59,10 @@ for(const [title,sounds] of groups){
      const {cue,bank}=start(label,b);
      if(key==='wet'||key==='dry')attackSound(bank,selected(),key==='wet');
      else if(['leviatham','giant-rabbit','giant-moth'].includes(key))animal(bank,{id:key,size:300});
-     else if(key==='engine'||key==='window'){
-       for(let i=0;i<24;i++)bank.clip(key,.67,.83+i*.02,0,i*.07,0,.15);
-     }else if(['timber','swim'].includes(key)){
-       for(let i=0;i<5;i++){
-         const t=i*(key==='swim'?.52:.18);
-         bank.clip(key==='swim'?'water':'wood',.78,.68+Math.random()*.16,0,t,0,.64);
-         if(key==='timber')bank.tone(148,48,.22,.17,0,t);
-       }
+     else if(motors.includes(key)||key==='window'){
+       bank.clip(key,.82,1,0,0,0,4.9,.04);
+     }else if(key==='swim'){
+       for(let i=0;i<5;i++)bank.clip('water',.78,.68+Math.random()*.16,0,i*.52,0,.64);
      }else cue(key);
    };
  }

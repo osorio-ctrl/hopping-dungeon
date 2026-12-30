@@ -45,12 +45,18 @@ export function contact(a,b){
  }
  return {depth,nx,nz};
 }
-export function impact(a,b){
+export function impact(a,b,clock=0){
  const hit=contact(a,b);if(!hit)return false;
  const {nx,nz,depth}=hit;
  const normal=c=>c.fx*nx+c.fz*nz,side=c=>c.fz*nx-c.fx*nz;
  const approach=c=>normal(c)*c.speed+side(c)*c.slip;
  const impulse=1.12*max(0,approach(a)-approach(b))/(1/a.spec.mass+1/b.spec.mass);
+ // One contact shared by the two cars. Keep its position and impulse
+ // through physics substeps, even if cars have already separated at mix time.
+ if(impulse>1){
+   a.collision=b.collision={x:(a.x+b.x)*.5,y:(a.y+b.y)*.5+.7,z:(a.z+b.z)*.5,
+     impulse,until:clock+.32};
+ }
  for(const c of [a,b]){
    const sign=c===a?-1:1,j=sign*impulse/c.spec.mass;
    const push=sign*(depth+.02)*(c===a?b:a).spec.mass/(a.spec.mass+b.spec.mass);
@@ -169,6 +175,7 @@ export function traffic(lanes,flow,capacity=224){
    const buckets=new Map(),key=(i,j)=>i*1024+j;
    const driving=[];
    for(const c of cars){
+     if(c.collision&&clock>c.collision.until)c.collision=null;
      if(c.state!=='road'){free(c,dt);continue}
      const i=floor(c.x/64),j=floor(c.z/64),k=key(i,j);
      c.i=i;c.j=j;
@@ -221,7 +228,7 @@ export function traffic(lanes,flow,capacity=224){
      c.slip*=exp(-dt*4);c.offset=clamp((c.offset+c.slip*dt)*exp(-dt*1.8),-2,2);
      locate(c);
    }
-   for(let i=0;i<pairs.length;i+=2)if(impact(pairs[i],pairs[i+1]))stats.contacts++;
+   for(let i=0;i<pairs.length;i+=2)if(impact(pairs[i],pairs[i+1],clock))stats.contacts++;
    for(let i=cars.length-1;i>=0;i--){
      const c=cars[i];
      if(c.destroyed||(c.state==='road'?c.d>c.lane.length||c.stall>34+c.id%11:c.age>=c.ttl)){
