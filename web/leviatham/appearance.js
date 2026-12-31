@@ -1,8 +1,21 @@
+// Position in the moving chart, in metres. The inverse of the pulse
+// lets a weapon strike the same surface that the player sees.
+export const heart={x:4320,y:-390,z:64};
+export function heartScale(clock){
+ const phase=clock*.69%1;
+ return 1.038-.118*(Math.exp(-(((phase-.18)*14)**2))+.46*Math.exp(-(((phase-.36)*19)**2)));
+}
+export function heartBearing(q,heading){
+ const dx=heart.x-q.x,dy=heart.y-q.y,dz=heart.z-q.z;
+ const turn=Math.round((Math.atan2(dx,-dz)-heading)*4/Math.PI);
+ const compass='↑↗→↘↓↙←↖'[(turn%8+8)%8];
+ return '♥ '+compass+' '+Math.round(Math.hypot(dx,dy,dz))+' m'+(Math.abs(dy)<20?'':dy>0?' · subir':' · bajar');
+}
 // Shared vertex operations for the globe and bestiary.
 export const organs=` float pulse=fract(clock*.69);
  float contraction=exp(-pow(abs(pulse-.18)*14.,2.))+.46*exp(-pow(abs(pulse-.36)*19.,2.));
  if(layer==4){
-   vec3 core=vec3(4320,-390,64);
+   vec3 core=vec3(${heart.x},${heart.y},${heart.z});
    p=core+(p-core)*(1.038-.118*contraction);
  }else if(layer==5){
    float breath=sin(clock*1.13);

@@ -1,3 +1,4 @@
+import {swimLift} from './wading.js';
 import {drops} from '../items/world.js';
 import {drop} from '../items/yields.js';
 import {whistle} from './whistle.js';
@@ -314,10 +315,12 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(state.scout||pet.phase==='released'||(!active&&pet.phase!=='away'&&(state.free||state.dead)))pet.draw(dt);
    if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){loot.draw(0,frame,visible?origin:null);garden.mesh.clear();cargo.mesh.clear();gardenAt=null;assist.reset();selector.show(false);pipe.show();belt.show(false);blade=prior=null;return}
    const {deck,body}=state;
-   const z=deck?deck.y+body.lift+.025:character.debug.height;
+   const lift=swimLift(deck,body.immersionBlend||0);
+   const z=deck?deck.y+body.lift+.025+lift:character.debug.height;
    const previous=origin;
    origin=deck?{x:deck.x,y:-deck.z,z}:{lon:state.lon,lat:state.lat,z};
    frame=deck?.frame||C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(state.lon,state.lat,z));
+   if(lift&&deck.frame)frame=C.Matrix4.multiplyByTranslation(deck.frame,new V(0,0,lift),new C.Matrix4());
    setFrame(frame);warning(dt);loot.draw(dt,frame,origin);
    const shift=previous?relative(origin,previous):[0,0,0];
    const wind=deck?[0,0,0]:[state.air?.u||0,state.air?.v||0,state.air?.w||0];

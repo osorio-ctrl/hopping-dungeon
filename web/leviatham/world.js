@@ -1,3 +1,4 @@
+import {hullBatches} from './voxelHull.js';
 import {localPoint,contact as hullContact} from './traversal.js';
 import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {arsenal,ramContact,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,geo} from './battle.js';
@@ -99,7 +100,10 @@ void main(){
    float ribbon=sin(.003*x+clock*9.+2.*sin(center.z*.009+clock*4.)+.01*center.y);
    light+=mantle*vec3(.07,.58,1.4)*(.12+1.45*fres+smoothstep(.58,.99,ribbon));
  }
- if(layer==4)light*=1.+contraction*.39;
+ if(layer==4){
+   light*=1.+contraction*.39;
+   if(visitor.x>0.&&visitor.y<860.)light+=vec3(.31,.038,.055)*(.58+contraction);
+ }
  if(layer==1)light+=vec3(.015,.136,.159)*fres;
  edges=corner*(1.-abs(faceNormal));
  float alpha=layer==1?.46:1.;
@@ -159,7 +163,7 @@ function buffers(C,scene,model,uniformMap){
  }
  // The atlas and all streets/landmarks share the bestiary's source.
  // Keep street details separate so a close flyby sees the same pavement.
- for(const {layer,lod,values:v} of model.batches){
+ for(const {layer,lod,values:v} of hullBatches(model)){
    if(lod&&layer!==6)continue;
    const data=layer===1?skin:lod===1?street:lod===2?trim:inside;
    for(let i=0;i<v.length;i+=18){
@@ -377,7 +381,7 @@ export function worldBoss(C,scene,water,env){
    },
    hitDeck(x,y,z,r,power){
      if(!visible||!hull||boss.dead)return false;
-     const cell=hull(x,y,z,r,boss.wound?.holes);
+     const cell=hull(x,y,z,r,boss.wound?.holes,clock);
      return cell?injure({cell,frame:bodyFrame(boss)},power):false;
    },
    hit(q,r,power,path,cache){
@@ -490,7 +494,7 @@ export function worldBoss(C,scene,water,env){
      }
      if(!cmd){
        const model=build(populate);
-       grid=leviathamGrid(model);boss.streets=streetMap(model);
+       boss.streets=streetMap(model);grid=leviathamGrid({...model,batches:hullBatches(model)});
        model.damage=boss.streets.damage;
        hull=hullIndex(model,grid);
        const chart=boss.streets.chart;

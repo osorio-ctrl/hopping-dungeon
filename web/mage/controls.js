@@ -73,8 +73,8 @@ export function controls(begin,doubleTap,urgent){
    const water=body.swimming&&!flying;
    panel.classList.toggle('swimming',!!water);panel.classList.toggle('soaring',flying);
    stick.classList.toggle('guarding',guard);sink.hidden=walking||(!water&&!flying&&!hanging);
-   jump.hidden=hanging;
-   const label=walking?'Despegar':urgent()?'Esquivar':flying||water?'Subir':'Saltar';
+   jump.hidden=hanging&&!body.ledge.climbing;
+   const label=hanging&&body.ledge.climbing?'Subir':walking?'Despegar':urgent()?'Esquivar':flying||water?'Subir':'Saltar';
    const down=hanging&&!flank?'Soltar':'Bajar';
    if(sink.lastElementChild.textContent!==down)sink.lastElementChild.textContent=down;
    const title=down+(flying?' (Q)':' (C)');

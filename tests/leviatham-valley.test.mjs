@@ -370,10 +370,14 @@ test('corals and voxel outcrops share local anchors on bone and organ faces',()=
    for(const layer of [2,3,4,5])if(levels.has(layer+'/'+rocks[i+1]))groups.add(layer);
  }
  assert.ok(groups.has(2)&&groups.has(3)&&groups.has(4)&&groups.has(5));
+ // The old shelf at -339 is open water. Follow the actual east bank.
+ let bank=0;
+ while(bank<1200&&chart.groundAt(7310,bank).opening)bank+=4;
+ assert.ok(bank>560&&bank<1200);
  let visible=0;
  for(const p of chart.reef){
    assert.ok(p.roots.every(Number.isFinite)&&p.mesh.points.every(Number.isFinite));
-   if(!p.internal)visible+=nearReef(p,{x:7310,z:-339,y:938},p.roots.slice());
+   if(!p.internal)visible+=nearReef(p,{x:7310,z:bank-8,y:938},p.roots.slice());
  }
  assert.ok(visible>0&&visible<2000);
 });
@@ -514,4 +518,83 @@ test('mitered road and bridge edges meet above the existing terrain, including t
      assert.ok(q.town&&Math.abs(q.height-y)<.48);
    }
  }
+});
+
+import {hullBatches} from '../web/leviatham/voxelHull.js';
+import {hullIndex} from '../web/leviatham/impact.js';
+import {leviathamGrid} from '../web/combat/volume.js';
+import {bindBody,damage} from '../web/combat/injury.js';
+import {heart,heartBearing} from '../web/leviatham/appearance.js';
+
+test('climbing survives a reversed camera, a pause on the lip and alternating frame lengths',()=>{
+ for(const s of [-1,1]){
+   const x=7310,y=530,q={x,y,z:s*(chart.side(x,y,s)+.45),flank:s};
+   const {tick,body}=ride(q);
+   let paused=false;
+   for(let i=0;i<8000&&(q.flank||q.wall);i++){
+     tick({strength:1,direction:s>0?Math.PI:0,climbAxis:1},i%2?1/90:1/30);
+     if(q.crossing&&!paused){
+       const {y,z}=q;
+       tick({climbAxis:0});
+       assert.ok(body.ledge.climbing&&q.y===y&&q.z===z);
+       paused=true;
+     }
+   }
+   assert.ok(paused&&!q.flank&&!q.wall&&!body.ledge);
+   assert.equal(q.y,chart.groundAt(x,q.z).height);
+   assert.ok(q.y>700);
+ }
+});
+test('the lake is open down to the belly even beyond the old central shaft',()=>{
+ let count=0;
+ for(let x=6504;x<8500;x+=16)for(let z=-1208;z<1208;z+=16){
+   const h=chart.groundAt(x,z);
+   if(h.level!==948||!(h.height<948))continue;
+   assert.ok(h.opening&&Number.isFinite(h.height)&&h.height<0);
+   assert.equal(chart.interior(x,z).ceiling,Infinity);
+   count++;
+ }
+ assert.ok(count>5000);
+ for(const {layer,values:v} of hullBatches(model)){
+   if(layer!==1)continue;
+   for(let i=0;i<v.length;i+=18){
+     if(v[i+1]<=0||v[i]<6450||v[i]>8550)continue;
+     assert.ok(!chart.open(v[i],v[i+2]),'upper shell blocks a flooded cell');
+   }
+ }
+});
+test('swim from the former shelf to the beating heart in deep ocean and damage it',()=>{
+ const q={x:7310,z:560,y:948-chest,lake:948};
+ const {body,tick}=ride(q);
+ for(let i=0;i<2000&&q.y>heart.y;i++)tick({dive:true});
+ for(let i=0;i<60;i++)tick();
+ assert.ok(q.inside&&body.swimming&&Math.abs(q.y-heart.y)<10);
+ deckImmersion(q,body,0,-5500,1/30);
+ assert.ok(Math.abs(body.depth-q.dive)<.01);
+ const move=direction=>tick({direction,strength:1,factor:1.48});
+ for(let i=0;i<1000&&q.z>heart.z;i++)move(0);
+ tick();
+ assert.match(heartBearing(q,-Math.PI/2),/♥ ↑/);
+ for(let i=0;i<5000&&q.x>heart.x;i++)move(-Math.PI/2);
+ assert.ok(q.inside&&body.swimming&&Math.hypot(q.x-heart.x,q.z-heart.z)<2);
+ const grid=leviathamGrid({...model,batches:hullBatches(model)}),hit=hullIndex(model,grid);
+ const reach=[];
+ for(const clock of [0,.18/.69]){
+   const boss={},frame=bindBody(boss,grid,{lon:0,lat:0,z:0},1,c=>[c.x,c.y,c.z]);
+   function strike(){
+     for(let x=4800;x>4100;x-=.5){
+       const cell=hit(x,q.y+2.3,q.z,.1,boss.wound?.holes,clock);
+       if(cell){
+         if(!boss.wound)reach.push(x);
+         return damage(boss,{frame,cell},.4);
+       }
+     }
+     assert.fail('missed heart');
+   }
+   assert.equal(strike(),false);
+   assert.ok(boss.wound.exposed&&boss.wound.heart&&boss.hp<1);
+   assert.equal(strike(),true);
+   assert.equal(boss.wound.heart,false);
+ }
+ assert.ok(reach[0]>reach[1]+25);
 });

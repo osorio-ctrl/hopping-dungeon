@@ -34,7 +34,7 @@ export function dorsal(model){
  if(!model.wild)return null;
  if(cache.has(model))return cache.get(model);
  const top=new Float32Array(n*m),base=new Float32Array(n*m),rgb=new Float32Array(n*m*3);
- const holes=new Uint8Array(n*m),sheets=[],skin=mantle(model);
+ const holes=new Uint16Array(n*m),sheets=[],skin=mantle(model);
  for(const {name,mesh,roots} of model.landscape){
    if(mesh.points[6]===4&&roots[5]<0)sheets.push(ground(mesh));
    if(mesh.points[6]!==3)continue;
@@ -59,9 +59,15 @@ export function dorsal(model){
    const water=surface(x,z);
    const lake=water===948&&x>6500&&x<8500;
    if(lake)sites.push(i);
-   if((lake&&water>top[i]||x>6500&&x<8300&&water-top[i]>=20)&&
-      abs(z)+step/2+1<cap.inner&&[-9.5,9.5].every(dx=>abs(z)+step/2+1<skin(x+dx)?.at(-1)?.inner)){
-     holes[i]=1;top[i]=base[i]=0;
+   // The last (narrowest) course is a shoulder, not the water boundary.
+   // Only the lower, sealed hull must span the entire flooded footprint.
+   const flooded=lake&&water>top[i];
+   if((flooded||x>6500&&x<8300&&water-top[i]>=20)&&
+      [-9.5,0,9.5].every(dx=>{
+        const section=skin(x+dx),r=abs(z)+step/2+1;
+        return flooded?section?.some(row=>row.lo>0&&row.inner>r):section?.at(-1).inner>r;
+      })){
+     holes[i]=water;top[i]=base[i]=0;
    }
  }
  const mesh=localTerraces(grid,top,rgb,base);
@@ -69,7 +75,7 @@ export function dorsal(model){
  for(let i=mesh.points.length/2+10;i<mesh.points.length;i+=11)mesh.points[i]=1;
  function sample(x,z){
    const i=cell(x,z);
-   if(holes[i])return {height:interior(x,z).height,level:surface(x,z),opening:true,ceiling:Infinity};
+   if(holes[i])return {height:interior(x,z).height,level:surface(x,z)??holes[i],opening:true,ceiling:Infinity};
    if(top[i])return {height:top[i],base:base[i],level:surface(x,z),ceiling:Infinity,terrain:true};
    const row=skin(x)?.findLast(a=>a.outer>=abs(z)&&!chart.missing?.(a,z));
    return {height:row?.hi??Infinity,ceiling:Infinity,skin:true};
@@ -129,10 +135,56 @@ export function dorsal(model){
    const i=cell(x,z)*3;
    return [rgb[i],rgb[i+1],rgb[i+2]];
  }
- const chart={soil,sample,groundAt,elevation,pigment,interior,side,surface,mesh,skin};
+ const chart={open:(x,z)=>!!holes[cell(x,z)],soil,sample,groundAt,elevation,pigment,interior,side,surface,mesh,skin};
  chart.reef=lakeReef(grid,top,base,holes,sites,elevation).concat(anatomyReef(model));
  cache.set(model,chart);
  return chart;
+}
+
+// Clip only the upper mantle where the surveyed lake passes through it.
+// Share the exact pieces between the two renderers and weapon probes.
+// Leave the original rows intact for the exterior contour and belly.
+const trimmed=new WeakMap();
+export function hullBatches(model){
+ const chart=dorsal(model);
+ if(!chart)return model.batches;
+ if(trimmed.has(model))return trimmed.get(model);
+ const batches=model.batches.map(batch=>{
+   if(batch.layer!==1)return batch;
+   const v=batch.values,out=[];
+   for(let i=0;i<v.length;i+=18){
+     const x=v[i],y=v[i+1],z=v[i+2],w=v[i+3],d=v[i+11];
+     // Barnacles growing on a removed panel have no support.
+     if(y>0&&w!==74&&chart.open(x,z))continue;
+     if(x<6450||x>8550||y<=0||w!==74){
+       out.push(...v.subarray(i,i+18));continue;
+     }
+     const start=out.length;
+     let cut=false;
+     for(let a=x-w/2,b;a<x+w/2;a=b){
+       b=min(x+w/2,(floor(a/step)+1)*step);
+       let from=z-d/2;
+       const emit=end=>{
+         if(end<=from)return;
+         const piece=v.slice(i,i+18);
+         piece[0]=(a+b)/2;piece[2]=(from+end)/2;
+         piece[3]=b-a;piece[11]=end-from;
+         out.push(...piece);
+       };
+       for(let u=from,t;u<z+d/2;u=t){
+         t=min(z+d/2,(floor(u/step)+1)*step);
+         if(chart.open((a+b)/2,(u+t)/2)){
+           emit(u);from=t;cut=true;
+         }
+       }
+       emit(z+d/2);
+     }
+     if(!cut){out.length=start;out.push(...v.subarray(i,i+18))}
+   }
+   return {...batch,values:new Float32Array(out)};
+ });
+ trimmed.set(model,batches);
+ return batches;
 }
 
 // Both cameras share this clearance check in the local spine frame.

@@ -53,6 +53,13 @@ export const divePass=`  if(diveDepth>.001){
     vec2 uv=diveWarp(v_textureCoordinates,t,diveDepth);
     vec2 bend=(uv-v_textureCoordinates)*300.;
     vec3 raw=texture(colorTexture,uv).rgb;
+    // The flooded cavity is lit from within, even below the abyss.
+    // Keep refraction, bypass ocean extinction and surface scattering.
+    if(hullWater>.5){
+      vec3 lit=raw+vec3(.18,.26,.27)*sqrt(max(vec3(0.),raw))+vec3(.025,.065,.085);
+      out_FragColor=vec4(min(lit,vec3(1.)),1.);
+      return;
+    }
     float z=texture(depthTexture,uv).r;
     vec4 q=czm_windowToEyeCoordinates(uv*czm_viewport.zw,z);
     float distanceEye=z>=.9999999||z<=0.?1.e6:length(q.xyz/q.w);

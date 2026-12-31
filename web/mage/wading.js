@@ -1,5 +1,6 @@
 // Rest pose in errant.js, in physical metres. Ignore screen-space enlargement.
 export const chest=34/40*2.15;
+export const swimLift=(deck,blend)=>Number.isFinite(deck?.lake)?(chest-.805)*blend:0;
 export function swimDepth(depth,swimming=false){
   return depth>=(swimming?chest-.32:chest);
 }

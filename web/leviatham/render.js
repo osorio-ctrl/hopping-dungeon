@@ -1,3 +1,4 @@
+import {hullBatches} from './voxelHull.js';
 import {galleryAir} from '../water/galleryAir.js';
 import {underwater} from '../water/underwater.js';
 import {waterFlags,optics} from '../water/coast.js';
@@ -203,7 +204,7 @@ export function renderer(canvas,model){
  function attrib(n,len,stride,off,div){
    gl.enableVertexAttribArray(n);gl.vertexAttribPointer(n,len,gl.FLOAT,false,stride*4,off*4);gl.vertexAttribDivisor(n,div);
  }
- const batches=model.batches.map(({slice,lod,values,layer})=>{
+ const batches=hullBatches(model).map(({slice,lod,values,layer})=>{
    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
    gl.bindBuffer(gl.ARRAY_BUFFER,buf);attrib(0,3,6,0,0);attrib(1,3,6,3,0);
    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,values,gl.STATIC_DRAW);

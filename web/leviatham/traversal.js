@@ -22,6 +22,7 @@ export function pad(chart,q,x,z){
 }
 export function trim(chart,q,body,input,dt){
  const h=(chart.groundAt??chart.sample)(q.x,q.z);
+ q.inlet=!!h.opening;
  const level=q.inside?q.lake:q.onTown?undefined:h.level;
  const floor=q.inside?chart.interior(q.x,q.z):h;
  const depth=level-floor.height;
@@ -33,7 +34,10 @@ export function trim(chart,q,body,input,dt){
  const axis=(Number(!!input.dive)-Number(!!input.rise))*(input.mobility??1);
  if(axis)body.holdDepth=true;
  const b={swimming:true,speed:body.speed,depth:q.dive||0,sink:q.sink||0,holdDepth:body.holdDepth};
- buoyancy(b,axis,depth-chest+1.5,dt,input.run);
+ // A kilometre of water separates the lake and the organs. Fast swim
+ // eases in below the opening; normal strokes remain precise for combat.
+ const boost=q.inside&&input.run?1+3*min(1,max(0,(b.depth-32)/64)):1;
+ buoyancy(b,axis*boost,depth-chest+1.5,dt,input.run);
  const lower=max(0,level-chest+2.36-floor.ceiling);
  q.dive=max(lower,b.depth);q.sink=b.depth<lower?0:b.sink;
  if(!q.dive)body.holdDepth=false;
@@ -93,7 +97,9 @@ export function climb(chart,q,body,input,dt){
  }
 
  const facing=q.flank?(q.flank>0?0:Math.PI):q.wall.dir;
- const push=input.rise||input.jump?1:strength?strength*cos(dir-facing):0;
+ // A held vertical control stays relative to the grip as the camera orbits.
+ const axis=input.climbAxis??(strength?strength*cos(dir-facing):0);
+ const push=input.rise||input.jump?1:input.dive?-1:axis;
  if(!q.flank&&(push<-.25||body.ragdoll||input.canGrip===false||input.dodge)){
    if(q.wall.side){
      q.flank=q.wall.side;q.wall=null;
@@ -102,25 +108,43 @@ export function climb(chart,q,body,input,dt){
    body.lift=max(0,q.y-q.wall.base);q.y=q.wall.base;
    q.wall=null;body.ledge=null;body.releaseTime=.35;return;
  }
- const speed=(input.run?12:5)*(input.mobility??1);
- let step=dt*speed*(input.canGrip===false?0:push);
+ // The lip of the island projects hundreds of metres beyond the skin.
+ // Traverse those overhangs at giant scale, keeping short walls precise.
+ const speed=(q.flank||q.wall.side?(input.run?32:17):(input.run?12:5))*(input.mobility??1);
+ const step=dt*speed*(input.canGrip===false?0:push);
  const grip=body.ledge??={offset:0,reach:.43,age:0,progress:0,gap:2.25};
- grip.flank=!!q.flank;grip.age+=dt;grip.dir=body.direction=q.travel=facing;
- grip.cycle=(grip.cycle||0)+step*3;
+ grip.climbing=true;grip.flank=!!q.flank;grip.age+=dt;grip.dir=body.direction=q.travel=facing;
+ grip.cycle=(grip.cycle||0)+sign(step)*min(abs(step)*3,dt*13);
  body.lift=body.vy=body.speed=body.roll=0;body.action='Fall';body.swimming=false;
- q.lake=undefined;q.dive=0;
+ q.lake=undefined;q.dive=0;q.inlet=false;
  if(q.flank){
    const s=q.flank;
-   if(input.dive)step=-dt*speed;
-   const target=chart.side(q.x,q.y+step,s);
-   if(!target)return false;
+   if(!step)return false;
+   // Finish the current ledge even when the next frame is much shorter.
+   // Re-sampling from the old height mid-crossing used to pull the climber
+   // back to the previous row whenever the frame rate changed.
+   const direction=sign(step);
+   if(q.crossing&&q.crossing.direction!==direction)q.crossing=null;
+   const target=q.crossing?.radius??chart.side(q.x,q.y+step,s);
+   if(!target){
+     if(step>0){
+       const z=q.z-s*.95,edge=chart.groundAt(q.x,z);
+       if(Number.isFinite(edge.height)&&abs(edge.height-q.y)<=step+1.6){
+         q.wall={x:q.x,z,top:edge.height,dir:facing,base:q.y,side:s};
+         q.flank=0;return true;
+       }
+     }
+     return false;
+   }
    const dx=target+.45-abs(q.z);
    if(abs(dx)>abs(step)+.001){
+     q.crossing??={radius:target,direction,y:q.y+step};
      q.z+=s*sign(dx)*abs(step);
-     return !!step;
+     return true;
    }
    q.z=s*(target+.45);
-   q.y+=step;
+   q.y=q.crossing?.y??q.y+step;
+   q.crossing=null;
    const edge=(chart.groundAt??chart.sample)(q.x,s*(target-.1));
    if(step>0&&edge.height-q.y<1.6&&edge.height>=q.y&&(edge.terrain||!chart.side(q.x,edge.height+.1,s))){
      q.wall={x:q.x,z:s*(target-.5),top:edge.height,dir:facing,base:q.y,side:s};

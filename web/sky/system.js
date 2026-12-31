@@ -41,7 +41,8 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const spinePoints=Array.from({length:7},()=>new V());
   const receivers=Object.fromEntries(spinePoints.map((p,i)=>['caster'+i,()=>p]));
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:(mobile?'#define HD_LIGHT_MOBILE\n':'')+lightSource,
-    uniforms:{...receivers,...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),bubbleMap:()=>scene.bubbleMap||scene.context.defaultTexture,caveAmbient:()=>scene.caves?.dark??0,waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
+    uniforms:{...receivers,...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),bubbleMap:()=>scene.bubbleMap||scene.context.defaultTexture,caveAmbient:()=>scene.caves?.dark??0,waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,
+      hullWater:()=>Number(!!state.deck?.inside||!!state.deck?.inlet&&Number.isFinite(state.deck.lake)),magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
     stages:[coverStage(C,scene,mat.uniforms,state),volume,transmission,composite],inputPreviousStageTexture:false}));
   const focalPlane=new D();

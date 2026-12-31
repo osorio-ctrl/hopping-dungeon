@@ -123,7 +123,7 @@ export function passenger(offset=0){
 // The passenger remains bound to the local street frame during a dive.
 // Immersion changes gait, stroke and trim, never the longitude of support.
 export function deckImmersion(q,body,level,altitude,dt){
- const column=max(0,level-altitude,q.flood||0,(q.lake??-Infinity)-q.y);
+ const column=q.inside&&Number.isFinite(q.lake)?q.lake-q.y:max(0,level-altitude,q.flood||0,(q.lake??-Infinity)-q.y);
  q.waterColumn=column;
  // Subtracting two kilometre-scale chart heights can round a surface
  // swimmer a fraction below the chest threshold.
@@ -185,7 +185,8 @@ export function strideOnDeck(map,q,body,input,dt){
    if(h.height<q.y-3&&!h.broken||h.height===Infinity)return {height:q.y+100};
    return {...h,water:!!q.submerged,grippable:!q.submerged,ceiling:body.ragdoll?h.ceiling:h.ceiling-1.4};
  };
- const moved=advance(body,place,input,dt,probe);
+ const sprint=q.inside&&input.run&&!body.entry&&!body.stroke&&!input.jump;
+ const moved=advance(body,place,sprint?{...input,factor:(input.factor??1)*4}:input,dt,probe);
  // Deck probes are expressed relative to this frame's starting point.
  if(body.ledge){body.ledge.lon-=place.lon;body.ledge.lat-=place.lat}
  q.x+=place.lon*metre;q.z-=place.lat*metre;q.travel=place.travel;

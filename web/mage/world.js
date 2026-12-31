@@ -1,5 +1,5 @@
 import {supportFrame} from '../moth/contact.js';
-import {chest} from './wading.js';
+import {swimLift} from './wading.js';
 import {swimBearing} from './aquatic.js';
 import {bowPose,bowTarget,bowAxis,cursorPixel} from './bow-aim.js';
 import {errantGeometry} from './caster.js';
@@ -153,7 +153,7 @@ export function mage(C,scene,query,widget,inLake){
       // The chart follows the feet at chest depth. Align the swimming
       // rig to the same waterline as the ocean, leaving collision intact.
       if(Number.isFinite(state.deck.lake)){
-        const lift=(chest-.805)*immersion;
+        const lift=swimLift(state.deck,immersion);
         for(let i=0;i<3;i++)frame[12+i]+=frame[8+i]*lift;
       }
     }

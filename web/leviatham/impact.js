@@ -1,12 +1,15 @@
+import {hullBatches} from './voxelHull.js';
+import {heart,heartScale} from './appearance.js';
 import {spanRatio} from './span.js';
 import {townEnabled} from './townSwitch.js';
 
 // Intersect the actual oriented cuboids, not the filled 120 m anatomy
 // lattice. In particular, a weapon inside an air pocket must miss.
 export function hullIndex(model,grid){
- const bins=new Map(),key=(x,z)=>Math.floor(x/128)*256+Math.floor(z/128);
- for(const {layer,lod,values:v} of model.batches){
+ const shell=new Map(),pulse=new Map(),key=(x,z)=>Math.floor(x/128)*256+Math.floor(z/128);
+ for(const {layer,lod,values:v} of hullBatches(model)){
    if(lod||layer===6||layer>=14)continue;
+   const bins=layer===4?pulse:shell;
    for(let i=0;i<v.length;i+=18){
      if(Math.abs(v[i+17])>1.5)continue;
      if(layer===0&&Math.max(Math.abs(v[i+3]),Math.abs(v[i+7]),Math.abs(v[i+11]))<13)continue;
@@ -21,7 +24,7 @@ export function hullIndex(model,grid){
      }
    }
  }
- return (x,y,z,r,holes)=>{
+ function probe(bins,x,y,z,r,holes){
    boxes:for(const {v,i,h,id} of bins.get(key(x,z))??[]){
      const b=y-v[i+1];
      if(Math.abs(b)>h+r||holes?.has(id))continue;
@@ -30,8 +33,18 @@ export function hullIndex(model,grid){
        const u=v[j],s=v[j+1],t=v[j+2],l=u*u+s*s+t*t;
        if(Math.abs(a*u+b*s+c*t)>.5*l+r*Math.sqrt(l))continue boxes;
      }
-     return grid.cells.get(id);
+     const cell=grid.cells.get(id);
+     if(cell)return cell;
    }
+ }
+ return (x,y,z,r,holes,clock)=>{
+   if(Math.abs(x-heart.x)<700&&Math.abs(z-heart.z)<650&&Math.abs(y-heart.y)<650){
+     const scale=clock===undefined?1:heartScale(clock);
+     const cell=probe(pulse,heart.x+(x-heart.x)/scale,heart.y+(y-heart.y)/scale,
+       heart.z+(z-heart.z)/scale,r/scale,holes);
+     if(cell)return cell;
+   }
+   return probe(shell,x,y,z,r,holes);
  };
 }
 

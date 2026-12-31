@@ -1,3 +1,4 @@
+import {heartBearing} from './leviatham/appearance.js';
 import {visit,flyBeside} from './moth/expedition.js';
 import {setTown,townEnabled} from './leviatham/townSwitch.js';
 import {distance as animalDistance} from './fauna/ecology.js';
@@ -854,9 +855,10 @@ async function boot(){
           return false;
         }
         const moved=strideOnDeck(boss.streets,state.deck,state.body,{...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),direction,strength,remaining,
-          run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace},dt);
+          climbAxis:walking?undefined:clamp(y,-1,1),run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace},dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
         if(state.body.ragdoll){walking=null;state.steering=undefined}
+        else if(state.body.ledge?.climbing)state.steering=state.deck.travel;
         else if(aiming)state.deck.travel=state.tool.aimBearing;
         state.travel=state.deck.travel;
         return moved;
@@ -1132,7 +1134,7 @@ async function boot(){
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
     if(state.deck){
       const q=state.deck;
-      eyeDepth=immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
+      eyeDepth=q.inside?0:immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
       if(q.lake!==undefined)eyeDepth=Math.max(eyeDepth,immersion(q.y+q.cameraHeight,q.lake,scene.diveDepth));
     }
     else if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
@@ -1181,13 +1183,15 @@ async function boot(){
     // Underwater transmission reaches zero at 62 m. Keep a margin for
     // relief and hysteresis, including on the return from the abyss.
     const offshore=!lakeHere&&h<.2&&shore.shoreDistance(observer)>225&&!boss.tracking;
-    const bedVisible=(!state.deck&&!offshore)||
-      Math.abs(geo.height-(lakeHere?floor:0)+scene.waterDepth(sampleEye,lakeHere))<(bed.active?104:90);
+    const bedVisible=!state.deck?.inside&&((!state.deck&&!offshore)||
+      Math.abs(geo.height-(lakeHere?floor:0)+scene.waterDepth(sampleEye,lakeHere))<(bed.active?104:90));
     const visibleBed=bedVisible&&range<80&&!state.map&&(lakeHere||h<.2||shore.shoreDistance(observer)<18);
     bed.tick(observer,lakeHere?floor:0,inPool||!bedVisible?0:eyeDepth,t,lakeHere,visibleBed&&!inPool);
     const depthLabel=$('diveGauge');
     depthLabel.hidden=eyeDepth<.1||!!state.free&&mobile;
-    if(!depthLabel.hidden&&frames%4===0)depthLabel.value=eyeDepth.toFixed(1)+' m';
+    if(!depthLabel.hidden&&frames%4===0){
+      depthLabel.value=eyeDepth.toFixed(1)+' m'+(state.deck?.inside?' · '+heartBearing(state.deck,heading):'');
+    }
     dome.tick(t,view,observer);
     const eye=camera.positionWC;
     C.Cartesian3.fromElements(eye.x%4096,eye.y%4096,eye.z%4096,mat.uniforms.detailPhase);
