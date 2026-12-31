@@ -25,6 +25,13 @@ export function fountain(g,x,y,z){
    }));
  }
 }
+export function spillMesh(x,y,end){
+ return grid(24,46,(u,t)=>{
+   const span=(u-.5)*(34+6*t);
+   return [x+span,y-1-(171+12*sin(u*16))*t*t,end+22*t+.8*sin(u*19)*t,
+     .31,.66,.75,5,u,t,0,0];
+ });
+}
 export function spillway(g,x,start,end){
  const y=deck(x),len=end-start;
  g.group('Acueducto '+x,x);
@@ -32,11 +39,7 @@ export function spillway(g,x,start,end){
  for(const k of [-1,1])g.box(x+19*k,y-3,start+len/2,5,17,len,0x82777d);
  g.land.surface('sluice',x,x,grid(10,62,(u,v)=>[x+(u-.5)*34,y-1,start+len*v,.06,.38,.42,4,0,1,0,.88]));
  g.group('Cascada '+x,x);
- g.land.surface('falls',x,x,grid(24,46,(u,t)=>{
-   const span=(u-.5)*(34+6*t);
-   return [x+span,y-1-(171+12*sin(u*16))*t*t,end+22*t+.8*sin(u*19)*t,
-     .31,.66,.75,5,u,t,0,0];
- }));
+ g.land.surface('falls',x,x,spillMesh(x,y,end));
 }
 
 // Reuse the game's channel grid. Only the wet shoreline at each cross

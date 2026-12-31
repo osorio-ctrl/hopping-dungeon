@@ -75,6 +75,7 @@ import {clamp,wrap,MIN,MAX,cameraPitch,zoomBlend,zoomStep,orbitSubject} from './
 const followLimit=20;
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
 const query=new URLSearchParams(location.search);
+if(query.has('interior')&&!query.has('block'))query.set('block','1');
 const places=[
   ['Caldera',-109.484805,36.197093,3100,81],['Crestas',109.422563,28.26862,3400,56],
   ['Desfiladero',-109.514645,36.887658,4100,112],['Pedregal',-109.48377375,36.19916331,16,32],
@@ -176,6 +177,7 @@ async function boot(){
       try{storage?.setItem('hd.lastPlace',JSON.stringify({lon:state.lon,lat:state.lat}))}catch{}
     });
   }
+  let interior;
   const startingCave=caveDestination(query.get('cueva'));
   if(startingCave){
     Object.assign(state,startingCave,{heading:0,tilt:6,range:query.get('cueva')==='gruta'?6:11});
@@ -184,6 +186,7 @@ async function boot(){
   const caves=scene.caves=caveWorld(C,scene,mat.uniforms,ground,p=>depthAt(data,p,false,shore));
   field.caves=caves;
   function cavern(lon,lat,z=state.walkZ){
+    if(interior)return interior.support(lon,lat);
     return !state.map&&!state.deck&&!state.free&&caves.net&&!caves.net.marine&&caves.locate({lon,lat},z,.23);
   }
   let goal=Math.log(state.range),block=number('block',2,1,4),surface=0,left=false,walking=null;
@@ -192,6 +195,7 @@ async function boot(){
   // A coarse global tile can be kilometres below the actual spawn point.
   // Do not present it as the playable surface or seed chunks on that tile.
   function readyAt(lon,lat,range,t){
+    if(interior)return true;
     if(range>1600)return true;
     firstTile??=t;
     if(t-firstTile>12000)return true;
@@ -209,6 +213,7 @@ async function boot(){
   const keys=new Set(),pointers=new Map(),help=document.querySelector('dialog');
   const work=new C.Cartographic();
   function ground(lon,lat){
+    if(interior)return interior.floor(lon,lat);
     work.longitude=lon*rad;work.latitude=lat*rad;
     const h=heights.get(work);
     return Number.isFinite(h)?h+field.delta({lon,lat}):h;
@@ -305,6 +310,7 @@ async function boot(){
     C.Matrix4.multiplyByPoint(frame,eyeOffset,eyeWorld);
     C.Cartographic.fromCartesian(eyeWorld,C.Ellipsoid.WGS84,eyeGeo);
     const lon=eyeGeo.longitude/rad,lat=eyeGeo.latitude/rad;
+    if(interior)return interior.eye(lon,lat,z);
     const room=cavern(lon,lat,z);
     if(room)return {height:room.height,ceiling:room.ceiling,solid:false};
     const top=ground(lon,lat);
@@ -329,8 +335,8 @@ async function boot(){
     return state.walkZ+(Number.isFinite(h)&&Math.abs(h-q.y)<=.8?h-q.y:0);
   }
   function support(lon,lat,check=true,base=ground(lon,lat)){
-    let room=cavern(lon,lat);
-    if(check&&room&&Number.isFinite(room.ceiling)&&(state.body.lift>0||state.body.ledge)){
+    let room=interior?interior.support(lon,lat,check):cavern(lon,lat);
+    if(!interior&&check&&room&&Number.isFinite(room.ceiling)&&(state.body.lift>0||state.body.ledge)){
       const head=Math.max(state.body.ledge?.top??-Infinity,state.walkZ+state.body.lift+2.32);
       if(head>room.ceiling&&caves.locate(state,state.walkZ)?.cell.open)
         room=caves.locate({lon,lat},state.walkZ,.23,head);
@@ -1075,6 +1081,7 @@ async function boot(){
     }
     if(playing&&!state.deck&&!state.scout&&!boss.frozen&&!menu.open&&!help.open)scene.carrots?.step(state,dt);
     const moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);
+    interior?.tick(dt);
     if(state.boardFromLine){
       const entry=state.boardFromLine;delete state.boardFromLine;
       if(!state.deck)boardCity(null,entry);
@@ -1134,7 +1141,7 @@ async function boot(){
     const view=dome.start(t);
     const {lon,lat}=observer,heading=state.follow?.heading??observer.heading;
     const h=ground(lon,lat);
-    caves.tick(state,t,!first||Number.isFinite(h)&&readyAt(lon,lat,observer.range,t),dome.info.shared.beam);
+    if(!interior)caves.tick(state,t,!first||Number.isFinite(h)&&readyAt(lon,lat,observer.range,t),dome.info.shared.beam);
     if(state.scout)equipment.pet.camera();
     else if(state.free){
       const lake=lakes.contains(lon,lat);
@@ -1207,6 +1214,7 @@ async function boot(){
         if(ride)camera.lookAtTransform(supportFrame(C,centre,ride),orbit);
         else camera.lookAt(centre,orbit);
         if(shot.look)camera.lookUp(shot.look);
+        if(interior&&!state.tool?.aim)interior.compose(camera,dt,shot.range);
         viewPitch=shot.angle-shot.look;
       }else camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,target),
         new C.HeadingPitchRange(heading,-pitch,range));
@@ -1287,7 +1295,7 @@ async function boot(){
     const earth=state.deck?{...observer,range:earthRange}:observer;
     shore.tick(earth,h,t);
     if(Number.isFinite(h)){
-      const basin=caves.basin&&!state.deck&&!state.map&&(probe?.basin||caves.basin.near()&&
+      const basin=interior?interior.basin:caves.basin&&!state.deck&&!state.map&&(probe?.basin||caves.basin.near()&&
         (caves.locate(earth,state.walkZ)||caves.locate(sampleEye,geo.height)))?caves.basin:null;
       if(basin)water.tick({...earth,lake:true,basin},basin.level,t,probe?.basin?probe:null);
       else water.tick(earth,h,t,probe);
@@ -1322,7 +1330,7 @@ async function boot(){
     profile?.mark('terrain, ocean, water particles and atmosphere');
     const ready=!first||Number.isFinite(h)&&readyAt(lon,lat,range,t);
     if(state.deck)flora.suspendLighting();
-    if(ready&&!state.deck){
+    if(ready&&!state.deck&&!interior){
       scree.tick(observer,floor,t,state,dt);
       if(range<130)for(const rock of scree.bodies){
         if(rock.z<1||lakeHere)scene.waterContact.move(rock,rock,(lakeHere?floor:0)-rock.z,rock.r);
@@ -1333,8 +1341,8 @@ async function boot(){
     scene.wingWind.begin(boss.frozen?0:dt);
     if(!ready||state.deck){field.dens.clear();fauna.hideNests()}
     if(rider)fauna.deckTick(localObserver(rider),rider.y+state.body.lift+.025,rider.wildlife,t,view.utc,dome.info.shared.beam,rider.frame);
-    const animalsReady=ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
-    if(ready)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk);
+    const animalsReady=!!interior||ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
+    if(ready&&!interior)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],fighting&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // Keep the player's floor if the scout or DEV camera evicts the local tile.
@@ -1347,7 +1355,7 @@ async function boot(){
     wounds.tick(dt,observer,fighting&&!first);
     shadows(state,standing,hasModel?character.caster:null,dome.info,t);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,!!state.scout||hasModel);
-    if(ready&&!state.deck&&!boss.frozen&&dt>0){
+    if(!interior&&ready&&!state.deck&&!boss.frozen&&dt>0){
       const close=range<130&&!state.map;
       const paths=pathsFor(observer,state,close&&hasModel?character.debug:null,close?fauna.visible:[],
         close?scree.loose:[],close?flora.logs:[],dt,close?equipment.pet.contactPoints:[],close?equipment.arrows:[]);
@@ -1428,6 +1436,13 @@ async function boot(){
         zone:state.deck?'Leviathan':'Earth',arrows:equipment.arrows.length,
         grassSubmitted:grass.info.submitted,floraSubmitted:flora.info.submitted,
         waterParticles:boss.hydraulics?.surfaceParticles??0};
+    });
+  }
+  if(query.has('interior')){
+    const {exhibit}=await import('./leviatham/abyss/explore.js');
+    interior=exhibit(C,scene,state,query,config=>{
+      stopControls();rig={};followRig={};state.body=locomotion();
+      Object.assign(state,config);goal=Math.log(config.range);
     });
   }
   widget.useDefaultRenderLoop=true;

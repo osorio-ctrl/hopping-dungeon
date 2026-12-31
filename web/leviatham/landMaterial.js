@@ -1,3 +1,4 @@
+import {spillVertex,spillFragment} from './spill.js';
 import {scale as townScale} from './londonDeck.js';
 import {reach} from './hills.js';
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
@@ -51,7 +52,7 @@ export function landVertex(globe){
      }
      p=base.xyz+base.w*p;
    }else if(kind==5){
-     p.z+=spray.y*(1.3*sin(p.x*1.78-clock*3.)+.6*sin(p.y*.2+clock*4.));
+     ${spillVertex}
    }
    if(kind==9&&spray.w<0.){
      if(spray.y>1.5&&spray.y<4.5)p.x+=.12*spray.x*spray.x*sin(clock*1.42+base.x*.7+base.z*.5);
@@ -247,10 +248,7 @@ export function landFragment(globe){
      col=coastTint(vec3(.52,.67,.6),path,.22*bank,.32*glint,.035+.29*f,0.);
      col*=vec3(.84,.89,.92);
    }else if(kind==5){
-     vec2 uv=vec2(detail.x*1.3,detail.y*1.5-clock*.64);
-     float flow=texture(waterTile,uv).r+.34*texture(waterTile,uv*2.8).r;
-     if(detail.y>.8&&flow<(detail.y-.8)*1.4)discard;
-     col=coastTint(col,2.45,.24*flow,.18*flow,.14,flow);
+     ${spillFragment}
    }else if(kind==33){
      vec3 face=cross(dFdx(chart),dFdy(chart));
      vec3 N=face*inversesqrt(max(1e-17,dot(face,face)));

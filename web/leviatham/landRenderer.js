@@ -13,7 +13,7 @@ import {hydraulics} from './hydraulics.js';
 import {foliageStencil} from '../mage/visibility.js';
 import {harvest} from './harvest.js';
 import {leafPixels} from '../flora/leaves.js';
-import {waves} from './waves.js';
+import {spillTexture} from './spill.js';
 import {attributes,landVertex,landFragment} from './landMaterial.js';
 import {withinPatch} from './landscape.js';
 
@@ -175,15 +175,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  const sheet=new C.Texture({context,source:{arrayBufferView:leafPixels(),width:1024,height:1024},
    flipY:true,sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
  sheet.generateMipmap();
- // Cesium's unsigned-byte texture path uses an unsized internal format.
- // Expand the 64x64 height tile to portable RGBA instead of unsized RED.
- const samples=atob(waves),rgba=new Uint8Array(samples.length*4);
- for(let i=0;i<samples.length;i++)rgba[4*i]=samples.charCodeAt(i);
- const tile=new C.Texture({context,flipY:false,
-   source:{arrayBufferView:rgba,width:64,height:64},
-   sampler:new C.Sampler({wrapS:C.TextureWrap.REPEAT,wrapT:C.TextureWrap.REPEAT,
-     minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
- tile.generateMipmap();
+ const tile=spillTexture(C,context);
  const roomEye=new C.Cartesian3(-20000,0,0);
  const meadow=meadows(dorsal(model)),center=new C.Cartesian2(-20000,0);
  const chart=dorsal(model);
