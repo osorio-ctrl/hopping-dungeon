@@ -3,7 +3,7 @@ import {courseVector} from './footing.js';
 import {evade,guarded} from '../fauna/attacks.js';
 import {add,unit,forward} from '../mage/weapons.js';
 import {boardSummon,boardStep} from './boardBattle.js';
-import {turnSpeed,turnLimit,indirect} from './tactics.js';
+import {turnSpeed,turnLimit,indirect,canRain} from './tactics.js';
 import {escort} from './escort.js';
 import {aperture,apertureX} from './jaw.js';
 
@@ -61,6 +61,7 @@ export function steer(a,p,player,dt){
  a.time+=dt;a.age=a.time-a.wind;
  const {id,time:t,age:u,duration:d}=a;
  const prep=sat(t/a.wind),fade=1-smooth((u-d)/2.1);
+ if(!a.preview&&id==='meteors'&&!canRain(player,a.arena.zone==='hull'))return false;
  if(!a.preview&&player?.deck){
    if(!indirect.includes(id))return false;
    a.sheltered=true;
@@ -289,6 +290,7 @@ function strike(e,q,kind,power,preview,env){
 export function resolve(a,p,s,player,dt=.016,env={}){
  const {id,age:u,arena:e,preview}=a,live=preview?null:player;
  if(live?.deck&&!indirect.includes(id))return;
+ if(live&&id==='meteors'&&!canRain(live,e.zone==='hull'))return;
  a.cast??={aboard:!!live?.deck};
  const head=bone(p,s,0);
  const opening=a.opening=aperture(p,s,a.jaw);
@@ -501,7 +503,11 @@ export function advance(e,player,dt,env={}){
  let vortex=null;
  const additions=[];
  const keep=[];
+ const protectedFromRain=!canRain(player,e.zone==='hull');
+ if(protectedFromRain&&player?.danger?.move==='Lluvia del firmamento')player.danger=null;
  for(const b of e.entities.slice()){
+   // Cancel delayed waves too. Surfacing cannot revive a previous volley.
+   if(!b.preview&&b.kind==='rock'&&protectedFromRain)continue;
    b.age+=dt;
    if(b.age<0){keep.push(b);continue}
    const h=min(dt,b.age),live=!b.preview&&player&&!player.dead&&!player.deck?player:null;

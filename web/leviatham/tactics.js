@@ -5,6 +5,14 @@ const rad=Math.PI/180;
 export const turnLimit=24*rad,turnSpeed=11*rad;
 export const indirect=['dragons','meteors','legion'];
 
+// The rider coordinate system includes both sky and enclosed water.
+export function belowHull(q){
+ return !!(q?.inside||q?.inlet&&(q.submerged||q.dive>0));
+}
+export function canRain(player,safe){
+ return player?.deck?!belowHull(player.deck):!safe;
+}
+
 // The passenger frame also covers the lake, flanks and nearby escort flight.
 // Check the actual hull for a swimmer crossed by the whale before boarding.
 export function sheltered(player,approach){
@@ -15,7 +23,7 @@ export function sheltered(player,approach){
 }
 
 export function chooseAttack(e,p,player,safe,random=Math.random){
- const candidates=[...indirect];
+ const candidates=indirect.filter(id=>id!=='meteors'||canRain(player,safe));
  if(!safe){
    const [x,y]=offset(p,player),z=player.walkZ+(player.body?.lift||0)-p.z;
    const dist=Math.hypot(x,y,z),yaw=Math.atan2(x,y)-(e.run?.heading??p.heading);

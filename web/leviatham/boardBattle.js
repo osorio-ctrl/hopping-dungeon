@@ -1,3 +1,4 @@
+import {belowHull} from './tactics.js';
 import {escort} from './escort.js';
 import {add,sub,mul,unit} from './geometry.js';
 
@@ -15,6 +16,7 @@ export function boardSummon(a,player,env){
  const q=player.deck,flight=q.escort;
  // Project only the current cruise at cast time. Turning, braking or
  // climbing after the rings appear must still evade the whole salvo.
+ if(id==='meteors'&&belowHull(q))return;
  const speed=flight?max(-14,min(35,flight.speed||0)):0;
  const ahead=t=>flight?arc(anchor,flight.heading,speed*t,0):anchor;
  const pack=id==='legion'?escort(false):null;
@@ -24,10 +26,7 @@ export function boardSummon(a,player,env){
    const b={aboard:true,flight:!!flight,cast,age:-i*(pack?1.65:1.4),seed:theta,at:a.mouth};
    if(id==='meteors'){
      const mark=arc(ahead(3.4-b.age),theta,i?(flight?22:7)+random()*10:0,0);
-     const room=q.inside&&env.deckChart?.interior(mark[0],-mark[1]);
-     if(room&&(!Number.isFinite(room.height)||room.ceiling<mark[2]+3||room.height>mark[2]))continue;
-     const height=room?min(23,room.ceiling-mark[2]-1):flight?98:38;
-     // Form beneath the ceiling when submerged. Never hit the planet below.
+     const height=flight?98:38;
      Object.assign(b,{kind:'rock',goal:mark,radius:flight?3.2:1.12,fall:3.4,life:3.4,
        origin:arc(mark,theta,min(6,height*.22),height)});
    }else{
@@ -58,6 +57,7 @@ export function boardStep(b,player,h,env,warn,hit){
  if(!project||b.age>=b.life&&b.kind!=='rock')return false;
  if(b.kind==='blast'){b.at=project(b.pos);return true}
  if(b.kind==='rock'){
+   if(belowHull(player.deck))return false;
    const t=min(1,b.age/b.fall),at=project(b.goal);
    b.at=project(add(b.origin,sub(b.goal,b.origin),t*t));b.mark=at;
    b.up=env.deckUp;

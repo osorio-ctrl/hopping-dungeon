@@ -13,7 +13,7 @@ test('Legal attacks rotate without repeating, even with constant randomness',()=
  for(const [player,safe] of [[front,false],[behind,false],[front,true]]){
    const e=encounter(),moves=Array.from({length:24},()=>chooseAttack(e,p,player,safe,()=>0));
    for(let i=1;i<moves.length;i++)assert.notEqual(moves[i-1],moves[i]);
-   if(safe)assert.deepEqual(new Set(moves),new Set(indirect));
+   if(safe)assert.deepEqual(new Set(moves),new Set(['legion','dragons']));
    else{
      assert.ok(new Set(moves).size>=5);
      for(const id of ['beam','ram','cry'])assert.equal(moves.includes(id),player===front);
@@ -85,6 +85,11 @@ for(const inside of [false,true])for(const id of indirect)test(id+' on moving '+
        }
      }
    }
+   if(id==='meteors'&&inside){
+     assert.ok(!seen&&!notice&&!hits&&!active);
+     assert.equal(e.entities.length,0);
+     continue;
+   }
    assert.ok(seen&&notice>1);
    if(id!=='legion')assert.ok(renders);
    assert.equal(hits,dodge?0:1);
@@ -105,4 +110,32 @@ test('A held beam damages once and a timed dodge avoids the whole pulse',()=>{
    }
    assert.equal(hits,roll?0:1);
  }
+});
+
+import {boardSummon} from '../web/leviatham/boardBattle.js';
+test('Diving during a salvo removes falling and queued rocks, including their warning',()=>{
+ const deck={x:7310,z:-339,y:948},player={...front,deck,body:{},danger:null},e=encounter();
+ const env={onDeck:v=>geo(p,v),hurt:()=>assert.fail('stale impact')};
+ changeArena(e,null,'aboard');
+ const rotation=()=>new Set(Array.from({length:15},()=>chooseAttack(e,p,player,true,()=>.31)));
+ assert.ok(rotation().has('meteors'));
+ const a=start('meteors',p,player,false,e,()=>.31);
+ boardSummon(a,player,env);
+ advance(e,player,.1,env);
+ assert.equal(e.entities.length,5);
+ assert.equal(player.danger.move,'Lluvia del firmamento');
+ assert.ok(e.entities.some(b=>b.age<0));
+ deck.inlet=true;deck.dive=1;
+ assert.equal(steer(a,{...p},player,.01),false);
+ advance(e,player,.01,env);
+ assert.equal(e.entities.length,0);
+ assert.equal(player.danger,null);
+ deck.inside=true;deck.inlet=false;
+ assert.deepEqual(rotation(),new Set(['legion','dragons']));
+ boardSummon(a,player,env);
+ assert.equal(e.entities.length,0);
+ deck.inside=false;deck.dive=0;
+ for(let i=0;i<120;i++)advance(e,player,.1,env);
+ assert.equal(e.entities.length,0);
+ assert.ok(rotation().has('meteors'));
 });

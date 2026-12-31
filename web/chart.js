@@ -1,3 +1,4 @@
+import {whaleAtlas} from './leviatham/atlas.js';
 import {gameStore} from './saves.js';
 import {sampleBase} from './terrain/local.js';
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -39,12 +40,26 @@ function stamp(ctx,kind,x,y,size,tame){
    for(const [i,j,n] of [[0,0,2],[3,0,2],[0,1,5],[1,2,3],[2,3,1]])ctx.fillRect(x+(6+i)*size,y+(j-2)*size,n*size,size);
  }
 }
-export function installChart({state,data,lakes,residentHeight,markers,expand,close}){
+export function installChart({state,boss,data,lakes,residentHeight,markers,expand,close}){
  const root=document.createElement('section');root.id='atlas';root.setAttribute('aria-label','Mapa del mundo');
  root.innerHTML='<div class="a-frame"><canvas role="button" tabindex="0" aria-label="Ampliar mapa"></canvas><div class="a-compass">N</div><div class="a-ruler"></div></div><div class="a-status" role="status"></div>';
  document.body.append(root);
  const find=sel=>root.querySelector(sel),canvas=find('canvas'),ctx=canvas.getContext('2d');
  const status=find('.a-status'),ruler=find('.a-ruler');
+ const whale=whaleAtlas();
+ const exit=document.createElement('button');
+ exit.type='button';exit.className='a-exit';exit.textContent='×';exit.setAttribute('aria-label','Cerrar mapa');
+ exit.onclick=close;root.append(exit);
+ let aboard=false;
+ function syncLayer(){
+   const local=!!state.deck;
+   if(local!==aboard){
+     aboard=local;root.classList.toggle('whale',local);task=null;drawn=[];ptr.clear();
+     status.textContent='';notice=0;
+     root.setAttribute('aria-label',local?'Mapa del Leviathan':'Mapa del mundo');
+     if(!local){center=pos();follow=true;base=null}
+   }
+ }
  const key='hd.chart.pins.1';
  let pins=[],external=[],target;
  const identity=a=>a.kind==='pin'?a.ref:a.id??a.kind+'/'+a.name;
@@ -77,7 +92,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  // Rebuild just the terrain layer, in short slices. Movement and pins redraw
  // independently and never cause a DEM request or a Cesium pick.
  function schedule(){
-   if(task||!w||!h||!root.offsetWidth)return;
+   if(state.deck||task||!w||!h||!root.offsetWidth)return;
    if(!open&&residentHeight&&lakes){
      const offset=base&&view().pixel(base.loc);
      if(!base||span>base.s||Math.abs(offset[0]-w/2)>w*.31||Math.abs(offset[1]-h/2)>h*.31)render(true);
@@ -147,6 +162,12 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  }
  function paint(){
    if(!w||!root.offsetWidth)return;
+   syncLayer();
+   if(aboard){
+     const msg=whale.draw(ctx,w,h,state.deck,boss?.streets?.chart,open);
+     if(status.textContent!==msg)status.textContent=msg;
+     return;
+   }
    const pr=view(),now=performance.now();
    ctx.fillStyle='#283f47';ctx.fillRect(0,0,w,h);
    if(base){
@@ -191,6 +212,8 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  }
  function tick(){
    if(!document.hidden&&root.offsetWidth&&w&&getComputedStyle(root).visibility==='visible'){
+     syncLayer();
+     if(aboard){paint();return}
      if(follow)center=pos();
      const [x,y]=base?view().pixel(base.loc):[0,0];
      if(!open&&task&&base&&(Math.abs(x-w/2)>w*.33||Math.abs(y-h/2)>h*.33))task=null;
@@ -199,6 +222,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    }
  }
  function zoom(f,x=w/2,y=h/2){
+   if(state.deck){whale.magnify(f,x,y,open,w,h);paint();return}
    const a=view().point(x,y);span=clamp(span*f,.00045,360);
    if(open&&!follow){
      const b=view().point(x,y);
@@ -220,6 +244,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  }
  canvas.oncontextmenu=e=>{
    e.preventDefault();
+   if(state.deck)return;
    const pin=hit(...xy(e),true);
    if(!pin)return;
    if(target?.key===pin.ref)target=null;
@@ -238,7 +263,9 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
      const c=[...ptr.values()].find(q=>q!==b);
      zoom(Math.max(5,Math.hypot(a[0]-c[0],a[1]-c[1]))/Math.max(5,Math.hypot(b[0]-c[0],b[1]-c[1])),(b[0]+c[0])/2,(b[1]+c[1])/2);
    }else if(open&&(dragged||Math.hypot(b[0]-down[0],b[1]-down[1])>5)){
-     dragged=true;follow=false;
+     dragged=true;
+     if(state.deck){whale.pan(b[0]-a[0],b[1]-a[1]);paint();return}
+     follow=false;
      const pr=view();center={lon:wrap(center.lon+(a[0]-b[0])*pr.dx),lat:clamp(center.lat+(b[1]-a[1])*pr.dy,-89.99,89.99)};
      invalidate();
    }
@@ -247,6 +274,11 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  canvas.onpointerup=e=>{
    if(!ptr.delete(e.pointerId)||dragged)return;
    const [x,y]=xy(e),p=view().point(x,y);
+   if(state.deck){
+     if(!open)expand();
+     else{whale.choose(x,y);paint()}
+     return;
+   }
    const mark=hit(x,y);
    if(mark){
      const key=identity(mark);
@@ -269,7 +301,8 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    const old=root.getBoundingClientRect();
    open=next;root.classList.toggle('large',open);
    center=pos();follow=true;span=miniScale;notice=0;ptr.clear();
-   canvas.setAttribute('aria-label',open?'Mapa del mundo. Toca para colocar un pin':'Ampliar mapa');
+   whale.reset();
+   canvas.setAttribute('aria-label',open?(state.deck?'Mapa del Leviathan. Selecciona un destino':'Mapa del mundo. Toca para colocar un pin'):'Ampliar mapa');
    const box=root.getBoundingClientRect();
    if(old.width&&box.width&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
      root.animate([{transform:'translate('+(old.left-box.left)+'px,'+(old.top-box.top)+'px) scale('+(old.width/box.width)+','+(old.height/box.height)+')'},{transform:'none'}],{duration:330,easing:'cubic-bezier(.19,.78,.25,1)'});
