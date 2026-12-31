@@ -610,3 +610,15 @@ test('hull illumination goes through water absorption, the surface and bubbles',
  assert.match(divePass,/dot\(ray,waterUp\)/);
  for(const kind of [5,30,32])assert.equal(translucentWater({mesh:{points:{6:kind}}}),true);
 });
+
+test('deep hull resolves the far ribs but still extinguishes distant scenery',()=>{
+ // Sample the actual coefficients used by the underwater shader.
+ const [,start,end]=divePass.match(/cavity=aboard\?smoothstep\(([\d.]+),([\d.]+),diveDepth\):0\./).map(Number);
+ assert.ok(start>=35&&end>start&&end<607);
+ const [,slope,k,radius]=divePass.match(/cavityPath=distanceEye\*\(([\d.]+)\+([\d.]+)\/\(([\d.]+)\+distanceEye/).map(Number);
+ const path=d=>d*(slope+k/(radius+d));
+ assert.match(divePass,/mix\(distanceEye\*scale,cavityPath,cavity\)/);
+ assert.ok(path(2)>1.7&&path(2)<=2);
+ assert.ok(path(1000)<93 && path(3000)>160);
+ assert.match(divePass,/distanceEye\*incidence-diveDepth/);
+});

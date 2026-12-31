@@ -62,12 +62,21 @@ export const divePass=`  if(diveDepth>.001){
     float z=texture(depthTexture,uv).r;
     vec4 q=czm_windowToEyeCoordinates(uv*czm_viewport.zw,z);
     float distanceEye=z>=.9999999||z<=0.?1.e6:length(q.xyz/q.w);
-    float metres=min(400.,distanceEye*mix(1.,.00125,aboard?0.:deepView)*mix(1.,mix(.04,.42,interior),combatWater));
+    // Ribs and organs are hundreds of metres apart. Expand the optical
+    // range only below the inlet, independently of the combat camera.
+    // Keep real eye distance for the surface, bubble and near-light tests.
+    float cavity=aboard?smoothstep(40.,180.,diveDepth):0.;
+    float scale=mix(1.,.00125,aboard?0.:deepView)*mix(1.,mix(.04,.42,interior),combatWater);
+    // Preserve close-up colour absorption around the diver and reefs.
+    // Past the first few metres, taper to 1 optical metre per 20 real ones.
+    float cavityPath=distanceEye*(.05+19./(20.+distanceEye));
+    float metres=min(400.,mix(distanceEye*scale,cavityPath,cavity));
     float incidence=dot(ray,waterUp);
     float daylight=.43+.57*smoothstep(-.16,.3,sun);
     float energy=daylight*(.08+.92*exp(-diveDepth*.014))+.16*deepView+.25*combatWater;
     vec3 fog=blueScatter(diveDepth,incidence,daylight)*(1.-.76*caveAmbient);
     fog=mix(fog,vec3(.026,.21,.30)*(.85+.25*incidence),interior);
+    fog+=cavity*vec3(.012,.095,.13)*(.85+.45*incidence);
     vec3 transmission=exp(-metres*vec3(.029,.020,.015)*mix(1.,.44,interior));
     // The enclosed lake has a longer sightline than open water. Both
     // converge to fog before a distant scene can leak through.
@@ -78,11 +87,14 @@ export const divePass=`  if(diveDepth>.001){
       transmission*=1.-smoothstep(-.12,.08,distanceEye*incidence-diveDepth);
     float deep=smoothstep(32.,98.,diveDepth);
     float beam=1.-smoothstep(.19,.72,length(uv-vec2(.5,.47)));
-    float nearLight=(.14+.21*deep+.24*beam)*(1.-smoothstep(5.,38.,metres));
+    float nearLight=(.14+.21*deep+.24*beam)*(1.-smoothstep(5.,38.,mix(metres,distanceEye,cavity)));
     vec3 c=raw*vec3(.91,1.,1.)*(.24+.76*energy+.6*nearLight)*transmission+fog*(1.-transmission);
     // Close-range illumination is independent of time of day inside
     // the whale. Attenuate it in the same water as the ordinary light.
     c+=interior*transmission*(raw*vec3(.38,.43,.42)+vec3(.018,.051,.064));
+    // Diffuse light on distant anatomy, without blowing out the swimmer.
+    c+=cavity*smoothstep(6.,75.,distanceEye)*transmission*sqrt(max(raw,vec3(0.)))
+       *vec3(.32,.33,.31)*max(vec3(0.),1.-c);
     // Lift shadow detail around the swimmer without whitening open water.
     c+=nearLight*transmission*(vec3(.18,.30,.43)*sqrt(max(raw,vec3(0.))))*max(vec3(0.),1.-c);
     vec3 direction=normalize(ray+.012*vec3(bend,0.));
