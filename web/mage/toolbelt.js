@@ -199,9 +199,10 @@ export function toolbelt(host=document.body,onReturn=null){
    return 1-slow*.57;
  }
  function doubleTap(){
-   const was=tool.block;
-   if(!tool.shield)select(3);
-   cancel();tool.block=!was;
+   // Toggle the actual equipment, not only the guard animation.
+   const equip=!tool.shield;
+   cancel();select(3);
+   tool.block=equip;
    reveal();
  }
  function guard(e){

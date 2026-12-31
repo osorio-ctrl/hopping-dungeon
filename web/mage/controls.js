@@ -32,12 +32,13 @@ export function controls(begin,doubleTap,urgent){
    gesture.name=name;sink.lastElementChild.textContent=label;
  }
  sink.onpointermove=selectMove;
- let id,start,previous=-Infinity,fast=false,leap=false,roll=false,x=0,y=0,dive=false,rise=false;
+ let id,start,previous=-Infinity,tapStart,fast=false,leap=false,roll=false,x=0,y=0,dive=false,rise=false;
  function release(){
    id=undefined;x=y=0;fast=false;knob.style.transform='';stick.classList.remove('fast');
  }
  function steer(e){
    if(e.pointerId!==id)return;
+   if(tapStart&&Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)>12){tapStart=null;previous=-Infinity}
    const box=stick.getBoundingClientRect(),r=box.width*.335;
    const dx=e.clientX-box.left-box.width/2,dy=e.clientY-box.top-box.height/2;
    const a=steering(dx,dy,r,e.timeStamp-start,fast);
@@ -48,11 +49,18 @@ export function controls(begin,doubleTap,urgent){
  stick.onpointerdown=e=>{
    if(id!==undefined||e.button!==0)return;
    e.preventDefault();begin();id=e.pointerId;start=e.timeStamp;
-   if(start-previous<315){doubleTap();previous=-Infinity}else previous=start;
+   tapStart={x:e.clientX,y:e.clientY};
    stick.setPointerCapture(id);steer(e);
  };
  stick.onpointermove=steer;
- stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===id)release()};
+ stick.onpointerup=e=>{
+   if(e.pointerId!==id)return;
+   if(tapStart&&e.timeStamp-start<=250&&Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<=12){
+     if(start-previous<315){doubleTap();previous=-Infinity}else previous=e.timeStamp;
+   }else previous=-Infinity;
+   tapStart=null;release();
+ };
+ stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===id){tapStart=null;previous=-Infinity;release()}};
  function request(key){
    begin();
    if(hanging){if(key==='dodge')roll=true;return}
@@ -83,7 +91,7 @@ export function controls(begin,doubleTap,urgent){
    if(b===jump)b.onclick=e=>{if(!e.detail)request('jump')};
  }
  function reset(){
-   release();gesture=trick=null;dive=rise=leap=roll=false;previous=-Infinity;
+   release();tapStart=null;gesture=trick=null;dive=rise=leap=roll=false;previous=-Infinity;
  }
  function display(on,body,flying=false,guard=false,moving=false,walking=false,rabbit=false,isMoth=false,landing=false){
    moth=isMoth;
@@ -106,6 +114,7 @@ export function controls(begin,doubleTap,urgent){
    if(jump.lastElementChild.textContent!==label)jump.lastElementChild.textContent=label;
    const upTitle=moth?label+' (Espacio)':rabbit?'Saltar (Espacio)':flying&&!walking?'Subir (E)':label;
    if(jump.title!==upTitle)jump.title=upTitle;
+   jump.ariaLabel=label;
    jump.disabled=!water&&!flying&&body.roll>0;
  }
  function read(){

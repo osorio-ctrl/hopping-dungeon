@@ -9,7 +9,10 @@ export function mountedBow(tool,canvas,focus,release){
    host.append(b);return b;
  };
  const draw=button('Arco','M5 5q21 0 22 22L7 25zM4 28L26 6m-7 0h7v7');
- const lock=button('Fijar','M4 12V4h8m8 0h8v8M4 20v8h8m8 0h8v-8M10 16h12M16 10v12');
+ const lock=button('Foco','M4 12V4h8m8 0h8v8M4 20v8h8m8 0h8v-8M10 16h12M16 10v12');
+ lock.id='focusButton';lock.title='Fijar o liberar objetivo (Ctrl)';
+ lock.innerHTML='<svg viewBox="0 0 32 32"><path d="M4 12V4h8m8 0h8v8M4 20v8h8m8 0h8v-8M10 16h12M16 10v12"/></svg>';
+ draw.classList?.add('saddle-draw');
  lock.onclick=focus;
  let drag;
  function aim(e){
@@ -39,13 +42,14 @@ export function mountedBow(tool,canvas,focus,release){
    if(tool.pointer===e.pointerId){tool.pointer=null;tool.down=false;tool.pull=tool.held=0}
  };
  draw.oncontextmenu=e=>e.preventDefault();
- return (visible,direct=false)=>{
-   lock.hidden=!visible;draw.hidden=!visible||direct;
-   if(!visible){
+ return (visible,direct=false,focusVisible=visible)=>{
+   lock.hidden=!focusVisible;draw.hidden=!visible||direct;
+   lock.setAttribute('aria-pressed',String(!!tool.focused));
+   lock.ariaLabel=tool.focused?'Liberar objetivo':'Fijar objetivo';
+   if(draw.hidden){
      if(drag)draw.onpointercancel({pointerId:drag.id});
      return;
    }
-   lock.setAttribute('aria-pressed',String(!!tool.focused));
    draw.style.setProperty('--draw',(tool.down?tool.pull:0)*360+'deg');
  };
 }

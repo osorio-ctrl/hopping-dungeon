@@ -258,7 +258,11 @@ body :is(#moves,#flightLift) button:is(:active,.held,[aria-pressed=true],#jump){
 #moves button.saddle{right:4px;bottom:76px;width:60px;height:60px;display:grid;justify-items:center;
  color:var(--belt-gold);background:radial-gradient(circle,#0e192cce 64%,transparent 65%),
  conic-gradient(#ffe4a8 var(--draw,0deg),#fff2 0);touch-action:none;user-select:none}
-#moves button.saddle:last-child{right:80px}
+#moves button.saddle-draw{right:80px}
+#moves #focusButton{right:4px;bottom:76px}
+#moves #jump span{display:none}
+#moves #jump svg,#moves #focusButton svg{width:32px;height:32px}
+#moves #focusButton[aria-pressed=true]{color:#99fff2;border-color:#99fff2}
 #moves button.saddle[hidden]{display:none}
 #moves button.saddle[aria-pressed=true]{box-shadow:0 0 0 2px #ffdf96}
 .hd-assist.locked[data-range]{transform:translate(-50%,-50%)}
@@ -269,4 +273,3 @@ body :is(#moves,#flightLift) button:is(:active,.held,[aria-pressed=true],#jump){
  .hd-icons.side.hd-quiver.saddle{width:52px;height:144px;top:38%}
  .hd-quiver.saddle span{display:none}
 }
-body>.hd-belt.scout.rider:not([hidden]){opacity:1;pointer-events:auto}

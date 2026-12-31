@@ -175,7 +175,7 @@ export function mage(C,scene,query,widget,inLake){
     }
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;
-    const direct=!!(seated&&state.scout?.giant&&!state.scout.giant.rabbit&&tool?.mothAim);
+    const direct=!!(seated&&state.scout?.giant&&tool?.riderAim);
     const target=direct?cameraBearing(C,scene,frame,heading):tool?.focused?tool.aimBearing:seated&&tool?.id==='bow'?(state.scout?.viewHeading??heading):state.steering??travel??bearing;
     const aim=Number.isFinite(target)?target:heading;
     if(detached)bearing??=aim;
@@ -194,7 +194,7 @@ export function mage(C,scene,query,widget,inLake){
       }
       if(tool.id==='bow'&&!tool.block){
         const pixel=cursorPixel(scene.canvas,direct?null:tool.cursor);
-        const point=direct?bowTarget(C,scene,frame,pixel,tool.cursorDepth,aim,tool.longShot,80*mothSize(state.scout.giant)):
+        const point=direct?bowTarget(C,scene,frame,pixel,tool.cursorDepth,aim,tool.longShot,(state.scout.giant.rabbit?45:80)*mothSize(state.scout.giant)):
           tool.fire?.target??bowTarget(C,scene,frame,pixel,tool.cursorDepth,bearing,tool.longShot);
         tool.bowTarget=point;
         const grip=debug?.joints?.[26]||[0,0,1.7];
@@ -226,7 +226,7 @@ export function mage(C,scene,query,widget,inLake){
     debug.face=cuts.express(dt,{action,tool,look:debug.eyes,health:state.hp,companion:state.companion,
       danger:state.danger,wound:state.wound?.version,parry:state.parry});
     debug.height=height;
-    if(direct)debug.mothFrame=C.Matrix4.clone(frame);
+    if(direct)debug.riderFrame=C.Matrix4.clone(frame);
     debug.swimming=action==='Swim'||!!state.body.swimming;
     return true;
   }

@@ -74,3 +74,53 @@ test('lock-on frames the complete moth in portrait and landscape instead of zoom
    assert.equal(mothLockRange(k,10000,fovy,aspect),10000);
  }
 });
+
+import {toolbelt} from '../web/mage/toolbelt.js';
+import {scoutTouchOrbit,applyScoutTracking,orbitScout} from '../web/mage/giyerno.js';
+test('two deliberate pairs of joystick taps equip then actually remove the shield',t=>{
+ function node(){
+   const n=element();n.setAttribute=(key,value)=>{n[key]=value};
+   n.querySelector=selector=>{
+     const key=selector.match(/data-tool=([^\]]+)/)?.[1];
+     const find=o=>o.dataset?.tool===key?o:o.children.map(find).find(Boolean);
+     return find(n);
+   };
+   return n;
+ }
+ const ids={moves:node(),mageStick:{...node(),firstElementChild:node()},movement:node(),
+   jump:{...node(),lastElementChild:node()},sink:{...node(),lastElementChild:node()}};
+ const original=globalThis.document,body=node();
+ globalThis.document={body,head:node(),createElement:node,getElementById:id=>ids[id]};
+ t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document});
+ const belt=toolbelt(),pad=controls(()=>{},belt.doubleTap,()=>false),stick=ids.mageStick;
+ const e=(id,x,y,timeStamp)=>({pointerId:id,clientX:x,clientY:y,timeStamp,button:0,preventDefault(){}});
+ function tap(id,time){stick.onpointerdown(e(id,50,50,time));stick.onpointerup(e(id,50,50,time+50))}
+ tap(1,0);tap(2,130);
+ assert.ok(belt.tool.shield&&belt.tool.block);
+ tap(3,700);tap(4,850);
+ assert.equal(belt.tool.shield,false);assert.equal(belt.tool.block,false);
+ assert.equal(belt.bar.querySelector('[data-tool=shield]')['aria-pressed'],'false');
+ tap(5,1400);stick.onpointerdown(e(6,50,50,1500));stick.onpointermove(e(6,85,50,1520));stick.onpointerup(e(6,85,50,1580));
+ assert.equal(belt.tool.shield,false);
+ pad.reset();
+});
+test('lock cannot override a two-finger manual orbit on either mounted animal',()=>{
+ for(const rabbit of [false,true]){
+   const a={giant:{rabbit},walking:rabbit,heading:0,groundYaw:0,groundPitch:0,orbitYaw:0,orbitPitch:0};
+   const track={yaw:2,pitch:.4};
+   scoutTouchOrbit(a,true,0);orbitScout(a,100,-80);
+   assert.equal(applyScoutTracking(a,track,5000),false);
+   assert.ok(Math.abs(track.yaw-.5)<1e-8&&Math.abs(track.pitch+.22)<1e-8);
+   orbitScout(a,50,20);assert.equal(applyScoutTracking(a,track,7000),false);
+   assert.ok(Math.abs(track.yaw-.75)<1e-8);
+   scoutTouchOrbit(a,false,7000);assert.equal(applyScoutTracking(a,track,8300),false);
+   track.yaw=1.5;track.pitch=.5;assert.equal(applyScoutTracking(a,track,8500),true);
+   assert.equal(a[rabbit?'groundYaw':'orbitYaw'],1.5);
+ }
+});
+test('same fitted camera distance is freely pinch-scaled in focus for either mount',()=>{
+ for(const rabbit of [false,true]){
+   const k=2,wide=(rabbit?91:190)*k,fit=mothLockRange(k,wide,.9,.5,rabbit?45:80);
+   assert.ok(fit>=wide);assert.ok(fit*.5<fit&&fit*1.5>fit);
+ }
+});

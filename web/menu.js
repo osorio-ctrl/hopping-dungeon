@@ -27,7 +27,7 @@ export function gameMenu(pause){
   };
   toggle.onclick=toggleDev;
   $('resume').onclick=()=>show(false);
-  panel.onclick=e=>{if(e.target===panel)show(false)};
+
   const choices=$('bossChoices'),boss=$('bossView');
   boss.onclick=()=>{
     choices.hidden=!choices.hidden;
@@ -40,6 +40,6 @@ export function gameMenu(pause){
   return {
     get open(){return !panel.hidden},
     get dev(){return panel.dataset.page==='dev'&&!panel.hidden},
-    show,toggle:toggleDev
+    show,toggle:toggleDev,dismiss:()=>show(false)
   };
 }

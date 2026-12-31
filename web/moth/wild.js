@@ -124,7 +124,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
       const d=Math.hypot(distance(camera,a),eye.height-a.z);
       const range=mobile?9000:13500;
       const fade=ridden?1:clamp((range-d)/3100,0,1)*clamp((20500-(p.range??0))/4500,0,1);
-      if(fade>0)list.push({a,s,d,fade,piloted:player.scout?.giant===a&&(!a.rabbit||!(player.scout.seated&&player.tool?.id==='bow'&&(player.tool.down||player.tool.focused)))});
+      if(fade>0)list.push({a,s,d,fade,piloted:player.scout?.giant===a});
     }
     if(player.deck?.escort&&player.deck.frame)list.push(expedition(C,player.deck,player,dt));
     list.sort((a,b)=>a.d-b.d);

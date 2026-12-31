@@ -107,3 +107,31 @@ test('the second world finger cancels a charged shot and both releases',()=>{
  assert.ok(orbits.length&&dollies.length);
  assert.deepEqual(events,[['charge',1],['cancel',1]]);
 });
+
+test('PC and Android toolbar candidates fire only after a stationary release',()=>{
+ const tap=touchTap(8,500,true);
+ for(const type of ['touch','mouse']){
+   tap.down(pointer(1,100,100,0,type));
+   assert.ok(tap.up(pointer(1,101,103,50,type)));
+   tap.down(pointer(2,100,100,100,type));
+   assert.equal(tap.move(pointer(2,140,100,140,type)),false);
+   assert.equal(tap.up(pointer(2,100,100,170,type)),false);
+ }
+});
+test('document capture tracks world fingers across overlays and keeps one remaining finger in camera mode',()=>{
+ const listeners={},canvas={setPointerCapture(){}},root={addEventListener:(name,fn)=>listeners[name]=fn};
+ const orbits=[],ends=[],starts=[];
+ touchCamera(canvas,ids=>starts.push(ids),(x,y)=>orbits.push([x,y]),()=>{},()=>ends.push(true),root);
+ const event=(name,id,x,y,world=true)=>{
+   const e=pointer(id,x,y);e.composedPath=()=>world?[canvas,root]:[root];listeners[name](e);
+   return e.stopped;
+ };
+ assert.ok(!event('pointerdown',9,0,0,false)); // joystick/HUD
+ assert.ok(!event('pointerdown',1,100,100));
+ assert.ok(event('pointerdown',2,200,100));
+ assert.ok(event('pointermove',2,220,120,false));
+ assert.ok(event('pointerup',2,220,120,false));
+ assert.ok(event('pointermove',1,130,130,false)); // no accidental shot
+ assert.ok(event('pointerup',1,130,130,false));
+ assert.deepEqual(starts,[[1,2]]);assert.deepEqual(ends,[true]);assert.deepEqual(orbits,[[10,10],[30,30]]);
+});

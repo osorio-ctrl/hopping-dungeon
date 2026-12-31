@@ -316,9 +316,28 @@ export function scoutView(a,dt){
 // Fit the entire 144-unit wingspan, including the banked wing tips,
  // inside the smaller frustum axis. Only lock-on enforces the fit;
  // manual zoom stays available outside that mode.
-export function mothLockRange(k,range,fovy,aspect){
+export function mothLockRange(k,range,fovy,aspect,radius=80){
  const half=Math.min(fovy*.5,Math.atan(Math.tan(fovy*.5)*aspect));
- return Math.max(range,80*k/Math.sin(Math.max(.05,half)));
+ return Math.max(range,radius*k/Math.sin(Math.max(.05,half)));
+}
+// Manual touch orbit remains authoritative even when the lock temporarily
+// loses/reacquires its target. Preserve the final orientation for a smooth
+// resumption of automatic tracking after the fingers leave the screen.
+export function scoutTouchOrbit(a,on,now){
+ if(!a)return;
+ a.touchOrbit=on;
+ if(!on)a.touchOrbitUntil=now+1400;
+}
+export function applyScoutTracking(a,r,now){
+ const yaw=a.walking?'groundYaw':'orbitYaw',pitch=a.walking?'groundPitch':'orbitPitch';
+ if(a.touchOrbit||now<(a.touchOrbitUntil||0)){
+   r.manualYaw=r.yaw=a[yaw]??a.viewHeading??a.heading;
+   r.manualPitch=r.pitch=.18-(a[pitch]??a.viewPitch??0);
+   r.hold=.2;r.yawRate=r.pitchRate=0;
+   return false;
+ }
+ a[yaw]=r.yaw;a[pitch]=.18-r.pitch;
+ return true;
 }
 export function orbitScout(a,dx,dy){
  const yaw=a.walking?'groundYaw':'orbitYaw',pitch=a.walking?'groundPitch':'orbitPitch';
@@ -360,7 +379,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    }
    scene.wingWind?.emit(rig,m,tips,flow,3.2,walking?0:1-fold);
  }
- let phase='away',age=0,beat=0,anchor,screen,release;
+ let phase='away',age=0,beat=0,anchor,screen,headScreen,release;
  const update=mode=>{
    if(mode==='coming')scene.foley?.('flute');
    if(mode==='perched')scene.foley?.('pet');
@@ -382,7 +401,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    belt.bar.ariaLabel='Herramientas de '+name;
    main.title=main.ariaLabel=name;
    main.innerHTML=beltIcon('<path d="'+path+'"/>');
-   screen=null;belt.select(0);belt.show(true,innerWidth/2,innerHeight*.14);
+   screen=headScreen=null;belt.select(0);belt.show(true,innerWidth/2,innerHeight*.14);
  }
  function leave(){
    if(state.scout?.giant){
@@ -394,7 +413,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
        // rather than blending the old giant-scale eye through terrain.
        state.returnFromMount={heading:state.heading,height:state.walkZ};
      }
-     delete state.scout;screen=null;belt.bar.classList.remove('rider');belt.show(false);main.innerHTML=original;belt.bar.ariaLabel='Herramientas de Giyerno';
+     delete state.scout;screen=headScreen=null;belt.bar.classList.remove('rider');belt.show(false);main.innerHTML=original;belt.bar.ariaLabel='Herramientas de Giyerno';
      main.title=main.ariaLabel='Controlar a Giyerno';return;
    }
    if(state.scout)release={...state.scout};
@@ -412,6 +431,15 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    if(phase==='away'||phase==='released'){
      release=null;petRig=null;tool.perch=1;update('coming');
    }
+ }
+ function revealHead(e){
+   if(!state.scout?.giant||!headScreen||!e||e.button!==0)return false;
+   const {x,y,r}=headScreen;
+   if(hypot(e.clientX-x,e.clientY-y)>r||hypot(e.clientX-innerWidth*.5,e.clientY-innerHeight*.5)<18)return false;
+   belt.reveal();return true;
+ }
+ function tapTarget(e){
+   return e.button===0&&!!screen&&hypot(e.clientX-screen.x,e.clientY-screen.y)<=screen.r;
  }
  function clicked(e){
    if(e.button!==0)return false;
@@ -438,6 +466,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    const a=state.scout;
    if(!a)return;
    orbitScout(a,dx,dy);
+   if(a.giant)a.touchOrbitUntil=performance.now()+1400;
  }
  function zoom(delta){
    const a=state.scout;
@@ -457,12 +486,11 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
        rideMoth(a,dt,{...input,aim:tool.down},k,ground);
      }
      if(!b.rabbit)followMothSeat(state,a.seatHeight??8*k);
-     const framing=b.rabbit&&(tool.focused||tool.down);
-     a.aimHold=framing?1.35:max(0,(a.aimHold||0)-dt);
-     if(b.rabbit)follow(a,'aimMix',a.aimHold>0?1:0,dt,5);
-     else a.aimMix=0;
+     // The animal remains the central subject. The manual zoom factor
+     // applies in exactly the same way with or without target lock.
      const wide=(b.rabbit?91:190)*k;
-     a.range=(wide+(min(wide,b.rabbit?40:70)-wide)*a.aimMix)*a.zoom;
+     const fitted=mothLockRange(k,wide,cam.frustum.fovy,cam.frustum.aspectRatio,b.rabbit?45:80);
+     a.range=fitted*a.zoom;
      scoutView(a,dt);
      return;
    }
@@ -476,18 +504,26 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    if(a.giant){
      const b=a.giant,k=size(b),height=b.rabbit?b.z+20*k+(bodyBase(b)-b.z)*.68:a.altitude;
      const z=follow(a,'giantHeight',height,a.viewDt||0,5);
-     const dist=max(4.5,!b.rabbit&&tool.focused?mothLockRange(k,a.range,cam.frustum.fovy,cam.frustum.aspectRatio):a.range);
+     const dist=max(4.5,a.range);
      // Lock-on and draw never focus the tiny rider or cut the wings.
-     const close=b.rabbit&&a.seated&&Number.isFinite(state.walkZ)?max(a.aimMix||0,smooth(clamp((.48-a.zoom)/.37,0,1))):0;
+
      const q=destination(a.lon,a.lat,heading+PI,dist),base=ground(...q);
      const ceiling=Math.asin(clamp((z-(Number.isFinite(base)?base:0)-5)/dist,-1,1));
-     const centre=V.fromDegrees(a.lon+(state.lon-a.lon)*close,a.lat+(state.lat-a.lat)*close,close?z+(state.walkZ+.85-z)*close:z);
+     const centre=V.fromDegrees(a.lon,a.lat,z);
      cam.lookAt(centre,new C.HeadingPitchRange(heading,min(ceiling,(a.viewPitch??0)-.18),dist));
      const pt=project(centre);
      if(pt){
        const r=clamp(scene.canvas.clientHeight*(b.rabbit?25:48)*k/(2*dist*Math.tan(cam.frustum.fovy*.5)),44,innerHeight*.46);
-       screen={x:pt.x,y:pt.y,r};belt.show(true,innerWidth*.5,42);
-     }
+       const head=destination(a.lon,a.lat,b.heading,(b.rabbit?16:24)*k);
+       const anchor=project(V.fromDegrees(...head,(b.rabbit?bodyBase(b)+19*k:a.altitude+9*k)));
+       // Use the projected head, not a fixed screen-top rider menu.
+       // The small head hotspot can reveal the fading belt without
+       // stealing aim gestures on the rest of the screen.
+       headScreen=anchor?{x:anchor.x,y:anchor.y,r:clamp(r*.24,22,40)}:null;
+       screen={x:pt.x,y:pt.y,r};
+       if(anchor)belt.show(true,anchor.x,anchor.y-38);
+       else belt.show(false);
+     }else{screen=headScreen=null;belt.show(false)}
      return;
    }
    const p=V.fromDegrees(a.lon,a.lat,a.viewHeight??a.altitude);
@@ -561,5 +597,5 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    screen={x:pt.x,y:pt.y,r:max(29,h*span*(a?1.15:.58))};
    if(a)belt.show(true,pt.x,pt.y-screen.r*.91-38);
  }
- return {pilot,belt,zoom,draw,contactPoints,clicked,call,camera,leave,steer,step,get phase(){return phase},get screen(){return screen}};
+ return {pilot,belt,zoom,draw,contactPoints,clicked,tapTarget,revealHead,call,camera,leave,steer,step,get phase(){return phase},get screen(){return screen}};
 }

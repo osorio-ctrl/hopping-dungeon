@@ -1,3 +1,5 @@
+import {outsideMenus} from './outside-menus.js';
+import {scoutTouchOrbit} from './mage/giyerno.js';
 import {touchCamera,touchTap,mountedPress} from './mage/touch-camera.js';
 import {gameStore,resumePoint} from './saves.js';
 import {heartBearing} from './leviatham/appearance.js';
@@ -280,9 +282,11 @@ async function boot(){
   water.attach(dome.info.shared,dome.info.whale);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   let tap=null;
-  const worldTap=touchTap();
-  const mountPress=mountedPress(id=>equipment.startMountedDraw(id),id=>equipment.fireMounted(id),id=>equipment.cancelMounted(id));
+  const worldTap=touchTap(8,500,true);
+  const mountPress=mountedPress(id=>equipment.startMountedDraw(id),(id,charged,e)=>{if(!charged&&equipment.pet.revealHead(e))return;equipment.fireMounted(id)},id=>equipment.cancelMounted(id));
   let mountDrag;
+  const dismissDrags=new Set();
+  let dismissal;
   state.body=locomotion();
   const urgent=()=>!state.scout&&state.danger?.left>0&&state.danger.left<=.245;
   const pad=controls(()=>{
@@ -359,7 +363,7 @@ async function boot(){
   }
   const footProbe=(x,y)=>support(x,y,false).height;
   function stopControls(){
-    equipment?.cancel();keys.clear();pointers.clear();resetTouches?.();worldTap.reset();mountPress.reset();mountDrag=null;tap=walking=null;setSpin(false);pad.reset();
+    equipment?.cancel();keys.clear();pointers.clear();dismissDrags.clear();dismissal?.reset();resetTouches?.();worldTap.reset();mountPress.reset();mountDrag=null;tap=walking=null;setSpin(false);pad.reset();
     state.body.swimFrame=undefined;
   }
   const terrainState=environment(C,scene,mat,state,field,ground,lakes.contains,(lon,lat)=>{
@@ -725,27 +729,56 @@ async function boot(){
     return [(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y)];
   };
   const riding=()=>!!(state.scout?.giant&&state.scout.seated);
-  const mothRiding=()=>riding()&&!state.scout.giant.rabbit;
+  const directRiding=riding;
+  const inside=(node,e)=>!!node&&node.contains(e.target);
+  const menuItem=(open,close,inside)=>({open,close,inside});
+  // Snapshot menus on pointer-down. This includes only dismissible
+  // panels, not gameplay HUD, arrow selection or the initial title screen.
+  dismissal=outsideMenus(document,()=>[
+    menuItem(()=>menu.open&&$('gameMenu').dataset.page!=='start',()=>menu.dismiss(),e=>{
+      const panel=$('gameMenu'),page=panel.dataset.page;
+      if(inside($('menuButton'),e))return true;
+      if(page==='map')return inside($('atlas'),e);
+      const content=page==='dev'?$('journal'):$('d-'+page);
+      return inside(content,e)&&e.target!==content;
+    }),
+    menuItem(()=>!$('skyPanel').hidden,()=>$('closeSky').click(),e=>inside($('skyPanel'),e)||inside($('cloud'),e)),
+    menuItem(()=>!$('climate').hidden,()=>$('closeClimate').click(),e=>inside($('climate'),e)||inside($('weather'),e)),
+    menuItem(()=>equipment.pipe.open,()=>equipment.pipe.close(),e=>inside(document.querySelector('.hd-pet'),e)),
+    menuItem(()=>help.open,()=>help.close(),e=>{
+      const r=help.getBoundingClientRect();
+      return inside(help,e)&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+    }),
+    menuItem(()=>menu.open&&!$('restoreQuestion').hidden,()=>$('keepWorld').click(),e=>inside($('restoreQuestion'),e)||inside($('restoreWorld'),e)),
+    menuItem(()=>menu.open&&!$('bossChoices').hidden,()=>$('bossView').click(),e=>inside($('bossChoices'),e)||inside($('bossView'),e))
+  ].filter(m=>m.open()),e=>{
+    if(!e.composedPath().includes(canvas))return false;
+    pointers.delete(e.pointerId);dismissDrags.delete(e.pointerId);tap=null;worldTap.reset();
+    return true;
+  });
   const inGame=()=>!state.scout&&!state.free&&!state.map&&state.range<=playRange;
   resetTouches=touchCamera(canvas,ids=>{
     tap=null;worldTap.reset();mountPress.reset();mountDrag=null;
-    for(const id of ids)pointers.delete(id);
+    for(const id of ids){pointers.delete(id);dismissDrags.delete(id)}
     equipment.cameraGesture(ids);
+    scoutTouchOrbit(state.scout,true,performance.now());
   },(dx,dy)=>{
-    if(state.scout?.giant&&belt.tool.tracking)orbitFocus(belt.tool.tracking,-dx*.006,dy*.14*rad);
-    else if(state.scout)equipment.pet.steer(dx,dy);
+    if(state.scout)equipment.pet.steer(dx,dy);
     else rotate(dx,dy);
   },delta=>{
     if(state.scout)equipment.pet.zoom(delta*1.45);
     else if(state.free){if(!bossZoom(delta*1.45))flight.dolly(-delta*1.6)}
     else zoom(goal+delta*1.45);
-  });
+  },()=>scoutTouchOrbit(state.scout,false,performance.now()),document);
   canvas.onpointerdown=e=>{
+    if(dismissal.pending(e.pointerId)){
+      dismissDrags.add(e.pointerId);canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});tap=walking=null;return;
+    }
     if(boss.frozen&&(inGame()||riding()))return;
-    if(e.pointerType!=='touch'&&state.scout&&!riding()&&equipment.pet.clicked(e)){tap=walking=null;e.preventDefault();return}
-    // Left click/touch on a ridden moth is a candidate shot, not a
+    // Left click/touch on a ridden giant is a candidate shot, not a
     // weapon-down event: movement can still become a camera orbit.
-    if(mothRiding()&&e.button===0){
+    if(directRiding()&&e.button===0){
       if(mountPress.down(e)){
         canvas.setPointerCapture(e.pointerId);
         pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -755,26 +788,23 @@ async function boot(){
     }
     if((inGame()||riding())&&equipment.down(e)){tap=walking=null;return}
     canvas.setPointerCapture(e.pointerId);
-    if(e.pointerType==='touch'&&!pointers.size)worldTap.down(e);
+    if(!pointers.size&&e.button===0)worldTap.down(e);
     tap=!state.deck?.escort&&!state.scout&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   };
   canvas.onpointermove=e=>{
-    const direct=e.pointerId===mountDrag;
+    const direct=e.pointerId===mountDrag,menuDrag=dismissDrags.has(e.pointerId),worldPointer=pointers.has(e.pointerId);
     if(direct&&mountPress.move(e))return;
-    if(!direct&&!mothRiding()&&(inGame()||riding())&&!boss.frozen&&equipment.move(e))return;
+    if(!direct&&!menuDrag&&!worldPointer&&!directRiding()&&(inGame()||riding())&&!boss.frozen&&equipment.move(e))return;
     if(!riding()&&state.scout?.giant&&e.pointerType==='mouse')equipment.mountedPointer(e);
     if(!pointers.has(e.pointerId))return;
     const [x,y,d]=gesture();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const [u,v,l]=gesture(),dx=u-x,dy=v-y;
-    if(e.pointerType==='touch'){
-      if(!direct&&worldTap.move(e))return;
-      tap=null;
-    }
+    if(!direct&&!menuDrag&&worldTap.move(e))return;
+    if(e.pointerType==='touch'||e.buttons&1)tap=null;
     if(state.scout){
       if(d>1&&l>1)equipment.pet.zoom(Math.log(d/l)*1.45);
-      else if(state.scout.giant&&belt.tool.tracking)orbitFocus(belt.tool.tracking,-dx*.006,dy*.14*rad);
       else equipment.pet.steer(dx,dy);
       return;
     }
@@ -788,14 +818,15 @@ async function boot(){
     else if((e.buttons&2)||e.shiftKey||(!tap&&!state.map))rotate(dx,dy);
   };
   canvas.onpointerup=e=>{
+    if(dismissDrags.delete(e.pointerId)){pointers.delete(e.pointerId);tap=null;return}
     if(e.pointerId===mountDrag){
-      if(mothRiding()&&!boss.frozen)mountPress.up(e);else mountPress.reset();
+      if(directRiding()&&!boss.frozen)mountPress.up(e);else mountPress.reset();
       mountDrag=null;pointers.delete(e.pointerId);tap=null;return;
     }
-    const touch=e.pointerType==='touch';
-    const realTap=touch&&worldTap.up(e);
-    if(touch&&!realTap)tap=null;
+    const realTap=worldTap.up(e);
+    if(!realTap)tap=null;
     if(equipment.release(e))return;
+    if(realTap&&riding()&&equipment.pet.revealHead(e)){walking=null;pointers.delete(e.pointerId);tap=null;return}
     if(realTap&&(state.scout&&!riding()?equipment.pet.clicked(e):
       (inGame()||riding())&&equipment.completeTouchTap(e))){
       walking=null;pointers.delete(e.pointerId);tap=null;return;
@@ -820,7 +851,7 @@ async function boot(){
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{
     if(belt.tool.pointer===e.pointerId||belt.tool.guardPointer===e.pointerId)equipment.cancel();
     if(e.pointerId===mountDrag){mountPress.reset();mountDrag=null}
-    pointers.delete(e.pointerId);worldTap.reset();tap=null;
+    pointers.delete(e.pointerId);dismissDrags.delete(e.pointerId);worldTap.reset();tap=null;
   };
   window.addEventListener('keydown',e=>{
     if(!studio.hidden){if(e.key==='Escape')viewer.close();return;}
@@ -1027,7 +1058,7 @@ async function boot(){
     }
     if(boss.frozen){pad.read();walking=null}
     state.danger=null;
-    if(mothRiding()&&!boss.frozen&&!menu.open&&!help.open)mountPress.tick(performance.now());else mountPress.reset();
+    if(directRiding()&&!boss.frozen&&!menu.open&&!help.open)mountPress.tick(performance.now());else mountPress.reset();
     equipment.begin(dt,fighting&&!boss.frozen&&!first&&!menu.open&&!help.open&&$('mageView').hidden&&studio.hidden);
     state.steering=undefined;
     if(state.scout){

@@ -10,7 +10,7 @@ import {arrowFX} from './arrow-fx.js';
 import {tether,relative,absolute} from './tether.js';
 import {guidance,grappleTarget,specialHit} from './special.js';
 import {weaponAssist} from './assist.js';
-import {giyerno} from './giyerno.js';
+import {giyerno,applyScoutTracking} from './giyerno.js';
 import {airObstacles} from './giyerno-air.js';
 import {toolbelt} from './toolbelt.js';
 import {add,heldSword,heldBow,sweep,shot,fly,weaponRenderer,arrowRest} from './weapons.js';
@@ -99,7 +99,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function track(e){
    tool.orbiting=!!(e.buttons&2)&&!(tool.id==='bow'&&tool.down);
    tool.panTime=.09;
-   tool.cursor=tool.mothAim?null:{x:e.clientX,y:e.clientY};tool.touchCursor=e.pointerType==='touch'||tool.mothAim;
+   tool.cursor=tool.riderAim?null:{x:e.clientX,y:e.clientY};tool.touchCursor=e.pointerType==='touch'||tool.riderAim;
    if(!sight.hidden){
      const pixel=cursorPixel(canvas,tool.cursor);
      if(pixel)placeSight(pixel);
@@ -114,10 +114,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      const a=state.scout;
      if(!active)assist.update(C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(a.lon,a.lat,a.altitude)));
      const r=tool.tracking;
-     if(r){
-       a[a.walking?'groundYaw':'orbitYaw']=r.yaw;
-       a[a.walking?'groundPitch':'orbitPitch']=.18-r.pitch;
-     }
+     if(r)applyScoutTracking(a,r,performance.now());
    }
    if(!active||tool.id!=='bow'||!tool.down||tool.block||tool.tracking)return;
    const now=performance.now();
@@ -130,7 +127,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  let ropeClick;
  function tapAction(e){
    if(active&&pipe.clicked(e))return true;
-   if(!tool.mounted&&pet.clicked(e))return true;
+   if(!tool.mounted&&(e.pointerType!=='touch'||['none','flute'].includes(tool.id)||pet.tapTarget(e))&&pet.clicked(e))return true;
    if(state.scout&&!tool.mounted)return false;
    if(e.button===0&&active&&(!allowed()||e.pointerType==='touch')&&hitBox&&Math.abs(e.clientX-hitBox.x)<hitBox.r&&e.clientY>hitBox.top&&e.clientY<hitBox.bottom){
      belt.reveal();return true;
@@ -138,24 +135,28 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(active&&tool.id==='flute'&&e.button===0&&!tool.block){pipe.call();return true}
    return false;
  }
- function completeTouchTap(e){
-   return ['none','flute'].includes(tool.id)&&tapAction(e);
+ function deferredTap(e){
+   if(e.button!==0||!['touch','mouse'].includes(e.pointerType))return false;
+   if(['none','flute'].includes(tool.id))return true;
+   if(!tool.mounted&&pet.tapTarget(e))return true;
+   return e.pointerType==='touch'&&active&&hitBox&&Math.abs(e.clientX-hitBox.x)<hitBox.r&&e.clientY>hitBox.top&&e.clientY<hitBox.bottom;
  }
- // Screen-centre shooting is exclusive to the seated moth. The
+ function completeTouchTap(e){return deferredTap(e)&&tapAction(e)}
+ // Screen-centre shooting is exclusive to the seated giant rider. The
  // input recognizer calls these only after resolving tap versus orbit.
- const canMountedFire=()=>active&&state.scout?.seated&&!state.scout.giant.rabbit&&
+ const canMountedFire=()=>active&&state.scout?.seated&&state.scout.giant&&
    hasArm(state,'R')&&hasArm(state,'L')&&!tool.block;
  function startMountedDraw(id){
    if(!canMountedFire()||tool.fire||tool.down)return;
    if(tool.id!=='bow')belt.select(2);
-   tool.mothAim=true;tool.cursor=null;tool.touchCursor=true;tool.orbiting=false;
+   tool.riderAim=true;tool.cursor=null;tool.touchCursor=true;tool.orbiting=false;
    tool.pointer=id;tool.down=true;tool.held=tool.pull=0;tool.cursorDepth=undefined;
    if(line.held&&line.mode!=='taser')line.reset();
  }
  function fireMounted(id){
    if(!canMountedFire()||tool.fire||tool.down&&tool.pointer!==id){cancelMounted(id);return}
    if(tool.id!=='bow')belt.select(2);
-   tool.mothAim=true;tool.cursor=null;tool.touchCursor=true;
+   tool.riderAim=true;tool.cursor=null;tool.touchCursor=true;
    // Resolve the target and hand after the rider has turned this frame,
    // not from the previous frame's (possibly banking) mount position.
    tool.cursorDepth=cursorDepth(C,scene,cursorPixel(canvas));
@@ -185,8 +186,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(e.button===2){tool.orbiting=true;assist.manual();if(tool.focused||tool.id==='bow')return false}
    // A tap-only interaction must not consume the first finger down on
    // Android: it may be the beginning of a camera drag or pinch.
-   if(e.pointerType==='touch'&&['none','flute'].includes(tool.id))return false;
-   if(tapAction(e))return true;
+   if(deferredTap(e))return false;
+   if(e.pointerType!=='touch'&&tapAction(e))return true;
    if(state.scout&&!tool.mounted)return false;
    if(active&&belt.guard(e)){canvas.setPointerCapture(e.pointerId);e.preventDefault();return true}
    if(tool.block)return true;
@@ -264,7 +265,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function begin(dt,playing){
    pipe.tick(dt);
    tool.air=!!(state.scout?.seated||state.deck?.escort);
-   tool.mothAim=!!(state.scout?.seated&&state.scout.giant&&!state.scout.giant.rabbit);
+   tool.riderAim=!!(state.scout?.seated&&state.scout.giant);
    tool.longShot=tool.air&&!['taser','rope'].includes(tool.ammo);
    active=!!playing&&!state.dead&&!state.body.ragdoll&&!state.body.ledge&&(tool.air||state.body.action!=='Sit');
    if(state.deck!==lastDeck){arrows.length=0;cancel();line.reset();fx.clear();origin=null;lastDeck=state.deck}
@@ -284,8 +285,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    }
    if(!active){selector.show(false);pipe.show();if(state.dead||state.free||state.scout||state.map)line.reset();cancel();tool.aim=tool.aimTime=tool.guardMix=tool.guardMixTime=0;sight.hidden=true;belt.show(false);state.tool=null;return}
    if(tool.id!=='none'&&(!hasArm(state,'R')||!hasArm(state,'L')))belt.select(0);
-   else if(tool.mothAim&&tool.id!=='bow')belt.select(2);
-   if(tool.mothAim){tool.cursor=null;tool.touchCursor=true}
+   else if(tool.riderAim&&tool.id!=='bow')belt.select(2);
+   if(tool.riderAim){tool.cursor=null;tool.touchCursor=true}
    if(!hasArm(state,'L'))tool.block=false;
    if(serial!==tool.serial){panTouch=null;serial=tool.serial;blade=prior=null;delay=0}
    // The same lateral motion projects in opposite directions from the front and back.
@@ -408,7 +409,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    return wounds.weaponHit(q,r,velocity,sword,near?.actors)&&impact('skin');
  }
  function finish(dt,visible){
-   saddle(!!(active&&tool.air&&visible&&tool.id==='bow'&&character.debug?.joints),tool.mothAim);
+   saddle(!!(active&&tool.air&&visible&&tool.id==='bow'&&character.debug?.joints),tool.riderAim,!!(active||state.scout?.giant));
    posed.clear();mesh.clear();hitBox=null;sight.hidden=flash.hidden=true;
    if(state.scout||pet.phase==='released'||(!active&&pet.phase!=='away'&&(state.free||state.dead)))pet.draw(dt);
    if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){loot.draw(0,frame,visible?origin:null);
@@ -475,10 +476,10 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    }else if(tool.id==='bow'){
      const {grip,nock,dir}=heldBow(hands,heading,tool.guardMix);
      const ready=!tool.block&&tool.guardMix<.02;
-     const direct=tool.mothAim&&character.debug.mothFrame;
-     // The character is drawn in the moth's banked saddle frame, but
+     const direct=tool.riderAim&&character.debug.riderFrame;
+     // The character is drawn in the mount's saddle frame, but
      // arrows use ENU. Convert the actual hand and launch direction once.
-     const toENU=direct?M.multiply(M.inverseTransformation(frame,new M()),character.debug.mothFrame,new M()):null;
+     const toENU=direct?M.multiply(M.inverseTransformation(frame,new M()),character.debug.riderFrame,new M()):null;
      const convert=(p,vector=false)=>{
        if(!toENU)return p;
        const q=(vector?M.multiplyByPointAsVector:M.multiplyByPoint)(toENU,new V(...p),new V());
@@ -488,10 +489,10 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      // Keep the loaded shaft through the rest during rapid camera turns.
      const string=ready?add(grip,axis,-hypot(...add(nock,grip,-1))):nock;
      mesh.bow(convert(grip),convert(string),convert(axis,true),!tool.fire&&ready,-.14+.68*(body.immersionBlend||0),tool.ammo);
-     const pixel=cursorPixel(canvas,tool.mothAim?null:tool.cursor);
-     sight.classList.toggle('charging',!!(tool.mothAim&&tool.down));
+     const pixel=cursorPixel(canvas,tool.riderAim?null:tool.cursor);
+     sight.classList.toggle('charging',!!(tool.riderAim&&tool.down));
      sight.style.setProperty('--charge',(.23+tool.pull*.77)*360+'deg');
-     if(pixel&&ready&&(!tool.tracking||tool.mothAim)){
+     if(pixel&&ready&&(!tool.tracking||tool.riderAim)){
        sight.hidden=false;
        placeSight(pixel);
      }

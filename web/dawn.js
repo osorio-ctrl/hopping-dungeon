@@ -228,7 +228,7 @@ export function installDawn(env){
    const action=e.target.closest('button')?.dataset.do;
    if(action==='fresh')switchWorld();else if(action==='back')back();else if(action)open(action);
  };
- panel.onclick=e=>{if((e.target===panel||e.target===ui)&&panel.dataset.page!=='start')back()};
+ menu.dismiss=()=>{if(panel.dataset.page!=='start')display('play')};
  window.addEventListener('keydown',e=>{
    if(e.altKey||e.metaKey||e.ctrlKey||document.querySelector('dialog[open]')||!$('mageView').hidden)return;
    const key=e.key.toLowerCase();
