@@ -53,6 +53,7 @@ export function toolbelt(host=document.body,onReturn=null){
  bar.ariaLabel=onReturn?'Herramientas de Giyerno':'Herramientas';
  const style=document.createElement('style');
  style.textContent=`
+ :root{--belt-gold:#ffdb91;--belt-shadow:drop-shadow(0 1px 2px #141316) drop-shadow(0 1px 4px #140e09a8);--belt-type:600 12px system-ui,sans-serif}
  .hd-belt{position:absolute;left:50%;top:14%;transform:translate(-50%,-50%);width:258px;height:60px;
  z-index:14;pointer-events:auto;touch-action:none;user-select:none;opacity:0;transition:opacity .44s}
  .hd-belt .tools{position:absolute;inset:0 64px 0 0;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
@@ -68,20 +69,20 @@ export function toolbelt(host=document.body,onReturn=null){
  .hd-belt .tools>div{position:absolute;left:50%;top:0;display:flex;width:max-content;height:60px;align-items:center;
  transition:transform .23s cubic-bezier(.22,.72,.2,1)}
  .hd-icons button,.hd-icons button:hover,.hd-icons button[aria-pressed=true]{all:unset;display:grid;
- place-items:center;width:54px;height:54px;cursor:pointer;color:white;opacity:.69;filter:drop-shadow(0 1px 2px #141316) drop-shadow(0 1px 4px #140e09a8);
+ place-items:center;width:54px;height:54px;cursor:pointer;color:white;opacity:.69;filter:var(--belt-shadow);
  transition:transform .23s,color .2s,opacity .2s,filter .2s;touch-action:none}
- .hd-icons button[aria-pressed=true]{color:#ffdb91;transform:scale(1.27);opacity:1}
+ .hd-icons button[aria-pressed=true]{color:var(--belt-gold);transform:scale(1.27);opacity:1}
  .hd-icons button:focus-visible{outline:1px solid currentColor;outline-offset:-5px;border-radius:50%}
  .hd-icons svg{width:30px;height:30px;pointer-events:none}
  .hd-icons button.equipped{color:#7fffea;opacity:1}
  .hd-icons button.edge{filter:drop-shadow(0 2px 2px #181419) blur(.7px)}
  .hd-icons button:hover{color:#fff4d6;opacity:1}
- .hd-icons button[aria-pressed=true]:hover{color:#ffdb91}
+ .hd-icons button[aria-pressed=true]:hover{color:var(--belt-gold)}
  .hd-icons.side{position:fixed;z-index:15;touch-action:none;user-select:none;display:flex;align-items:center;
  width:124px;height:194px;transform:translateY(-50%);overflow:hidden;mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
  .hd-icons.side[hidden]{display:none}
  .hd-icons.side>div{position:absolute;top:50%;transition:transform .23s cubic-bezier(.22,.72,.2,1)}
- .hd-icons.side span{margin-left:54px;font:600 12px system-ui;letter-spacing:.15px;pointer-events:none;color:#ffdb91;text-shadow:0 1px 2px #141316,0 1px 5px #140e09}
+ .hd-icons.side span{margin-left:54px;font:var(--belt-type);letter-spacing:.15px;pointer-events:none;color:var(--belt-gold);text-shadow:0 1px 2px #141316,0 1px 5px #140e09}
  @media(prefers-reduced-motion:reduce){.hd-icons.side>div,.hd-icons button,.hd-belt .tools>div{transition:none}}
  .hd-danger{position:fixed;transform:translate(-50%,-50%);pointer-events:none;z-index:8;
  border-radius:50%;border:2px solid currentColor;box-shadow:0 0 18px currentColor,inset 0 0 28px currentColor}

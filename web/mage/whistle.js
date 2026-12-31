@@ -18,7 +18,6 @@ export function whistle(C,scene,state,tool,pet){
  const dialog=ui('hd-lines hd-pet'),note=ui('hd-lines hd-call'),hearts=ui('hd-love');
  list.hidden=dialog.hidden=note.hidden=hearts.hidden=true;
  ui('','style',document.head).textContent=`
- .hd-call,.hd-pet strong{border-radius:8px;padding:5px 7px;background:#0d1c28bd;backdrop-filter:blur(7px)}
  .hd-pet{bottom:16%}.hd-call{bottom:24%;pointer-events:none}
  .hd-love{position:fixed;font:bold 28px system-ui;color:#ff5472;text-shadow:0 2px 0 #86254c,0 0 9px #ff9c89;pointer-events:none;z-index:13;white-space:nowrap}
  .hd-love b{display:inline-block;animation:hd-rise 1.5s ease-out infinite}.hd-love b:nth-child(2){animation-delay:-.8s;font-size:38px}
@@ -53,19 +52,19 @@ export function whistle(C,scene,state,tool,pet){
  });
  select(0);
  sideRail(list,rail,n=>select(selected+n));
- function option(name,fn){
-   const b=ui('','button',dialog);b.textContent=name;b.onclick=()=>{dialog.hidden=true;fn(subject)};
+ function option(name,path,fn){
+   const b=ui('','button',dialog);b.innerHTML=beltIcon('<path d="'+path+'"/>')+name;b.onclick=()=>{dialog.hidden=true;fn(subject)};
  }
  const title=ui('','strong',dialog);
- option('Acariciar',a=>{
+ option('Acariciar','M16 27 5 16C-2 6 11 1 16 10 21 1 34 6 27 16Z',a=>{
    const p=herd.contact.closest(state,a.id);
    if(!p||p.d>2.4)return toast('Acércate hasta poder tocar su cuerpo');
    if(!a.rabbit)herd.pets.adopt(a);
    a.hearts=3;a.stroking=3;a.speed=0;
    stroke={a,t:0};scene.foley?.('pet');
  });
- option('Controlar',a=>{if(!a.rabbit)herd.pets.adopt(a);pet.pilot(a)});
- option('Cerrar',()=>{});
+ option('Controlar','M2 16Q16-4 30 16 16 36 2 16ZM21 16a5 5 0 1 0-10 0 5 5 0 1 0 10 0',a=>{if(!a.rabbit)herd.pets.adopt(a);pet.pilot(a)});
+ option('Cerrar','M8 8 24 24M8 24 24 8',()=>{});
  function clicked(e){
    if(e.button!==0||state.deck||!['none','flute'].includes(tool.id))return false;
    if(!dialog.hidden){dialog.hidden=true;return true}

@@ -5,7 +5,7 @@ import {turboTrail,flightStrokes} from './turbo-trail.js';
 import {destination} from '../terrain/terrain-stream.js';
 import {Steering,MothBack,bendMoth,wingPoint} from '../moth/steering.js';
 import {solve} from '../moth/steps.js';
-import {toolbelt} from './toolbelt.js';
+import {toolbelt,beltIcon} from './toolbelt.js';
 import {clamp} from '../world.js';
 import {follow} from './camera.js';
 import {airPose,aerobatics,scoutOrigin} from './giyerno-air.js';
@@ -356,8 +356,8 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    if(mode==='perched')scene.foley?.('pet');
    phase=mode;age=0;state.companion=mode==='away'?null:{perched:mode==='perched'}};
  const back=document.createElement('button');
- back.textContent='F · Volver al Errante';back.hidden=true;
- back.style.cssText='position:fixed;bottom:12%;left:50%;transform:translateX(-50%);z-index:14;color:white;background:#10202ecc;border:1px solid #fff4;border-radius:10px;padding:9px 15px';
+ back.className='hd-return';back.hidden=true;
+ back.innerHTML=beltIcon('<path d="M14 7 4 16l10 9M5 16h15q7 0 7-7V5"/>')+'<kbd>F</kbd> Volver al Errante';
  back.onclick=leave;document.body.append(back);
  function pilot(giant){
    if(giant.dead||state.deck)return;

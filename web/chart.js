@@ -1,3 +1,4 @@
+import {beltIcon} from './mage/toolbelt.js';
 import {sampleBase} from './terrain/local.js';
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const wrap=x=>((x+180)%360+360)%360-180;
@@ -40,9 +41,10 @@ function stamp(ctx,kind,x,y,size,tame){
 }
 export function installChart({state,data,lakes,residentHeight,markers,expand,close}){
  const root=document.createElement('section');root.id='atlas';root.setAttribute('aria-label','Mapa del mundo');
+ const action=(label,path,show=true)=>'<button aria-label="'+label+'">'+beltIcon('<path d="'+path+'"/>')+(show?'<span>'+label+'</span>':'')+'</button>';
  root.innerHTML='<div class="a-frame"><canvas role="button" tabindex="0" aria-label="Ampliar mapa"></canvas><div class="a-compass">N</div><div class="a-ruler"></div></div>'+
- '<div class="a-zoom"><button aria-label="Acercar mapa">+</button><button aria-label="Alejar mapa">−</button></div>'+
- '<div class="a-actions"><button>Errante</button><button>Planeta</button><button>Marcas</button><button aria-label="Cerrar mapa">×</button></div>'+
+ '<div class="a-zoom">'+action('Acercar mapa','M6 16h20M16 6v20',false)+action('Alejar mapa','M6 16h20',false)+'</div>'+
+ '<div class="a-actions">'+action('Errante','M16 3 26 28 16 23 6 28Z')+action('Planeta','M29 16a13 13 0 1 0-26 0 13 13 0 1 0 26 0M3 16h26M16 3C8 9 8 23 16 29 24 23 24 9 16 3Z')+action('Marcas','M16 29C13 25 6 18 6 12a10 10 0 0 1 20 0c0 6-7 13-10 17ZM20 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0')+action('Cerrar mapa','M7 7 25 25M7 25 25 7',false)+'</div>'+
  '<div class="a-list" hidden></div><div class="a-status" role="status"></div>';
  document.body.append(root);
  const find=sel=>root.querySelector(sel),canvas=find('canvas'),ctx=canvas.getContext('2d');
@@ -78,7 +80,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  // independently and never cause a DEM request or a Cesium pick.
  function schedule(){
    if(task||!w||!h||!root.offsetWidth)return;
-   const nx=open?Math.min(w,Math.max(260,Math.min(720,Math.round(w*.61)))):154;
+   const nx=open?Math.min(w,Math.max(260,Math.min(1050,Math.round(w*.8)))):154;
    const ny=Math.min(540,Math.max(48,Math.round(nx*h/w)));
    const target=document.createElement('canvas');target.width=nx;target.height=ny;
    const c=target.getContext('2d'),img=c.createImageData(nx,ny),z=new Float32Array(nx*ny);
@@ -112,12 +114,14 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
          const hill=(gx*.76+gy*.65)/Math.sqrt(.22+gx*gx+gy*gy);
          const coast=water!== (z[a]<.15)||water!== (z[idx-t]<.15);
          const alpine=clamp((v-750)/2900,0,1),depth=clamp(-v/4600,0,1);
-         const contour=open&&!water&&Math.floor(v/(gap*4))!==Math.floor(smooth[a]/(gap*4));
-         const light=(water?18:64)*hill+(coast?33:contour?-6:0);
+         // Fade closely spaced contours instead of aliasing on steep ridges.
+         const interval=gap*5, slope=Math.hypot(gx,gy)*metreStep;
+         const line=open&&!water&&slope>.01?clamp(1-Math.abs(v-interval*Math.round(v/interval))/(slope*1.22),0,1)*clamp(2-16*slope/interval,0,1):0;
+         const light=(water?17:49)*hill+(coast?43:line*21);
          const rgba=img.data;
-         rgba[k]=(water?36-14*depth:60+83*alpine)+light;
-         rgba[k+1]=(water?103-47*depth:100+48*alpine)+light;
-         rgba[k+2]=(water?122-43*depth:93+48*alpine)+light;
+         rgba[k]=(water?36-14*depth:45+79*alpine)+light;
+         rgba[k+1]=(water?103-47*depth:79+60*alpine)+light;
+         rgba[k+2]=(water?122-43*depth:76+61*alpine)+light;
          rgba[k+3]=255;
        }
      }while(row<3*ny&&performance.now()<until);
@@ -127,7 +131,13 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    }
    requestAnimationFrame(chunk);
  }
+ function selection(){
+   home.setAttribute('aria-pressed',String(list.hidden&&follow));
+   planet.setAttribute('aria-pressed',String(list.hidden&&!follow&&span===360));
+   legend.setAttribute('aria-pressed',String(!list.hidden));
+ }
  function invalidate(){
+   selection();
    task=null;clearTimeout(again);paint();again=setTimeout(schedule,55);
  }
  function marks(){
@@ -201,7 +211,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  const [home,planet,legend,exit]=find('.a-actions').children;
  home.onclick=()=>jump(pos(),true);
  planet.onclick=()=>{follow=false;center={lon:0,lat:0};span=360;list.hidden=true;invalidate()};
- legend.onclick=()=>{list.hidden=!list.hidden;if(!list.hidden)directory()};exit.onclick=close;
+ legend.onclick=()=>{list.hidden=!list.hidden;selection();if(!list.hidden)directory()};exit.onclick=close;
  const xy=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*w/r.width,(e.clientY-r.top)*h/r.height]};
  canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY*.002,-.65,.65)),...xy(e))};
  canvas.onpointerdown=e=>{
@@ -226,7 +236,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  canvas.onpointerup=e=>{
    if(!ptr.delete(e.pointerId)||dragged)return;
    if(!open){expand();return}
-   if(!list.hidden){list.hidden=true;return}
+   if(!list.hidden){list.hidden=true;selection();return}
    const [x,y]=xy(e),p=view().point(x,y);
    const mark=drawn.find(q=>Math.hypot(q.x-x,q.y-y)<12);
    if(mark){tell(mark.name+' · '+mark.lat.toFixed(5)+'°, '+mark.lon.toFixed(5)+'°');return}
@@ -250,7 +260,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    if(old.width&&box.width&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
      root.animate([{transform:'translate('+(old.left-box.left)+'px,'+(old.top-box.top)+'px) scale('+(old.width/box.width)+','+(old.height/box.height)+')'},{transform:'none'}],{duration:330,easing:'cubic-bezier(.19,.78,.25,1)'});
    }
-   fit();if(open)exit.focus({preventScroll:true});
+   selection();fit();if(open)exit.focus({preventScroll:true});
  }
  return {setOpen};
 }

@@ -20,7 +20,12 @@ for(const file of modules){
   const hash=createHash('sha256').update(await readFile(site+'/'+file)).digest('hex').slice(0,16);
   imports[key]=key+'?v='+hash;
 }
-const html=await readFile(site+'/index.html','utf8');
+let html=await readFile(site+'/index.html','utf8');
+// Keep the live HUD and the styles it was built against in sync.
+for(const file of ['style.css','dawn.css']){
+  const hash=createHash('sha256').update(await readFile(site+'/'+file)).digest('hex').slice(0,16);
+  html=html.replace('href="'+file+'"','href="'+file+'?v='+hash+'"');
+}
 const entry='<script type="module" src="./app.js"></script>';
 if(!html.includes(entry))throw Error('Missing game entry point');
 await writeFile(site+'/index.html',html.replace(entry,

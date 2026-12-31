@@ -1,3 +1,4 @@
+import {beltIcon} from './mage/toolbelt.js';
 import {labels,describe} from './items/models.js';
 import {inventoryDrag} from './items/drag.js';
 import {portrait} from './items/icons.js';
@@ -6,6 +7,12 @@ import {courseVector,streetFrame} from './leviatham/footing.js';
 
 const $=id=>document.getElementById(id);
 const paths={
+ seaSound:'M3 9H7L12 4V20L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19',
+ impacts:'M2 8H6L8 5H16L18 8H22V20H2ZM16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0',
+ meadow:'M12 21Q12 6 3 4Q7 9 6 21ZM13 21Q15 3 22 3Q17 11 18 21Z',
+ grid:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
+ blur:'M3 12Q12-2 21 12Q12 26 3 12ZM15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
+ mini:'M12 2 20 21 12 17 4 21Z',
  play:'M6 3 21 12 6 21Z',bag:'M2 7 12 2 22 7 22 18 12 23 2 18ZM2 7 12 12 22 7M12 12V23',
  map:'M2 5 9 2 15 5 22 2V19L15 22 9 19 2 22ZM9 2V19M15 5V22',
  gear:'M9 2H15L16 5 19 6 21 9 20 12 21 15 19 18 16 19 15 22H9L8 19 5 18 3 15 4 12 3 9 5 6 8 5ZM16 12A4 4 0 1 0 8 12A4 4 0 1 0 16 12',
@@ -18,11 +25,11 @@ const paths={
  pause:'M8 5V19M16 5V19',heart:'M12 21 3 12C-2 4 7 0 12 6C17 0 26 4 21 12Z'
 };
 function icon(key){
- return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[key]+'"/></svg>';
+ return beltIcon('<path transform="scale(1.33333)" d="'+paths[key]+'"/>');
 }
-function heading(title){return '<div class="d-title">'+title+'<i>暁</i></div><div class="d-rule"></div>'}
+function heading(title){return '<div class="d-title">'+title+'</div>'}
 function button(action,label,symbol){
- return '<button type="button" data-do="'+action+'">'+icon(symbol)+label+'</button>';
+ return '<button type="button" data-do="'+action+'">'+icon(symbol)+'<span>'+label+'</span>'+'</button>';
 }
 function devTabs(){
  const journal=$('journal'),groups=['world','places','places','world','book','book','world','world','places','tail'];
@@ -49,7 +56,7 @@ function devTabs(){
  choose('world');
  const title=document.createElement('div');title.className='d-devTitle';
  const resume=$('resume');
- resume.textContent='Esc ×';resume.setAttribute('aria-label','Volver al juego');
+ resume.innerHTML=icon('back')+'Esc';resume.setAttribute('aria-label','Volver al juego');
  title.innerHTML=heading('DEV');title.append(resume);
  journal.prepend(title,row);
 }
@@ -68,8 +75,8 @@ export function installDawn(env){
  const ui=document.createElement('div');ui.id='dawn';
  const pages={
    start:'<button data-do="play" aria-label="Entrar al juego"></button>',
-   pause:heading('Errante')+'<div id="d-life"></div><nav>'+button('play','Continuar','play')+button('bag','Inventario','bag')+button('map','Mapa','map')+button('settings','Ajustes','gear')+button('credits','Créditos','book')+button('dev','DEV','tools')+button('start','Salir','exit')+'</nav>',
-   bag:heading('Inventario')+'<div class="d-materials"><h2>Materiales</h2><div class="d-tip">Arrastra fuera para soltar la pila · Con el derecho pulsado, clic izquierdo para soltar uno</div><div class="d-strip"><button id="d-left" aria-label="Material anterior">‹</button><div id="d-cards"></div><button id="d-right" aria-label="Material siguiente">›</button></div><div id="d-count" aria-live="polite"></div></div>',
+   pause:'<div id="d-life"></div><nav aria-label="Pausa">'+button('play','Continuar','play')+button('bag','Inventario','bag')+button('map','Mapa','map')+button('settings','Ajustes','gear')+button('credits','Créditos','book')+button('dev','DEV','tools')+button('start','Salir','exit')+'</nav>',
+   bag:heading('Inventario')+'<div class="d-materials"><div class="d-tip">Arrastra fuera para soltar la pila · Con el derecho pulsado, clic izquierdo para soltar uno</div><div class="d-strip"><button id="d-left" aria-label="Material anterior">‹</button><div id="d-cards"></div><button id="d-right" aria-label="Material siguiente">›</button></div><div id="d-count" aria-live="polite"></div></div>',
    settings:heading('Ajustes')+'<div class="d-prefs"></div>',
    credits:heading('Créditos')+'<p>Hopping Dungeon · Tierra 3D</p><p>Cesium · Mapzen / AWS · NOAA ETOPO · NASA Blue Marble · Natural Earth · IGN LiDAR HD · Copernicus DEM</p><p>Vegetación de Beyond the Last Dawn y Dylearn. Agua de AnyWater y Ultra Water.</p><a href="./sonidos.html" target="_blank" rel="noopener">Sonidos y licencias ↗</a>'
  };
@@ -78,6 +85,15 @@ export function installDawn(env){
  let route='',stack=[],started=false,selected=0;
  const trigger=$('menuButton');trigger.setAttribute('aria-label','Menú del Errante (P)');
  trigger.onclick=()=>open('pause');
+ const pause=ui.querySelector('#d-pause nav');
+ let wheelAt=-Infinity;
+ pause.onwheel=e=>{
+   e.preventDefault();
+   if(!e.deltaY||e.timeStamp-wheelAt<105)return;
+   const buttons=[...pause.children],i=buttons.indexOf(document.activeElement);
+   buttons[(Math.max(0,i)+Math.sign(e.deltaY)+buttons.length)%buttons.length].focus();
+   wheelAt=e.timeStamp;
+ };
  const cards=[],portraits=new Map();
  function inventory(){
    const stock=read('materials.v1');
@@ -124,7 +140,7 @@ export function installDawn(env){
  });
  const prefs=read('dawn.v1');
  for(const [key,label] of [['seaSound','Sonido'],['impacts','Impactos y cámara'],['meadow','Pasto'],['grid','Tamaño del píxel'],['blur','Desenfoque'],['mini','Minimapa']]){
-   const src=$(key),b=document.createElement('button');b.textContent=label;
+   const src=$(key),b=document.createElement('button');b.innerHTML=icon(key)+label;
    const value=document.createElement('span');b.append(value);ui.querySelector('.d-prefs').append(b);
    const get=()=>!src?prefs[key]!==false:key==='grid'?src.textContent:'checked' in src?src.checked:src.getAttribute('aria-pressed')==='true';
    function sync(){

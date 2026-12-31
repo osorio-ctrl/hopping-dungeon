@@ -10,17 +10,12 @@ const choices=[
 export const arrowColors=Object.fromEntries(choices.map(([id,,color])=>[id,parseInt(color.slice(1),16)]));
 export function quiver(tool,command,input){
  const box=document.createElement('div'),rail=document.createElement('div'),label=document.createElement('span'),help=document.createElement('div');
- const css=document.createElement('style');
- css.textContent=`
- .hd-lines{position:fixed;z-index:15;touch-action:none;user-select:none;display:flex;align-items:center;font:600 12px system-ui;color:white;text-shadow:0 1px 4px #0b111d}
- .hd-lines[hidden]{display:none}
- .hd-lines button{all:unset;cursor:pointer;display:grid;place-items:center}
- .hd-lines{left:50%;bottom:12%;transform:translateX(-50%);justify-content:center;gap:5px;width:max-content;max-width:94vw;flex-wrap:wrap}
- .hd-lines button{padding:6px 9px;border-radius:8px;background:#101927b8;box-shadow:inset 0 0 0 1px #fff3}
- .hd-lines span{padding:6px;background:#101927ac;border-radius:6px}
- .hd-lines button:hover,.hd-lines button:focus-visible{background:#485164}
- `;
- document.head.append(css);
+ const glyphs={
+   rope:'M5 24 24 5m-11 0h11v11M8 11C-3 25 8 35 21 24l-6-6',
+   pin:'M18 3 5 18h10l-1 11 13-16H17Z',
+   cancel:'M7 7 25 25M7 25 25 7',jump:'M6 25 16 15 26 25M6 15 16 5 26 15',
+   q:'M21 6 11 16 21 26',e:'M11 6 21 16 11 26'
+ };
  box.className='hd-quiver hd-icons side';box.role='toolbar';box.ariaLabel='Tipo de flecha';
  help.oncontextmenu=e=>e.preventDefault();
  help.className='hd-lines';box.hidden=help.hidden=true;
@@ -49,14 +44,18 @@ export function quiver(tool,command,input){
    if(mode===screen)return;
    mode=screen;help.replaceChildren();help.hidden=!mode||mode==='bridge';
    if(help.hidden)return;
-   const jump=['jump','Espacio · Saltar'];
+   const jump=['jump','Saltar','Espacio'];
    const pose={balance:'Equilibrio',crawl:'A ras de cuerda',hang:'Colgado'}[mode];
-   const actions=pose?[['q','Q  ‹'],[null,pose],['e','›  E'],[null,'A/D · Girar'],jump]:
-     mode==='taser'?[['pin','Clic · Descarga'],jump]:
-     mode==='reel'?[['cancel','Clic derecho · Cancelar'],jump]:
-     [['rope','Clic · Arrastrarte  /  Mantén · Anclar'],['cancel','Clic derecho · Cancelar'],jump];
-   for(const [key,text] of actions){
-     const b=document.createElement(key?'button':'span');b.textContent=text;
+   const cancel=['cancel','Cancelar','Clic derecho'];
+   const actions=pose?[['q','Q'],[null,pose],['e','E'],[null,'Girar','A/D'],jump]:
+     mode==='taser'?[['pin','Descarga','Clic'],jump]:
+     mode==='reel'?[cancel,jump]:[['rope','Arrastrarte','Clic'],cancel,jump];
+   for(const [key,text,hint] of actions){
+     const b=document.createElement(key?'button':'span');
+     const cue=(path,caption,shortcut)=>(path?beltIcon('<path d="'+path+'"/>'):'')+
+       '<span>'+caption+(shortcut?'<small>'+shortcut+'</small>':'')+'</span>';
+     b.innerHTML=cue(glyphs[key],text,hint);
+     if(key==='rope')b.innerHTML+=cue('M16 3a4 4 0 1 0 .01 8A4 4 0 1 0 16 3M16 11v17M9 15h14M4 19q2 9 12 9t12-9M4 23v-4h4m16 0h4v4','Anclar','Mantén pulsado');
      if(key==='rope'){
        b.onpointerdown=input.down;b.onpointerup=input.up;b.onpointermove=input.move;
        b.onlostpointercapture=b.onpointercancel=input.lost;
