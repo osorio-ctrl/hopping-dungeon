@@ -217,6 +217,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  // Interior instance buffers are uploaded only for districts reached
  // by this camera. Their compact collision index stays available on CPU.
  const batches=layers.map(p=>p.town&&p.near?{p}:upload(p));
+ let local=null,localView=[],localZone;
  return {
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>p.name!=='lakeReef'&&!p.meadow&&!p.fragments&&castsIsland(p)).map(b=>b.cmd)},
    flow,cars,sea,fade:deckFade(layers),
@@ -224,11 +225,14 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
      if(distance>52000)return;
      const focus=q??exterior;
-     meadow.update(focus?.x??station,focus?.z??0,!!focus&&!focus.inside&&!focus.flank,
+     if(q?.v7&&!local){local=meadows(q.v7.chart);localView=local.layers.map(upload)}
+     const active=q?.v7?local:meadow;
+     if(q?.v7&&localZone!==q.v7.chart.zone){localZone=q.v7.chart.zone;local.update(0,0,false)}
+     active.update(focus?.x??station,focus?.z??0,!!focus&&!focus.inside&&!focus.flank,
        q?distance:exterior?.clearance??distance);
-     cuts?.update(dt,focus);
-     center.x=meadow.center[0];center.y=meadow.center[1];
-     for(const batch of batches){
+     if(!q?.v7)cuts?.update(dt,focus);
+     center.x=active.center[0];center.y=active.center[1];
+     for(const batch of q?.v7?localView:batches){
        if(batch.p.town&&!drawTown(batch.p,station,distance,q))continue;
        if(!batch.cmd)Object.assign(batch,upload(batch.p));
        const {p,cmd,plants,tiles,runs}=batch;
@@ -283,7 +287,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      }
    },
    destroy(){
-     for(const {cmd} of batches)cmd?.vertexArray.destroy();
+     for(const {cmd} of [...batches,...localView])cmd?.vertexArray.destroy();
      sea.destroy();shaderProgram.destroy();tile.destroy();sheet.destroy();signs.destroy();
    }
  };

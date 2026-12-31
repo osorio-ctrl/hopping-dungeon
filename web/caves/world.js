@@ -72,6 +72,7 @@ export function caveWorld(C,scene,u,ground,depth){
     const h=net.marine?-depth({lon,lat}):ground.planted?.(lon,lat);
     if(Number.isFinite(h))return h+net.datum-geo.height;
   }
+  const section=new C.Cartesian4();
   function build(){
     const {vertices,indices,drips,columns,pools,breakdown,refresh}=shell(net,tread);
     stats={kind:net.kind,rooms:net.chambers.length,branches:net.routes.length,shafts:net.shafts.length,shelves:net.shelves.length,cells:net.cells.size,columns,drips,pools,breakdown,triangles:indices.length/3};
@@ -95,7 +96,7 @@ export function caveWorld(C,scene,u,ground,depth){
     cmd=new C.DrawCommand({vertexArray,modelMatrix:frame,shaderProgram:shader,pass:C.Pass.OPAQUE,
       boundingVolume:C.BoundingSphere.transform(bounds,frame),
       renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}}),
-      uniformMap:{...apertureMap(scene),floorOffset:()=>u.mageFloor.y,caveTime:()=>clock,caveSun:()=>sun,subsea:()=>net.marine?1:0}});
+      uniformMap:{...apertureMap(scene),sectionLens:()=>section,floorOffset:()=>u.mageFloor.y,caveTime:()=>clock,caveSun:()=>sun,subsea:()=>net.marine?1:0}});
   }
   scene.primitives.add({update(f){if(cmd&&f.passes.render)f.commandList.push(cmd)},
     isDestroyed:()=>destroyed,destroy(){destroyed=true;release();shader?.destroy()}});
@@ -182,6 +183,11 @@ export function caveWorld(C,scene,u,ground,depth){
   }
   function tick(state,t,ready,beam){
     clock=t*.001;
+    section.w=0;
+    if(scene.sectionEarth&&net&&inverse){
+     V.fromDegrees(state.lon,state.lat,state.walkZ+2,undefined,probe);M.multiplyByPoint(inverse,probe,probe);
+     C.Cartesian4.fromElements(probe.x,probe.y,probe.z,1,section);
+    }
     if(!ready||state.deck||state.map||state.range>1450){if(net)release();last=-Infinity;return}
     const p=state.free??state;
     if(clock-last>.55){

@@ -1,4 +1,5 @@
 import {excavation} from './excavation.js';
+import {relief} from './v7/relief.js';
 import {lakeReef,anatomyReef} from './lakeReef.js';
 // One chart for the moving renderer, collision, swimming and climbing.
 // Keep the survey intact: the hydraulic solver owns its original substrate.
@@ -109,6 +110,7 @@ export function dorsal(model){
  // Retain the coarse chart as a survey and distant LOD. Between measured
  // centres, sample a half-metre footprint at Earth's finest vertical step.
  const fine=terraceStep(18);
+ const detail=relief((x,z)=>top[cell(x,z)],948);
  const soil=excavation();
  function elevation(x,z){
    const h=natural(x,z);
@@ -124,7 +126,8 @@ export function dorsal(model){
    const e=(top[k]*(1-t)+top[k+1]*t)*(1-r)+(top[k+n]*(1-t)+top[k+n+1]*t)*r;
    // Preserve the cavity roof, the outer rim and civil engineering clearances.
    if(e>h&&chart.town?.reserved(x,z,.4))return h;
-   return max(base[i]+fine,terraceHeight(e,fine));
+   const delta=e>968&&!chart.town?.reserved(x,z,3)?detail(x,z):0;
+   return max(base[i]+fine,terraceHeight(e+delta,fine));
  }
  function groundAt(x,z){
    const h=sample(x,z);
@@ -133,6 +136,7 @@ export function dorsal(model){
  }
  function pigment(x,z){
    const i=cell(x,z)*3;
+   if(abs(top[i/3]-948)<4&&[0,16,-16].some(d=>surface(x+d,z)===948||surface(x,z+d)===948))return [.94,.81,.55];
    return [rgb[i],rgb[i+1],rgb[i+2]];
  }
  const chart={open:(x,z)=>!!holes[cell(x,z)],soil,sample,groundAt,elevation,pigment,interior,side,surface,mesh,skin};

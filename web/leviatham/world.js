@@ -163,10 +163,10 @@ function buffers(C,scene,model,uniformMap){
    }
  }
  // The atlas and all streets/landmarks share the bestiary's source.
- // Keep street details separate so a close flyby sees the same pavement.
+ // Street details are submitted only after boarding.
  for(const {layer,lod,values:v} of hullBatches(model)){
    if(lod&&layer!==6)continue;
-   const data=layer===1?skin:lod===1?street:lod===2?trim:inside;
+   const data=layer===1?skin:lod===2?trim:layer===6?street:inside;
    for(let i=0;i<v.length;i+=18){
      if(layer===0&&Math.max(Math.abs(v[i+3]),Math.abs(v[i+7]),Math.abs(v[i+11]))<13)continue;
      if(layer===6&&((Math.round(v[i+12]*255)<<16)|(Math.round(v[i+13]*255)<<8)|Math.round(v[i+14]*255))===streetGlass){
@@ -345,8 +345,9 @@ export function worldBoss(C,scene,water,env){
      C.Cartesian4.fromElements(centre.x*.001,centre.y*.001,centre.z*.001,0,origin);
      // Reuse the light-space depths between updates. Keep their world
      // origin moving with the spine, even during a high-speed dive.
-     if(!rider||!shadowTexture||Math.abs(utc-shadowTime)>=125){
-       shadowTexture=cmd.shadow.draw(inverse,u,v,l);shadowTime=utc;
+     const town=!!rider?.placed&&!rider.wall&&!rider.flank&&!rider.escort&&!rider.v7;
+     if(!rider||!shadowTexture||cmd.shadowTown!==town||Math.abs(utc-shadowTime)>=125){
+       shadowTexture=cmd.shadow.draw(inverse,u,v,l,town);shadowTime=utc;cmd.shadowTown=town;
      }
      return shadowTexture;
    },
@@ -464,20 +465,27 @@ export function worldBoss(C,scene,water,env){
    },
    // Both spectator and rider need the final camera after combat shake.
    drawWater(sky,time,body){
-     if(!drawFluid)return;
+     if(!drawFluid||!rider?.placed||rider.wall||rider.flank||rider.escort||rider.v7?.room)return;
      const {flow,fade,sea}=cmd.gardens;
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const eye=toWhaleFrame(target,course);
      const opacity=fade.update(boss.spine,eye,observer,!!boardingPoint,delta);
      const vector=v=>toWhaleFrame(C.Matrix4.multiplyByPointAsVector(inverse,v,target),course);
-     if(sky&&(fade.nearest&&!scene.diveDepth||Number.isFinite(rider?.lake))){
+     const near=rider.v7?{x:rider.x,z:rider.z,y:rider.v7.chart.surface(rider.x,rider.z)}:fade.nearest;
+     if(rider.v7&&!Number.isFinite(near.y)){
+       for(const d of [2,5,9,18,32])for(const [a,b] of [[d,0],[-d,0],[0,d],[0,-d]]){
+         const y=rider.v7.chart.surface(rider.x+a,rider.z+b);
+         if(Number.isFinite(y)&&!Number.isFinite(near.y))Object.assign(near,{x:rider.x+a,z:rider.z+b,y});
+       }
+     }
+       if(sky&&(near&&(!rider.v7||Number.isFinite(near.y))&&!scene.diveDepth||Number.isFinite(rider?.lake))){
        const [u,v]=water.info?.wind||[0,0];
-       sea.update(boss.spine,eye,fade.nearest,time,boss.pose,{u,v},vector,sky.solarDisk,sky.lunarDisk,rider,body);
+       sea.update(boss.spine,eye,near,time,boss.pose,{u,v},vector,sky.solarDisk,sky.lunarDisk,rider,body);
      }
      flow.stats.deckOpacity=opacity;
      flow.stats.localSea=sea.active;
      flow.stats.lakeAir=sea.airCount;
-     if(opacity>0||flow.parts.length)ink.draw(flow,course,cmd.modelMatrix,!!rider,opacity);
+     if(!rider.v7&&(opacity>0||flow.parts.length))ink.draw(flow,course,cmd.modelMatrix,!!rider,opacity);
    },
    draw(player,dt){
      if(boss.stiffUntil>performance.now())dt=0;
@@ -651,8 +659,15 @@ export function worldBoss(C,scene,water,env){
      if(!rider&&frame.cullingVolume.computeVisibility(cmd.boundingVolume)===C.Intersect.OUTSIDE)return;
      boss.streets.damage.mask.sync(C,scene.context);
      const [inside,depth,skin]=cmd.commands;
-     if(rider){
+     if(rider?.placed&&!rider.wall&&!rider.flank&&!rider.escort){
        const list=frame.commandList;
+       if(rider.v7){
+         if(!rider.v7.room&&!rider.v7.cave&&!rider.v7.route){
+           list.push(inside);
+           cmd.gardens.draw(list,station,distance,rider,streetView(C,boss,frame),null,delta);
+         }
+         return;
+       }
        for(const p of cmd.nearby)p.submit(rider,list);
        list.push(inside);
        cmd.gardens.draw(list,station,distance,rider,streetView(C,boss,frame),null,delta);
@@ -664,12 +679,7 @@ export function worldBoss(C,scene,water,env){
      }
      cmd.drawRooms(null,null,frame.commandList);
      frame.commandList.push(inside);
-     const cityRange=Math.hypot(distance,Math.max(0,Math.abs(station-4300)-1300));
-     if(cityRange<5800&&cmd.props[0])frame.commandList.push(cmd.props[0]);
-     if(cityRange<2100&&cmd.props[1])frame.commandList.push(cmd.props[1]);
-     if(!(active?.dissolve>.56))cmd.gardens.draw(frame.commandList,station,distance,null,streetView(C,boss,frame),exterior,delta);
      frame.commandList.push(depth,skin);
-     if(cityRange<2100&&cmd.props[2])frame.commandList.push(cmd.props[2]);
    }},
    isDestroyed:()=>disposed,destroy(){disposed=true;effects.destroy();ink.destroy();sheet.destroy();cmd?.destroy();}});
  return boss;

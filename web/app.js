@@ -1,3 +1,5 @@
+import {atlasControls} from './leviatham/v7/controls.js';
+import {boarded,lens,tight} from './leviatham/v7/runtime.js';
 import {outsideMenus} from './outside-menus.js';
 import {scoutTouchOrbit} from './mage/giyerno.js';
 import {touchCamera,touchTap,mountedPress} from './mage/touch-camera.js';
@@ -281,6 +283,7 @@ async function boot(){
   field.waveHeight=water.height;
   const battle=battleWorld(scene,field,state,ground,data,lakes,water,flora,scree);
   const boss=scene.boss=worldBoss(C,scene,water,battle);
+  const atlasTick=atlasControls(C,scene,state,query);
   // A volume transfer belongs to a single local sea solver.
   field.toShore=(q,m,u=0,v=0)=>{
     if(!boss.receive(q,m,u,v))shore.receive(q,m,u,v);
@@ -333,7 +336,7 @@ async function boot(){
   function deckStep(lon,lat){
     const q=state.deck,dy=(lat-state.lat)*111195;
     const dx=wrap(lon-state.lon)*111195*Math.cos(state.lat*rad);
-    const h=boss.streets?.sample(q.x+dx,q.z-dy,q.y,.03)?.height;
+    const h=(q.v7||boss.streets)?.sample(q.x+dx,q.z-dy,q.y,.03)?.height;
     return state.walkZ+(Number.isFinite(h)&&Math.abs(h-q.y)<=.8?h-q.y:0);
   }
   function support(lon,lat,check=true,base=ground(lon,lat)){
@@ -468,6 +471,16 @@ async function boot(){
     function blocked(x,y,z,r){
       if(q){
         const u=q.x+x,v=q.z-y,h=q.y+lift+z;
+        if(q.v7?.cave&&!q.v7.cut){
+          const space=q.v7.cave.sample(u,v,h);
+          return !Number.isFinite(space.height)||space.height>h-r||space.ceiling<h+r;
+        }
+        if(q.v7&&!q.v7.cut&&!q.v7.hold&&!q.v7.route){
+          const space=q.v7.sample(u,v,h);
+          if(!Number.isFinite(space.height))return true;
+          if(space.height>h-r)return space.height-h+r;
+          return false;
+        }
         if(q.flank||q.wall||boss.streets?.chart&&!q.inside)return false;
         const room=q.inside?boss.streets.chart.interior(u,v):boss.streets?.sample(u,v,q.y+lift,.2);
         return room&&(room.height>h-r||room.ceiling<h+r||!!boss.streets.damage.contact(u,h,v,r,false));
@@ -532,6 +545,7 @@ async function boot(){
     unboard();endScout();boss.cancelPreview();boss.provoked=false;
     equipment.line.reset();delete state.supportFrame;delete state.perch;
     $('action').value='';setSpin(false);
+    if(zone==='atlas7'){boardCity();state.deck.requestAtlas=true;return}
     if(zone==='root'||zone==='moth'){
       const field=scene.carrots;
       let root=[...field.roots.values()].filter(a=>!a.eaten&&!a.unsupported&&!a.out)
@@ -941,8 +955,10 @@ async function boot(){
           state.travel=state.deck.travel;state.steering=state.travel;
           return false;
         }
-        const moved=strideOnDeck(boss.streets,state.deck,state.body,{...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),direction,strength,remaining,
-          climbAxis:walking?undefined:clamp(y,-1,1),run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace},dt);
+        const stride={...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),direction,strength,remaining,
+          climbAxis:walking?undefined:clamp(y,-1,1),run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace};
+          if(state.deck.v7)state.deck.v7.input=stride;
+          const moved=strideOnDeck(state.deck.v7||boss.streets,state.deck,state.body,stride,dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
         if(state.body.ragdoll){walking=null;state.steering=undefined}
         else if(state.body.ledge?.climbing)state.steering=state.deck.travel;
@@ -1065,12 +1081,21 @@ async function boot(){
     if(playing&&!state.deck&&!state.scout&&!boss.frozen&&!menu.open&&!help.open)scene.carrots?.step(state,dt);
     const moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);
     interior?.tick(dt);
+    scene.v7Lake=boss.streets?.chart?.surface;
+    atlasTick(dt);
+    const sectionRoom=!state.deck&&!interior&&cavern(state.lon,state.lat);
+    scene.sectionEarth=!!(sectionRoom?.cell&&caves.net&&tight(caves.net,sectionRoom.cell));
+    if(!scene.sectionEarth&&!state.deck?.v7?.cut)delete state.sectionRig;
     if(state.boardFromLine){
       const entry=state.boardFromLine;delete state.boardFromLine;
       if(!state.deck)boardCity(null,entry);
     }
     boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0),fighting&&!first?state:null,dt,!!watching?.boss);boss.tracking=false;
-    state.follow=playing&&!first?follow(dt):null;
+    state.follow=playing&&!first?lens(follow(dt),state,dt,scene.sectionEarth||state.deck?.v7?.cut):null;
+    if(state.follow&&state.deck?.v7?.hold){
+      const h=state.deck.v7.hold,k=Math.min(1,h.time/1.6);
+      for(const a of ['pitch','lookPitch','range','heading'])if(Number.isFinite(h[a]))state.follow[a]=h[a]*(1-k)+state.follow[a]*k;
+    }
     if(state.deck){
       boss.draw(state,dt);
       if(!boss.spine){
@@ -1246,7 +1271,7 @@ async function boot(){
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
     if(state.deck){
       const q=state.deck;
-      eyeDepth=q.inside?0:immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
+      eyeDepth=q.inside||q.v7?0:immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
       if(q.lake!==undefined)eyeDepth=Math.max(eyeDepth,immersion(q.y+q.cameraHeight,q.lake,scene.diveDepth));
     }
     else if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
@@ -1287,8 +1312,8 @@ async function boot(){
     if(state.free)state.free.immersion=eyeDepth;
     const rider=state.deck;
     scene.onLeviathan=!!rider;
-    if(rider)rider.wildlife=rider.frame&&boss.streets?.chart&&!rider.flank?
-      localFauna(boss.streets.chart,rider,boss.frozen?0:dt,t,view.utc,mobile):[];
+    if(rider)rider.wildlife=rider.frame&&boss.streets?.chart&&boarded(rider)&&!rider.v7?.room&&!rider.v7?.route?
+      localFauna(rider.v7?.chart||boss.streets.chart,rider,boss.frozen?0:dt,t,view.utc,mobile):[];
     boss.drawWater(dome.info.shared,t,state.body);
     mat.uniforms.submerged=eyeDepth;
     const lakeHere=lakes.contains(lon,lat);

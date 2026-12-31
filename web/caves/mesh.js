@@ -120,6 +120,7 @@ void main(){
 export const fragment=`
 ${apertureHeader}
 uniform float floorOffset;
+uniform vec4 sectionLens;
 in vec3 stone,eye;
 flat in vec3 layer;
 uniform float caveTime,caveSun,subsea;
@@ -131,7 +132,10 @@ float noiseStone(vec3 p){
 void main(){
   vec3 n=normalize(cross(dFdx(stone),dFdy(stone)));
   int id=int(layer.x+.5);
-  if((abs(n.z)<.55||stone.z>czm_inverseModelView[3].z-floorOffset+.08)&&hdForeground(mageWindow))discard;
+  if(sectionLens.w>.5){
+    vec3 delta=stone-sectionLens.xyz;
+    if(delta.z>-.96&&dot(delta.xy,czm_inverseModelView[3].xy-sectionLens.xy)>0.||delta.z>2.8)discard;
+  }else if((abs(n.z)<.55||stone.z>czm_inverseModelView[3].z-floorOffset+.08)&&hdForeground(mageWindow))discard;
   float band=floor(stone.z*2.+.095*stone.x+.043*stone.y+.54*sin(stone.y*.45));
   float strata=noiseStone(vec3(band,2.,5.));
   float grit=noiseStone(stone*3.);

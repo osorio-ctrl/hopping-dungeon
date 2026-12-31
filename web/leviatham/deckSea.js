@@ -15,11 +15,12 @@ const wind={u:0,v:0};
 
 export function deckSea(gl,layers,mobile=false){
  const surfaces=layers.filter(p=>p.mesh.points[6]===4);
- let sample,sea,simulation,texture,revision=-1,maskId=0,frame,anchor;
+ let chart,zone,baseSample,sea,simulation,texture,revision=-1,maskId=0,frame,anchor;
  const mask=new Uint8Array(65*65);
+ const sample=(x,z)=>chart?chart.surface(x,z):baseSample(x,z);
  function init(){
    const grids=surfaces.map(p=>ground(p.mesh));
-   sample=(x,z)=>{
+   baseSample=(x,z)=>{
      for(const height of grids){
        const y=height(x,z);
        if(y!==undefined)return y;
@@ -33,6 +34,7 @@ export function deckSea(gl,layers,mobile=false){
    simulation=simulateWater({ground:bed,lakes:{},shore:{},runoff:()=>({at:()=>null}),mobile,flags:{bubbles:false}});
  }
  function locate(spine,eye,near,time,altitude,air=wind,rider,body,depth=0,bubbles=false){
+   if(chart!==rider?.v7?.chart||zone!==chart?.zone){anchor=null;chart=rider?.v7?.chart;zone=chart?.zone}
    frame=null;
    const aboard=Number.isFinite(rider?.lake)&&!!body;
    if(!near&&!aboard)return;
@@ -66,7 +68,7 @@ export function deckSea(gl,layers,mobile=false){
    const [a,b]=offset(origin,state.anchor);
    const h=sample(a,-b)??near.y;
    const {pos,X,Y,Z}=streetFrame(spine,a,h,-b);
-   const level=altitude(pos);
+   const level=chart?Infinity:altitude(pos);
    if(level < -92)return;
    const axes=[X,mul(Z,-1),Y],camera=local(axes,sub(eye,pos));
    if(camera[2]<-.2||camera[2]>=68)return;

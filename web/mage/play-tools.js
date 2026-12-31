@@ -358,6 +358,11 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(deck){
      const chart=boss.streets?.chart;
      const X=deck.x+x,Y=origin.z+z,Z=deck.z-y;
+     if(deck.v7){
+       if(deck.v7.hit(X,Y,Z,r+(sword?.58:.16)))return impact(sword?'stone':'arrowRock');
+       if(near.local.animals.length&&wounds.weaponHit({...point({lon:0,lat:0},X,-Z),z:Y},r,velocity,sword,near.local))return impact('skin');
+       return false;
+     }
      if(chart){
        const plant=chart.cuts?.strike(near.plants,X,Y,Z,r,sword?'sword':'arrow',origin,velocity);
        if(plant==='leaf'){

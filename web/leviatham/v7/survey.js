@@ -1,0 +1,95 @@
+import {atlasData} from './read.js';
+import {relief} from './relief.js';
+import {Network} from './net.js';
+import {Trial} from './sim.js';
+import {Fit6} from './fit.js';
+import {specialise} from './special.js';
+import {terraceHeight,terraceStep} from '../../terrain/terraces.js';
+import {excavation} from '../excavation.js';
+const {floor,round,abs,min,max,hypot}=Math,cell=(x,z)=>floor(x/16)*4096+floor(z/16);
+const clamp=n=>min(1,max(0,n));
+export function building(p){
+ return specialise(Fit6.generate({seed:p.id,plot:p,spec:p.spec}));
+}
+export async function survey(raw){
+ const [city,caps,water,atlas,infra,spec]=await atlasData(raw);
+ const extra=JSON.parse(raw.split('const extra6=')[1].split('\n')[0]);
+ const plots=[...city.plots,...extra.towns.flatMap(t=>t.plots)].filter(p=>p.spec||spec[p.id]);
+ const map=new Map(),wet=new Set(),lots=new Map(),paths=new Map(),soil=excavation();
+ const group=(index,k,o)=>{if(!index.has(k))index.set(k,[]);index.get(k).push(o)};
+ for(let i=0;i<caps.length;i+=11)group(map,cell(caps[i],caps[i+1]),caps.subarray(i,i+11));
+ for(let i=0;i<water.length;i+=2)wet.add(cell(water[i],water[i+1]));
+ const routes=Network.index(infra,atlas,extra);
+ for(let p of plots){
+   p.spec??=spec[p.id];const xs=p.parcel.map(a=>a[0]),zs=p.parcel.map(a=>a[1]);
+   for(let x=floor(min(...xs)/16);x<=floor(max(...xs)/16);x++)
+   for(let z=floor(min(...zs)/16);z<=floor(max(...zs)/16);z++)group(lots,x*4096+z,p);
+ }
+ const roads=[];
+ for(let r of [...city.roads,...routes.map(t=>({path:t.axis,width:t.w,kind:t.kind,id:t.id})),...extra.towns.flatMap(t=>t.paths.map(p=>({path:p.path||p,width:4}))) ]){
+   if(!Array.isArray(r.path))continue;
+   for(let i=1;i<r.path.length;i++){
+     const [x,y,z]=r.path[i-1],[u,v,w]=r.path[i],dx=u-x,dz=w-z,len=hypot(dx,dz);
+     if(!(len>.02)||!Number.isFinite(y+v))continue;
+     const seg={x,y,z,dx,dz,dy:v-y,len,width:r.width||4,kind:r.kind,id:r.id};
+     roads.push(seg);
+     for(let j=0;j<=Math.ceil(len/8);j++)group(paths,cell(x+dx*j/Math.ceil(len/8),z+dz*j/Math.ceil(len/8)),seg);
+   }
+ }
+ function near(index,x,z,r){
+   const out=new Set();
+   for(let a=floor((x-r)/16);a<=floor((x+r)/16);a++)
+   for(let b=floor((z-r)/16);b<=floor((z+r)/16);b++){
+     const l=index.get(a*4096+b);if(l)for(let i of l)out.add(i);
+   }return out;
+ }
+ const at=(x,z,y)=>lots.get(cell(x,z))?.find(p=>abs(p.floor-y)<45&&Trial.inside(x,z,p.parcel));
+ let datum=0,zone='',special=null;
+ const arena=extra.arena;
+ const detail=relief((x,z,layer)=>{
+   let found=Infinity;
+   for(const t of map.get(cell(x,z))||[])if(abs(t[2]-layer)<min(96,abs(found-layer)))found=t[2];
+   return found
+ },atlas.layers.water);
+ function focus(x,y,z,id='',terrain=null){datum=y;zone=id;special=terrain}
+ function surface(x,z){
+   if(special)return special.water?.(x,z);
+   if(wet.has(cell(x,z))&&datum<-480)return atlas.layers.water;
+   if(datum>840&&abs(x-7336)<710&&abs(z+792)<540)return deckWater?.(x,z);
+ }
+ function sample(x,z){
+   if(special)return special.sample(x,z);
+   const p=at(x,z,datum);
+   if(p)return {height:p.floor,base:p.floor-4,ceiling:p.ceiling??Infinity,terrain:true,level:surface(x,z)};
+   let h,base,best=Infinity,edge,terrace;
+   for(let t of map.get(cell(x,z))||[]){
+     const u=clamp((x-t[0]+8)/16),v=clamp((z-t[1]+8)/16);
+     const y=terraceHeight((t[4]*(1-u)+t[5]*u)*(1-v)+(t[6]*(1-u)+t[7]*u)*v,terraceStep(18));
+     if(abs(y-datum)<best){h=y;best=abs(y-datum);base=min(h-1,t[3]);terrace=t}
+   }
+   for(const t of extra.towns)if(abs(t.at[1]-datum)<65&&hypot(t.at[0]-x,t.at[2]-z)<t.R){h=t.at[1];base=h-6;best=0}
+   if(terrace&&best>0&&h>atlas.layers.water+20)h=terraceHeight(h+detail(x,z,round(datum/128)*128),terraceStep(18));
+   const d=hypot(x-arena.at[0],z-arena.at[2]);
+   if(abs(arena.at[1]-datum)<34&&d<arena.r){h=arena.at[1];base=h-8;best=0}
+   for(let seg of paths.get(cell(x,z))||[]){
+     if(seg.kind&&seg.id!==zone&&seg.kind!=='Puente')continue;
+     const t=clamp(((x-seg.x)*seg.dx+(z-seg.z)*seg.dz)/(seg.len**2));
+     const y=seg.y+t*seg.dy;
+     if(abs(y-datum)<min(best+5,16)&&hypot(x-seg.x-t*seg.dx,z-seg.z-t*seg.dz)<seg.width/2){h=y;best=abs(y-datum);edge=true;base=h-1}
+   }
+   if(best>135)return {height:Infinity,ceiling:Infinity,base:0};
+   const level=surface(x,z);
+   return {height:h-soil.depth(x,z),base,terrain:!edge,edge,level:level>h?level:undefined,ceiling:Infinity};
+ }
+ function elevation(x,z){const h=sample(x,z).height;return Number.isFinite(h)?h||.001:0}
+ function pigment(x,z){
+   let g=sample(x,z);
+   if(g.edge)return [.56,.49,.43];
+   return g.level!==undefined||abs(g.height-atlas.layers.water)<2.5?[.94,.81,.55]:[.36,.65,.32]
+ }
+ const reserved=(x,z)=>!!at(x,z,datum)||!!sample(x,z).edge;
+ let deckWater;
+ const chart={sample,groundAt:sample,elevation,pigment,surface,soil,town:{reserved,occupied:reserved},get zone(){return zone},connect(surface){deckWater=surface}};
+ return {plots,atlas,extra,city,infra,chart,focus,routes,wet,roads,
+   nearby:(x,z,r)=>near(lots,x,z,r),links:(x,z,r)=>near(paths,x,z,r)};
+}

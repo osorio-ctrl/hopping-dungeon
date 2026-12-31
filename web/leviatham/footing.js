@@ -123,7 +123,7 @@ export function passenger(offset=0){
 // The passenger remains bound to the local street frame during a dive.
 // Immersion changes gait, stroke and trim, never the longitude of support.
 export function deckImmersion(q,body,level,altitude,dt){
- const column=q.inside&&Number.isFinite(q.lake)?q.lake-q.y:max(0,level-altitude,q.flood||0,(q.lake??-Infinity)-q.y);
+ const column=q.v7?Math.max(0,(q.lake??-Infinity)-q.y):q.inside&&Number.isFinite(q.lake)?q.lake-q.y:max(0,level-altitude,q.flood||0,(q.lake??-Infinity)-q.y);
  q.waterColumn=column;
  // Subtracting two kilometre-scale chart heights can round a surface
  // swimmer a fraction below the chest threshold.
@@ -148,7 +148,7 @@ export function strideOnDeck(map,q,body,input,dt){
  // Reuse the mage's jump, gravity, wall sliding and dodge solver on a
  // tangent chart. A changing altitude or roll can never create a fall.
  const place={lon:0,lat:0,travel:q.travel};
- const chart=map.chart;
+ const chart=map===q.v7?null:map.chart;
  if(chart){
    if(chart.town&&q.townOn!==townEnabled){
      if(q.townOn!==undefined&&!q.inside&&!q.flank){
@@ -218,7 +218,7 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  // Respect the obstacle solver even when the room is narrower than the framing distance.
  const pivot=2.06+state.body.lift;
  const arm=state.follow?range:max(range,2.48*camera.frustum.projectionMatrix[5]);
- if(arm<320&&!q.escort&&!q.inside&&!q.flank&&!q.wall&&!q.lake&&boss.streets?.chart){
+ if(arm<320&&!q.v7&&!q.escort&&!q.inside&&!q.flank&&!q.wall&&!q.lake&&boss.streets?.chart){
    const safe=meadowPitch(boss.streets.chart,q.x,q.y+pivot,q.z,-h,pitch,arm);
    q.pitchCorrection=max(safe-pitch,(q.pitchCorrection||0)*Math.exp(-dt*7));
    pitch=min(1.55,pitch+q.pitchCorrection*(1-zoomBlend(arm,80,320)));
@@ -229,7 +229,7 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  q.arm=arm;
  // Follow the passenger's position but gradually remove deck roll and
  // bank. Keep q.frame in the original frame for collisions and visibility.
- const level=zoomBlend(arm,28,2200);
+ const level=q.v7?0:zoomBlend(arm,28,2200);
  let frame=focus;
  if(level>0){
    const flat=C.Transforms.eastNorthUpToFixedFrame(q.focus);

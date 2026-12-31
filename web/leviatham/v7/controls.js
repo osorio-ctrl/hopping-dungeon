@@ -1,0 +1,108 @@
+import {boarded,session} from './runtime.js';
+import {survey} from './survey.js';
+import {roomView} from './view.js';
+import {streetTap} from '../footing.js';
+export function atlasControls(C,scene,state,query){
+ const root=document.createElement('div');
+ root.id='v7Control';root.hidden=true;
+ root.style.cssText='position:fixed;z-index:90;left:12px;bottom:min(23vh,150px);display:flex;flex-direction:column-reverse;align-items:start;color:#f9edce;font:14px system-ui;max-width:90vw;pointer-events:auto';
+ root.innerHTML='<style>#v7Control :is(button,select,input,a){display:inline-block;box-sizing:border-box;position:static;background:#0d252bdc;color:inherit;font:inherit;border:1px solid #ebc47e66;border-radius:9px;margin:2px;padding:9px;text-decoration:none;max-width:240px}#v7Control [hidden]{display:none!important}#v7Control section{border-radius:12px;padding:7px;background:#081a20ee;max-width:270px;max-height:59vh;overflow:auto}</style><button id="v7toggle">Leviathan · V7</button><section hidden><div></div><input placeholder="Código o destino"><select aria-label="Destino"></select><br><button>Ir</button><button>Volver al lomo</button><br><button>Planta inferior</button><button>Subir</button><button>Salir del edificio</button><br><button>Probar derrumbe</button><br><a href="./leviatham/v7/atlas.html" target="_blank" rel="noopener">Consultar atlas V7</a></section>';
+ document.body.append(root);
+ const [toggle,go,back,down,up,out,fall]=root.querySelectorAll('button'),panel=root.querySelector('section'),label=root.querySelector('div'),sel=root.querySelector('select'),filter=root.querySelector('input');
+ let load,sim,dest=[],drawer,mouse,attempted,opening=false,last;
+ function options(){
+ const q=filter.value.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ sel.replaceChildren(...dest.filter(([id,name])=>(id+' '+name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(q)).map(([id,title])=>new Option(title,id)))
+ }
+ async function boot(id){
+ const rider=state.deck;if(!boarded(rider))return;
+ label.textContent='Leyendo el atlas…';go.disabled=true;
+ try{
+ if(!sim){
+ load??=fetch(new URL('./atlas.html',import.meta.url)).then(r=>{if(!r.ok)throw Error('Atlas V7 no disponible');return r.text()}).then(survey).then(data=>{
+ dest=[['V0891','Universidad · V0891'],['corazon','Arena del Latido'],...data.city.districts.map((s,i)=>['barrio-'+i,s]),...data.city.towns.map((s,i)=>['cueva-'+i,'Cueva · '+s.name]),...data.routes.map(r=>[r.id,r.kind+' · '+r.name]),...data.atlas.sites.map((s,i)=>['sitio-'+i,s.title]),...data.plots.filter(p=>p.id!=='V0891').map(p=>[p.id,p.id+' · '+p.use])];options();
+ data.chart.connect(scene.v7Lake);return session(data)
+ });
+ sim=await load;
+ }
+ if(id&&state.deck===rider&&boarded(rider)){
+ if(!dest.some(t=>t[0]===id)&&id!=='lomo')id='V0891';
+ if(rider.v7)rider.v7.goto(id);else if(id!=='lomo')sim.start(state,id);
+ panel.hidden=true;sel.blur();filter.blur();
+ }
+ last=null;
+ }catch(e){load=null;label.textContent=e.message;console.error(e)}finally{go.disabled=false}
+ }
+ toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden&&!sim)boot()};
+ filter.oninput=options;filter.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')boot(sel.value)};
+ go.onclick=()=>boot(sel.value);back.onclick=()=>boot('lomo');out.onclick=()=>state.deck?.v7?.leave();
+ const floor=i=>{let v=state.deck?.v7;if(v?.room)v.enter(v.room,v.level+i)};
+ down.onclick=()=>floor(-1);up.onclick=()=>floor(1);
+ fall.onclick=()=>{const v=state.deck?.v7;if(v?.room){v.fall();panel.hidden=true}};
+ const connections=document.createElement('div');panel.insertBefore(connections,back);
+ function link(text,fn){
+ const b=document.createElement('button');b.textContent=text;b.onclick=()=>{fn();panel.hidden=true};connections.append(b)
+ }
+ function pointer(e){
+ if(e.pointerType==='touch'&&e.type==='pointermove'&&state.tool?.pointer!==e.pointerId)return;
+ const b=scene.canvas.getBoundingClientRect();mouse=new C.Cartesian2(e.clientX-b.left,e.clientY-b.top)
+ }
+ scene.canvas.addEventListener('pointermove',pointer);scene.canvas.addEventListener('pointerdown',pointer);
+ scene.primitives.add({update(frame){
+ const q=state.deck;
+ if(!frame.passes.render||!boarded(q)||!q.v7||!q.frame||state.free||state.map)return;
+ drawer??=roomView(C,scene);drawer.render(q,frame.commandList,state,Math.min(.1,scene.v7dt||.016))
+ },isDestroyed:()=>false,destroy(){drawer?.destroy()}});
+ return function tick(dt){
+ scene.v7dt=dt;
+ const tool=state.tool;
+ if(mouse&&['bow','sword','shield'].includes(tool?.id)&&!tool.tracking&&(scene.sectionEarth||state.deck?.v7?.cut)){
+ const ray=scene.camera.getPickRay(mouse),q=state.deck;
+ const ref=q||{x:0,z:0,frame:C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(state.lon,state.lat,state.walkZ+state.body.lift+.025))};
+ const hit=streetTap(C,ref,ray,state.body.lift);
+ if(hit&&Math.hypot(ref.x-hit.x,ref.z-hit.z)>.25){
+ const heading=Math.atan2(hit.x-ref.x,ref.z-hit.z);
+ state.travel=state.bearing=tool.aimBearing=heading;
+ if(q)q.travel=heading;
+ }
+ }
+ const hide=!!state.deck?.v7?.room;
+ if(hide!==scene.v7Hidden){scene.v7Hidden=hide;scene.globe.show=!hide}
+ const q=state.deck,v=q?.v7;
+ root.hidden=!boarded(q)||!state.started||state.dead||!!state.map||!!state.free;
+ root.style.display=root.hidden?'none':'flex';
+ if(root.hidden){panel.hidden=true;return}
+ if(q.requestAtlas){delete q.requestAtlas;boot('V0891')}
+ if(query.has('atlas7')&&!attempted){attempted=true;boot(query.get('atlas7')||'V0891')}
+ if(q.inside&&q.y< -390&&!v&&!opening){opening=true;boot('sitio-1')}
+ if(!q.inside&&!v)opening=false;
+ const inside=v?.room,status=inside?inside.p.id+' · '+inside.m.floors[v.level].name:v?.cave?'Cueva':v?.route?.name||'Leviathan · V7';
+ const key=status+' / '+v?.place;
+ if(last!==key&&sim){
+ last=key;toggle.textContent=status;label.textContent=inside?inside.p.use:'Viajar por el atlas';
+ connections.replaceChildren();
+ if(v?.route){
+ const r=v.route;
+ if(r.kind==='Estación'){
+ const i=Number(r.id.slice(4))-1;
+ for(const line of sim.data.routes.filter(t=>t.ref.from===i||t.ref.to===i)){
+ link(line.name,()=>{v.goto(line.id);if(line.ref.to===i)v.stationEnd?.()})
+ }
+ }else{
+ link(r.kind==='Metro'?'Estación de origen':'Inicio',()=>v.station(false));
+ link(r.kind==='Metro'?'Estación de destino':'Final',()=>v.station(true))
+ }
+ }
+ if(v?.cave){const t=sim.data.city.towns[Number(v.place.slice(6))];link(t.name,()=>v.goto('barrio-'+t.district))}
+ else if(v&&!inside&&!v.route){
+ const i=sim.data.city.towns.findIndex(t=>t.district===Number(v.place.split('-')[1])||t.plots.includes(v.place));
+ if(i>=0)link('Entrar en la cueva',()=>v.goto('cueva-'+i))
+ }
+ for(let b of [up,down,fall,out])b.hidden=!inside;
+ up.disabled=!inside||v.level>=inside.m.floors.length-1;down.disabled=!inside||!v.level;
+ back.hidden=!v;
+ }
+ if(!v)return;
+ v.step(dt,v.input);v.input=null;
+ }
+}

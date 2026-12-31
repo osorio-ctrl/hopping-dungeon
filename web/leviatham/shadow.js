@@ -71,11 +71,11 @@ export function shadowPass(C,context,body,island){
   }
   const [inside,shell]=passes(body),land=passes(island);
   return {
-    draw(inverse,u,v,l){
+    draw(inverse,u,v,l,showIsland=true){
       for(const [i,axis] of [u,v,l].entries())C.Matrix4.multiplyByPointAsVector(inverse,axis,axes[i]);
       clear.execute(context);
       inside.execute(context);
-      for(const cmd of land)cmd.execute(context);
+      if(showIsland)for(const cmd of land)cmd.execute(context);
       reset.execute(context);
       shell.execute(context);
       return texture;
