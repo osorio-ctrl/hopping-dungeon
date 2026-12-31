@@ -141,7 +141,10 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(!tool.mounted&&pet.tapTarget(e))return true;
    return e.pointerType==='touch'&&active&&hitBox&&Math.abs(e.clientX-hitBox.x)<hitBox.r&&e.clientY>hitBox.top&&e.clientY<hitBox.bottom;
  }
- function completeTouchTap(e){return deferredTap(e)&&tapAction(e)}
+ function completeTouchTap(e){
+   if(e.pointerType==='touch'&&active&&line.mode==='taser')return line.command('pin');
+   return deferredTap(e)&&tapAction(e);
+ }
  // Screen-centre shooting is exclusive to the seated giant rider. The
  // input recognizer calls these only after resolving tap versus orbit.
  const canMountedFire=()=>active&&state.scout?.seated&&state.scout.giant&&
@@ -177,7 +180,10 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      }
      if(line.input.down(e))return true;
    }
-   if(active&&e.button===0&&line.mode==='taser'){e.preventDefault();return line.command('pin')}
+   if(active&&e.button===0&&line.mode==='taser'){
+     if(e.pointerType==='touch')return false;
+     e.preventDefault();return line.command('pin');
+   }
    if(line.crossing&&e.button===0)return true;
    if(active&&(tool.id==='bow'||tool.tracking)&&tool.down&&e.pointerType==='touch'&&e.pointerId!==tool.pointer){
      panTouch={id:e.pointerId,x:e.clientX,y:e.clientY};
@@ -254,10 +260,12 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  function cameraGesture(ids){
    for(const pointerId of ids)line.input.lost({pointerId});
-   if(ids.includes(tool.pointer)||ids.includes(tool.guardPointer)){
+   if(ids.includes(tool.pointer)){
      tool.down=false;tool.pointer=null;tool.held=tool.pull=draw=0;
-     tool.guardPointer=null;tool.block=false;blade=prior=null;
+     blade=prior=null;
    }
+   if(ids.includes(tool.guardPointer)){tool.guardPointer=null;tool.block=false}
+   assist.manual();
    if(panTouch&&ids.includes(panTouch.id))panTouch=null;
    tool.cursorDepth=undefined;
  }

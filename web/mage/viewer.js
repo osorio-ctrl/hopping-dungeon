@@ -1,3 +1,4 @@
+import {touchCamera} from './touch-camera.js';
 import {rabbit} from './giyerno.js';
 import {W,H,plane,expression,paint} from './face.js';
 import {toolbelt} from './toolbelt.js';
@@ -291,28 +292,52 @@ function distance(){let [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y)
 function scale(f){zoom=lim(f*zoom,.5,3);dirty=true;}
 canvas.oncontextmenu=e=>e.preventDefault();
 const armed=()=>tool&&tool.id!=='none'&&!portrait;
-canvas.onpointerdown=e=>{
+let touchHead,touchFlute;
+function overHead(e){
  if(belt&&!portrait&&!e.button){
    const r=canvas.getBoundingClientRect();
    if(Math.abs((e.clientX-r.left)/r.width-.5)*canvas.width<hitWidth&&
       Math.abs((e.clientY-r.top)/r.height-.5)*canvas.height<4*hitWidth){
-     belt.reveal();
-     if(armed())return;
+     return true;
    }
  }
+ return false;
+}
+const resetTouch=touchCamera(canvas,ids=>{
+ touchHead=touchFlute=null;
+ for(const id of ids)points.delete(id);
+ if(tool&&(ids.includes(tool.pointer)||ids.includes(tool.guardPointer)))belt.cancel();
+ manual=true;rotate(false);
+},(dx,dy)=>{
+ yaw+=dx*.009;pitch=lim(pitch+dy*.009,-1.45,1.45);dirty=true;
+},delta=>scale(Math.exp(-delta)));
+canvas.onpointerdown=e=>{
+ if(overHead(e)){
+   if(e.pointerType==='touch'){touchHead=e.pointerId;return}
+   belt.reveal();
+   if(armed())return;
+ }
  if(belt?.guard(e)){canvas.setPointerCapture(e.pointerId);return}
- if(armed()&&tool.id==='flute'&&e.button===0){tool.perch=!tool.perch;dirty=true;return}
+ if(armed()&&tool.id==='flute'&&e.button===0){
+   if(e.pointerType==='touch'){touchFlute=e.pointerId;return}
+   tool.perch=!tool.perch;dirty=true;return;
+ }
  if(armed()&&!tool.block&&e.button===0){
    canvas.setPointerCapture(e.pointerId);tool.down=true;tool.pointer=e.pointerId;
    belt.point(e,canvas.getBoundingClientRect());return;
  }
+ if(e.pointerType==='touch')return;
  manual=true;rotate(false);canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,e);};
 canvas.onpointerup=e=>{
+ if(e.pointerId===touchHead){touchHead=null;belt.reveal();return}
+ if(e.pointerId===touchFlute){touchFlute=null;tool.perch=!tool.perch;dirty=true;return}
  if(belt?.unguard(e)||tool?.pointer!==e.pointerId)return;
  if(tool.id==='bow')tool.fire=Math.max(.24,tool.pull);
  tool.down=false;tool.pointer=null;tool.held=0;
 };
-canvas.onlostpointercapture=e=>{
+canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+ if(e.pointerId===touchHead)touchHead=null;
+ if(e.pointerId===touchFlute)touchFlute=null;
  belt?.unguard(e);
  if(tool?.pointer===e.pointerId)belt.cancel();
  points.delete(e.pointerId);
@@ -328,7 +353,7 @@ canvas.onpointermove=e=>{
  yaw+=(e.x-prev.x)*.009;pitch=lim(pitch+(e.y-prev.y)*.009,-1.45,1.45);dirty=true;
 };
 for(const target of belt?[canvas,belt.bar]:[canvas])target.onwheel=e=>{if(belt&&!portrait&&e.shiftKey)return belt.wheel(e);e.preventDefault();scale(Math.exp(-e.deltaY*.001));};
-window.onblur=()=>belt?.cancel();
+window.onblur=()=>{resetTouch();touchHead=touchFlute=null;belt?.cancel()};
 window.onkeydown=e=>{
  if(e.key==='Escape'&&window.parent!==window)window.parent.postMessage({closeMage:true},'*');
  if(e.target.matches('select,input,button,a'))return;

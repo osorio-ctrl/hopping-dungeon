@@ -10,16 +10,16 @@ export function outsideMenus(root,menus,consume){
    if(fingers.size>1){candidate=null;return}
    if(e.button!==0||candidate)return;
    const outside=menus().filter(m=>!m.inside(e));
-   if(outside.length)candidate={id:e.pointerId,x:e.clientX,y:e.clientY,outside};
+   if(outside.length)candidate={id:e.pointerId,x:e.clientX,y:e.clientY,slop:e.pointerType==='touch'?5:8,outside};
  }
  function move(e){
-   if(candidate?.id===e.pointerId&&Math.hypot(e.clientX-candidate.x,e.clientY-candidate.y)>8)candidate=null;
+   if(candidate?.id===e.pointerId&&Math.hypot(e.clientX-candidate.x,e.clientY-candidate.y)>candidate.slop)candidate=null;
  }
  function up(e){
    fingers.delete(e.pointerId);
    if(candidate?.id!==e.pointerId)return;
    const c=candidate;candidate=null;
-   if(Math.hypot(e.clientX-c.x,e.clientY-c.y)>8)return;
+   if(Math.hypot(e.clientX-c.x,e.clientY-c.y)>c.slop)return;
    const closed=c.outside.filter(m=>!m.inside(e)&&m.open());
    for(const m of closed)m.close();
    if(closed.length&&consume(e)){take(e)}

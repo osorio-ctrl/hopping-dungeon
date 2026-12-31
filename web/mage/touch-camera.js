@@ -59,50 +59,57 @@ export function touchTap(slop=8,limit=500,mouse=false){
  return {down,move,up,reset};
 }
 
-// Only contacts starting on the world canvas participate. The stick, bow
-// button and quiver retain their own pointer capture, even with three thumbs.
+// Listen before the tool handlers. Taps stay with the original target until
+// a drag wins, even if the target captured the pointer or the bow is drawn.
+// HUD controls (stick, action buttons and scrollable rails) own their touches.
 export function touchCamera(canvas,begin,orbit,dolly,end=()=>{},root=canvas){
  const fingers=new Map();
- let paired=false;
+ let dragging=false;
  const take=e=>{e.preventDefault();e.stopImmediatePropagation()};
+ function claim(){
+   dragging=true;
+   begin([...fingers.keys()]);
+ }
  function down(e){
    if(e.pointerType!=='touch'||root!==canvas&&!e.composedPath().includes(canvas))return;
    fingers.set(e.pointerId,[e.clientX,e.clientY]);
-   if(fingers.size<2&&!paired)return;
-   if(!paired){
-     paired=true;
-     begin([...fingers.keys()]);
-   }
    canvas.setPointerCapture(e.pointerId);
+   if(!dragging&&fingers.size===1)return;
+   if(!dragging)claim();
    take(e);
  }
  function move(e){
    const old=fingers.get(e.pointerId);
    if(!old)return;
    const now=[e.clientX,e.clientY];
+   if(!dragging){
+     // Keep the initial coordinates until the threshold is crossed, so
+     // slow drags and a single fast swipe both retain their full motion.
+     if(Math.hypot(now[0]-old[0],now[1]-old[1])<=5)return;
+     claim();
+   }
    fingers.set(e.pointerId,now);
-   if(!paired)return;
    take(e);
    const [a,b]=fingers.values();
    if(!b){orbit(now[0]-old[0],now[1]-old[1]);return}
    if(now!==a&&now!==b)return;
    const other=a===now?b:a;
    const distance=p=>Math.max(12,Math.hypot(p[0]-other[0],p[1]-other[1]));
-   // A pointer event changes half the centroid. Log ratios add up even
-   // when Android delivers one contact's moves more often than the other.
    orbit((now[0]-old[0])*.5,(now[1]-old[1])*.5);
    const delta=Math.log(distance(old)/distance(now));
    if(delta)dolly(delta);
  }
  function up(e){
-   if(!fingers.delete(e.pointerId)||!paired)return;
-   // Consume the entire gesture, including the last finger's release.
-   // Otherwise lifting it shoots an arrow or sends the walker to a tap.
-   if(!fingers.size){paired=false;end()}
+   if(!fingers.has(e.pointerId))return;
+   // A fast flick may only deliver its final displacement on pointerup.
+   if(e.type==='pointerup')move(e);
+   fingers.delete(e.pointerId);
+   if(!dragging)return;
    take(e);
+   if(!fingers.size){dragging=false;end()}
  }
  for(const [name,f] of Object.entries({pointerdown:down,pointermove:move,pointerup:up,pointercancel:up,lostpointercapture:up})){
    root.addEventListener(name,f,{capture:true,passive:false});
  }
- return ()=>{fingers.clear();if(paired)end();paired=false};
+ return ()=>{fingers.clear();if(dragging)end();dragging=false};
 }
