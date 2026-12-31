@@ -22,7 +22,7 @@ export function quiver(tool,command,input){
  box.append(rail,label);document.body.append(box,help);
  let index=0,mode;
  function select(i){
-   index=(i+choices.length)%choices.length;
+   index=((i%choices.length)+choices.length)%choices.length;
    const [type,name]=choices[index];tool.ammo=type;
    highlight(rail,index,true);label.textContent=name;
  }

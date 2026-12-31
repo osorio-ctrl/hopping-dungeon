@@ -33,7 +33,7 @@ test('Independent touch IDs for steering, focus, sideways aim, arrow rail and ca
    assert.equal(controlsById.jump.lastElementChild.textContent,rabbit?'Saltar':'Subir');
    const [box]=body.children;assert.equal(box.hidden,false);
    stick.onpointerdown(pointer(7,50,5));assert.ok(pad.read().y>.9);
-   box.onpointerdown(pointer(9,15,230));box.onpointermove(pointer(9,15,182));box.onpointerup();
+   box.onpointerdown(pointer(9,15,230));box.onpointermove(pointer(9,15,182));box.onpointerup(pointer(9,15,182));
    assert.equal(tool.ammo,'blast');assert.equal(events.length,0);
    lock.onclick();bow.onpointerdown(pointer(8,720,300));bow.onpointermove(pointer(8,768,285));
    assert.ok(tool.cursor.x>422&&tool.cursor.y<195);

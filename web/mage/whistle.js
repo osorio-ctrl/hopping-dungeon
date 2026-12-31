@@ -23,7 +23,7 @@ export function whistle(C,scene,state,tool,pet){
  let selected=0,lastTap=-Infinity,lastIndex,until=0,subject,stroke;
  function toast(text){note.hidden=false;note.textContent=text;until=performance.now()+3200}
  function select(i){
-   selected=(i+3)%3;
+   selected=((i%3)+3)%3;
    highlight(rail,selected,true);
    label.textContent=animals[selected][0];
  }

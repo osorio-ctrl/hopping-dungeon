@@ -22,19 +22,44 @@ export function highlight(rail,index,vertical=false){
  });
  if(vertical)rail.style.transform='translateY('+(-27-54*index)+'px)';
 }
+// Keep gesture ownership on the toolbar until release, including when
+// Android moves outside the original icon or reports buttons=0.
+export function railDrag(e,vertical=false){
+ return {id:e.pointerId,x:e.clientX,y:e.clientY,last:vertical?e.clientY:e.clientX,
+   vertical,moved:false};
+}
+export function railSteps(d,e,step=32){
+ if(!d||d.id!==e.pointerId)return 0;
+ if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>9)d.moved=true;
+ const pos=d.vertical?e.clientY:e.clientX;
+ const n=Math.trunc((d.last-pos)/step);
+ d.last-=n*step;
+ return n;
+}
 export function sideRail(box,rail,cycle){
- let drag,last=-Infinity,moved=false;
+ let drag,last=-Infinity,suppress=false;
  box.role='toolbar';
- box.onpointerdown=e=>{drag={y:e.clientY,id:e.pointerId};moved=false;e.stopPropagation()};
- box.onpointermove=e=>{
-   if(!drag||drag.id!==e.pointerId||!e.buttons)return;
-   const dy=drag.y-e.clientY;
-   if(Math.abs(dy)>27){
-     box.setPointerCapture(e.pointerId);cycle(Math.sign(dy));drag.y=e.clientY;moved=true;
-   }
+ box.onpointerdown=e=>{
+   if(drag||e.button!==0)return;
+   drag={...railDrag(e,true),button:e.target?.closest('button')};
+   suppress=true;e.preventDefault();e.stopPropagation();box.setPointerCapture(e.pointerId);
  };
- box.onpointerup=box.onpointercancel=()=>{drag=null};
- box.addEventListener('click',e=>{if(moved&&e.detail)e.stopPropagation()},true);
+ box.onpointermove=e=>{
+   if(drag?.id!==e.pointerId)return;
+   const n=railSteps(drag,e);if(n)cycle(n);
+   e.stopPropagation();
+ };
+ box.onpointerup=e=>{
+   if(drag?.id!==e.pointerId)return;
+   const n=railSteps(drag,e);if(n)cycle(n);
+   const button=!drag.moved&&drag.button;
+   drag=null;e.preventDefault();e.stopPropagation();
+   if(button)button.click();
+ };
+ box.onpointercancel=box.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
+ // A browser-generated click after the captured pointer is not a second tap.
+ // Keyboard activation and the intentional button.click() remain accessible.
+ box.addEventListener('click',e=>{if(suppress&&e.detail){e.preventDefault();e.stopImmediatePropagation()}},true);
  box.addEventListener('wheel',e=>{
    e.stopPropagation();e.preventDefault();
    const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
@@ -151,23 +176,40 @@ export function toolbelt(host=document.body,onReturn=null){
  });
  bar.onpointerenter=reveal;
  bar.onpointerdown=e=>{
-   if(drag)return;
+   if(drag||e.button!==0)return;
    const id=e.target.closest('button')?.dataset.tool;
-   if(id==='shield'&&tool.shield&&e.pointerType==='touch'){
-     cancel();tool.block=true;tool.guardPointer=e.pointerId;tool.guardStart=e.timeStamp;bar.setPointerCapture(e.pointerId);e.preventDefault();reveal();return;
+   drag={...railDrag(e),choice:id?items.findIndex(a=>a[0]===id):slots[index],touch:e.pointerType==='touch'};
+   if(id==='shield'&&tool.shield&&drag.touch){
+     cancel();tool.block=true;tool.guardPointer=e.pointerId;tool.guardStart=e.timeStamp;
    }
-   if(id==='shield'){e.preventDefault();select(3);return}
-   drag={id:e.pointerId,x:e.clientX,choice:id?items.findIndex(a=>a[0]===id):slots[index]};
-   e.preventDefault();bar.setPointerCapture(e.pointerId);rail.style.transition='none';reveal();
+   e.preventDefault();e.stopPropagation();bar.setPointerCapture(e.pointerId);reveal();
  };
- bar.onpointermove=e=>{if(drag?.id===e.pointerId)slide(clamp(e.clientX-drag.x,-110,110))};
- bar.onpointerup=e=>{
-   if(unguard(e)){if(e.timeStamp-tool.guardStart<210)select(3);reveal();return}
+ function dragBelt(e){
    if(drag?.id!==e.pointerId)return;
-   const d=drag.x-e.clientX;rail.style.transition='';
-   if(Math.abs(d)<14)select(drag.choice);else cycle(Math.sign(d)*(Math.abs(d)>84?2:1));drag=null;
+   if(drag.touch&&!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>9){
+     drag.vertical=Math.abs(e.clientY-drag.y)>Math.abs(e.clientX-drag.x);
+     drag.last=drag.vertical?drag.y:drag.x;
+   }
+   const n=railSteps(drag,e);
+   if(drag.moved)unguard(e);
+   if(n)cycle(n,true);
+   if(drag.moved)slide(clamp((drag.vertical?e.clientY:e.clientX)-drag.last,-32,32));
+   e.stopPropagation();reveal();
+ }
+ bar.onpointermove=dragBelt;
+ bar.onpointerup=e=>{
+   if(drag?.id!==e.pointerId)return;
+   dragBelt(e);
+   const guarded=unguard(e),choice=drag.choice,moved=drag.moved;
+   drag=null;
+   if(!moved&&(!guarded||e.timeStamp-tool.guardStart<210))select(choice);
+   else slide();
+   e.preventDefault();e.stopPropagation();reveal();
  };
- bar.onlostpointercapture=bar.onpointercancel=e=>{unguard(e);drag=null;rail.style.transition='';slide();reveal()};
+ bar.onlostpointercapture=bar.onpointercancel=e=>{
+   if(drag?.id!==e.pointerId)return;
+   unguard(e);drag=null;slide();reveal();
+ };
  function wheel(e){
    e.preventDefault();const dy=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
    if(!dy||e.timeStamp-prevWheel<125)return;
