@@ -1,3 +1,4 @@
+import {creatureLoot} from '../items/yields.js';
 import {threaten,preyStrike,attackStep} from '../fauna/attacks.js';
 import {onStreet,patrol,footing} from './residents.js';
 import {streetFrame} from './footing.js';
@@ -87,6 +88,7 @@ export function wound(a,power,hit){
  }
  a.flash=.18;
  if(damage(a,hit,power)){
+   creatureLoot(a,null,{lon:a.lon,lat:a.lat,z:a.z},true);
    transition(a,'burst');a.target=null;
  }
  return true;

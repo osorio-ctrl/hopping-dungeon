@@ -1,3 +1,4 @@
+import {drop} from '../items/yields.js';
 import {gustUniforms} from '../weather/gust-map.js';
 import {shoots} from './shoots.js';
 import {bendGrass,uploadTilts,visitStems} from './contact.js';
@@ -232,6 +233,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     for(let i=Math.floor((p.x-d)/S);i<=Math.floor((p.x+d)/S);i++)
       count+=clip(chunks.get(i+'/'+j),p,radius,q);
     if(!count)return false;
+    drop(q,'grass',1,'turf');
     scars.push({lon:q.lon,lat:q.lat,z:q.z,r:radius});
     if(scars.length>384)scars.shift();
     // One write for all substeps of all weapons in this frame.

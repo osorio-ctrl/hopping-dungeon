@@ -1,7 +1,8 @@
+import {creatureLoot} from '../items/yields.js';
 import {notice} from './attention.js';
 import {preyMobility} from './contact.js';
 import {preyStrike,attackStep} from './attacks.js';
-import {damage,contact,mend,mobility} from '../combat/injury.js';
+import {damage,contact,mend,mobility,bodyFrame,worldCell} from '../combat/injury.js';
 import {families,nurse,wave,beach,growth} from './nursery.js';
 import {flocks,approachSite} from './airspace.js';
 import {moveBird} from './landing.js';
@@ -156,6 +157,8 @@ export function advanceCell(c,utc){
 }
 export function die(a,utc){
   if(a.dead)return;
+  const frame=bodyFrame(a);
+  if(frame)creatureLoot(a,species[a.kind],worldCell(frame,frame.grid.heart));
   a.dead=utc||1;a.hp=0;a.corpseAge=0;a.action='restos';a.speed=0;a.mass=clamp(species[a.kind].size**2*.48,.025,9);a.due=0;
 }
 function canHunt(s,b){

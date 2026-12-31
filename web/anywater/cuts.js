@@ -1,3 +1,4 @@
+import {drop} from '../items/yields.js';
 import {offset,point} from '../magic/coordinates.js';
 import {carve,closest,notch} from '../combat/carve.js';
 
@@ -75,9 +76,12 @@ export function marineCuts(){
      const cut=notch(hit.at,1,weapon,!!hit.box[6]);
      record({...point(origin,(cut[0]+cut[3])/2,(cut[1]+cut[4])/2),z:level+(cut[5]+cut[2])/2,
        span:cut.slice(3).map((a,k)=>a-cut[k])});
+     const material=hit.box[7]||1;
+     drop(q,!hit.box[6]?'stone':material>=10?'coral:'+(material-10):'kelp:'+(material-1),1,'reef');
      return hit.box[6]?'leaf':'stone';
    }
    if(z<=bed(x,y)+r){
+     drop(q,'stone',1,'sand');
      record({lon:q.lon,lat:q.lat,sand:weapon==='arrow'?.25:.5});
      return 'stone';
    }

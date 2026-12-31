@@ -1,3 +1,4 @@
+import {plantLoot} from '../items/yields.js';
 import {plantGeometry,plantSolids} from './particles.js';
 import {plantContact,prune,carve,notch,section,splitWood} from '../combat/carve.js';
 import {timber,crushLeaves,attachCanopy,advanceWood,nearestWood,kickWood,sampleWood,trunkFrame} from './timber.js';
@@ -13,6 +14,7 @@ export function felling(C,scene,mobile,batch,ground){
     const log=timber(a,angle,velocity,kind<1.5);
     // The first boxes are the taper of the trunk, before the roots and branches.
     log.boxes=remaining||plantSolids(src.vertices,true,kind!==0);
+    log.plant=src.plant;log.source=a.id;
     log.height=a.height;log.light=light;log.kind=kind;
     log.length=a.height*Math.max(.01,...log.boxes.filter(b=>b[9]).map(b=>b[2]+b[5]/2));
     log.mass=Math.PI*log.r**2*log.length*510;
@@ -61,6 +63,7 @@ export function felling(C,scene,mobile,batch,ground){
       const h=plantContact(b.boxes,at,r/b.height);
       if(!h)continue;
       if(!damage)return b;
+      plantLoot(q,b.plant,true,!!h.box[6],b.source||'log');
       if(h.box[6]){
         b.boxes=carve(b.boxes,prune(h.at,b.height,damage));
         b.dirtyLeaves=true;

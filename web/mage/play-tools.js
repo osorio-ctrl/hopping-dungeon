@@ -1,3 +1,5 @@
+import {drops} from '../items/world.js';
+import {drop} from '../items/yields.js';
 import {whistle} from './whistle.js';
 import {carrots} from './carrots.js';
 import {quiver} from './quiver.js';
@@ -59,6 +61,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  const assist=weaponAssist(C,scene,state,tool);
  const pet=giyerno(C,scene,state,tool,ground,airObstacles(flora,scree,boss,fauna),lakeAt);
  const pipe=whistle(C,scene,state,tool,pet);
+ const loot=scene.loot=drops(C,scene,state,ground,field,boss,lakeAt,s=>pipe.toast(s));
  let hitBox,gardenAt,gardenRevision,cargoRevision;
  const {mesh,setFrame}=weaponRenderer(C,scene),M=C.Matrix4,V=C.Cartesian3;
  const sight=document.createElement('div');
@@ -267,6 +270,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    }
    const q=geographic(p);
    const weapon=sword?'sword':'arrow';
+   const mineral=field.caves?.mine(q,r);
+   if(mineral){drop(q,mineral);return impact(sword?'stone':'arrowRock')}
    if(roots.damage(q,near?.blast?3.4:sword?.84:.46,origin))return impact(sword?'chop':'arrowWood');
    const plant=(flora.logs.length||near?.plants?.length!==0)&&flora.strike(q,r,weapon,near?.plants,velocity,origin);
    if(plant?.leaf){
@@ -283,6 +288,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      if(terrain.material==='leaf')return impact('leaf');
      if(!near.blast&&hypot(x,y)>.76&&terrain.soil!==undefined){
        // Sample the existing continuous terrain profile at the actual hit.
+       drop(q,'stone',1,'soil');
        field.quarry({lon:q.lon,lat:q.lat},{angle:state.heading,radius:.55,mesh:1,depth:sword?.4455:.2});
      }
      return impact(sword?'stone':'arrowRock',.45+.55*Math.abs(velocity[2])/max(.01,speed));
@@ -294,13 +300,13 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function finish(dt,visible){
    posed.clear();mesh.clear();hitBox=null;sight.hidden=flash.hidden=true;
    if(state.scout||pet.phase==='released'||(!active&&pet.phase!=='away'&&(state.free||state.dead)))pet.draw(dt);
-   if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){garden.mesh.clear();cargo.mesh.clear();gardenAt=null;assist.reset();selector.show(false);pipe.show();belt.show(false);blade=prior=null;return}
+   if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){loot.draw(0,frame,visible?origin:null);garden.mesh.clear();cargo.mesh.clear();gardenAt=null;assist.reset();selector.show(false);pipe.show();belt.show(false);blade=prior=null;return}
    const {deck,body}=state;
    const z=deck?deck.y+body.lift+.025:character.debug.height;
    const previous=origin;
    origin=deck?{x:deck.x,y:-deck.z,z}:{lon:state.lon,lat:state.lat,z};
    frame=deck?.frame||C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(state.lon,state.lat,z));
-   setFrame(frame);warning(dt);
+   setFrame(frame);warning(dt);loot.draw(dt,frame,origin);
    const shift=previous?relative(origin,previous):[0,0,0];
    const wind=deck?[0,0,0]:[state.air?.u||0,state.air?.v||0,state.air?.w||0];
    fx.draw(dt,frame,shift,wind);
@@ -410,5 +416,5 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(!active||state.scout)return;
    assist.focus(!tool.focused);
  }
- return {pet,pipe,line,selector,begin,finish,belt,down,move,release,cancel,arrows,toggleFocus,cycle:assist.cycle};
+ return {pet,pipe,line,loot,selector,begin,finish,belt,down,move,release,cancel,arrows,toggleFocus,cycle:assist.cycle};
 }

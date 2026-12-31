@@ -25,10 +25,7 @@ body #menuButton{display:grid;background:#fff3e7cd;backdrop-filter:var(--fog);wi
 }
 #dawn :is(#d-pause,#d-credits,#d-settings):is(section){width:min(100%,max(46vw,510px));padding-right:9vw}
 #dawn section#d-settings{width:min(100%,max(48vw,560px))}
-#dawn #d-pause:after{
- content:'';position:absolute;width:clamp(80px,12vw,185px);height:100px;top:0;left:0;z-index:-1;
- background:url("data:image/svg+xml,%3Csvg viewBox='0 0 175 110' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M-5 91Q13 40 52 38L130 -4M24 51L36 2M55 37L82 39L113 20M7 69L2 9' fill='none' stroke='%23855c48' stroke-width='3'/%3E%3Cg fill='%23ffa799'%3E%3Ccircle cx='33' cy='18' r='9'/%3E%3Ccircle cx='48' cy='37' r='7'/%3E%3Ccircle cx='90' cy='17' r='8'/%3E%3Ccircle cx='72' cy='40' r='5'/%3E%3Ccircle cx='7' cy='53' r='10'/%3E%3C/g%3E%3Cg fill='%23fff9ed'%3E%3Ccircle cx='42' cy='15' r='6'/%3E%3Ccircle cx='38' cy='25' r='7'/%3E%3Ccircle cx='28' cy='14' r='5'/%3E%3Ccircle cx='22' cy='43' r='6'/%3E%3Ccircle cx='94' cy='11' r='6'/%3E%3Ccircle cx='84' cy='16' r='5'/%3E%3Ccircle cx='53' cy='41' r='5'/%3E%3C/g%3E%3C/svg%3E") left top/contain no-repeat;
-}
+
 #gameMenu :is(button,select){box-shadow:none;outline-color:#b33e25;touch-action:manipulation;letter-spacing:0;color:var(--ink-d)}
 #dawn button,#journal .d-dev nav button,#journal #resume{
  font:normal clamp(19px,2.1vw,32px)/1.12 var(--font);background:transparent;display:flex;gap:.65em;align-items:center;
@@ -49,7 +46,7 @@ body #menuButton{display:grid;background:#fff3e7cd;backdrop-filter:var(--fog);wi
 #d-life{display:flex;gap:6px;margin-bottom:3dvh}
 #d-life svg{width:clamp(20px,2.2vw,32px);fill:transparent;stroke:#9f7d71;stroke-width:1.4}
 #d-life .full svg{fill:#e76750;stroke:#d95744}
-#dawn #d-start{background:#f5d7c4 url('./dawn.webp') center center/cover no-repeat;padding:clamp(50px,17dvh,220px) 3vw 4dvh 62vw;align-items:center}
+
 #d-start .d-logo{font-size:min(7.2vw,13dvh);letter-spacing:-.065em;line-height:.86;text-align:center;text-shadow:0 2px 12px #fff8e3;position:relative}
 #d-start .d-logo i{position:absolute;right:-1em;bottom:.2em;font-size:.32em}
 .d-wind{width:90%;max-width:510px;flex:none;margin:2dvh auto 5dvh}
@@ -64,6 +61,12 @@ body #menuButton{display:grid;background:#fff3e7cd;backdrop-filter:var(--fog);wi
 }
 #d-bag .d-title{padding-left:3vw}
 #d-bag .d-rule{width:40%;margin-left:3vw}
+#d-grab{pointer-events:none;position:fixed;transform:translate(-50%,-82%);z-index:999;color:#502a22;font:17px var(--font);text-align:center;white-space:nowrap}
+#d-grab canvas{display:block;margin:auto;width:80px;filter:drop-shadow(0 6px 6px #28130977)}
+#d-grab span,.d-tip{background:#fff7e6df;padding:5px 10px;border-radius:14px}
+#dawn .d-tip{font:clamp(12px,1vw,16px) var(--font);text-align:center;color:#724432;margin:7px auto;width:fit-content}
+#d-cards button{user-select:none;touch-action:pan-x}
+#d-cards button:has(output){cursor:grab}
 #dawn .d-materials{width:min(64vw,1040px);margin:auto 0 auto auto;position:relative;isolation:isolate;padding:2dvh .5vw}
 .d-materials:before{content:'';position:absolute;z-index:-1;inset:-8%;background:#fff2de75;backdrop-filter:var(--fog);mask-image:radial-gradient(ellipse,#000 45%,transparent 72%)}
 .d-materials h2,#d-count{text-align:center;font:normal clamp(20px,2.2vw,36px) var(--font);text-shadow:0 0 8px white,0 0 12px white;margin:0}
@@ -76,7 +79,9 @@ body #menuButton{display:grid;background:#fff3e7cd;backdrop-filter:var(--fog);wi
  background:linear-gradient(140deg,#fffdf9cf,#fcf0dec4);backdrop-filter:var(--fog);
  transition:transform .2s;box-shadow:0 7px 18px #371b141f;
 }
-#d-cards span{width:92%;aspect-ratio:1;background:url('./materials.webp') 0 0/200% 200% no-repeat;filter:drop-shadow(0 7px 5px #563e2633)}
+#dawn #d-cards button{flex:0 0 calc(25% - .8vw);min-width:118px}
+#d-cards canvas{width:90%;height:auto;filter:drop-shadow(0 7px 5px #563e2633)}
+#d-cards strong{font:inherit;font-size:.83em;display:grid;align-items:center;height:2.6em;line-height:1.1;white-space:normal;text-align:center;overflow-wrap:anywhere}
 #dawn #d-cards [aria-pressed=true]{background:linear-gradient(#fff9f0eb,#ffd1abe8);border:2px solid white;transform:scaleY(1.08);box-shadow:0 0 18px #ffab69cc}
 #dawn #d-cards [aria-pressed=true]:after{content:'';position:absolute;top:-12px;width:12px;height:12px;border:solid var(--coral);border-width:4px 4px 0 0;transform:rotate(-45deg)}
 #d-cards output{border:1px solid #c878474d;background:#fffcf4a1;padding:.25em .8em;border-radius:2em;font:normal .85em var(--font)}
@@ -200,7 +205,7 @@ body:is(.clean,.in-menu,.loading,.d-no-mini,.weather-open) #atlas:not(.large),bo
  #dawn #d-bag .d-materials{margin:0 0 0 auto}
  #dawn #d-bag .d-rule,#d-count{display:none}
  #dawn #d-bag [data-do=back]{position:absolute;bottom:10px;left:5vw}
- #d-cards span{max-height:23dvh;width:min(23dvh,92%)}
+ #d-cards canvas{max-height:23dvh;width:min(23dvh,92%)}
  #dawn #d-cards button{padding:7px 0;gap:4px}
  #dawn .d-prefs button{padding-block:5px;min-height:42px}
  #gameMenu #journal{padding-top:10px}
@@ -222,3 +227,66 @@ body:is(.clean,.in-menu,.loading,.d-no-mini,.weather-open) #atlas:not(.large),bo
  #atlas:not(.large) .a-zoom{flex-direction:column;bottom:-72px}
 }
 @media(prefers-reduced-motion:reduce){#dawn section,#journal{animation:none}#dawn #d-cards button{transition:none}}
+
+/* Shared quiet HUD over the live camera */
+#gameMenu,#atlas,#menuButton{
+ --ink-d:#e4edf2;--paper:#1b2936;--coral:#ffdf97;--edge:#e4edf235;
+ --font:system-ui,sans-serif;--fog:blur(9px);color-scheme:dark;
+ text-shadow:0 2px 6px #04101ccc;
+}
+body #menuButton,#atlas button{
+ background:#101d296b;border:1px solid #e4edf233;color:var(--ink-d);box-shadow:none;
+ font:400 16px var(--font);backdrop-filter:var(--fog)
+}
+body #menuButton{width:38px;height:38px}
+body.in-menu #menuButton,#gameMenu i,#gameMenu .d-rule:before,#dawn #d-pause:after{display:none}
+#gameMenu[data-page=start],#dawn section#d-start{background:none;animation:none;backdrop-filter:none;padding:0}
+#dawn section#d-start button{position:absolute;inset:0;width:100%;height:100%;border:none;border-radius:0;outline:none;background:none;box-shadow:none;cursor:pointer}
+#dawn section:not(#d-start,#d-bag)::before,#journal:before{
+ background:linear-gradient(90deg,#081522ec 1%,#0b1b29bd 72%,#06142165)
+}
+#gameMenu .d-title,#journal .d-devTitle .d-title{font:300 clamp(26px,3vw,44px)/1.1 var(--font);letter-spacing:.025em;text-shadow:inherit}
+#gameMenu .d-rule{background:linear-gradient(90deg,#fff7,transparent);margin:2dvh 0}
+#dawn nav{gap:.3dvh}
+#dawn button,#journal .d-dev nav button,#journal #resume{
+ color:var(--ink-d);font:400 clamp(15px,1.36vw,20px)/1.2 var(--font);text-shadow:inherit;border-radius:4px;gap:1em
+}
+#gameMenu button svg{stroke:currentColor;fill:none;stroke-width:1.45;width:1.2em;height:1.2em}
+#gameMenu :is(#dawn,.d-dev) nav button:is(:focus,:hover,[aria-pressed=true]),#dawn [data-do=back]:hover{
+ color:var(--coral);background:linear-gradient(90deg,#ffdf9714,transparent);border-color:transparent;box-shadow:none
+}
+#gameMenu :is(#dawn,.d-dev) nav button:is(:focus,:hover,[aria-pressed=true])::before{border:none;width:2px;background:currentColor;top:23%;bottom:23%;left:0}
+#d-life svg,#d-life .full svg{height:18px;fill:none;stroke:#dfebf54f}
+#d-life .full svg{stroke:var(--coral);fill:#ffdf9738}
+#dawn #d-bag{background:linear-gradient(155deg,#091622bf,#0d223044 50%,#07121e99)}
+#d-grab span,#dawn .d-tip{color:var(--ink-d);background:#0c1a2699}
+#dawn .d-materials:before{background:#091624e3;mask-image:radial-gradient(ellipse,#000 51%,transparent 73%)}
+#dawn .d-materials h2,#d-count{font:400 clamp(15px,1.4vw,20px) var(--font);text-shadow:inherit;color:var(--ink-d)}
+#d-count{color:var(--coral);font-size:14px}
+#dawn #d-cards button,#dawn #d-cards button[aria-pressed=true]{
+ font-size:clamp(15px,1.35vw,20px);padding:1.5dvh 0;gap:6px;background:none;box-shadow:none;
+ backdrop-filter:none;border:1px solid transparent;border-radius:0;transform:none
+}
+#dawn #d-cards button:not([aria-pressed=true]){opacity:.78}
+#dawn #d-cards button[aria-pressed=true]{color:var(--coral);background:linear-gradient(0deg,#ffda8f21,transparent);border-bottom-color:var(--coral)}
+#dawn #d-cards [aria-pressed=true]:after{display:none}
+#d-cards output{border:none;background:#0b1b29a6}
+#dawn .d-strip>button{font:200 30px var(--font);text-shadow:inherit}
+#journal h3{color:var(--coral);font:500 16px var(--font)}
+#journal .d-sections :is(button,select,#travelHere,#freeCamera,#worldTools button){
+ background:#0d1b297a!important;border:1px solid var(--edge)!important;box-shadow:none!important;color:var(--ink-d)!important;border-radius:5px!important
+}
+#journal .d-sections button:is(:hover,[aria-pressed=true]){color:var(--coral)!important;background:#ffdf9715!important}
+#journal:before{mask-image:none;background:#081523d9}
+#atlas:not(.large){width:clamp(106px,11vw,160px);opacity:.88;transition:opacity .2s}
+#atlas:not(.large):hover{opacity:1}
+#atlas .a-frame,#atlas.large .a-frame{background:#18333e;border:1px solid #e8f3ff78;box-shadow:0 2px 10px #07121f55}
+#atlas .a-frame:after,#atlas.large .a-frame:after{box-shadow:inset 0 0 17px #06121d87}
+#atlas .a-compass,#atlas .a-ruler{font:500 10px var(--font);color:#f3f6ff;text-shadow:0 1px 4px #091827}
+#atlas .a-ruler{border-color:#f3f6ff9e;border-width:0 1px 1px}
+#atlas .a-compass:after{border-bottom:6px solid #ffe0a4}
+#atlas:not(.large) .a-zoom{bottom:-2px;right:-12px;gap:2px}
+#atlas:not(.large) button{min-width:27px;height:27px;font-size:16px}
+#atlas.large button,#atlas .a-status,#atlas .a-list{color:var(--ink-d);background:#081624b3;border-color:var(--edge);font:400 14px var(--font)}
+#atlas button:hover,#atlas .a-list button:hover{background:#091827df;color:var(--coral)}
+@media(max-height:470px){#dawn .d-tip{font-size:11px;margin:0 auto}#dawn #d-cards button{padding:0;gap:2px}#dawn .d-materials h2{display:none}}

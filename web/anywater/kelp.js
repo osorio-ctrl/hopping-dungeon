@@ -33,7 +33,7 @@ export function plantReef(verts,indices,anchor,items,step,half,mobile,surface,cu
       const a=cell*(swap?d:w)/2,b=cell*(swap?w:d)/2;
       if(cuts){
         const scale=p.form?cell:h;
-        const boxes=cuts.split([cx,cy,z+scale*(base+top)/2,a*2,b*2,(top-base)*scale,1]);
+        const boxes=cuts.split([cx,cy,z+scale*(base+top)/2,a*2,b*2,(top-base)*scale,1,material]);
         if(boxes){
           for(const [u,v,t,w,d,e] of boxes){
             const start=verts.length/6;

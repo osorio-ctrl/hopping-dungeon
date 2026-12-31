@@ -1,7 +1,7 @@
 // Only terrain and harvested scenery. Fauna, player progression, settings,
 // the city, and other applications sharing this origin are left alone.
 export const sceneryKeys=['hd.excavation.1','hd:terrain:3','hd.grass.cuts.1',
-  'hd.harvest.v1.flora','hd.harvest.v1.stone','hd.carve.1.flora','hd.carve.1.stone','hd.carve.1.reef','hd.carve.1.dorsal','hd.dorsal.soil.1'];
+  'hd.harvest.v1.ore','hd.harvest.v1.flora','hd.harvest.v1.stone','hd.carve.1.flora','hd.carve.1.stone','hd.carve.1.reef','hd.carve.1.dorsal','hd.dorsal.soil.1'];
 
 export function restoreScenery(store,field){
   const previous=sceneryKeys.map(key=>[key,store.getItem(key)]);

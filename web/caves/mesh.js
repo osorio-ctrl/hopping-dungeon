@@ -61,11 +61,17 @@ export function shell(net,sample){
       if(!c.open&&near.ceiling<top)wall(Math.max(floor,near.ceiling),top,.93);
     }
     c.spire=c.pendant=c.radius=0;
+    if(c.ore){
+      const n=c.ore;
+      n.from=vertices.length;
+      for(const [a,b,z,w,,h,id] of n.blocks)box(a,b,z-h/2,w,h,id);
+      n.to=vertices.length;
+    }
     if(c.pier){
       c.radius=step*.48;c.spire=c.shelf.bottom-floor;
       box(x,y,floor,2*c.radius,c.spire,0);
     }
-    if(c.core||c.shelf)continue;
+    if(c.core||c.shelf||c.ore)continue;
     if(c.broken){
       breakdown++;
       for(let n=0;n<5;n++){
@@ -147,6 +153,12 @@ void main(){
   vec3 col=rock*(.82+.13*grit+.17*max(0.,layer.z));
   col*=vec3(.115,.173,.265)+direct*vec3(.84,.94,1.)+lamp*vec3(1.,.81,.55);
   col+=vec3(.028,.075,.085)*wet*lamp;
+  if(id>=10){
+    vec3 ore=id==10?vec3(.75,.76,.84):id==11?vec3(1.,.44,.16):id==12?vec3(1.,.76,.08):
+      id==13?vec3(.32,.91,1.):id==14?vec3(.06,.95,.56):id==15?vec3(1.,.09,.24):vec3(.18,.32,1.);
+    float glint=pow(max(0.,dot(reflect(normalize(eye),normalize(cross(dFdx(eye),dFdy(eye)))),normalize(vec3(-.45,.6,.66)))),10.);
+    col=ore*(.54+lamp*.55+direct*.3)*(.8+.15*n.x+.22*n.z+.14*grit)+.39*glint;
+  }
   if(subsea>.5)col=mix(col,col.bgr*vec3(.65,1.,1.27),.63);
   col+=vec3(.056,.109,.157)*smoothstep(14.,100.,d)*(.28+.72*layer.y);
   out_FragColor=vec4(col,1.);

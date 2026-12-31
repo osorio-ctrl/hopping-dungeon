@@ -1,3 +1,4 @@
+import {drop,creatureLoot} from '../items/yields.js';
 import {wildlifeGrid} from './volume.js';
 import {point,offset} from '../magic/coordinates.js';
 import {species,worldScale} from '../fauna/species.js';
@@ -158,7 +159,13 @@ export function damage(a,hit,power=1,impulse=[0,0,0]){
     if(!w.lost[part]&&removed[part]>=g.counts[part]*.55)
       for(const c of g.cells.values())if(c.part===part)drop(c);
   }
+  if(w.heart&&candidates.some(c=>c.bone)){
+    const q=worldCell(frame,cell);
+    if(a.dorsal){const [x,y]=offset({lon:0,lat:0},q);drop({x,y,z:q.z},'bone',1,'skeleton')}
+    else drop(q,'bone',1,'skeleton');
+  }
   if(!w.heart){
+    if(g.leviathan)creatureLoot(a,null,worldCell(frame,cell));
     if(!w.fungus)emit?.(worldCell(frame,heart),step*scale*1.65,0xff2348,impulse,true);
     // Only detach occupied cells. Keep the corpse intact outside the
     // impact except for the limited secondary fracture budget.

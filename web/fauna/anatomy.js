@@ -5,7 +5,7 @@ export const ghostSize=s=>s.size<2?3.2:s.size;
 const bone=0xfff2c2,cart=0x84fff2,lung=0xe999ca,air=0x9ad7ff,heart=0xff435d,
  liver=0xb75b88,gut=0xffbc73,gill=0xf57ba0,brain=0xcda3ff,ink=0x332653;
 const signs=[-1,1],{cos,sin,PI,hypot,abs,max,min}=Math;
-export function anatomy(s,m,coreOnly=false){
+export function anatomy(s,m,coreOnly=false,markBone){
  let core;
  const v=[],ix=[],j=m.rig.joints,id=s.id,b=s.body;
  const at=i=>[j[i].x*100,j[i].y*100,j[i].z*100];
@@ -20,7 +20,10 @@ export function anatomy(s,m,coreOnly=false){
    return [i,k,d/(d+e||1)];
  }
  function box(c,x,y,z,w,l,h,pin){
-   if(coreOnly)return;
+   if(coreOnly){
+     if(c===bone)markBone?.(x*.01,y*.01,z*.01,w*.01,l*.01,h*.01);
+     return;
+   }
    const weights=pin==null?bind(x,y,z):[pin,pin,0];
    for(let n=0;n<3;n++)for(const side of signs){
      const first=v.length/11;

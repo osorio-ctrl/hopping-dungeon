@@ -97,18 +97,26 @@ export function wildlifeGrid(s,model){
     for(let x=-rx;x<=rx;x+=grid.step)for(let y=-ry;y<=ry;y+=grid.step)
       for(let z=0;z<h;z+=grid.step)if((x/rx)**2+(y/ry)**2+(z*2/h-1)**2<=1)add(x,y,z,0);
   }
-  const core=model&&s.body!=='fungus'&&anatomy(s,model,true);
+  const core=model&&s.body!=='fungus'&&anatomy(s,model,true,(x,y,z,w,l,h)=>{
+    const step=grid.step;
+    for(let i=0;i<=Math.floor(w/step);i++)for(let j=0;j<=Math.floor(l/step);j++)for(let k=0;k<=Math.floor(h/step);k++){
+      const c=grid.cells.get(grid.key(x+(i-Math.floor(w/step)*.5)*step,y+(j-Math.floor(l/step)*.5)*step,z+(k-Math.floor(h/step)*.5)*step));
+      if(c)c.bone=true;
+    }
+  });
   return grid.finish(core||[0,long?.15:0,model?.rig.marine?model.rig.joints[0].z-.017:h*.52]);
 }
 export function leviathamGrid(model){
   // Whale mesh coordinates are (station, height, port). Store height in the bits.
   const grid=volume(120,[0,-5760,-1920],128,96);
+  grid.leviathan=true;
   for(const {layer,lod,values:v} of model.batches){
     if(lod||layer===6)continue;
     for(let i=0;i<v.length;i+=18){
       if(Math.abs(v[i+17])>1.5)continue;
       const x=v[i],z=v[i+1],y=v[i+2];
       grid.put(x,y,z,v[i+16]===-2?-2:0,x>10700?'tail':Math.abs(y)>1520?'fin':'body',layer===4?0xec3054:0x41728b);
+      if(layer===2)grid.cells.get(grid.key(x,y,z)).bone=true;
     }
   }
   // Interior cells above the seam belong to the skull, even when the

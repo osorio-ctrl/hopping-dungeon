@@ -60,7 +60,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    try{localStorage.setItem(key,JSON.stringify(pins));return true}catch{return false}
  }
  const pos=()=>({lon:state.lon,lat:state.lat});
- let open=false,center=pos(),miniScale=.027,span=miniScale,follow=true;
+ let open=false,center=pos(),miniScale=.018,span=miniScale,follow=true;
  let w=0,h=0,base=null,task=null,refresh=0,again=0,drawn=[],notice=0;
  const ptr=new Map();
  let dragged=false,down;
@@ -72,46 +72,57 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    const ratio=Math.min(2,devicePixelRatio||1);w=width;h=height;
    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
    ctx.setTransform(ratio,0,0,ratio,0,0);
-   base=task=null;paint();schedule();
+   task=null;paint();schedule();
  }
  // Rebuild just the terrain layer, in short slices. Movement and pins redraw
  // independently and never cause a DEM request or a Cesium pick.
  function schedule(){
    if(task||!w||!h||!root.offsetWidth)return;
-   const nx=open?Math.min(w,Math.max(260,Math.min(610,Math.round(w*.52)))):106;
+   const nx=open?Math.min(w,Math.max(260,Math.min(720,Math.round(w*.61)))):154;
    const ny=Math.min(540,Math.max(48,Math.round(nx*h/w)));
    const target=document.createElement('canvas');target.width=nx;target.height=ny;
    const c=target.getContext('2d'),img=c.createImageData(nx,ny),z=new Float32Array(nx*ny);
    const loc={...center},s=span,pr=view(),sx=w/nx,sy=h/ny;
-   const job=task={loc,s};let row=0;
+   const job=task={loc,s};let row=0;const smooth=new Float32Array(nx*ny);
    const gap=s<.006?2:s<.04?10:s<.3?50:s<3?200:600;
    function chunk(){
      if(job!==task)return;
      const until=performance.now()+(open?4:1.4);
      do{
-       const j=row++;
+       const j=row++%ny,pass=Math.floor((row-1)/ny);
        for(let i=0;i<nx;i++){
-         const idx=j*nx+i,k=idx*4,p=pr.point((i+.5)*sx,(j+.5)*sy);
-         if(Math.abs(p.lat)>90){img.data.set([165,122,75,255],k);continue}
-         const coarse=sampleBase(data,p.lon,p.lat);
-         const local=s<5?residentHeight(p.lon,p.lat):NaN;
-         const lake=s<1&&Number.isFinite(local)&&lakes.contains(p.lon,p.lat);
-         const v=z[idx]=lake?-1:Number.isFinite(local)&&(local>.15||coarse>=0)?local:coarse;
-         const west=i?z[idx-1]:v,north=j?z[idx-nx]:v;
-         const water=v<.15;
-         const coast=water!==(west<.15)||water!==(north<.15);
-         const contour=!water&&(Math.floor(v/gap)!==Math.floor(west/gap)||Math.floor(v/gap)!==Math.floor(north/gap));
-         const hill=clamp((v*2-west-north)/Math.max(1,pr.dy*sy*metre*.48),-1,1);
-         const ox=(i*71+j*57+i*j*13)%19;
-         const tint=hill*34+(ox-9)*.75-(coast?76:contour?24:0);
-         const m=water?Math.min(44,-v*.011):Math.min(51,v*.011);
+         const idx=j*nx+i,k=idx*4;
+         if(!pass){
+           const p=pr.point((i+.5)*sx,(j+.5)*sy);
+           if(Math.abs(p.lat)>90){z[idx]=-9000;continue}
+           const local=s<5?residentHeight(p.lon,p.lat):NaN;
+           const v=Number.isFinite(local)?local:sampleBase(data,p.lon,p.lat);
+           z[idx]=s<1&&v>0&&lakes.contains(p.lon,p.lat)?-1:v;
+           continue;
+         }
+         const a=idx-(i>0?1:0),b=idx+(i+1<nx?1:0);
+         const t=j>0?nx:0,u=j+1<ny?nx:0;
+         if(pass===1){
+           smooth[idx]=(4*z[idx]+2*(z[a]+z[b]+z[idx-t]+z[idx+u])+z[a-t]+z[b-t]+z[a+u]+z[b+u])/16;
+           continue;
+         }
+         const v=smooth[idx],water=z[idx]<.15;
+         const metreStep=Math.max(.3,pr.dy*sy*metre);
+         const gx=(smooth[b]-smooth[a])/(2*metreStep),gy=(smooth[idx+u]-smooth[idx-t])/(2*metreStep);
+         const hill=(gx*.76+gy*.65)/Math.sqrt(.22+gx*gx+gy*gy);
+         const coast=water!== (z[a]<.15)||water!== (z[idx-t]<.15);
+         const alpine=clamp((v-750)/2900,0,1),depth=clamp(-v/4600,0,1);
+         const contour=open&&!water&&Math.floor(v/(gap*4))!==Math.floor(smooth[a]/(gap*4));
+         const light=(water?18:64)*hill+(coast?33:contour?-6:0);
          const rgba=img.data;
-         rgba[k]=(water?200:247)+tint-m;rgba[k+1]=(water?161:218)+tint-m*1.38;
-         rgba[k+2]=(water?106:157)+tint-m*1.42;rgba[k+3]=255;
+         rgba[k]=(water?36-14*depth:60+83*alpine)+light;
+         rgba[k+1]=(water?103-47*depth:100+48*alpine)+light;
+         rgba[k+2]=(water?122-43*depth:93+48*alpine)+light;
+         rgba[k+3]=255;
        }
-     }while(row<ny&&performance.now()<until);
-     if(row<ny){requestAnimationFrame(chunk);return}
-     c.putImageData(img,0,0);base={target,loc,s,dy:pr.dy};task=null;
+     }while(row<3*ny&&performance.now()<until);
+     if(row<3*ny){requestAnimationFrame(chunk);return}
+     c.putImageData(img,0,0);base={target,loc,s,dy:pr.dy,height:h};task=null;
      refresh=performance.now();paint();
    }
    requestAnimationFrame(chunk);
@@ -125,19 +136,11 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  function paint(){
    if(!w||!root.offsetWidth)return;
    const pr=view(),now=performance.now();
-   ctx.fillStyle='#ebcd8e';ctx.fillRect(0,0,w,h);
+   ctx.fillStyle='#283f47';ctx.fillRect(0,0,w,h);
    if(base){
-     const [x,y]=pr.pixel(base.loc),bw=w*base.s/span,bh=h*base.dy/pr.dy;
+     const [x,y]=pr.pixel(base.loc),bw=w*base.s/span,bh=base.height*base.dy/pr.dy;
      ctx.drawImage(base.target,x-bw/2,y-bh/2,bw,bh);
    }
-   ctx.beginPath();
-   const delta=10**Math.floor(Math.log10(span/3));
-   const step=delta*(span/delta>14?5:span/delta>7?2:1);
-   for(let x=w/2-center.lon%step/pr.dx;x<w;x+=step/pr.dx){ctx.moveTo(x,0);ctx.lineTo(x,h)}
-   for(let x=w/2-center.lon%step/pr.dx-step/pr.dx;x>0;x-=step/pr.dx){ctx.moveTo(x,0);ctx.lineTo(x,h)}
-   const gy=h/2+center.lat%step/pr.dy;
-   for(let y=gy% (step/pr.dy);y<h;y+=step/pr.dy){ctx.moveTo(0,y);ctx.lineTo(w,y)}
-   ctx.strokeStyle='#75482133';ctx.lineWidth=.7;ctx.stroke();
    drawn=[];
    const size=open?2:1;
    for(const a of marks()){
@@ -150,7 +153,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    }
    const [x,y]=pr.pixel(pos());
    ctx.save();ctx.translate(x,y);ctx.rotate(state.travel??state.heading??0);
-   ctx.fillStyle='#d84227';ctx.strokeStyle='#fff5d3';ctx.lineWidth=2;ctx.beginPath();
+   ctx.fillStyle='#ffdf95';ctx.strokeStyle='#192733';ctx.lineWidth=2;ctx.beginPath();
    const d=open?11:7;
    ctx.moveTo(0,-d);ctx.lineTo(d*.75,d);ctx.lineTo(0,d*.55);ctx.lineTo(-d*.75,d);
    ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();

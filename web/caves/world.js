@@ -1,4 +1,6 @@
 import {apertureMap} from '../mage/visibility.js';
+import {mineralize,extract} from '../items/mines.js';
+import {harvestLog} from '../combat/harvest.js';
 import {outerTread} from './rim.js';
 import {footprint} from './portal.js';
 import {sitesNear,network,fracture,profiles,stops,profileFor} from './network.js';
@@ -54,9 +56,10 @@ export function caveWorld(C,scene,u,ground,depth){
   const inverse=new M(),eye=new V(),probe=new V();
   const rejected=new Map();
   let refit,nextFit=0,net,basin,frame,cmd,shader,dark=0,last=-Infinity,clock=0,sun=1,destroyed=false,stats;
-  const changes=new Map();
+  const changes=new Map(),history=harvestLog('ore');
+  let erase;
   function release(){
-    cmd?.vertexArray.destroy();cmd=null;refit=null;net=null;basin=null;stats=null;dark=0;u.caveEye.w=0;
+    cmd?.vertexArray.destroy();cmd=null;refit=null;erase=null;net=null;basin=null;stats=null;dark=0;u.caveEye.w=0;
   }
   const geo=new C.Cartographic();
   // Sample in the same rotated tangent frame as the shader, including
@@ -74,6 +77,10 @@ export function caveWorld(C,scene,u,ground,depth){
     stats={kind:net.kind,rooms:net.chambers.length,branches:net.routes.length,shafts:net.shafts.length,shelves:net.shelves.length,cells:net.cells.size,columns,drips,pools,breakdown,triangles:indices.length/3};
     const usage=C.BufferUsage.STATIC_DRAW;
     const vertexBuffer=C.Buffer.createVertexBuffer({context,usage,typedArray:vertices});
+    erase=node=>{
+      vertices.fill(0,node.from,node.to);
+      vertexBuffer.copyFromArrayView(vertices.subarray(node.from,node.to),node.from*4);
+    };
     refit=()=>{
       const patch=refresh(vertices,96);
       if(patch)vertexBuffer.copyFromArrayView(patch.data,patch.offset);
@@ -143,7 +150,7 @@ export function caveWorld(C,scene,u,ground,depth){
     release();net=model;net.heading=angle;
     for(const index of changes.get(site.id)??[]){
       const cell=net.cells.get(index);
-      if(fracture(cell,20))cell.broken=.001;
+      if(cell){fracture(cell,20);cell.broken=.001}
     }
     frame=C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(site.lon,site.lat,0));
     if(angle)M.multiplyByMatrix3(frame,C.Matrix3.fromRotationZ(angle),frame);
@@ -170,6 +177,7 @@ export function caveWorld(C,scene,u,ground,depth){
         return cell?.pool===level&&cell.floor<level;
       }};
     }
+    mineralize(net,history);
     build();return true;
   }
   function tick(state,t,ready,beam){
@@ -216,6 +224,21 @@ export function caveWorld(C,scene,u,ground,depth){
     M.multiplyByPoint(inverse,probe,probe);
     return roomAt(net,probe.x,probe.y,z,r,exitHead);
   }
+  function mine(q,r){
+    if(!net)return;
+    V.fromDegrees(q.lon,q.lat,q.z,undefined,probe);
+    M.multiplyByPoint(inverse,probe,probe);
+    const node=extract(net,probe.x,probe.y,probe.z,r,history);
+    if(node){erase(node);return node.key}
+    // Dripstone can be knocked off independently of a full cave-in.
+    const c=net.sample(probe.x,probe.y);
+    if(!c||!c.radius||c.pier||c.broken||Math.max(Math.abs(probe.x-c.x),Math.abs(probe.y-c.y))>c.radius+r)return;
+    if(probe.z-r>c.floor+c.spire&&probe.z+r<c.ceiling-c.pendant)return;
+    c.broken=Math.max(.001,clock);
+    if(!changes.has(net.site.id))changes.set(net.site.id,new Set());
+    changes.get(net.site.id).add(c.j*1024+c.i);
+    build();return 'stone';
+  }
   function disturb(p,z,shock){
     if(!net||shock<7)return;
     const hit=locate(p,z);
@@ -232,5 +255,5 @@ export function caveWorld(C,scene,u,ground,depth){
     }
     if(count)build();
   }
-  return {tick,updateEye,locate,disturb,get basin(){return basin},get dark(){return dark},get stats(){return stats},get net(){return net}};
+  return {tick,updateEye,locate,mine,disturb,get basin(){return basin},get dark(){return dark},get stats(){return stats},get net(){return net}};
 }

@@ -214,6 +214,10 @@ async function boot(){
     work.longitude=lon*rad;work.latitude=lat*rad;
     return surfaceHeight(C,globe,work,false)+field.delta({lon,lat});
   };
+  const chartHeight=(lon,lat)=>{
+    work.longitude=lon*rad;work.latitude=lat*rad;
+    return surfaceHeight(C,globe,work,false,true);
+  };
   const climate=weather(C,scene,mat,data,buffers,residentHeight,query,(air,lon,lat)=>{
     shore.breeze(air,lon,lat);
     field.affect(air,lon,lat);
@@ -1116,6 +1120,14 @@ async function boot(){
     if(playing&&!state.deck&&!state.free&&!state.scout&&!boss.frozen)giants.shock.apply(camera);
     caves.updateEye();
     let eyeDepth=0,inPool=false,probe;
+    if(state.portrait&&!state.deck&&!state.free&&!state.map&&Number.isFinite(state.walkZ)){
+      const bearing=state.bearing??state.travel??state.heading;
+      const elapsed=t*.001;
+      const angle=bearing+Math.PI+.23+.085*Math.sin(elapsed*.19);
+      const target=C.Cartesian3.fromDegrees(lon,lat,state.walkZ+1.33);
+      const aspect=scene.canvas.clientWidth/Math.max(1,scene.canvas.clientHeight);
+      camera.lookAt(target,new C.HeadingPitchRange(angle,-.135,Math.max(5.25,3.92*aspect)));
+    }
     const geo=camera.positionCartographic;
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
     if(state.deck){
@@ -1246,7 +1258,7 @@ async function boot(){
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
         if(relocating){relocating=false;return;}
-        installDawn({menu,state,boss,giants,data,residentHeight,lakes,pet:equipment.pet,query,C});
+        installDawn({loot:equipment.loot,menu,state,boss,giants,data,residentHeight:chartHeight,lakes,pet:equipment.pet,query,C});
         if(query.get('colision')==='montana')requestAnimationFrame(()=>{
           trackBoss();boss.startPass(mountainPass());passHUD=passDisplay();
         });

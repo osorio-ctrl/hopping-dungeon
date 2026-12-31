@@ -123,7 +123,7 @@ export function mage(C,scene,query,widget,inLake){
     const body=detached?{...state.body,speed:0,sink:0,turnRate:0,turnIntent:0}:
       swimmingNow||range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
-    const action=swimmingNow?'Swim':menu.value||motion;
+    const action=swimmingNow?'Swim':state.portrait?'Sit':menu.value||motion;
     const base=surface+(body?.lift??0);
     const immersion=body?.immersionBlend??(water&&action==='Swim'?1:0);
     const height=base+.025-.805*immersion;
@@ -191,7 +191,8 @@ export function mage(C,scene,query,widget,inLake){
       tool.guardAngle=Math.max(-.61,Math.min(.61,Math.atan2(Math.sin(bearing-incoming),Math.cos(bearing-incoming))));
       tool.impact=state.parry||0;
     }
-    state.lookAt=gaze(state,animals,height,bearing);
+    const now=performance.now()*.001;
+    state.lookAt=state.portrait?{x:.43*Math.sin(now*.54)+.16*Math.sin(now*1.13),y:.14+.13*Math.sin(now*.71)}:gaze(state,animals,height,bearing);
     C.Matrix3.fromRotationZ(facing,turn);
     C.Matrix4.multiplyByMatrix3(frame,turn,actor.modelMatrix);
     if(!actor.ready)return false;
@@ -203,7 +204,7 @@ export function mage(C,scene,query,widget,inLake){
     step??=pose(C,actor,rig);
     const duration=actionDuration(rig,action);
     clock=(clock+dt*(body?.rate??1))%duration;
-    debug=step(action,body?.phase??clock/duration,dt,state,facing,base,sample,air,null,body);
+    debug=step(action,state.portrait?clock/duration:body?.phase??clock/duration,dt,state,facing,base,sample,air,null,body);
     caster.matrices=rig.palette();caster.modelMatrix=actor.modelMatrix;caster.sitting=seat.show;
     bindMage(state,grid,height,facing,caster.matrices,scene.fragment);
     debug.face=cuts.express(dt,{action,tool,look:debug.eyes,health:state.hp,companion:state.companion,

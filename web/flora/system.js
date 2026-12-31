@@ -1,3 +1,4 @@
+import {plantLoot} from '../items/yields.js';
 import {gustUniforms} from '../weather/gust-map.js';
 import {branchMotion} from './branches.js';
 import {brushMap,trunkRadius,enteringTrunk} from './contact.js';
@@ -198,6 +199,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         const mark=pendingCuts.get(a.id)?.mark||edits.get(a.id)||{cuts:[]};
         const from=origin&&!fallen?localHit(a,origin,...offset(a,origin)):p;
         const {rest,trunk,z}=cutPlant(boxes,original,hit,a.height,damage,from,a.tree,mark,!fallen);
+        plantLoot(q,b.plant,a.tree,!!hit.box[6],a.id);
         if(trunk){
           startStump(a);
           if(trunk.some(t=>t[9]))wood.fell({...a,z:a.z+z*a.height},velocity,trunk);
@@ -422,6 +424,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         if(!batches.has(key)||batches.get(key).instances.sizeInBytes<values.length*4){
           const vertices=key<0?groveMesh(band,conifer,mobile):foliage(null,biomes[biome].species[variant%10],biome*10+variant%10,variant>=10);
           rec.fresh=batch(vertices,values.length/8,key<0||variant%10<5);
+          rec.fresh.plant=biome*10+variant%10;
         }
         prepared.set(key,rec);
       }

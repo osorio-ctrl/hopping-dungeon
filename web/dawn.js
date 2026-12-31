@@ -1,3 +1,6 @@
+import {labels,describe} from './items/models.js';
+import {inventoryDrag} from './items/drag.js';
+import {portrait} from './items/icons.js';
 import {installChart} from './chart.js';
 import {courseVector,streetFrame} from './leviatham/footing.js';
 
@@ -50,7 +53,7 @@ function devTabs(){
  title.innerHTML=heading('DEV');title.append(resume);
  journal.prepend(title,row);
 }
-const labels={wood:'Madera',stone:'Piedra',copper:'Cobre',crystal:'Cristal'};
+
 function read(key){
  try{return JSON.parse(localStorage.getItem('hd.'+key)||'{}')||{}}catch{return {}}
 }
@@ -64,9 +67,9 @@ export function installDawn(env){
  devTabs();
  const ui=document.createElement('div');ui.id='dawn';
  const pages={
-   start:'<div class="d-logo">HOPPING<br>DUNGEON<i>暁</i></div><svg class="d-wind" viewBox="0 0 300 26" fill="none" stroke="#c77250" stroke-width="2"><path d="M1 11Q53 -3 110 12T221 13H278a4 4 0 1 1-4 4M68 22Q110 23 152 12T242 13H298"/></svg><nav>'+button('play','Jugar','play')+button('settings','Opciones','gear')+button('credits','Créditos','book')+'</nav>',
-   pause:heading('Errante')+'<div id="d-life"></div><nav>'+button('play','Continuar','play')+button('bag','Inventario','bag')+button('map','Mapa','map')+button('settings','Ajustes','gear')+button('dev','DEV','tools')+button('start','Salir','exit')+'</nav>',
-   bag:heading('Inventario')+'<div class="d-materials"><h2>Materiales</h2><div class="d-strip"><button id="d-left" aria-label="Material anterior">‹</button><div id="d-cards">'+Object.entries(labels).map(([k,v],i)=>'<button data-material="'+k+'"><span style="background-position:'+(i%2*100)+'% '+(i>1?100:0)+'%"></span>'+v+'<output>×0</output></button>').join('')+'</div><button id="d-right" aria-label="Material siguiente">›</button></div><div id="d-count" aria-live="polite"></div></div>',
+   start:'<button data-do="play" aria-label="Entrar al juego"></button>',
+   pause:heading('Errante')+'<div id="d-life"></div><nav>'+button('play','Continuar','play')+button('bag','Inventario','bag')+button('map','Mapa','map')+button('settings','Ajustes','gear')+button('credits','Créditos','book')+button('dev','DEV','tools')+button('start','Salir','exit')+'</nav>',
+   bag:heading('Inventario')+'<div class="d-materials"><h2>Materiales</h2><div class="d-tip">Arrastra fuera para soltar la pila · Con el derecho pulsado, clic izquierdo para soltar uno</div><div class="d-strip"><button id="d-left" aria-label="Material anterior">‹</button><div id="d-cards"></div><button id="d-right" aria-label="Material siguiente">›</button></div><div id="d-count" aria-live="polite"></div></div>',
    settings:heading('Ajustes')+'<div class="d-prefs"></div>',
    credits:heading('Créditos')+'<p>Hopping Dungeon · Tierra 3D</p><p>Cesium · Mapzen / AWS · NOAA ETOPO · NASA Blue Marble · Natural Earth · IGN LiDAR HD · Copernicus DEM</p><p>Vegetación de Beyond the Last Dawn y Dylearn. Agua de AnyWater y Ultra Water.</p><a href="./sonidos.html" target="_blank" rel="noopener">Sonidos y licencias ↗</a>'
  };
@@ -75,27 +78,46 @@ export function installDawn(env){
  let route='',stack=[],started=false,selected=0;
  const trigger=$('menuButton');trigger.setAttribute('aria-label','Menú del Errante (P)');
  trigger.onclick=()=>open('pause');
- const cards=[...$('d-cards').children];
+ const cards=[],portraits=new Map();
  function inventory(){
    const stock=read('materials.v1');
+   const items=Object.keys(stock).filter(id=>/^[a-zA-Z]+(:\d{1,4})?$/.test(id)&&
+     Object.hasOwn(labels,id.split(':')[0])&&stock[id]>0);
+   const keys=[...items,...Object.keys(labels).filter(k=>k!=='crystal'&&!items.some(id=>id.split(':')[0]===k))];
+   if(cards.length!==keys.length||keys.some((id,i)=>id!==cards[i].dataset.material)){
+     const list=$('d-cards'),active=cards[selected]?.dataset.material;
+     cards.length=0;list.replaceChildren();
+     keys.forEach((id,i)=>{
+       const c=document.createElement('button'),title=document.createElement('strong');
+       c.dataset.material=id;c.type='button';title.textContent=describe(id).name;
+       if(!portraits.has(id)){
+         const canvas=document.createElement('canvas');portrait(canvas,id);portraits.set(id,canvas);
+       }
+       c.append(portraits.get(id),title,document.createElement('output'));
+       c.onclick=()=>pick(i);cards.push(c);list.append(c);
+     });
+     selected=Math.max(0,keys.indexOf(active));
+   }
    for(const [i,card] of cards.entries()){
      const n=stock[card.dataset.material];
      card.querySelector('output').textContent='×'+(Number.isSafeInteger(n)&&n>0?n:0);
      card.setAttribute('aria-pressed',String(i===selected));
    }
-   $('d-count').textContent=labels[cards[selected].dataset.material]+'  ·  '+cards[selected].querySelector('output').textContent;
+   $('d-count').textContent=describe(cards[selected].dataset.material).name+'  ·  '+cards[selected].querySelector('output').textContent;
  }
+ const stopDrag=inventoryDrag($('d-cards'),panel,env.loot,inventory);
  function pick(n){
    selected=(n+cards.length)%cards.length;inventory();
    const list=$('d-cards'),c=cards[selected];
    list.scrollTo({left:c.offsetLeft+(c.offsetWidth-list.clientWidth)/2,behavior:'smooth'});
  }
- cards.forEach((c,i)=>c.onclick=()=>pick(i));
+
  $('d-left').onclick=()=>pick(selected-1);
  $('d-right').onclick=()=>pick(selected+1);
  window.addEventListener('hd:materials',e=>{
    const stock=read('materials.v1');
-   for(const key of Object.keys(labels)){
+   for(const key of Object.keys(e.detail||{})){
+     if(!Object.hasOwn(labels,key.split(':')[0]))continue;
      const n=e.detail?.[key];if(Number.isSafeInteger(n)&&n>=0)stock[key]=n;
    }
    write('materials.v1',stock);inventory();
@@ -139,7 +161,8 @@ export function installDawn(env){
  }
  const chart=installChart({...env,markers,expand:()=>open('map'),close:back});
  function display(next){
-   route=next;
+   stopDrag();
+   route=next;state.portrait=next==='start';
    if(next==='play'){
      started=true;stack=[];route='';menu.show(false);chart.setOpen(false);return;
    }
@@ -148,13 +171,13 @@ export function installDawn(env){
    for(const k in pages)$('d-'+k).hidden=k!==next;
    chart.setOpen(next==='map');
    if(next==='map')return;
-   if(next==='start')$('d-start').querySelector('button').lastChild.nodeValue=started?'Continuar':'Jugar';
+   if(next==='start')panel.setAttribute('aria-label','Toca para entrar');else panel.removeAttribute('aria-label');
    if(next==='pause'){
      const life=Math.ceil(Math.max(0,Math.min(1,state.dead?0:(state.hp??1)))*5);
      $('d-life').innerHTML=Array.from({length:5},(_,i)=>'<span class="'+(i<life?'full':'')+'">'+icon('heart')+'</span>').join('');
      $('d-life').setAttribute('aria-label','Salud '+life+' de 5');
    }
-   if(next==='bag')inventory();
+   if(next==='bag'){inventory();pick(selected)}
    const view=next==='dev'?journal:$('d-'+next);
    view.scrollTop=0;
    view.querySelector('button')?.focus({preventScroll:true});
@@ -180,6 +203,7 @@ export function installDawn(env){
      return;
    }
    if(menu.dev)return;
+   if(route==='start'&&['enter',' ','arrowup','w'].includes(key)){e.preventDefault();e.stopImmediatePropagation();open('play');return}
    if(key==='escape'||(key==='m'&&route==='map')||(key==='i'&&route==='bag')||(key==='p'&&route==='pause')){
      e.preventDefault();e.stopImmediatePropagation();if(!e.repeat&&route!=='start')back();return;
    }

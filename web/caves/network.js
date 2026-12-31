@@ -1,3 +1,4 @@
+import {descend} from '../items/geology.js';
 import {clamp,seed} from '../world.js';
 import {offset,point} from '../magic/coordinates.js';
 
@@ -58,10 +59,11 @@ export function profileFor(site){
   const width=demo?profile.width:Math.max(4,Math.round(profile.width*vary(611,.28)/step)*step);
   const rows=demo?profile.rows:Math.min(245,Math.round(profile.rows*vary(613,.19)));
   const run=demo?profile.run:Math.min(rows-16,Math.round(profile.run*vary(615,.22)));
-  return {...profile,width,run,rows};
+  const deep=kind==='gigante'||(kind==='karst'||kind==='barranco')&&(demo||vary(617,1)<.88);
+  return {...profile,width,run,deep,rows:deep?Math.min(rows,207):rows};
 }
 export function network(site,surface){
-  const {kind}=site,{step,width,run,rows,drop,r,room}=profileFor(site);
+  const {kind}=site,{step,width,run,rows,drop,r,room,deep}=profileFor(site);
   const marine=kind==='marina',giant=kind==='gigante',narrow=kind==='gruta';
   const salt=Math.imul(Math.round(site.lon*1e5),37)^Math.round(site.lat*1e5);
   const rand=(x,y,k=0)=>seed(x,y,salt+k);
@@ -98,12 +100,13 @@ export function network(site,surface){
     const undulation=(giant?13:narrow?1.5:5.5)*Math.sin(t*(8+rand(9,2)*5)+phase);
     return datum-entry-slide*(undulation+t*(giant?21:narrow?3:8));
   };
-  function carve(i,j,vault,core=false,side=false,level=base(j),open=false,cap=0){
-    if(i< -126||i>125||j<0||j>=rows)return;
+  function carve(i,j,vault,core=false,side=false,level=base(j),open=false,cap=0,lower=false){
+    if(i< -126||i>125||j<0||j>=(lower?256:rows))return;
     const k=key(i,j),c=cells.get(k);
     if(c){c.vault=Math.max(c.vault,vault);c.core||=core;return c}
     const x=(i+.5)*step,y=(j+.5)*step;
-    const land=surface(x,y);
+    let land=surface(x,y);
+    if(lower&&!Number.isFinite(land))land=datum;
     if(!Number.isFinite(land))return;
     const ground=land+cap;
     const water=rand(i>>2,j>>2,40);
@@ -212,6 +215,7 @@ export function network(site,surface){
       }
     }
   }
+  const extent=deep?descend({rows,centres,rand,carve,cells}):rows;
   // Rounding the perimeter can leave diagonal, isolated voxels. Only
   // keep the air reachable by crossing a face from the entrance.
   const connected=new Set([key(0,0)]);
@@ -255,9 +259,9 @@ export function network(site,surface){
   }
   // A common water table across connected low pockets; dry sites stay dry.
   if(wet&&!marine){
-    const low=Math.min(...queue.slice(0,cells.size).filter(c=>!c.open).map(c=>c.floor));
+    const low=Math.min(...queue.slice(0,cells.size).filter(c=>!c.open&&!c.deep).map(c=>c.floor));
     const table=low+1.35+rand(5,14)*2.8;
-    for(const c of cells.values())if(c.floor<table&&c.ceiling>table+1.6&&(!c.open||table<c.land))c.pool=table;
+    for(const c of cells.values())if(!c.deep&&c.floor<table&&c.ceiling>table+1.6&&(!c.open||table<c.land))c.pool=table;
   }
   // A band of tougher rock can survive across a deep shaft. It carries
   // an upper route, with air and a second traversable floor beneath it.
@@ -292,8 +296,8 @@ export function network(site,surface){
       sources.push(b);
     }
   }
-  const sample=(x,y)=>Math.abs(x)>126*step||y<0||y>=rows*step?undefined:cells.get(key(Math.floor(x/step),Math.floor(y/step)));
-  return {site,kind,marine,step,rows,run,width,datum,mouth,cells,centres,rand,sample,chambers,routes,shafts,shelves,wet,
+  const sample=(x,y)=>Math.abs(x)>126*step||y<0||y>=extent*step?undefined:cells.get(key(Math.floor(x/step),Math.floor(y/step)));
+  return {site,kind,marine,step,rows:extent,deep,run,width,datum,mouth,cells,centres,rand,sample,chambers,routes,shafts,shelves,wet,
     neighbour:(c,d)=>cells.get(key(c.i,c.j)+d)};
 }
 

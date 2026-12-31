@@ -1,3 +1,4 @@
+import {drop} from '../items/yields.js';
 import {bodyFrame,worldCell} from '../combat/injury.js';
 import {point,offset} from '../magic/coordinates.js';
 import {species} from '../fauna/species.js';
@@ -97,10 +98,12 @@ export function specialHit(type,p,origin,ctx){
    }
  }else{
    if(!wet&&Number.isFinite(h)&&abs(q.z-h)<(blast?4:2)){
-     if(blast)field.quarry({lon:q.lon,lat:q.lat},{angle:state.heading,radius:2.1,mesh:2,depth:1.65});
+     if(blast){field.quarry({lon:q.lon,lat:q.lat},{angle:state.heading,radius:2.1,mesh:2,depth:1.65});drop(q,'stone',2,'soil')}
      else field.impact(q,flame,1,state.heading,false,false,.55);
    }
    if(blast){
+     const mineral=field.caves?.mine(q,1.5);
+     if(mineral)drop(q,mineral);
      scene.carrots?.damage(q,3.35,origin);
      for(const a of flora.candidates(q,4).slice(0,50)){
        const d=offset(q,a);

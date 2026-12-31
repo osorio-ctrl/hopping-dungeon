@@ -70,7 +70,7 @@ export function grassPlan(player,profile,mobile,size=16,limit=3*(mobile?96:142))
 // Read already-created children only. Cesium 1.127's getHeight casts against
 // every triangle of a tile. A heightmap can resolve the same cell directly,
 // including for cached neighbours outside the viewport. Never request tiles.
-export function surfaceHeight(C,globe,position,rayFallback=true){
+export function surfaceHeight(C,globe,position,rayFallback=true,continuous=false){
   const contains=t=>t&&C.Rectangle.contains(t.rectangle,position);
   let tile=globe._surface?._levelZeroTiles?.find(contains),best;
   while(tile){
@@ -80,6 +80,6 @@ export function surfaceHeight(C,globe,position,rayFallback=true){
     tile=north?(west?tile._northwestChild:tile._northeastChild)
       :(west?tile._southwestChild:tile._southeastChild);
   }
-  const height=terraceAt(best,position)??best?.data.terrainData.interpolateHeight(best.rectangle,position.longitude,position.latitude);
+  const height=(continuous?undefined:terraceAt(best,position))??best?.data.terrainData.interpolateHeight(best.rectangle,position.longitude,position.latitude);
   return Number.isFinite(height)||!rayFallback?height:globe.getHeight(position);
 }

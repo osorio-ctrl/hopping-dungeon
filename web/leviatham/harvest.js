@@ -1,3 +1,4 @@
+import {drop,plantLoot} from '../items/yields.js';
 import {carve,cutPlant,journal,notch,plantContact,splitWood} from '../combat/carve.js';
 import {timber,advanceWood,attachCanopy,crushLeaves,kickWood} from '../flora/timber.js';
 import {corners,faces} from '../blocks.js';
@@ -180,12 +181,16 @@ export function harvest(chart,meadow){
      const at=local(a,x,y,z),rr=r/a.size;
      if(a.p===grass){
        if(at[2]<-rr||at[2]>.72+rr||hypot(at[0]-.09,at[1]-.05)>.26+rr)continue;
+       drop({x,y:-z,z:y},'grass',1,'deck-grass');
        a.mark={gone:true};soft='leaf';
      }else{
        const original=a.log?a.boxes:solids(a),boxes=a.boxes??original;
        const hit=plantContact(boxes,at,rr);
        if(!hit)continue;
-       const leaf=!!hit.box[6];
+       const leaf=!!hit.box[6],q={x,y:-z,z:y};
+       if(a.reef)drop(q,'stone',1,'deck-reef');
+       else if(herbs.includes(a.p))drop(q,'flower',1,address(a));
+       else plantLoot(q,undefined,a.tree,leaf,address(a));
        if(a.log){
          kickWood(a.log,Math.max(0,Math.min(1,at[2])),[v[0],-v[1],v[2]]);
          a.boxes=a.log.boxes=carve(boxes,notch(hit.at,a.size,weapon,leaf));dirty=true;
@@ -209,6 +214,7 @@ export function harvest(chart,meadow){
    return soft;
  }
  function dig(x,z,amount){
+   drop({x,y:-z,z:chart.elevation(x,z)},'stone',1,'deck-soil');
    chart.soil.dig(x,z,amount);meadow.terrain.excavate(x,z);
    for(const a of candidates(x,chart.elevation(x,z),z,1)){
      if(a.log||a.reef||hypot(a.x-x,a.z-z)>1)continue;

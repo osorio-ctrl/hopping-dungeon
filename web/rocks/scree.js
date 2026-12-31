@@ -1,3 +1,4 @@
+import {drop} from '../items/yields.js';
 import {portalHeader} from '../caves/portal.js';
 import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {closest,carve,notch,journal} from '../combat/carve.js';
@@ -284,6 +285,7 @@ export function rubble(C,scene,inLake,field,ground){
       if(damage){
         const cut=notch(hit.at,b.r,damage);
         const rest=carve(boxes,cut);
+        drop(q,'stone',1,id);
         const row=group.data.slice(i,i+8);
         group.data[i+3]=0;changedStones=true;
         if(rest.length){
