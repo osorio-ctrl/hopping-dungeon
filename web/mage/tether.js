@@ -327,5 +327,5 @@ export function tether(C,scene,state,boss,ground,carrots,fx,fauna){
      if(Math.floor(time*12)!==charge.frame){charge.frame=Math.floor(time*12);fx.zap(p)}
    }
  }
- return {input,command,reset,attach,move,draw,get mode(){return mode},get held(){return !!link},get crossing(){return !!motion},get posture(){return motion?.pose},get bridge(){return bridge}};
+ return {input,command,reset,attach,move,draw,get mode(){return mode},get link(){return link},get held(){return !!link},get crossing(){return !!motion},get posture(){return motion?.pose},get bridge(){return bridge}};
 }

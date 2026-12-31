@@ -1,3 +1,4 @@
+import {orbitFocus} from './bow-tracking.js';
 import {swimLift} from './wading.js';
 import {drops} from '../items/world.js';
 import {drop} from '../items/yields.js';
@@ -107,6 +108,15 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  let nextDepth=0,panTouch;
  scene.postRender.addEventListener(()=>{
    if(active)assist.update(frame);
+   else if(state.scout?.giant&&tool.focused){
+     const a=state.scout;
+     assist.update(C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(a.lon,a.lat,a.altitude)));
+     const r=tool.tracking;
+     if(r){
+       a[a.walking?'groundYaw':'orbitYaw']=r.yaw;
+       a[a.walking?'groundPitch':'orbitPitch']=.18-r.pitch;
+     }
+   }
    if(!active||tool.id!=='bow'||!tool.down||tool.block||tool.tracking)return;
    const now=performance.now();
    if(now<nextDepth)return;
@@ -115,15 +125,14 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  });
  canvas.addEventListener('pointercancel',line.input.lost);
  canvas.addEventListener('lostpointercapture',line.input.lost);
+ let ropeClick;
  function down(e){
-   if(active&&line.held&&line.mode!=='taser'&&line.input.down(e))return true;
-   if(active&&e.button===2){
-     const shot=arrows.findIndex(a=>a.type==='rope'&&!a.stuck);
-     if(shot>=0||tool.fire?.type==='rope'){
-       if(shot>=0)arrows.splice(shot,1);
-       if(tool.fire?.type==='rope')tool.fire=null;
-       e.preventDefault();return true;
+   if(active&&line.held&&line.mode!=='taser'){
+     if(e.button===2){
+       ropeClick={id:e.pointerId,link:line.link,x:e.clientX,y:e.clientY};
+       tool.orbiting=true;return false;
      }
+     if(line.input.down(e))return true;
    }
    if(active&&e.button===0&&line.mode==='taser'){e.preventDefault();return line.command('pin')}
    if(line.crossing&&e.button===0)return true;
@@ -131,7 +140,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      panTouch={id:e.pointerId,x:e.clientX,y:e.clientY};
      canvas.setPointerCapture(e.pointerId);e.preventDefault();return true;
    }
-   if(e.button===2){tool.orbiting=true;assist.manual();if(tool.focused)return false}
+   if(e.button===2){tool.orbiting=true;assist.manual();if(tool.focused||tool.id==='bow')return false}
    if(active&&pipe.clicked(e))return true;
    if(pet.clicked(e))return true;
    if(state.scout)return false;
@@ -151,6 +160,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    belt.point(e,canvas.getBoundingClientRect());e.preventDefault();return true;
  }
  function move(e){
+   if(ropeClick?.id===e.pointerId&&Math.hypot(e.clientX-ropeClick.x,e.clientY-ropeClick.y)>5)ropeClick=null;
    if(line.input.move(e))return true;
    if(panTouch&&e.pointerId===panTouch.id){
      assist.manual();
@@ -176,7 +186,11 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function release(e){
    if(line.input.up(e))return true;
    if(panTouch&&e.pointerId===panTouch.id){panTouch=null;return true}
-   if(e.button===2)tool.orbiting=false;
+   if(e.button===2){
+     tool.orbiting=false;
+     if(ropeClick?.id===e.pointerId&&ropeClick.link===line.link&&Math.hypot(e.clientX-ropeClick.x,e.clientY-ropeClick.y)<=5)line.command('cancel');
+     ropeClick=null;
+   }
    if(belt.unguard(e))return true;
    if(tool.pointer!==e.pointerId)return false;
    if(tool.id==='bow'&&active){
@@ -192,11 +206,24 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    panTouch=null;tool.down=false;tool.held=0;tool.pointer=null;
    return true;
  }
- function cancel(){line.input.clear();panTouch=null;assist.reset();tool.orbiting=false;draw=0;belt.cancel();blade=prior=null}
+ function cancel(){ropeClick=null;line.input.clear();panTouch=null;assist.reset();tool.orbiting=false;draw=0;belt.cancel();blade=prior=null}
  function begin(dt,playing){
    pipe.tick(dt);
    active=!!playing&&!state.dead&&!state.body.ragdoll&&!state.body.ledge&&state.body.action!=='Sit';
    if(state.deck!==lastDeck){arrows.length=0;cancel();line.reset();fx.clear();origin=null;lastDeck=state.deck}
+   if(!!tool.mounted!==!!state.scout?.giant){
+     cancel();tool.mounted=!!state.scout?.giant;
+     if(tool.mounted){line.reset();tool.cursor=null;selector.show(false);pipe.show()}
+   }
+   if(tool.mounted){
+     active=false;
+     state.tool=null;belt.show(false);sight.hidden=true;
+     assist.begin(dt);
+     const pan=edgePan(canvas,tool,dt);
+     if(pan&&tool.tracking)orbitFocus(tool.tracking,0,pan[1]*.14*Math.PI/180);
+     else if(pan)pet.steer(-pan[0],pan[1]);
+     return;
+   }
    if(!active){selector.show(false);pipe.show();if(state.dead||state.free||state.scout||state.map)line.reset();cancel();tool.aim=tool.aimTime=tool.guardMix=tool.guardMixTime=0;sight.hidden=true;belt.show(false);state.tool=null;return}
    if(tool.id!=='none'&&(!hasArm(state,'R')||!hasArm(state,'L')))belt.select(0);
    if(!hasArm(state,'L'))tool.block=false;
@@ -209,8 +236,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      tool.flip=.23;
    }
    tool.flip=max(0,(tool.flip||0)-dt);
-   // A stationary pointer at the edge must not keep spinning the view.
-   const pan=tool.panTime>0&&edgePan(canvas,tool,dt);
+   // Hold at an edge to orbit, including while a target is locked.
+   const pan=edgePan(canvas,tool,dt);
    tool.panTime=Math.max(0,(tool.panTime||0)-dt);
    if(pan)rotate(...pan);
    belt.tick(dt);delay=max(0,delay-dt);
@@ -320,7 +347,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
        cargo.setFrame(C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(p.lon,p.lat,p.z)));
        roots.draw(cargo.mesh,p,true);
      }
-     assist.reset();selector.show(false);pipe.show();belt.show(false);blade=prior=null;return}
+     if(!state.scout?.giant)assist.reset();
+     selector.show(false);pipe.show();belt.show(false);blade=prior=null;return}
    const {deck,body}=state;
    const lift=swimLift(deck,body.immersionBlend||0);
    const z=deck?deck.y+body.lift+.025+lift:character.debug.height;
@@ -435,8 +463,9 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    line.draw(dt,origin,frame,hands,arrows);
  }
  function toggleFocus(){
-   if(!active||state.scout)return;
+   if(!active&&!state.scout?.giant)return;
+   if(tool.focused&&state.scout?.giant)scene.giantPrey?.orders?.delete(state.scout.giant.id);
    assist.focus(!tool.focused);
  }
- return {pet,pipe,line,loot,selector,begin,finish,belt,down,move,release,cancel,arrows,toggleFocus,cycle:assist.cycle};
+ return {mountedPointer:track,pet,pipe,line,loot,selector,begin,finish,belt,down,move,release,cancel,arrows,toggleFocus,cycle:assist.cycle};
 }

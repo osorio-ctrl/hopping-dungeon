@@ -123,16 +123,16 @@ export function mage(C,scene,query,widget,inLake){
     const body=detached?{...state.body,speed:0,sink:0,turnRate:0,turnIntent:0}:
       swimmingNow||range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
-    const action=swimmingNow?'Swim':state.portrait?'Sit':menu.value||motion;
+    const action=swimmingNow?'Swim':state.portrait||state.scout?.seated?'Sit':menu.value||motion;
     const base=surface+(body?.lift??0);
     const immersion=body?.immersionBlend??(water&&action==='Swim'?1:0);
-    const height=base+.025-.805*immersion;
+    const height=base+.025-.805*immersion-(state.scout?.seated?.79:0);
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
     cuts.sync(state.wound);
     actor.show=!state.dead&&(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
     // The Errant stays at the launch point. Do not let the stationary
     // model cover the scout when its orbit crosses the launch point.
-    if(actor.show&&state.scout){
+    if(actor.show&&state.scout&&!state.scout.seated){
       const eye=scene.camera.positionWC;
       const d=C.Cartesian3.distance(eye,origin);
       if(d<22){
@@ -198,7 +198,7 @@ export function mage(C,scene,query,widget,inLake){
     if(!actor.ready)return false;
     batchMageJoints(C,actor);
     seat??=actor.getNode('Asiento');
-    seat.show=action==='Sit';
+    seat.show=action==='Sit'&&!state.scout?.seated;
     if(action!==active){active=action;clock=0}
     menu.dataset.active=action;
     step??=pose(C,actor,rig);

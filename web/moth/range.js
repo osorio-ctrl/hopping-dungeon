@@ -1,6 +1,6 @@
 import {plan,followRoute} from './routes.js';
 import {immersionStep} from './habitat.js';
-import {jumpFraction,jumpRise,jumpDuration,rabbitCruise} from './locomotion.js';
+import {jumpFraction,jumpRise,jumpDuration} from './locomotion.js';
 // The giants live in kilometre-scale territories, independently of the
 // 168 m wildlife cells. Only plain records are written to the wildlife DB.
 import {delta,distance,shift,M,season} from '../fauna/ecology.js';
@@ -98,6 +98,7 @@ export function refine(s,player,ground){
   }
   s.fine={grid,step,dx,dy};
 }
+const rabbitCruise=36;
 const radius=a=>size(a)*(a.rabbit?35:89);
 // Same takeoff and landing fractions as the bestiary's procedural pose.
 export function bodyBase(a){
@@ -208,6 +209,9 @@ function decide(c,a,ctx,s,v){
     return;
   }
   if((a.stroking>0||a.waitNear>0&&!a.bonded)&&!gift){enter(a,'sleep');return}
+  if(ctx.player?.supportFrame?.id===a.id){
+    a.intent='rest';enter(a,a.rabbit?'idle':a.air>.1?'fly':'walk');return;
+  }
   if(a.following&&ctx.player){
     const target=ctx.player,d=distance(a,target);
     // Stop before the feet sweep through the player. Hysteresis keeps
@@ -289,7 +293,7 @@ function decide(c,a,ctx,s,v){
   plan(a,ctx,v,target,radius(a));
   if(a.avoid>0)return;
   if(a.rabbit&&s.dry&&distance(a,target)>radius(a)+120&&a.speed>9&&a.time>3&&a.jumpWait<=0&&Math.abs(a.turn)<.24){
-    const landing=forward(a,a.heading,rabbitCruise*jumpDuration);
+    const landing=forward(a,a.heading,jumpDuration*(rabbitCruise*.41+58*.59));
     if(!survey({...a,...landing},land)?.stable||overlap(a,landing,others)||ctx.blocked?.(a,landing,radius(a))||
       !pathClear(a,landing,radius(a),s,land))return;
     a.course=a.heading;a.leap=.001;a.jumpWait=12+6*a.genes;
@@ -344,6 +348,7 @@ export function step(c,a,ctx,dt){
   a.stroking=Math.max(0,(a.stroking||0)-dt);
   const pilot=ctx.pilot;
   const manual=pilot?.giant===a;
+  const target=!manual&&ctx.objective?.(a);
   if(manual&&!a.rabbit){
     a.clock+=dt;a.time+=dt;
     Object.assign(a,{lon:pilot.lon,lat:pilot.lat,z:pilot.altitude,heading:pilot.heading,course:pilot.heading,
@@ -357,6 +362,11 @@ export function step(c,a,ctx,dt){
     if(d>.05)a.course=(pilot.groundYaw??a.heading)+Math.atan2(input.x,input.y);
     if(input.toggle&&!a.leap&&s.dry){a.leap=.001;input.toggle=false}
     v.think=0;
+  }else if(target){
+    const {dx,dy,d}=delta(a,target);
+    a.intent='focus';v.think=0;
+    if(a.avoid<=0)a.course=Math.atan2(dx,dy);
+    enter(a,a.rabbit?(a.leap||d>target.clearance+radius(a)?'walk':'idle'):'fly');
   }else if(v.think<=0){decide(c,a,ctx,s,v);v.think=.6}
   a.age+=dt;a.clock+=dt;a.cool-=dt;
   const flying=!a.rabbit&&(a.mode==='fly'||a.mode==='migrate');
@@ -366,16 +376,16 @@ export function step(c,a,ctx,dt){
   if(a.pregnant!=null)a.pregnant-=dt;
   a.jumpWait=(a.jumpWait||0)-dt;a.avoid=(a.avoid||0)-dt;
   const travel=['walk','fly','migrate'].includes(a.mode);
-  if(travel&&!manual)followRoute(a,ctx,v,radius(a));
+  if(travel&&!manual&&!target)followRoute(a,ctx,v,radius(a));
   const stock=a.rabbit?'food':'nectar';
   const eating=(a.mode==='graze'||a.mode==='nectar')&&s.dry&&a.air<.05&&c[stock]>.05;
   if(eating)c[stock]=Math.max(0,c[stock]-dt*.004);
   a.hunger=clamp(a.hunger+dt*(eating?-.05:travel?.004:.002),0,1);
   a.fatigue=clamp(a.fatigue+dt*(a.mode==='sleep'&&a.air<.05?-.036:travel?.005:.0008),0,1);
   // Only turn the neck toward a passer-by. Locomotion retains its course.
-  const player=ctx.player;
+  const player=ctx.player?.supportFrame?.id===a.id?null:ctx.player;
   let glance=0;
-  if(player&&!a.leap&&a.mode!=='sleep'&&a.mode!=='groom'&&a.mode!=='graze'&&a.mode!=='nectar'){
+  if(!target&&player&&!a.leap&&a.mode!=='sleep'&&a.mode!=='groom'&&a.mode!=='graze'&&a.mode!=='nectar'){
     const b=delta(a,player),angle=arc(Math.atan2(b.dx,b.dy)-a.heading);
     const focus=smooth(.66+Math.sin(.69*a.clock+a.variant)*1.6);
     if(Math.abs(angle)<2.48)glance=clamp(angle,-.54,.54)*focus*smooth((k*120+360-Math.hypot(b.d,a.z-player.walkZ))/320);
@@ -387,15 +397,19 @@ export function step(c,a,ctx,dt){
   a.heading+=a.turn*dt;
   if(a.leap){a.leap+=dt/jumpDuration;if(a.leap>=1)a.leap=0}
   const slope=s.east*Math.sin(a.heading)+s.north*Math.cos(a.heading);
-  const cruise=a.rabbit?rabbitCruise/(1+.8*Math.abs(slope)):flying?(a.mode==='migrate'?82:59):4.2*k;
+  const airborne=a.rabbit&&a.leap>.19&&a.leap<.78;
+  const pace=airborne?58:manual&&pilot.input?.boost?48:rabbitCruise;
+  const cruise=a.rabbit?pace/(1+.8*Math.abs(slope)):flying?(a.mode==='migrate'?82:59):4.2*k;
   let speed=travel?cruise*(a.rabbit?1:Math.sqrt(a.genes))*Math.max(0,Math.cos(angle))*smooth(1-a.avoid/4):0;
-  if(a.following&&player&&!manual&&!a.leap){
+  if(airborne)speed=pace;
+  if(target&&!a.rabbit)speed*=smooth((distance(a,target)-target.clearance-radius(a))/100);
+  if(!target&&a.following&&player&&!manual&&!a.leap){
     const gap=distance(a,player)-k*(a.rabbit?30:24)-5;
     speed*=.22+.78*smooth(gap/(a.rabbit?26:66));
     if(gap<.7&&travel){enter(a,'sleep');a.speed=speed=0}
   }
   a.speed=approach(a.speed,speed*(a.rabbit?1:flying?smooth(a.air):1-smooth(a.air*8)),1.65,dt);
-  if(a.rabbit)a.speed=Math.min(rabbitCruise,a.speed);
+  if(a.rabbit)a.speed=Math.min(58,a.speed);
   const q=forward(a,a.heading,a.speed*dt);
   const reach=radius(a),test=forward(q,a.heading,cruise*1.8);
   if(!a.rabbit){
@@ -408,7 +422,7 @@ export function step(c,a,ctx,dt){
       ceiling=Math.max(ceiling,top);
       if(!flying)enter(a,'fly');
     }
-    const cruiseZ=a.following&&player?Math.max(pad,ceiling+Math.min(255,Math.max(68,distance(a,player)*.43))):
+    const cruiseZ=target?Math.max(ceiling+50,target.z):a.following&&player?Math.max(pad,ceiling+Math.min(255,Math.max(68,distance(a,player)*.43))):
       ceiling+255+70*Math.sin(a.clock*.11);
     const goal=flying||a.mode==='fly'?cruiseZ:pad;
     const rate=clamp((goal-a.z)*.8,-44,65);
@@ -431,13 +445,13 @@ export function step(c,a,ctx,dt){
     v.blocked=!pathClear(a,q,reach,s,land);
     v.brake=v.blocked||!pathClear(a,test,reach,s,land);
   }
-  if(a.bonded&&player&&!manual&&distance(player,q)<k*(a.rabbit?27:19)+4&&distance(player,q)<distance(a,player)){
+  if(a.bonded&&player&&player.supportFrame?.id!==a.id&&!manual&&distance(player,q)<k*(a.rabbit?27:19)+4&&distance(player,q)<distance(a,player)){
     a.speed=0;return;
   }
   const unsafe=(p,gap)=>{
     const other=overlap(a,p,others,gap);
     return (other&&distance(p,other)<distance(a,other))||blocked?.(a,p,reach)||
-      (grounded&&(gap?v.brake:v.blocked));
+      (grounded&&!airborne&&(gap?v.brake:v.blocked));
   };
   const brake=risk||unsafe(test,25),stop=unsafe(q,0);
   if(brake||stop){

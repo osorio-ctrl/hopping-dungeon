@@ -404,7 +404,7 @@ async function boot(){
     unboard();
     endScout();watching=null;flight.toggle(false);
     dome.ui.reset();
-    stopControls();diveStart=false;state.body=locomotion();delete state.supportFrame;state.travel=0;state.walkZ=undefined;rig={};followRig={};
+    stopControls();diveStart=false;state.body=locomotion();delete state.supportFrame;delete state.perch;state.travel=0;state.walkZ=undefined;rig={};followRig={};
     delete state.map;state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   const bossZoomLimit=Math.log(MAX/18000);
@@ -531,7 +531,7 @@ async function boot(){
   for(const button of document.querySelectorAll('[data-visit]'))button.onclick=()=>{
     const zone=button.dataset.visit;
     unboard();endScout();boss.cancelPreview();boss.provoked=false;
-    equipment.line.reset();delete state.supportFrame;
+    equipment.line.reset();delete state.supportFrame;delete state.perch;
     $('action').value='';setSpin(false);
     if(zone==='root'||zone==='moth'){
       const field=scene.carrots;
@@ -709,7 +709,7 @@ async function boot(){
     const delta=clamp(e.deltaY*(e.deltaMode===1?16:1)*.0028,-1,1);
     if(bossZoom(delta))return;
     if(watching){recenter();return}
-    if(inGame()&&equipment.cycle(e))return;
+    if((inGame()||state.scout?.giant)&&equipment.cycle(e))return;
     if((inGame()||state.scout)&&e.shiftKey){(state.scout?equipment.pet.belt:belt).wheel(e);return}
     if(state.scout)equipment.pet.zoom(delta);
     else if(state.free)flight.dolly(-delta);else zoom(goal+delta);
@@ -729,12 +729,14 @@ async function boot(){
   };
   canvas.onpointermove=e=>{
     if(inGame()&&!boss.frozen&&equipment.move(e))return;
+    if(state.scout?.giant&&e.pointerType==='mouse')equipment.mountedPointer(e);
     if(!pointers.has(e.pointerId))return;
     const [x,y,d]=gesture();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const [u,v,l]=gesture(),dx=u-x,dy=v-y;
     if(state.scout){
       if(d>1&&l>1)equipment.pet.zoom(Math.log(d/l)*1.45);
+      else if(state.scout.giant&&belt.tool.tracking)orbitFocus(belt.tool.tracking,-dx*.006,dy*.14*rad);
       else equipment.pet.steer(dx,dy);
       return;
     }
@@ -792,7 +794,7 @@ async function boot(){
       if(!e.repeat)equipment.line.command(e.key.toLowerCase());
       walking=null;return;
     }
-    if(e.key==='Control'&&inGame()){
+    if(e.key==='Control'&&(inGame()||state.scout?.giant)){
       e.preventDefault();
       if(!e.repeat){walking=null;setSpin(false);equipment.toggleFocus()}
       return;
@@ -873,7 +875,7 @@ async function boot(){
         state.travel=state.deck.travel;
         return moved;
       }
-      if(giants.contact.control(state,{...input,y,strength,direction,arms:hasArm(state,'L')&&hasArm(state,'R')},dt))return true;
+      if(giants.contact.control(state,{...input,x,y,strength,direction,arms:hasArm(state,'L')&&hasArm(state,'R')},dt))return true;
       const hold=restraint(state,dt);
       const launch=!state.body.ragdoll&&state.body.onBed&&(input.jump||input.rise)&&mobility(state)*hold>0;
       if(launch)pushOff(state.body);

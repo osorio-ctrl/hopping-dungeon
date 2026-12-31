@@ -177,7 +177,7 @@ test('focused sword strafes and backs away relative to the target, including in 
    assert.equal(movementBearing(state,0,1),-.85);
  }
 });
-test('edge steering only turns in free focus and leaves the locked view alone',()=>{
+test('edge steering changes elevation without changing locked yaw',()=>{
  const tool={id:'bow',down:true,cursor:{x:9999,y:300}};
  assert.equal(edgePan(canvas,tool,.016),undefined);
  tool.focused=true;
@@ -186,6 +186,11 @@ test('edge steering only turns in free focus and leaves the locked view alone',(
  assert.ok(edgePan(canvas,tool,.016)[0]>0);
  tool.tracking={yaw:1.5,pitch:.2};
  assert.equal(edgePan(canvas,tool,.016),undefined);
+ tool.cursor.y=-1;
+ assert.ok(edgePan(canvas,tool,.016)[1]<0);
+ tool.cursor.y=9999;
+ assert.ok(edgePan(canvas,tool,.016)[1]>0);
+ assert.equal(Math.abs(edgePan(canvas,tool,.016)[0]),0);
  assert.deepEqual(bowView(tool,0,0),{yaw:1.5,pitch:.2});
  tool.focused=false;
  assert.deepEqual(bowView(tool,-1.1,.33),{yaw:-1.1,pitch:.33});

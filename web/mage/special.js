@@ -12,6 +12,8 @@ const flame={family:'fire',op:'ember'};
 
 export function socket(a,cell){
  if(!a||a.dead||a.hp===0)return;
+ if(a.pose&&Number.isFinite(a.pose.lon+a.pose.lat+a.pose.z))return a.pose;
+ if(typeof a.rabbit==='boolean')return {lon:a.lon,lat:a.lat,z:bodyBase(a)+(a.rabbit?16*size(a):0)};
  const frame=bodyFrame(a);
  if(!frame)return;
  const p=worldCell(frame,cell||frame.grid.heart);

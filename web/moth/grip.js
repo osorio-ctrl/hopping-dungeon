@@ -3,7 +3,7 @@ import {warp,bendMoth,wingPoint} from './steering.js';
 import {mix,smooth,unit} from './pilot.js';
 const {sin,cos,abs,sign}=Math;
 const corners=Array.from({length:8},(_,i)=>[i&1,(i>>1)&1,i>>2].map(k=>k-.5));
-const faces=[];
+export const faces=[];
 for(let i=0;i<3;i++)for(let s=0;s<=1;s++){
  const a=s<<i,b=1<<((i+1)%3),c=1<<((i+2)%3);
  if(s)faces.push([a,a+b,a+c],[a+c,a+b,a+b+c]);
@@ -48,9 +48,11 @@ export function vertex(data,j,index,state){
 
 export function sample(grip,scene){
  const data=grip.leg?scene.legs:scene.model,j=grip.j;
- const tri=grip.tri.map(k=>vertex(data,j,k,scene));
+ const b=scene.facets?.get(j);
+ const tri=grip.tri.map(k=>b?b.vertices[k]:vertex(data,j,k,scene));
  const p=plus(plus(times(tri[0],1-grip.u-grip.v),tri[1],grip.u),tri[2],grip.v);
  const n=times(normal(cross(minus(tri[1],tri[0]),minus(tri[2],tri[0]))),grip.sign);
+ if(b)return {p,n,id:j};
  const id=data[j+15];
  // Tufts lean backwards. Use the supporting surface for the suspension
  // direction so the camera and the climber don't follow individual bristles.
@@ -95,6 +97,7 @@ export function pick(scene,cam,x,y){
 // A shaft's outer cap is a genuine grip point. Rank reachable fibres by
 // distance to the next hand and progress along the current tangent.
 export function nextTuft(scene,from,dir){
+ if(scene.facets)return;
  let best=Infinity,out=null;
  for(const model of [scene.model,scene.legs||[]])for(let j=0;j<model.length;j+=16){
    const id=model[j+15],leg=model===scene.legs;
@@ -127,23 +130,32 @@ export function support(scene,goal,n,root,reach,advance=null){
  const x=unit(cross(n,abs(n[1])<.9?[0,1,0]:[0,0,1])),y=cross(n,x);
  const rays=[[0,0],[.38,0],[-.38,0],[0,.38],[0,-.38],[.72,.54],[-.72,.54],[.72,-.54],[-.72,-.54],[0,1.14],[0,-1.14],[1.14,0],[-1.14,0]]
    .map(([a,b])=>({o:plus(plus(goal,x,a),y,b),r:a*a+b*b,h:-2.3}));
- for(const leg of [false,true]){
+ for(const leg of scene.facets?[false]:[false,true]){
    const data=leg?scene.legs:scene.model;
-   if(!data)continue;
-   for(let j=0;j<data.length;j+=16){
-     const id=data[j+15];
-     if(id>8)continue;
-     const wing=!scene.rabbit&&(id===1||id===2);
-     if(wing&&scene.perched===undefined)continue;
-     const pad=3+1.8*Math.sqrt(data[j+3]**2+data[j+4]**2+data[j+5]**2+
-       data[j+6]**2+data[j+7]**2+data[j+8]**2+data[j+9]**2+data[j+10]**2+data[j+11]**2);
-     if(!wing){
-       const d=scene.rabbit||leg?pad:pad+24;
-       if(abs(data[j]-goal[0])>d||abs(data[j+1]-goal[1])>d||abs(data[j+2]-goal[2])>d)continue;
+   if(!data&&!scene.facets)continue;
+   const count=scene.facets?scene.keys.length:data.length/16;
+   for(let i=0;i<count;i++){
+     const j=scene.facets?scene.keys[i]:i*16;
+     let pts;
+     if(scene.facets){
+       const box=scene.facets.get(j);
+       if(goal[0]<box.left-4||goal[0]>box.right+4||goal[1]<box.lo-4||goal[1]>box.hi+4||goal[2]<box.back-4||goal[2]>box.front+4)continue;
+       pts=box.vertices;
+     }else{
+       const id=data[j+15];
+       if(id>8)continue;
+       const wing=!scene.rabbit&&(id===1||id===2);
+       if(wing&&scene.perched===undefined)continue;
+       const pad=3+1.8*Math.sqrt(data[j+3]**2+data[j+4]**2+data[j+5]**2+
+         data[j+6]**2+data[j+7]**2+data[j+8]**2+data[j+9]**2+data[j+10]**2+data[j+11]**2);
+       if(!wing){
+         const d=scene.rabbit||leg?pad:pad+24;
+         if(abs(data[j]-goal[0])>d||abs(data[j+1]-goal[1])>d||abs(data[j+2]-goal[2])>d)continue;
+       }
+       const v0=vertex(data,j,0,scene);
+       if(abs(v0[0]-goal[0])>pad||abs(v0[1]-goal[1])>pad||abs(v0[2]-goal[2])>pad)continue;
+       pts=corners.map((_,i)=>i?vertex(data,j,i,scene):v0);
      }
-     const v0=vertex(data,j,0,scene);
-     if(abs(v0[0]-goal[0])>pad||abs(v0[1]-goal[1])>pad||abs(v0[2]-goal[2])>pad)continue;
-     const pts=corners.map((_,i)=>i?vertex(data,j,i,scene):v0);
      for(const tri of faces){
        const a=pts[tri[0]],e=minus(pts[tri[1]],a),f=minus(pts[tri[2]],a);
        const w=cross(f,n),det=dot(e,w);

@@ -22,7 +22,11 @@ test('invalid or corrupted pin storage does not break boot',()=>{
  assert.equal(readPins(JSON.stringify(Array(400).fill({lon:0,lat:0}))).length,200);
 });
 test('map opens, pans and zooms without dropping pins, then adds and deletes a persistent pin',t=>{
- const ctx=new Proxy({},{get:()=>()=>{}});
+ let previews=0;
+ const ctx=new Proxy({
+   createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+   putImageData(){previews++}
+ },{get:(o,k)=>o[k]??(()=>{})});
  const element=()=>({style:{},children:[],hidden:true,width:0,clientWidth:360,clientHeight:720,offsetWidth:360,
    getBoundingClientRect(){return {width:360,height:720,left:0,top:0}},animate(){},focus(){},
    append(...kids){this.children.push(...kids)},replaceChildren(){this.children=[]},
@@ -41,7 +45,8 @@ test('map opens, pans and zooms without dropping pins, then adds and deletes a p
    t.after(()=>old?Object.defineProperty(globalThis,k,old):delete globalThis[k]);
  }
  const state={lon:179.9999,lat:30};
- const chart=installChart({state,markers:()=>[],expand:()=>chart.setOpen(true),close:()=>chart.setOpen(false)});
+ const chart=installChart({state,residentHeight:()=>450,lakes:{contains:()=>false},markers:()=>[],expand:()=>chart.setOpen(true),close:()=>chart.setOpen(false)});
+ assert.equal(previews,1);
  const c=nodes.canvas,pt=(clientX,clientY,pointerId=1)=>({button:0,clientX,clientY,pointerId});
  c.onpointerdown(pt(10,20));c.onpointerup(pt(10,20));
  c.onpointerdown(pt(100,100));c.onpointermove(pt(140,150));c.onpointerup(pt(140,150));

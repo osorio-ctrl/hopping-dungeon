@@ -54,14 +54,14 @@ export function bowView(tool,heading,tilt){
 // The pointer can turn the free focus view without a drag. The edge
 // speed ramps up over the last 7% and is independent of frame rate.
 export function edgePan(canvas,tool,dt){
- if(!tool.focused||tool.tracking||!tool.cursor||tool.orbiting||tool.touchCursor)return;
+ if(!tool.focused||!tool.cursor||tool.orbiting||tool.touchCursor)return;
  const pixel=cursorPixel(canvas,tool.cursor);
  if(!pixel)return;
  const rate=u=>{
    const t=clamp((Math.abs(u-.5)-.43)/.07,0,1);
    return Math.sign(u-.5)*t*t*(3-2*t);
  };
- const x=rate(pixel.x/canvas.clientWidth),y=rate(pixel.y/canvas.clientHeight);
+ const x=tool.tracking?0:rate(pixel.x/canvas.clientWidth),y=rate(pixel.y/canvas.clientHeight);
  if(x||y)return [-x*222*Math.min(.06,dt),y*280*Math.min(.06,dt)];
 }
 

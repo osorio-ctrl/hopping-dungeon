@@ -78,7 +78,15 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  // independently and never cause a DEM request or a Cesium pick.
  function schedule(){
    if(task||!w||!h||!root.offsetWidth)return;
-   const nx=open?Math.min(w,Math.max(260,Math.min(1050,Math.round(w*.8)))):256;
+   if(!open&&residentHeight&&lakes){
+     const offset=base&&view().pixel(base.loc);
+     if(!base||span>base.s||Math.abs(offset[0]-w/2)>w*.31||Math.abs(offset[1]-h/2)>h*.31)render(true);
+   }
+   render(false);
+ }
+ function render(preview){
+   if(task||!w||!h||!root.offsetWidth)return;
+   const nx=preview?48:open?Math.min(w,Math.max(260,Math.min(1050,Math.round(w*.8)))):256;
    const ny=Math.min(540,Math.max(48,Math.round(nx*h/w)));
    const target=document.createElement('canvas');target.width=nx;target.height=ny;
    const c=target.getContext('2d'),img=c.createImageData(nx,ny),z=new Float32Array(nx*ny);
@@ -124,12 +132,12 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
          rgba[k+2]=(water?122-43*depth:76+61*alpine)+light;
          rgba[k+3]=255;
        }
-     }while(row<3*ny&&performance.now()<until);
+     }while(row<3*ny&&(preview||performance.now()<until));
      if(row<3*ny){requestAnimationFrame(chunk);return}
      c.putImageData(img,0,0);base=rasters[+open]={target,loc,s:s*margin,dy:pr.dy,height:h*margin};task=null;
      refresh=performance.now();paint();
    }
-   requestAnimationFrame(chunk);
+   if(preview)chunk();else requestAnimationFrame(chunk);
  }
  function invalidate(){
    task=null;clearTimeout(again);paint();again=setTimeout(schedule,55);
@@ -185,6 +193,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    if(!document.hidden&&root.offsetWidth&&w&&getComputedStyle(root).visibility==='visible'){
      if(follow)center=pos();
      const [x,y]=base?view().pixel(base.loc):[0,0];
+     if(!open&&task&&base&&(Math.abs(x-w/2)>w*.33||Math.abs(y-h/2)>h*.33))task=null;
      if(!task&&(!base||Math.abs(x-w/2)>w*(open?.038:.17)||Math.abs(y-h/2)>h*(open?.038:.17)||performance.now()-refresh>(open?8500:4200)))schedule();
      paint();
    }

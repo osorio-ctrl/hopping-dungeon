@@ -58,7 +58,7 @@ export function whistle(C,scene,state,tool,pet){
    a.hearts=3;a.stroking=3;a.speed=0;
    stroke={a,t:0};scene.foley?.('pet');
  });
- option('Controlar','M2 16Q16-4 30 16 16 36 2 16ZM21 16a5 5 0 1 0-10 0 5 5 0 1 0 10 0',a=>{if(!a.rabbit)herd.pets.adopt(a);pet.pilot(a)});
+ option('Montar','M2 16Q16-4 30 16 16 36 2 16ZM21 16a5 5 0 1 0-10 0 5 5 0 1 0 10 0',a=>{if(!a.rabbit)herd.pets.adopt(a);pet.pilot(a)});
  option('Cerrar','M8 8 24 24M8 24 24 8',()=>{});
  function clicked(e){
    if(e.button!==0||state.deck||!['none','flute'].includes(tool.id))return false;

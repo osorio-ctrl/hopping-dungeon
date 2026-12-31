@@ -1,3 +1,4 @@
+import {locomotion} from './motion.js';
 import {size,bodyBase} from '../moth/range.js';
 import {scoutCruise} from '../moth/locomotion.js';
 import {weaponRenderer,add,forward,perchPoint} from './weapons.js';
@@ -362,6 +363,8 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    if(phase!=='away')leave();
    phase='away';release=null;state.companion=null;
    giant.stroking=0;
+   scene.giantPrey?.orders?.delete(giant.id);
+   state.body=locomotion();delete state.perch;delete state.supportFrame;
    const {lon,lat,z,heading}=giant;
    const walking=giant.rabbit||giant.air<.08;
    state.scout={giant,lon,lat,altitude:z,floor:z-13*size(giant),heading,walking,
@@ -375,7 +378,9 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
  function leave(){
    if(state.scout?.giant){
      const a=state.scout.giant;
-     a.speed=0;a.vz=0;a.course=a.heading;
+     if(state.scout.seated){
+       state.perch=a.id;state.travel=a.heading;state.heading=state.scout.viewHeading??a.heading;
+     }
      delete state.scout;screen=null;belt.show(false);main.innerHTML=original;belt.bar.ariaLabel='Herramientas de Giyerno';
      main.title=main.ariaLabel='Controlar a Giyerno';return;
    }
@@ -423,7 +428,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
  }
  function zoom(delta){
    const a=state.scout;
-   if(a)a.zoomGoal=clamp((a.zoomGoal??1)*exp(delta),.48,3.6);
+   if(a)a.zoomGoal=clamp((a.zoomGoal??1)*exp(delta),a.giant?.012:.48,3.6);
  }
  function step(dt,input){
    if(!state.scout)return;
@@ -452,10 +457,11 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    if(a.giant){
      const b=a.giant,k=size(b),height=b.rabbit?b.z+20*k+(bodyBase(b)-b.z)*.68:a.altitude;
      const z=follow(a,'giantHeight',height,a.viewDt||0,5);
-     const dist=max((b.rabbit?45:88)*k,a.range);
+     const dist=max(4.5,a.range);
+     const close=a.seated&&Number.isFinite(state.walkZ)?smooth(clamp((.48-a.zoom)/.37,0,1)):0;
      const q=destination(a.lon,a.lat,heading+PI,dist),base=ground(...q);
      const ceiling=Math.asin(clamp((z-(Number.isFinite(base)?base:0)-5)/dist,-1,1));
-     const centre=V.fromDegrees(a.lon,a.lat,z);
+     const centre=V.fromDegrees(a.lon+(state.lon-a.lon)*close,a.lat+(state.lat-a.lat)*close,close?z+(state.walkZ+.85-z)*close:z);
      cam.lookAt(centre,new C.HeadingPitchRange(heading,min(ceiling,(a.viewPitch??0)-.18),dist));
      const pt=project(centre);
      if(pt){

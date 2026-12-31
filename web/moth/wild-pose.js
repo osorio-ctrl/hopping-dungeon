@@ -34,6 +34,7 @@ export function animate(a,rig){
       motion.head[1]+=motion.eat*lift*lift*(3-2*lift)*7;
     }
     const creature=makeRabbit(a.variant,a.clock,motion);
+    rig.crown=creature.face(0,10.8,0);
     rig.bite=creature.face(motion.chewing*Math.sin(motion.gnaw)*.36,-4.65,13);
     return creature.model;
   }
@@ -71,7 +72,7 @@ export function sortDetail(data){
 }
 export function poseJob(a,rig){
   const result=sortDetail(animate(a,rig));
-  if(a.rabbit)result.bite=rig.bite;
+  if(a.rabbit){result.bite=rig.bite;result.crown=rig.crown}
   if(a.body)result.body=sortDetail(buildMoth(a.variant));
   return result;
 }

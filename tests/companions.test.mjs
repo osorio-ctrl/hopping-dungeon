@@ -90,3 +90,16 @@ test('local support carries the rider through a large hop and turns the camera',
  assert.ok(contact.closest(s,'animal').d<2);
  contact.update(s,undefined,.02);assert.equal(s.supportFrame,undefined);
 });
+
+test('mounted rabbit advances from rest during takeoff and keeps a focus order without a rider',()=>{
+ const {ctx,add,run}=family(),a=add(true,0);
+ ctx.pilot={giant:a,input:{toggle:true,x:0,y:0},groundYaw:Math.PI};
+ run(82);
+ assert.ok(a.leap>.19&&a.leap<.78);
+ assert.ok(distance(origin,a)>60);
+ ctx.pilot=null;a.following=true;
+ ctx.objective=()=>({...shift(origin,0,-2000),z:200,clearance:170});
+ run(230);
+ assert.equal(a.intent,'focus');
+ assert.ok(distance(origin,a)>240);
+});

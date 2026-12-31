@@ -48,7 +48,7 @@ export function sideRail(box,rail,cycle){
 }
 const companion=[
  ['giyerno','Controlar a Giyerno','<path d="'+scoutIcon+'"/>'],
- ['return','Liberar y volver al Errante','<circle cx="16" cy="16" r="12"/><path d="M8 8 24 24"/>']
+ ['return','Volver al Errante','<circle cx="16" cy="16" r="12"/><path d="M8 8 24 24"/>']
 ];
 export function toolbelt(host=document.body,onReturn=null){
  const items=onReturn?companion:equipment;

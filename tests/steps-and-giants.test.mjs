@@ -59,6 +59,10 @@ test('both real prey rigs supply finite contact geometry and a free area beyond 
     const grid={...origin,r:90,grid:new Float32Array(81)};
     const hits=contactPatch(v,a,{...player(),walkZ:15},grid).patch;
     assert.ok(hits.size>0);
+    const s={...player(),scout:{giant:a}},c=giantContact(()=>0);
+    assert.ok(c.mount(s,contactPatch(v,a,s,grid,true),.02));
+    assert.ok(s.scout.seated&&s.walkZ>13);
+    assert.ok(Math.abs(c.surface(s,s,0).height-s.walkZ)<1e-5);
     for(const b of hits.values())assert.ok(Number.isFinite(b.hi+b.lo+b.right+b.left));
     assert.equal(contactPatch(v,a,{...player(),lon:.1},grid).patch.size,0);
   }
@@ -84,4 +88,24 @@ test('a wet cave has no water polygons in the stone mesh or caps over exits',()=
   assert.ok(m.pools>0);
   for(let i=3;i<m.vertices.length;i+=6)if(m.vertices[i]===6)assert.fail('painted water');
   for(const c of net.cells.values())if(c.open)assert.ok(!c.cap);
+});
+
+test('a sloped surface follows each triangle instead of the enclosing box',()=>{
+  const s=player(),c=giantContact(()=>0),box=block(-2,2,0,6);
+  box.vertices=Array.from({length:8},(_,i)=>[i&1?2:-2,(i&2?2:0)+(i&1?4:0),i&4?2:-2]);
+  const p=patch(box);p.mesh={facets:p.patch,keys:[0]};
+  s.walkZ=4;c.update(s,p,.02);
+  assert.equal(c.surface(s,s,0).height,4);
+  assert.ok(Math.abs(c.surface(s,point(s,1,0),0).height-5)<.01);
+});
+test('world climbing transfers a bestiary grip along a rendered flank',()=>{
+  const s=player(),c=giantContact(()=>0),box=block(.4,6,0,10);
+  box.vertices=Array.from({length:8},(_,i)=>[i&1?6:.4,i&2?10:0,i&4?2:-2]);
+  const p=patch(box);p.mesh={facets:p.patch,keys:[0]};
+  c.update(s,p,.02);
+  const input={x:0,y:1,arms:true,jump:true,direction:Math.PI/2,strength:1};
+  assert.ok(c.control(s,input,.02));
+  input.jump=false;
+  for(let i=0;i<26;i++)c.control(s,input,.02);
+  assert.ok(s.body.ledge.climber.count>0&&s.walkZ>1.5);
 });

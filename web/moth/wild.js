@@ -23,7 +23,16 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
   });
   const store=archive({}),view=wildView(C,scene,mobile),cache=new WeakMap();
   let cells=[],last,token=0,elapsed=0,saved=0,observer,all=[],cursor=0;
-  const pets=companions(gameStore());
+  const pets=companions(gameStore()),orders=new Map();
+  function objective(a){
+    const target=orders.get(a.id);
+    if(!target)return;
+    const boss=target===scene.boss,p=boss?target.pose:target;
+    if(a.dead||target.dead||target.hp<=0||!p||!Number.isFinite(p.lon+p.lat+p.z)){
+      orders.delete(a.id);return;
+    }
+    return {lon:p.lon,lat:p.lat,z:p.z,clearance:boss?1600:target.rabbit!=null?220:24};
+  }
   const save=()=>{pets.save();return store.save(cells)};
   let demoTarget;
   window.addEventListener('pagehide',save);
@@ -86,7 +95,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
       if(a)all.push(a);
     }
     const walking=!player.map&&!player.deck&&!player.free&&!player.scout&&!player.dead&&Number.isFinite(player.walkZ);
-    const ctx={cache,land,adopt:pets.adopt,pilot:player.scout,depth:scene.waterDepth,carrots:walking?scene.carrots:null,budget:mobile?3:6,food,others:all,utc,blocked,sun,player:walking?player:null,ground};
+    const ctx={objective,cache,land,adopt:pets.adopt,pilot:player.scout,depth:scene.waterDepth,carrots:walking?scene.carrots:null,budget:mobile?3:6,food,others:all,utc,blocked,sun,player:walking?player:null,ground};
     const nearby=cells.filter(c=>distance(c,p)<18000||c.animals.some(a=>a.bonded));
     if(travel.animals.length)nearby.push(travel);
     const steps=Math.ceil(dt/.04);
@@ -107,6 +116,13 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     view.tick(list,beam);
     wind.tick(list,p,dt,view);
     shock.tick(all,player,dt);
+    const rider=player.scout?.giant??(walking&&player.perch!=null?all.find(a=>a.id===player.perch):null);
+    if(rider&&!rider.dead){
+      const v=view.pose(rider),s=cache.get(rider)?.s;
+      if(v?.pose&&s&&contact.mount(player,contactPatch(v,rider,player,s,true),dt))return;
+      if(player.scout?.seated)return;
+    }
+    delete player.perch;
     let next;
     if(walking)for(const {a,s} of list){
       const v=view.pose(a);
@@ -117,9 +133,9 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     }
     contact.update(player,next,dt);
   }
-  return {tick,contact,shock,wind,dust,pets,view,
+  return {orders,tick,contact,shock,wind,dust,pets,view,
     request(rabbit,p,free){const a=pets.request(rabbit,p,all,free);
-      for(const b of pets.known.values())if(b.rabbit===rabbit)cache.delete(b);
+      for(const b of pets.known.values())if(b.rabbit===rabbit){orders.delete(b.id);cache.delete(b)}
       return a},
     demo(p,rabbit=true){demoTarget={...p,rabbit,tries:45}},get animals(){return all},get cells(){return cells}};
 }

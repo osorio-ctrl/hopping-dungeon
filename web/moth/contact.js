@@ -8,7 +8,8 @@ export function supportFrame(C,origin,tilt){
   return M.multiplyByMatrix3(C.Transforms.eastNorthUpToFixedFrame(origin),r,new M());
 }
 import {surveyHeight} from './range.js';
-import {vertex} from './grip.js';
+import {column,section} from './surface.js';
+import {vertex,support,sample,Climber} from './grip.js';
 import {point,offset} from '../magic/coordinates.js';
 import {knockdown} from '../mage/impact.js';
 import {clamp} from '../world.js';
@@ -16,9 +17,11 @@ import {clamp} from '../world.js';
 const {sin,cos,abs,min,max,hypot}=Math;
 // World-space boxes for the small patch around the walker only. Use both
 // animation buffers, the wing/spine warp and the renderer's terrain support.
-export function contactPatch(v,a,player,survey){
+export function contactPatch(v,a,player,survey,riding=false){
   const u=v.u,k=u.scaleMetres,yaw=v.spine.yaw,S=sin(yaw),C=cos(yaw);
-  const [x,y]=offset(a,player),px=(x*C-y*S)/k,pz=(x*S+y*C)/k;
+  const [x,y]=offset(a,player);
+  const crown=v.pose.crown?.map((n,i)=>n*u.tween+(v.prev?.crown?.[i]??n)*(1-u.tween));
+  const px=riding?(crown?.[0]??0):(x*C-y*S)/k,pz=riding?(crown?.[2]??0):(x*S+y*C)/k;
   const patch=new Map(),margin=9/k,feet=player.walkZ+player.body.lift;
   const state={...u,rabbit:a.rabbit,frames:v.frames,habit:[u.habit.x,u.habit.y,u.habit.z]};
   const sb=sin(u.bank),cb=cos(u.bank);
@@ -27,9 +30,10 @@ export function contactPatch(v,a,player,survey){
   function scan(p,old,base){
     if(!p)return;
     const b=p.data,t=u.tween,l=old?.data??b;
-    for(let j=0;j<p.core*16;j+=16){
+    const limit=u.coverage?.y>0?b.length:p.core*16;
+    for(let j=0;j<limit;j+=16){
       const rigid=a.rabbit||b[j+15]===8;
-      if(rigid){
+      if(rigid&&!u.bank){
         const r=margin+.5*(abs(b[j+3])+abs(b[j+6])+abs(b[j+9]));
         if(abs(px-b[j])>r+abs(l[j]-b[j]))continue;
         const h=margin+.5*(abs(b[j+5])+abs(b[j+8])+abs(b[j+11]));
@@ -42,6 +46,7 @@ export function contactPatch(v,a,player,survey){
       }
       for(let n=0;n<12;n++)scratch[n]=l[j+n]+(b[j+n]-l[j+n])*t;
       scratch[15]=b[j+15];
+      const vertices=[];
       let left=Infinity,right=-Infinity,back=Infinity,front=-Infinity,lo=Infinity,hi=-Infinity;
       for(let i=0;i<8;i++){
         const [rx,ry,Z]=vertex(scratch,0,i,state),X=rx*cb-ry*sb,Y=ry*cb+rx*sb;
@@ -50,16 +55,17 @@ export function contactPatch(v,a,player,survey){
         const f=clamp((Y-foot)/13,0,1),w=(1-f*f*(3-2*f))*(1-u.flight);
         const tilt=(a.east||0)*dx+(a.north||0)*dy;
         const z=max(ground,a.z+Y*k+(1-w)*tilt+w*(ground-a.z-foot*k));
+        vertices.push([X*k,z,Z*k]);
         left=min(left,X*k);right=max(right,X*k);back=min(back,Z*k);front=max(front,Z*k);
         lo=min(lo,z);hi=max(hi,z);
       }
       if(px*k<left-9||px*k>right+9||pz*k<back-9||pz*k>front+9||hi-lo<.01)continue;
-      if(hi<feet-14||lo>feet+18)continue;
-      patch.set(j+base,{id:j+base,left,right,back,front,lo,hi});
+      if(!riding&&(hi<feet-23||lo>feet+27))continue;
+      patch.set(j+base,{id:j+base,vertices,part:b[j+15],left,right,back,front,lo,hi});
     }
   }
   scan(v.pose,v.prev,0);scan(v.shell,null,1e7);
-  return {patch,lon:a.lon,lat:a.lat,id:a.id,S,C,bonded:a.bonded,
+  return {patch,mesh:{facets:patch,keys:[...patch.keys()]},rabbit:a.rabbit,seat:[px*k,pz*k],lon:a.lon,lat:a.lat,id:a.id,S,C,bonded:a.bonded,
     east:(a.east||0)+u.bank*C-Math.sin(u.pitch||0)*S,
     north:(a.north||0)-u.bank*S-Math.sin(u.pitch||0)*C};
 }
@@ -96,14 +102,35 @@ export function giantContact(terrain){
     h.east+=(clamp(p.east||0,-.68,.68)-h.east)*k;
     h.north+=(clamp(p.north||0,-.68,.68)-h.north)*k;
   }
+  function mount(s,next,dt){
+    const [x,y]=next.seat;
+    let best;
+    for(const box of next.patch.values()){
+      if(!next.rabbit&&[1,2,8].includes(box.part))continue;
+      const hit=column(box,x,y);
+      if(hit&&(!best||hit.hi>best.hi))best=hit;
+    }
+    if(!best)return false;
+    patch=next;standing=best.id;
+    const dz=best.hi-s.walkZ;
+    Object.assign(s,world(next,x,y));s.walkZ=best.hi;
+    s.body.vy=s.body.lift=s.body.stepOffset=s.body.stepVelocity=0;
+    if(s.scout){
+      s.scout.seated=true;
+      s.travel=Math.atan2(next.S,next.C);
+    }
+    bind(s,next,dt,s.scout||!Number.isFinite(dz)?0:dz);
+    return true;
+  }
   function surface(s,q,floor){
     if(!patch||!Number.isFinite(s.walkZ)||s.dead)return;
     const body=s.body,g=body.ledge;
-    if(g?.giant)return {height:g.z,grippable:true};
+    if(g?.giant&&hypot(...offset(s,q))<.35)return {height:g.z,grippable:true};
     const [x,y]=local(patch,q),z=s.walkZ+body.lift;
     let top=floor,ceiling=Infinity,box;
-    for(const b of patch.patch.values()){
-      if(!overlap(b,x,y,.22))continue;
+    for(const candidate of patch.patch.values()){
+      const b=section(candidate,x,y,.22);
+      if(!b)continue;
       if(b.lo>=z+2.32){ceiling=min(ceiling,b.lo);continue}
       // A descending foot is a moving wall, never an instantaneous lift
       // to the top of the animal. Resolve penetration in update().
@@ -119,7 +146,34 @@ export function giantContact(terrain){
     s.walkZ=Number.isFinite(base)?base:z;b.lift=max(0,z-s.walkZ);
     b.action='Fall';
   }
+  function climb(s,g,dt,dx=0,dy=0){
+    const c=g.climber;
+    if(!patch.mesh||!patch.patch.has(c.g.j)){release(s,g.z);return}
+    if(c.to&&!patch.patch.has(c.to.j))c.to=null;
+    const n=sample(c.g,patch.mesh).n;
+    const hit=c.step(patch.mesh,dt,dx,dy,{right:[-n[2],0,n[0]],up:[0,1,0]});
+    const p=hit.p.map((v,i)=>v+((hit.other?.[i]??v)-v)*hit.k);
+    const [nx,ny,nz]=hit.n;
+    const dir=Math.atan2(patch.S,patch.C)+Math.atan2(-nx,-nz);
+    const x=p[0]+nx*.43,y=p[2]+nz*.43;
+    const z=p[1]-1.96;
+    const floor=terrain(s.lon,s.lat);
+    if(dy<0&&z<=floor){release(s,floor);return}
+    if(ny>.7||dy>0&&c.blocked){
+      const q=world(patch,p[0]-nx*.55,p[2]-nz*.55);
+      const step=surface({...s,body:{lift:0},walkZ:p[1]+.65},q,floor);
+      if(step?.grippable&&abs(step.height-p[1])<1.4){
+        Object.assign(s,q);s.walkZ=step.height;s.body.ledge=null;s.body.action='Idle';return;
+      }
+    }
+    bind(s,patch,dt,z-g.z);
+    Object.assign(s,world(patch,x,y));s.walkZ=g.z=z;
+    g.dir=s.travel=s.body.direction=dir;g.id=c.g.j;
+    g.phase=(c.count+c.phase)*Math.PI;g.progress=.09+.065*cos(g.phase);
+    g.gap=1.96+.1*sin(g.phase);
+  }
   function control(s,input,dt){
+    if(input.strength||input.jump||input.dodge||input.dive)delete s.perch;
     const b=s.body,g=b.ledge;
     if(!patch||b.swimming||b.ragdoll||b.releaseTime>0||g&&!g.giant)return false;
     const [x,y]=local(patch,s),z=s.walkZ+b.lift;
@@ -127,6 +181,9 @@ export function giantContact(terrain){
       const box=patch.patch.get(g.id);
       if(!box||!input.arms||input.jump||input.dodge||input.dive){
         release(s,g.z,input.jump);return true;
+      }
+      if(g.climber){
+        climb(s,g,dt,input.x||0,input.y||0);return true;
       }
       const dy=clamp(input.y,-1,1)*dt*4.6;
       g.z+=dy;g.phase+=dy*3.7;g.gap=2.16+.15*sin(g.phase);
@@ -146,6 +203,17 @@ export function giantContact(terrain){
       return true;
     }
     if(!input.arms||!input.strength||(!input.jump&&b.lift<.1))return false;
+    if(patch.mesh){
+      const dir=input.direction-Math.atan2(patch.S,patch.C),dx=sin(dir),dy=cos(dir);
+      const grip=support(patch.mesh,[x+dx*.54,z+1.96,y+dy*.54],[-dx,0,-dy],[x,z+1.24,y],1.45);
+      if(!grip)return false;
+      const hit=sample(grip,patch.mesh);
+      if(abs(hit.n[1])>.75||hypot(hit.p[0]-x,hit.p[2]-y)>1.1)return false;
+      const climber=new Climber();climber.attach(grip);
+      b.ledge={giant:true,id:grip.j,climber,z,reach:.43,gap:1.96,phase:0,progress:0,offset:0};
+      b.lift=b.vy=b.buffer=b.stepOffset=b.stepVelocity=b.speed=0;b.action='Fall';
+      climb(s,b.ledge,0);return true;
+    }
     let best,wall;
     for(const n of patch.patch.values()){
       if(n.hi<z+.78||n.lo>z+2.3||!overlap(n,x,y,.97))continue;
@@ -164,14 +232,20 @@ export function giantContact(terrain){
     if(s.supportFrame&&(!next||s.supportFrame.id!==next.id||b.lift||b.ragdoll||standing==null&&!b.ledge?.giant))delete s.supportFrame;
     patch=next;
     if(!patch||(prev&&prev.id!==patch.id)||s.dead){
+      if(standing!=null&&!s.scout&&!s.deck&&!s.free&&!s.dead&&!b.lift&&!b.ledge&&Number.isFinite(s.walkZ)){
+        const ground=terrain(s.lon,s.lat);
+        if(Number.isFinite(ground)&&ground<s.walkZ-.8)release(s,s.walkZ);
+      }
       standing=null;
       if(b.ledge?.giant)release(s,b.ledge.z);
       return;
     }
     const g=b.ledge?.giant?b.ledge:null;
     let [x,y]=local(patch,s),z=s.walkZ+b.lift;
+    const carried=standing!=null&&!b.lift&&!b.vy&&!b.ledge;
     const id=g?.id??standing,n=patch.patch.get(id),o=prev?.patch.get(id);
     standing=null;
+    if(g?.climber){climb(s,g,0);return}
     if(g&&!n){release(s,g.z);return}
     if(n&&o&&(g||!b.lift&&!b.vy&&!b.ragdoll)){
       const yaw=Math.atan2(patch.S*prev.C-patch.C*prev.S,patch.C*prev.C+patch.S*prev.S);
@@ -188,15 +262,23 @@ export function giantContact(terrain){
         s.travel=b.direction=g.dir;s.walkZ=g.z;
         Object.assign(s,world(patch,x,y));return;
       }
-      if(abs(z-o.hi)<1.1&&overlap(n,x,y,.23)){
+      if(n.vertices&&o.vertices){
+        const old=column(o,u,v);
+        if(old?.ref&&abs(z-old.hi)<1.1){
+          const {p}=sample(old.ref,patch.mesh);
+          bind(s,patch,dt,p[1]-z);z=s.walkZ=p[1];x=p[0];y=p[2];
+          Object.assign(s,world(patch,x,y));
+        }else [x,y]=local(patch,s);
+      }else if(abs(z-o.hi)<1.1&&overlap(n,x,y,.23)){
         bind(s,patch,dt,n.hi-o.hi);z=s.walkZ=n.hi;Object.assign(s,world(patch,x,y));
       }
       else [x,y]=local(patch,s);
     }
     if(g||b.ledge||b.swimming)return;
     let closing=0,hit=false,top=-Infinity;
-    for(const box of patch.patch.values()){
-      if(!overlap(box,x,y,.23)||box.lo>=z+2.32||box.hi<z-.32)continue;
+    for(const candidate of patch.patch.values()){
+      const box=section(candidate,x,y,.23);
+      if(!box||box.lo>=z+2.32||box.hi<z-.32)continue;
       if(box.hi<=z+.72){
         if(!b.lift&&box.hi>top){standing=box.id;top=box.hi}
         continue;
@@ -207,6 +289,10 @@ export function giantContact(terrain){
     }
     if(!hit){
       if(standing!=null)s.walkZ=top;
+      else if(carried){
+        const ground=terrain(s.lon,s.lat);
+        if(Number.isFinite(ground)&&ground<z-.8)release(s,z);
+      }
       return;
     }
     standing=null;
@@ -219,7 +305,8 @@ export function giantContact(terrain){
       for(let pass=0;pass<12;pass++){
         let moved=false;
         for(const box of patch.patch.values()){
-          if(box.hi<=z+.72||box.lo>=z+2.32||!overlap(box,u,v,.23))continue;
+          const cut=section(box,u,v,.23);
+          if(!cut||cut.hi<=z+.72||cut.lo>=z+2.32)continue;
           if(i<2)u=box[key]+.25*sign;else v=box[key]+.25*sign;
           moved=true;
         }
@@ -239,5 +326,5 @@ export function giantContact(terrain){
     if(h<z-.8){s.walkZ=h;b.lift=z-h}
     if(!patch.bonded&&power>11.5)knockdown(b,[dx/length*power,dy/length*power,2],0,s.travel);
   }
-  return {update,surface,control,closest,get count(){return patch?.patch.size??0}};
+  return {mount,update,surface,control,closest,get count(){return patch?.patch.size??0}};
 }
