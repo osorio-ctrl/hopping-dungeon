@@ -11,6 +11,7 @@ import {solve} from '../moth/steps.js';
 import {toolbelt,beltIcon,animals} from './toolbelt.js';
 import {clamp} from '../world.js';
 import {follow} from './camera.js';
+import {frameLook} from './bow-tracking.js';
 import {airPose,aerobatics,scoutOrigin} from './giyerno-air.js';
 const {sin,cos,sqrt,abs,min,max,exp,hypot,PI}=Math;
 
@@ -396,7 +397,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    const {lon,lat,z,heading}=giant;
    const walking=giant.rabbit||giant.air<.08;
    state.scout={giant,lon,lat,altitude:z,floor:z-13*size(giant),heading,walking,
-     groundYaw:heading,orbitYaw:heading,pitch:0,bank:0,beat:0,turn:0,cloud:0,speed:0,range:450,zoom:1};
+     groundYaw:heading,orbitYaw:heading,groundPitch:-.46,orbitPitch:-.46,pitch:0,bank:0,beat:0,turn:0,cloud:0,speed:0,range:450,zoom:1};
    const [name,path]=animals[giant.rabbit?1:2];
    belt.bar.ariaLabel='Herramientas de '+name;
    main.title=main.ariaLabel=name;
@@ -510,7 +511,13 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
      const q=destination(a.lon,a.lat,heading+PI,dist),base=ground(...q);
      const ceiling=Math.asin(clamp((z-(Number.isFinite(base)?base:0)-5)/dist,-1,1));
      const centre=V.fromDegrees(a.lon,a.lat,z);
-     cam.lookAt(centre,new C.HeadingPitchRange(heading,min(ceiling,(a.viewPitch??0)-.18),dist));
+     const pitch=min(ceiling,(a.viewPitch??0)-.18);
+     cam.lookAt(centre,new C.HeadingPitchRange(heading,pitch,dist));
+     // Keep the saddle and wing tips in frame while sharing the shot.
+     const look=frameLook(tool.tracking,heading,-pitch,dist,cam.frustum.fovy);
+     const margin=max(0,cam.frustum.fovy*.43-Math.atan2((b.rabbit?25:48)*k,dist));
+     a.lockLook??=0;
+     cam.lookUp(follow(a,'lockLook',clamp(look,-margin,margin),a.viewDt||0,8));
      const pt=project(centre);
      if(pt){
        const r=clamp(scene.canvas.clientHeight*(b.rabbit?25:48)*k/(2*dist*Math.tan(cam.frustum.fovy*.5)),44,innerHeight*.46);

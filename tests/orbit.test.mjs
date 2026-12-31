@@ -52,9 +52,9 @@ test('whale tracking stays near the target across the date line',()=>{
 test('follow zoom is independent from the free camera orbital ceiling',async()=>{
   const {readFileSync}=await import('node:fs');
   const app=readFileSync('web/app.js','utf8');
-  assert.match(app,/const followLimit=20;/);
-  assert.match(app,/range:number\('range',11,MIN,followLimit\)/);
-  assert.match(app,/goal=clamp\(log,Math.log\(MIN\),Math.log\(followLimit\)\)/);
+  assert.match(app,/const followLimit=48;/);
+  assert.match(app,/range:number\('range',14,MIN,followLimit\)/);
+  assert.match(app,/goal=clamp\(log,Math.log\(MIN\),Math.log\(state.deck\?\.visit==='escort'\?110:followLimit\)\)/);
   assert.match(app,/bossZoomLimit=Math.log\(MAX\/18000\)/);
   assert.ok(MAX>1e7);
 });

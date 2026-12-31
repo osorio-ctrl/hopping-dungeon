@@ -16,7 +16,7 @@ import {restraint} from './fauna/contact.js';
 import {playTools} from './mage/play-tools.js';
 import {bowView} from './mage/bow-aim.js';
 import {flightViewer} from './mage/giyerno-viewer.js';
-import {chase,cameraTravel,minTilt,orbitCamera,swimPitch} from './mage/camera.js';
+import {chase,cameraTravel,follow as damp,minTilt,orbitCamera,swimPitch} from './mage/camera.js';
 import {passenger,strideOnDeck,deckCamera,streetTap} from './leviatham/footing.js';
 import {combat} from './combat/world.js';
 import {mobility,hasArm} from './combat/injury.js';
@@ -40,7 +40,7 @@ import {feedingShot} from './mage/feeding.js';
 import {giantPrey} from './moth/wild.js';
 import {wingWind} from './fauna/wing-wind.js';
 import {characterShadow} from './mage/shadows.js';
-import {orbitFocus} from './mage/bow-tracking.js';
+import {orbitFocus,frameLook} from './mage/bow-tracking.js';
 import {placeWindow} from './mage/visibility.js';
 import {landscape} from './magic/field.js';
 import {environment} from './environment.js';
@@ -72,7 +72,7 @@ import {actors} from './field.js';
 import {appearance} from './render.js';
 import {clamp,wrap,MIN,MAX,cameraPitch,zoomBlend,zoomStep,orbitSubject} from './world.js';
 
-const followLimit=20;
+const followLimit=48;
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
 const query=new URLSearchParams(location.search);
 if(query.has('interior')&&!query.has('block'))query.set('block','1');
@@ -169,7 +169,7 @@ async function boot(){
   const scree=rubble(C,scene,lakes.contains,field,ground);
   scree?.ready.catch(failure);
   const state={travel:0,lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
-    range:number('range',11,MIN,followLimit),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,-89.95,89.95)};
+    range:number('range',14,MIN,followLimit),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',37,-89.95,89.95)};
   if(![...query.keys()].some(k=>!['magia','v','offline','lang'].includes(k))){
     Object.assign(state,resumePoint(storage));
     window.addEventListener('pagehide',()=>{
@@ -405,7 +405,7 @@ async function boot(){
     }
     state.heading-=dx*.006;
     if((dx||dy)&&dome.ui.rotate(dy))return;
-    state.tilt=state.map||state.range>playRange?clamp(state.tilt+dy*.23,-89.95,89.95):clamp(state.tilt+dy*.14,minTilt,38);
+    state.tilt=state.map||state.range>playRange?clamp(state.tilt+dy*.23,-89.95,89.95):clamp(state.tilt+dy*.14,minTilt,63);
   }
   function unboard(){
     if(!state.deck)return;
@@ -453,7 +453,7 @@ async function boot(){
   const {belt}=equipment;
   const cameraButton=$('freeCamera');
   function endScout(){if(state.scout)equipment.pet.leave()}
-  function recenter(){boss.cancelPreview();endScout();watching=null;flight.toggle(false);state.heading=state.travel??state.heading;state.tilt=15;followRig={}}
+  function recenter(){boss.cancelPreview();endScout();watching=null;flight.toggle(false);state.heading=state.travel??state.heading;state.tilt=37;followRig={}}
   cameraButton.onclick=()=>{
     if(state.free)recenter();
     else{endScout();flight.toggle(true)}
@@ -487,37 +487,18 @@ async function boot(){
     }
     const tool=state.tool,aim=tool?.aim||0;
     const {yaw,pitch}=bowView(tool,state.heading,state.tilt*rad);
-    const distance=state.range;
-    const view=chase(followRig,dt,yaw,pitch,Math.min(20,distance),blocked,aim>0,state.body.swimming?state.body.depth:0);
-    // Test the shoulder offset as well as the centre ray near door frames.
-    if(aim){
-      const s=Math.sin(view.heading),c=Math.cos(view.heading);
-      const d=view.range*Math.cos(view.pitch),rise=view.range*Math.sin(view.pitch);
-      const clear=side=>{
-        const steps=Math.ceil(view.range/.56);
-        for(let i=steps;i>=1;i--){
-          const f=i/steps;
-          if(blocked((-s*d+c*side)*f,(-c*d-s*side)*f,1.86+rise*f,.44))return false;
-        }
-        return true;
-      };
-      let side=tool.tracking||tool.id!=='bow'?0:aim*Math.min(.45,view.range*.35);
-      if(side&&!clear(side))side=clear(side*.45)?side*.45:0;
-      followRig.offset=(followRig.offset||0)+(side-(followRig.offset||0))*(1-Math.exp(-dt*15));
-    }else followRig.offset=0;
-    // Release collision damping continuously before leaving play range.
-    const k=q?.escort?0:zoomBlend(distance,20,playRange);
-    const orbital=cameraPitch(distance,state.tilt)*rad;
+    // Keep the player's zoom setting intact when a lock asks for more room.
+    followRig.extra??=0;
+    const extra=damp(followRig,'extra',tool?.tracking?.extra||0,dt,5);
+    const distance=Math.min(q?.escort?110:followLimit,state.range+extra);
+    const view=chase(followRig,dt,yaw,pitch,Math.min(followLimit,distance),blocked,aim>0,state.body.swimming?state.body.depth:0);
     if(tool?.tracking){
       const roof=q?.inside?boss.streets.chart.interior(q.x,q.z):!q&&cavern(state.lon,state.lat);
       view.lowRoof=roof&&roof.ceiling-floor-lift<4;
       view.obstructed=followRig.blockTime>.2||followRig.lift>.15;
     }
-    view.offset=followRig.offset*(1-k);
-    view.pitch+=(orbital-view.pitch)*k;
-    view.lookPitch+=(orbital-view.lookPitch)*k;
-    view.heading+=(state.heading-view.heading)*k;
-    view.range=distance+(view.range-Math.min(20,distance))*(1-k);
+    view.offset=0;
+    if(q?.escort)view.range+=Math.max(0,distance-followLimit);
     return view;
   }
   function boardCity(action,touch,zone){
@@ -538,7 +519,7 @@ async function boot(){
     else if(query.get('zona')==='londres'){q.london=true;q.travel=Math.PI/2}
     else if(query.get('zona')==='lago')Object.assign(q,{x:7310,z:-339});
     else if(query.get('zona')==='piel')Object.assign(q,{x:7310,z:0,flank:1});
-    state.travel=state.heading=q.flank?(q.flank>0?0:Math.PI):q.travel;state.tilt=16;state.range=11;zoom(Math.log(11));
+    state.travel=state.heading=q.flank?(q.flank>0?0:Math.PI):q.travel;state.tilt=37;state.range=14;zoom(Math.log(14));
     state.body=locomotion();diveStart=false;$('action').value='';
     $('boardCity').textContent='Volver a tierra';
     if(menu.open)menu.toggle();
@@ -1039,7 +1020,7 @@ async function boot(){
         stopControls();
         // Return directly to the close chase camera. The scout's
         // distance and orientation are not a valid player camera.
-        state.heading=exit.heading;state.tilt=24;state.range=11;goal=Math.log(11);
+        state.heading=exit.heading;state.tilt=37;state.range=14;goal=Math.log(14);
         if(Number.isFinite(exit.height))state.walkZ=exit.height;
         state.follow=null;rig={};followRig={};
         if(state.supportFrame)state.supportFrame.carry=0;
@@ -1194,14 +1175,14 @@ async function boot(){
       }
       const submerged=clamp((state.body.depth||0)*.65,0,1);
       const trim=(state.body.immersionBlend||0)*(.59*(state.tool?.aim||0)+1.18*submerged*(1-.42*(state.tool?.aim||0)));
-      const target=(state.map?supportHeight:state.walkZ+(state.body.stepOffset||0))+clamp((32-range)/16,0,1)*(1.86+.68*state.body.lift-trim);
-      // The chase camera chooses a clear shoulder line before floor damping.
+      const target=(state.map?supportHeight:state.walkZ+(state.body.stepOffset||0))+clamp((playRange-range)/(playRange-followLimit),0,1)*(1.86+.68*state.body.lift-trim);
+      // Resolve the elevated orbit before the final ground clearance pass.
       const pitch=state.follow?.pitch??cameraPitch(range,state.tilt)*rad;
       let viewPitch=pitch;
       if(range<=3000){
         C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,0),C.Ellipsoid.WGS84,frame);
         const inside=cavern(lon,lat);
-        const depth=!state.map&&(state.body.swimming||state.body.onBed)?(state.body.depth||0)*(1-zoomBlend(range,20,120)):0;
+        const depth=!state.map&&(state.body.swimming||state.body.onBed)?(state.body.depth||0)*(1-zoomBlend(range,followLimit,playRange)):0;
         const zoomRange=state.follow?.range??range;
         const divePitch=swimPitch(pitch,zoomRange,depth);
         const lookPitch=Math.min(divePitch,state.follow?.lookPitch??divePitch);
@@ -1216,30 +1197,29 @@ async function boot(){
         if(shot.look)camera.lookUp(shot.look);
         if(interior&&!state.tool?.aim)interior.compose(camera,dt,shot.range);
         viewPitch=shot.angle-shot.look;
+        if(state.follow)state.follow.eyeRange=shot.range;
       }else camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,target),
         new C.HeadingPitchRange(heading,-pitch,range));
       state.aimView={heading,pitch:viewPitch};
       if(!first&&view.elevation!==undefined&&range<26000)
         camera.lookUp((viewPitch+view.elevation)*(1-clamp((range-6000)/20000,0,1)));
     }
-    if(state.follow&&state.tool?.aim){
-      const tool=state.tool,view=state.follow;
-      camera.moveRight(view.offset);
-      // Converge the shoulder on the target even after zoom or a collision.
-      const track=tool.tracking;
-      const distance=view.range+(track?.distance??24);
-      camera.lookRight(-Math.atan2(view.offset,distance));
-      // Share the frame between the player and the target. Ease the
-      // composition out during a deliberate orbit and when releasing lock.
-      let look=0;
-      if(track&&!track.hold&&track.distance!=null){
-        const p=view.pitch,d=track.distance,h=track.height;
-        const forward=view.range+d*Math.cos(p)-h*Math.sin(p);
-        look=clamp(.45*Math.atan2(d*Math.sin(p)+h*Math.cos(p),forward),-.24,.26)
-          *Math.max(0,Math.cos(view.heading-track.facing));
+    if(state.follow){
+      const view=state.follow,track=state.tool?.tracking;
+      const pitch=state.aimView?.pitch??view.pitch;
+      const arm=view.eyeRange??view.range,fov=camera.frustum.fovy;
+      // Keep the centre reticle clear of the archer's head. With a short
+      // boom the feet have less room below the centre of the image.
+      const space=Math.max(0,.4*fov-Math.atan2(1.85,arm));
+      const look=!track&&state.tool?.id==='bow'
+        ? Math.min(.17*fov,space)*clamp(pitch/.38,0,1)
+        : frameLook(track,view.heading,pitch,arm,fov);
+      followRig.look??=0;
+      const correction=damp(followRig,'look',look,dt,10);
+      if(Math.abs(correction)>.0001){
+        camera.lookUp(correction);
+        if(state.aimView)state.aimView.pitch-=correction;
       }
-      followRig.look=(followRig.look||0)+(look-(followRig.look||0))*(1-Math.exp(-dt*6));
-      camera.lookUp(tool.aim*followRig.look);
     }
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck){

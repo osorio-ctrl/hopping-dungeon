@@ -9,7 +9,7 @@ import {bowView,bowAxis,bowReachable} from '../web/mage/bow-aim.js';
 import {swivel} from '../web/mage/attention.js';
 import {swimBearing} from '../web/mage/aquatic.js';
 import {add,arrowRest,fly,shot} from '../web/mage/weapons.js';
-import {trackView} from '../web/mage/bow-tracking.js';
+import {trackView,combatFrame,frameLook} from '../web/mage/bow-tracking.js';
 const {abs,hypot,sin,cos,exp,PI,atan2,max}=Math;
 const wrap=a=>atan2(sin(a),cos(a));
 function trial(hz,method){
@@ -103,7 +103,7 @@ test('a crossing animal cannot steal the focused hostile, including when the cur
  }
 });
 
-test('brief cover reserves the target without shooting through it, sustained cover and death clear it',t=>{
+test('cover blocks shots, loss of a pose never redirects the camera, and death clears the lock',t=>{
  const {tick,tool,scene,manager}=setup(t),a={x:0},b={x:0,huntPlayer:true};
  manager.focus(true);
  for(let i=0;i<12;i++)tick(a);
@@ -120,6 +120,11 @@ test('brief cover reserves the target without shooting through it, sustained cov
  assert.equal(manager.release(tool.cursor),undefined);
  scene.pickPosition=()=>undefined;
  for(let i=0;i<36;i++)tick(b);
+ assert.equal(scene.bowFocus,undefined);
+ tick(a,b);
+ assert.equal(scene.bowFocus,a);
+ assert.equal(manager.cycle({deltaY:100,timeStamp:100}),true);
+ tick(a,b);
  assert.equal(scene.bowFocus,b);
  b.dead=true;tick(b);
  assert.equal(scene.bowFocus,undefined);
@@ -208,5 +213,47 @@ test('launch leads lateral travel with drag and gravity from the physical grip, 
      });
    }
    assert.ok(arrow.stuck);
+ }
+});
+
+test('a near pigeon wins over a visible whale, even across camera cuts and sustained foreground cover',t=>{
+ const {tick,scene,manager,tool}=setup(t),pigeon={x:0,y:6},foe={x:0,y:24,huntPlayer:true};
+ scene.boss={visible:true,pose:{lon:0,lat:.002,z:240}};
+ manager.focus(true);
+ tick(foe,pigeon);
+ assert.equal(scene.bowFocus,pigeon);
+ scene.pickPosition=()=>scene.camera.positionWC;
+ for(let i=0;i<90;i++){
+   pigeon.x=1+i*.01;tick(foe,pigeon);
+   assert.equal(scene.bowFocus,pigeon);
+   assert.equal(manager.release(tool.cursor),undefined);
+ }
+ scene.pickPosition=()=>undefined;
+ scene.camera.directionWC=Cartesian3.negate(Cartesian3.UNIT_Z,new Cartesian3());
+ for(let i=0;i<60;i++)tick(foe,pigeon);
+ assert.equal(scene.bowFocus,pigeon);
+ scene.camera.directionWC=Cartesian3.UNIT_Z;
+ pigeon.x=0;tick(foe,pigeon);
+ assert.equal(tool.assist.locked,true);
+});
+test('the horizon cannot start a lock, but a mounted archer can reach a whale in range',t=>{
+ const {tick,scene,manager,tool}=setup(t);
+ scene.boss={visible:true,pose:{lon:0,lat:.06,z:240}};
+ manager.focus(true);tick();
+ assert.equal(scene.bowFocus,undefined);
+ scene.boss.pose.lat=.009;
+ tick();assert.equal(scene.bowFocus,undefined);
+ tool.air=true;tick();assert.equal(scene.bowFocus,scene.boss);
+});
+test('perspective framing keeps target and feet on screen at different zooms and aspect ratios',()=>{
+ for(const f of [.52,.65,.86,1.04])for(const radius of [7,14,24,48]){
+   for(const [d,h] of [[3,-1.45],[10,-1],[18,4],[30,0],[46,10],[32,-7]]){
+     const {pitch:p,extra}=combatFrame(d,h,radius,f,d<8?1:0);
+     const arm=Math.min(radius+extra,48);
+     const look=frameLook({distance:d,height:h,facing:0},0,p,arm,f);
+     const top=atan2(d*sin(p)+h*cos(p),arm+d*cos(p)-h*sin(p))-look;
+     const foot=-atan2(1.85*cos(p),arm+1.85*sin(p))-look;
+     assert.ok(abs(top)<.46*f&&abs(foot)<.46*f,JSON.stringify({f,radius,d,h,top,foot}));
+   }
  }
 });

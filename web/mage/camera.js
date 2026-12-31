@@ -66,18 +66,18 @@ export function orbitCamera(s,dt,height,range,pitch,probe,inside=false,depth=0,l
   return {pivot,range:Math.hypot(eye-pivot,span),angle,look:t*t*(3-2*t)*Math.max(0,angle-lookPitch)};
 }
 
-// Stay on the requested orbit. A passing occluder must not start an
-// orbit search or forcibly zoom the player in and out every few frames.
+// Preserve the chosen orbit through brief occlusion. For a lasting obstruction,
+// prefer a clear elevated view to retracting the arm against the player.
 export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false,depth=0){
  // Keep the view direction independent from the collision-corrected arm.
  // On land an upward drag puts the eye near the ground, then tilts the
  // lens. In water the arm can follow the full requested angle.
- const limitPitch=aiming?1.17:.83;
- const wanted=clamp(tilt,minPitch,aiming?1.14:.76);
+ const limitPitch=1.17;
+ const wanted=clamp(tilt,minPitch,1.14);
  const gaze=follow(rig,'gaze',wanted,dt,19);
  const floorAngle=aiming?-.56:-.06;
  const pitch=Math.max(wanted,floorAngle+(minPitch-floorAngle)*clamp(depth/2,0,1));
- const length=Math.min(20,distance),step=rig.city ? .42 : .51;
+ const length=distance,step=rig.city ? .42 : .51;
  function trace(yaw,angle,radius){
    const s=-Math.sin(yaw)*Math.cos(angle),c=-Math.cos(yaw)*Math.cos(angle),z=Math.sin(angle);
    const count=Math.ceil(length/step);
@@ -107,6 +107,16 @@ export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false,depth=0)
    rig.lastYaw=heading;rig.lastPitch=pitch;rig.lastRange=length;
    rig.wait=.055;rig.aiming=aiming;
    const hit=trace(heading,pitch,.26);
+   // In combat keep the target azimuth fixed. Try looking over railings
+   // before the wall pushes the camera into the character's back.
+   if(Number.isFinite(hit.limit)&&hit.limit<length*.86&&(aiming||!rig.manual)&&
+      (rig.arm==null||rig.blockTime>.18)){
+     for(const rise of [.18,.36]){
+       if(pitch+rise>limitPitch)break;
+       const up=trace(heading,pitch+rise,.3);
+       if(!Number.isFinite(up.limit)&&up.lift<.02){hit.lift=rise;break}
+     }
+   }
    if(hit.lift>(rig.liftGoal||0)-.035){
      rig.liftGoal=Math.min(limitPitch-pitch,hit.lift);rig.levelDelay=.52;
    }else if(rig.levelDelay<=0)rig.liftGoal=Math.min(limitPitch-pitch,hit.lift);
@@ -146,14 +156,14 @@ export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false,depth=0)
  // at the actual eye still take priority over damping.
  const direct=rig.contact;
  let target=distance;
- if(distance<=20&&(rig.blockTime>(rig.trunk ? .32 : .13)||rig.retracted||rig.city))target=Math.min(distance,rig.stop??Infinity);
+ if(rig.blockTime>(rig.trunk ? .32 : .13)||rig.retracted||rig.city)target=Math.min(distance,rig.stop??Infinity);
  if(rig.detour&&(!Number.isFinite(direct)||Math.abs(rig.detour-rig.side)>.03))target=distance;
  if(rig.arm==null)rig.arm=rig.city?target:distance;
  if(!rig.retracted&&!rig.obstacle&&!Number.isFinite(rig.stop))rig.arm=distance;
  const speed=target<rig.arm?9:4.8;
  const travel=clamp((target-rig.arm)*(1-Math.exp(-dt*6)),-speed*dt,speed*dt);
  rig.arm+=travel;
- if(distance<=20&&Number.isFinite(direct)){
+ if(Number.isFinite(direct)){
    const d=rig.arm,span=d*Math.cos(angle),yaw=heading+rig.side;
    if(blocked(-Math.sin(yaw)*span,-Math.cos(yaw)*span,1.86+d*Math.sin(angle),.16)===true)
      rig.arm=Math.min(rig.arm,direct);

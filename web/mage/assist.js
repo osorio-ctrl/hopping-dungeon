@@ -14,7 +14,11 @@ export function hostile(a,state){
 function alive(a){
  return !a.dead&&!(a.hp<=0)&&!['forming','lost','burst'].includes(a.mode);
 }
-// Screen-space ranking applies only to initial acquisition and soft aim.
+// Only soft aim uses screen space. A lock measures from the rider/player
+// in the local frame, including targets outside the camera frustum.
+export function focusRadius(giant,air){
+ return giant?(air?mountedRange:370):46;
+}
 export function selectAim(rows,pixel,radius,range,prior,visible){
  if(!pixel)return;
  const ranked=[];
@@ -23,7 +27,8 @@ export function selectAim(rows,pixel,radius,range,prior,visible){
    const d=hypot(row.x-pixel.x,row.y-pixel.y)/(radius*(row.enemy?1.15:1));
    if(d>=1)continue;
    const weight=smooth((1-d)/.59)*smooth((1-row.distance/range)/.14);
-   const score=d+row.distance/range*.06-(row.enemy?.38:0)-(row.actor===prior?.10:0);
+   const proximity=row.distance/range;
+   const score=d+proximity*.32-(row.enemy?.38*(1-.4*proximity):0)-(row.actor===prior?.10:0);
    ranked.push({row,score,weight});
  }
  ranked.sort((a,b)=>a.score-b.score);
@@ -36,7 +41,7 @@ export function weaponAssist(C,scene,state,tool){
  mark.className='hd-assist';mark.hidden=true;document.body.append(mark);
  bars.className='hd-focus-bars';document.body.append(bars);
  let playerInverse,previous,strength=0,step=0,radius,range,serial,ready=false,sequence=0;
- let lock,order=[],queued=0,lastWheel=-Infinity,lastEvent=-Infinity,scroll=0;
+ let lock,reserved,order=[],queued=0,lastWheel=-Infinity,lastEvent=-Infinity,scroll=0;
  function unlock(){
    const view=tool.tracking;
    if(view){
@@ -50,7 +55,7 @@ export function weaponAssist(C,scene,state,tool){
  }
  function focus(on){
    if(!!tool.focused===on)return;
-   unlock();tool.focused=on;bars.className='hd-focus-bars'+(on?' active':'');
+   unlock();reserved=null;tool.focused=on;bars.className='hd-focus-bars'+(on?' active':'');
    tool.aimBearing=state.bearing??state.heading;
    tool.cursorDepth=undefined;order=[];queued=scroll=0;lastWheel=-Infinity;
  }
@@ -58,7 +63,7 @@ export function weaponAssist(C,scene,state,tool){
  function manual(){if(!tool.focused)unlock()}
  canvas.addEventListener?.('pointerleave',()=>{if(!tool.down){tool.cursor=null;manual()}});
  function cycle(e){
-   if(!tool.focused||e.altKey||e.shiftKey||!e.deltaY||!lock)return false;
+   if(!tool.focused||e.altKey||e.shiftKey||!e.deltaY||(!lock&&!reserved))return false;
    const now=e.timeStamp??performance.now();
    if(now-lastEvent>180||scroll*e.deltaY<0)scroll=0;
    lastEvent=now;
@@ -103,18 +108,19 @@ export function weaponAssist(C,scene,state,tool){
    }
    const now=performance.now();
    let current=rows.find(r=>r.actor===lock?.actor);
-   if(lock){
-     if(!alive(lock.actor))unlock();
-     else if(!current||!current.outside&&!visible(current,false)){
-       // Ignore short interruptions without firing through walls.
-       lock.lost+=step;mark.hidden=true;
-       if(lock.lost<.48&&!queued){manualView(tool.tracking,step);return}
-       blocked.set(lock.actor,now+1200);unlock();
-     }
+   if(lock&&!alive(lock.actor)){unlock();current=null}
+   if(lock&&!current&&!queued){
+     // A missing render pose (LOD, camera cut or budget) is not a new
+     // targeting request. Never steer to an unrelated actor during the gap.
+     lock.lost+=step;mark.hidden=true;
+     if(lock.lost<.48){manualView(tool.tracking,step);return}
+     reserved=lock.actor;unlock();
    }
+   if(reserved&&(!alive(reserved)||queued))reserved=null;
    if(!lock||queued){
-     const sorted=rows.filter(r=>alive(r.actor)&&(r.giant||r.distance<=46)&&!(blocked.get(r.actor)>now))
-       .sort((a,b)=>Number(!!b.boss&&!b.outside)-Number(!!a.boss&&!a.outside)||a.distance-b.distance||Number(b.enemy)-Number(a.enemy));
+     const sorted=rows.filter(r=>alive(r.actor)&&(!reserved||reserved===r.actor)&&
+       r.distance<=focusRadius(r.giant,tool.air||state.scout?.giant||state.deck?.escort)&&!(blocked.get(r.actor)>now))
+       .sort((a,b)=>a.distance-b.distance||Number(b.enemy)-Number(a.enemy));
      // Keep the wheel order stable when two animals cross each other.
      const byActor=new Map(sorted.map(r=>[r.actor,r]));
      order=lock?order.filter(a=>byActor.has(a)):[];
@@ -128,14 +134,15 @@ export function weaponAssist(C,scene,state,tool){
      for(let n=0;n<order.length;n++){
        i=(i+direction+order.length)%order.length;
        const row=byActor.get(order[i]);
-       if(!row.outside&&!visible(row,false)){
+       if(!row.outside&&!visible(row,false)&&!reserved){
          blocked.set(row.actor,now+140);
          if(++probes>=4){if(lock)queued=direction;break}
          continue;
        }
        current=row;
-       scene.bowFocus=row.actor;lock={actor:row.actor,lost:0};
-       tool.tracking??={yaw:state.scout?.viewHeading??state.follow?.heading??state.heading,pitch:state.follow?.pitch??(state.tilt??14)*Math.PI/180,
+       reserved=null;scene.bowFocus=row.actor;lock={actor:row.actor,lost:0};
+       tool.tracking??={yaw:state.scout?.viewHeading??state.follow?.heading??state.heading,
+         pitch:state.scout?.giant ? .18-(state.scout.viewPitch??0) : state.follow?.pitch??(state.tilt??37)*Math.PI/180,
          facing:state.bearing??state.heading};
        break;
      }
@@ -143,8 +150,10 @@ export function weaponAssist(C,scene,state,tool){
    if(!lock||!current){tool.aimBearing=state.heading;mark.hidden=true;return}
    lock.lost=0;
    if(state.scout?.giant&&scene.giantPrey?.orders)scene.giantPrey.orders.set(state.scout.giant.id,current.actor);
+   tool.tracking.fovy=scene.camera.frustum?.fovy;
    followTarget(tool,state,current,step);
-   if(current.outside){mark.hidden=true;return}
+   // A wall vetoes the shot, not the identity of a living target.
+   if(current.outside||!visible(current,false)){mark.hidden=true;return}
    return solution(current);
  }
  function solution(row){
@@ -187,7 +196,7 @@ export function weaponAssist(C,scene,state,tool){
      const boss=scene.boss;
      if(boss?.pose&&alive(boss)&&boss.visible!==false){
        const {lon,lat,z}=boss.pose;
-       const local=tool.air&&boss.approach,chart=boss.streets?.chart;
+       const local=boss.approach,chart=boss.streets?.chart;
        if(local&&chart&&boss.spine&&boss.chart){
          const x=max(100,min(13400,local.x)),y=max(-520,min(590,local.y));
          const sign=local.z<0?-1:1;
@@ -202,11 +211,15 @@ export function weaponAssist(C,scene,state,tool){
    }
    for(const [actor,{body,position,size,giant}] of poses){
      if(actor===state.scout?.giant)continue;
-     const boss=actor===scene.boss,limit=boss?24000:giant?9000:54;
+     const boss=actor===scene.boss;
+     const limit=giant?focusRadius(true,tool.air||state.scout?.giant||state.deck?.escort)*1.15:54;
      const q=body&&worldCell(body,body.grid.heart);
      const p=position??V.fromDegrees(q.lon,q.lat,q.z);
      const {x,y,z}=M.multiplyByPoint(inv,p,new V()),distance=hypot(x,y,z-1.65);
-     if(actor===lock?.actor&&distance>limit)unlock();
+     if(distance>limit){
+       if(actor===lock?.actor)unlock();
+       if(actor===reserved)reserved=null;
+     }
      if(distance<.15||distance>(tool.focused?limit:range))continue;
      const h=state.bearing??state.heading;
      if(!tool.focused&&(sword?x*Math.sin(h)+y*Math.cos(h)<.22:!tool.down&&!bowReachable([x,y,z-1.65],h)))continue;
@@ -235,10 +248,10 @@ export function weaponAssist(C,scene,state,tool){
    mark.style.left=box.left+aim.x*box.width/canvas.clientWidth+'px';
    mark.style.top=box.top+aim.y*box.height/canvas.clientHeight+'px';
    mark.style.opacity=aim.weight*.85;
-   if(tool.air&&aim.locked){
+   if(mark.dataset&&tool.air&&aim.locked){
      const metres=Math.round(hypot(...aim.point));
      mark.dataset.range=metres+' m'+(tool.longShot&&metres>mountedRange?' · Fuera de alcance':'');
-   }else delete mark.dataset.range;
+   }else if(mark.dataset)delete mark.dataset.range;
    mark.style.color=aim.enemy?'#ff8267':'#ffdf96';
  }
  return {begin,reset,manual,update,focus,cycle,release:pixel=>choose(pixel,true)};
