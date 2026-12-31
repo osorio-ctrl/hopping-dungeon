@@ -39,7 +39,23 @@ function caveAt(anchor,id,kind,history,data){
  const net=network(site,terrain);
  if(!net)throw Error('Cueva sin superficie');
  mineralize(net,history);
- const origin=[x,y-net.datum,z],entry=[...net.cells.values()].find(c=>!c.open&&c.core&&c.ceiling-c.floor>5&&!c.radius&&!c.shelf);
+ const origin=[x,y-net.datum,z];
+ // A centreline cell can still be next to the lip of the shaft. Prefer
+ // the first point with headroom and walkable space around the avatar.
+ let entry,score=-Infinity;
+ for(const c of net.cells.values()){
+ if(c.open||!c.core||c.ceiling-c.floor<5||c.radius||c.shelf)continue;
+ let clear=0;
+ for(const [i,j] of [[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]){
+ for(let k=1;k<=7;k++){
+ const cell=net.sample(c.x+i*k*net.step,c.y+j*k*net.step);
+ if(!cell||cell.radius||cell.shelf||cell.floor>c.floor+k||cell.ceiling<c.floor+4+k*.55)break;
+ clear++;
+ }}
+ const value=clear+min(14,c.ceiling-c.floor);
+ if(value>score){entry=c;score=value}
+ if(score>=70)break
+ }
  const pos=c=>[x+c.x,origin[1]+c.floor,z-c.y];
  const room=(a,b,h)=>roomAt(net,a-x,z-b,h-origin[1],.46);
  const sample=(a,b,h=y-20)=>{
