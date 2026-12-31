@@ -1,3 +1,4 @@
+import {gameStore} from '../saves.js';
 import {expedition} from './expedition.js';
 import {companions} from './companions.js';
 import {habitatAt,restoreHerd} from './habitat.js';
@@ -22,7 +23,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
   });
   const store=archive({}),view=wildView(C,scene,mobile),cache=new WeakMap();
   let cells=[],last,token=0,elapsed=0,saved=0,observer,all=[],cursor=0;
-  const pets=companions(window.localStorage);
+  const pets=companions(gameStore());
   const save=()=>{pets.save();return store.save(cells)};
   let demoTarget;
   window.addEventListener('pagehide',save);

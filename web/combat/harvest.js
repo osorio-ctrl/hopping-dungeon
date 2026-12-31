@@ -1,8 +1,9 @@
+import {gameStore} from '../saves.js';
 // Stable procedural placement IDs survive chunk rebuilds and changes of LOD.
 export function harvestLog(name){
  const key='hd.harvest.v1.'+name;
  let marks=new Map();
- try{marks=new Map(JSON.parse(localStorage.getItem(key)||'[]'))}catch{}
+ try{marks=new Map(JSON.parse(gameStore().getItem(key)||'[]'))}catch{}
  function mark(id,damage){
    const rest=Math.max(0,(marks.get(id)??1)-damage);
    marks.set(id,rest);
@@ -10,7 +11,7 @@ export function harvestLog(name){
    return rest;
  }
  function save(){
-   try{localStorage.setItem(key,JSON.stringify([...marks]))}catch{}
+   try{gameStore().setItem(key,JSON.stringify([...marks]))}catch{}
  }
  return {remaining:id=>marks.get(id)??1,
    cut(id,damage){const rest=mark(id,damage);save();return rest},

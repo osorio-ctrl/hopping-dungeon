@@ -313,7 +313,14 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function finish(dt,visible){
    posed.clear();mesh.clear();hitBox=null;sight.hidden=flash.hidden=true;
    if(state.scout||pet.phase==='released'||(!active&&pet.phase!=='away'&&(state.free||state.dead)))pet.draw(dt);
-   if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){loot.draw(0,frame,visible?origin:null);garden.mesh.clear();cargo.mesh.clear();gardenAt=null;assist.reset();selector.show(false);pipe.show();belt.show(false);blade=prior=null;return}
+   if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){loot.draw(0,frame,visible?origin:null);
+     garden.mesh.clear();cargo.mesh.clear();gardenAt=null;
+     if(roots.feeding&&!state.deck&&Number.isFinite(state.walkZ)){
+       const p={lon:state.lon,lat:state.lat,z:state.walkZ};
+       cargo.setFrame(C.Transforms.eastNorthUpToFixedFrame(V.fromDegrees(p.lon,p.lat,p.z)));
+       roots.draw(cargo.mesh,p,true);
+     }
+     assist.reset();selector.show(false);pipe.show();belt.show(false);blade=prior=null;return}
    const {deck,body}=state;
    const lift=swimLift(deck,body.immersionBlend||0);
    const z=deck?deck.y+body.lift+.025+lift:character.debug.height;

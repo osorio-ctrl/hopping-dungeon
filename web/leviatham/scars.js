@@ -1,3 +1,4 @@
+import {gameStore} from '../saves.js';
 // Permanent half-metre cuts in the rest coordinates of the island.
 // Each occupied 4 m brick stores 64 vertical columns of eight bits.
 // The GPU table is rebuilt only after a cut. No texture per building.
@@ -34,7 +35,7 @@ export function scars(storage){
    return true;
  }
  try{
-   storage??=globalThis.localStorage;
+   storage??=gameStore();
    for(const e of JSON.parse(storage?.getItem(storageKey)||'[]'))carve(...e.slice(0,4),false);
  }catch{/* missing or unavailable save */}
  function sync(C,context){

@@ -12,7 +12,7 @@ const rim=Array.from({length:8},(_,i)=>[3*cos(i*Math.PI/4),3*Math.sin(i*Math.PI/
 const distance=(a,b)=>hypot(...offset(a,b));
 export function carrots(ground,lake,field,fx,flora){
  const physics=rootMotion(ground,field,fx,flora),paths=[];
- let moving=0,settle=0;
+ let moving=0,settle=0,meal;
  const roots=new Map(),delivered=new Set();
  let last,timer=0,revision=0;
  const soil=ground.planted??ground;
@@ -127,6 +127,7 @@ export function carrots(ground,lake,field,fx,flora){
    }
  }
  function food(rabbit){
+   if(meal&&meal.rabbit.snack>0&&!meal.rabbit.dead)return;
    let best,d=2600;
    for(const a of roots.values())if(!a.eaten&&a.out===1){
      const r=distance(a,rabbit);
@@ -134,8 +135,24 @@ export function carrots(ground,lake,field,fx,flora){
    }
    return best;
  }
- function consume(a){revision++;moving++;a.eaten=true;delivered.add(a.key)}
+ function consume(a,rabbit,player){
+   revision++;moving++;a.eaten=true;delivered.add(a.key);
+   if(!rabbit)return;
+   delete a.leaves;
+   meal={root:a,rabbit,start:{lon:a.lon,lat:a.lat,z:a.z,angle:a.angle,tilt:a.tilt},watch:!!player&&distance(player,a)<320};
+ }
+ function updateMeal(){
+   if(!meal)return;
+   moving++;
+   const a=meal.rabbit;
+   if(a.dead||!(a.snack>0)||a.mode!=='graze')meal=null;
+   return meal;
+ }
  function draw(mesh,q,dynamic){
+   if(dynamic&&meal&&!meal.finished){
+     const a=meal.root;
+     render(a,[...offset(q,a),a.z-q.z],mesh);
+   }
    const list=[];
    for(const a of roots.values()){
      if(a.eaten||a.unsupported||dynamic&&!a.out&&!a.leaves||!dynamic&&a.out)continue;
@@ -144,5 +161,5 @@ export function carrots(ground,lake,field,fx,flora){
    }
    for(const {p,a} of list.sort((a,b)=>a.d-b.d))render(a,p,mesh,a.out||!a.leaves?'all':dynamic?'leaves':'root');
  }
- return {get revision(){return revision},get moving(){return moving},roots,survey,hit,anchor,damage,top,pull,step,paths,food,consume,draw};
+ return {get revision(){return revision},get moving(){return moving},get feeding(){return !!meal},roots,survey,hit,anchor,damage,top,pull,step,paths,food,consume,updateMeal,draw};
 }

@@ -1,11 +1,11 @@
 /* Shared toolbelt tokens and silhouettes. Keep hit areas larger than the artwork. */
-#gameMenu,#atlas,body #menuButton,.hd-lines,body .hd-return{
+#gameMenu,#atlas,body #menuButton,.hd-lines{
  --shade:0 1px 2px #030912,0 0 4px #030912,0 1px 8px #081119;
  --gold:var(--belt-gold,#ffdb91);--edge:#ffffff36;
  color:white;font:var(--belt-type,600 12px system-ui);letter-spacing:.15px;
  text-shadow:var(--shade);color-scheme:dark
 }
-#gameMenu button,#atlas button,body #menuButton,.hd-lines button,body .hd-return{
+#gameMenu button,#atlas button,body #menuButton,.hd-lines button{
  width:auto;
  background:none;border:0;box-shadow:none;outline:none;border-radius:0;
  display:flex;align-items:center;justify-content:flex-start;gap:10px;min-width:40px;min-height:44px;
@@ -13,34 +13,31 @@
  text-shadow:inherit;cursor:pointer;opacity:.74;touch-action:manipulation;
  transition:opacity .18s,color .18s
 }
-#gameMenu button svg,#atlas svg,body #menuButton svg,.hd-lines svg,body .hd-return svg{
+#gameMenu button svg,#atlas svg,body #menuButton svg,.hd-lines svg{
  flex:none;width:28px;height:28px;stroke:currentColor;stroke-width:2.5;fill:none;
  stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
  filter:var(--belt-shadow);transition:transform .2s,filter .2s
 }
-:is(#gameMenu,#atlas,.hd-lines) button:is(:hover,:focus-visible,[aria-pressed=true]),body :is(#menuButton,.hd-return):is(:hover,:focus-visible){
+:is(#gameMenu,#atlas,.hd-lines) button:is(:hover,:focus-visible,[aria-pressed=true]),body #menuButton:is(:hover,:focus-visible){
  color:var(--gold);opacity:1;outline:none
 }
-:is(#gameMenu,#atlas,.hd-lines) button:is(:hover,:focus-visible,[aria-pressed=true]) svg,body :is(#menuButton,.hd-return):hover svg{transform:scale(1.18)}
+:is(#gameMenu,#atlas,.hd-lines) button:is(:hover,:focus-visible,[aria-pressed=true]) svg,body #menuButton:hover svg{transform:scale(1.18)}
 body #menuButton{height:52px;width:52px;justify-content:center}
 body #menuButton svg{width:26px;height:26px;stroke-width:1.9}
 .clean #menuButton,body:has(#climate:not([hidden])) #menuButton{display:none}
-body.in-menu :is(.hd-lines,.hd-return,.hd-belt,.hd-icons,.hd-sight,.hd-love){visibility:hidden}
-.hd-lines,body .hd-return{
+body.in-menu :is(.hd-lines,.hd-belt,.hd-icons,.hd-sight,.hd-love){visibility:hidden}
+.hd-lines{
  position:fixed;z-index:15;left:50%;bottom:12%;transform:translateX(-50%);
  display:flex;align-items:center;justify-content:center;user-select:none;gap:clamp(8px,1.6vw,24px);
  width:max-content;max-width:96vw;flex-wrap:wrap
 }
-.hd-lines button,body .hd-return{gap:8px;padding:0 3px;opacity:.87;touch-action:none}
+.hd-lines button{gap:8px;padding:0 3px;opacity:.87;touch-action:none}
 .hd-lines button span{text-align:left}
-.hd-lines :is(small,kbd),body .hd-return kbd{display:block;font:inherit;font-size:11px;opacity:.77}
+.hd-lines :is(small,kbd){display:block;font:inherit;font-size:11px;opacity:.77}
 .hd-lines svg+span+svg{margin-left:clamp(8px,1.6vw,24px)}
-.hd-lines button:first-child svg:first-child,.hd-lines.hd-call,.hd-pet strong,body .hd-return kbd{color:var(--gold);opacity:1}
-body .hd-return kbd{font-size:15px}
+.hd-lines button:first-child svg:first-child,.hd-lines.hd-call,.hd-pet strong{color:var(--gold);opacity:1}
 .hd-lines small{margin-top:1px;letter-spacing:.15px;color:inherit}
 .hd-lines strong,#d-cards strong{font:inherit;letter-spacing:inherit}
-body .hd-return{opacity:1;text-shadow:var(--shade),0 0 2px #02070d}
-body .hd-return kbd{color:var(--gold)}
 .hd-lines.hd-call{text-align:center;max-width:min(80vw,410px);pointer-events:none}
 .hd-pet strong{padding-right:15px;border-right:1px solid var(--edge)}
 #gameMenu{background:none;z-index:42}
@@ -53,10 +50,9 @@ body .hd-return kbd{color:var(--gold)}
  animation:appear .2s ease-out
 }
 @keyframes appear{from{opacity:.15;translate:0 4px}}
-#dawn section#d-start button{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;transform:none}
 #dawn section:is(#d-pause,#d-settings,#d-credits){
  width:min(100%,max(46vw,455px));padding-right:8vw;
- background:linear-gradient(90deg,#07111c96 0%,#0c182660 53%,transparent)
+ background:none
 }
 #dawn #d-pause{padding-left:clamp(24px,10vw,180px)}
 #d-life{display:flex;gap:6px;margin:0 0 clamp(12px,3.8dvh,40px) 6px}
@@ -82,30 +78,26 @@ body .hd-return kbd{color:var(--gold)}
 #dawn .d-prefs button[aria-pressed=true]:not(:hover,:focus-visible){color:inherit;opacity:.85}
 #dawn .d-prefs button[aria-pressed=true]:not(:hover,:focus-visible) svg{transform:none}
 #dawn .d-prefs [aria-pressed=true] span{color:var(--gold);background:radial-gradient(circle,currentColor 45%,transparent 51%)}
-#dawn section#d-bag{padding:5dvh 5vw;justify-content:flex-start;background:radial-gradient(ellipse at 65% 50%,#07111c9c,transparent 76%)}
+#dawn section#d-bag{padding:5dvh 7vw;justify-content:space-between}
+#d-bag button,#d-bag .d-materials{pointer-events:auto}
 #d-grab{pointer-events:none;position:fixed;transform:translate(-50%,-82%);z-index:999;text-align:center;white-space:nowrap;color:var(--gold)}
 #d-grab canvas{display:block;margin:auto;width:80px;height:auto;filter:var(--belt-shadow)}
-#dawn .d-materials{width:min(75vw,900px);margin:auto 0 auto auto;position:relative;display:flex;flex-direction:column}
-.d-tip,#d-count{text-align:center;font-size:12px;margin:10px auto}
-.d-tip{opacity:.84;order:3;font-weight:500}
-#d-count{color:var(--gold);font-size:14px}
-.d-strip,#d-cards{display:flex;align-items:center;min-width:0}
-#d-cards{position:relative;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;padding:3dvh 0;flex:1;mask-image:linear-gradient(90deg,transparent,#000 4% 96%,transparent)}
-#dawn #d-cards button{
- flex:0 0 20%;min-width:115px;gap:4px;padding:10px 4px;display:flex;flex-direction:column;scroll-snap-align:center;
- touch-action:pan-x;user-select:none;cursor:grab
-}
-#d-cards canvas{width:min(69%,18dvh);height:auto;filter:var(--belt-shadow);transition:transform .22s}
+#dawn #d-bag .d-materials{position:absolute;right:6vw;top:9%;height:82%;width:clamp(240px,29vw,385px);display:flex;flex-direction:column}
+#d-bag .d-tip{order:3;opacity:.82;font-weight:500;line-height:1.5;max-width:30ch;margin:8px 0}
+#d-count{color:var(--gold);font-size:13px;margin:4px 0}
+.d-strip{flex:1;min-height:0;container-type:size}
+#d-bag #d-cards{height:100%;position:relative;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:y mandatory;padding-block:max(0px,calc(50cqh - clamp(36px,7dvh,53px)));mask-image:linear-gradient(transparent,#000 17% 83%,transparent)}
+#dawn #d-cards button{width:100%;height:clamp(72px,14dvh,106px);padding:3px 12px;gap:16px;scroll-snap-align:center;touch-action:pan-y;user-select:none;cursor:grab}
+#d-cards canvas{width:clamp(49px,9dvh,76px);height:auto;filter:var(--belt-shadow);transition:transform .22s}
 #dawn #d-cards [aria-pressed=true]{opacity:1;color:var(--gold)}
-#d-cards [aria-pressed=true] canvas{transform:translateY(-6%) scale(1.18)}
-#d-cards strong{font:inherit;display:grid;align-items:center;height:2.6em;line-height:1.1;white-space:normal;text-align:center}
-#d-cards output{font:inherit;opacity:.86}
-#dawn .d-strip>button{font:300 24px system-ui;justify-content:center}
+#d-cards [aria-pressed=true] canvas{transform:scale(1.24)}
+#d-cards strong{font:inherit;white-space:normal;text-align:left}
+#d-cards output{font:inherit;opacity:.92;margin-left:auto}
 /* The developer journal keeps the original controls and keyboard targets. */
 #gameMenu #journal{
  left:auto;width:min(100%,max(59vw,690px));padding:4dvh max(4vw,env(safe-area-inset-right)) 2dvh 8vw;
  justify-content:flex-start;align-items:stretch;border:0;box-shadow:none;
- background:linear-gradient(90deg,transparent,#07141ee0 14%,#07141eef)
+ background:none
 }
 .d-devTitle{display:flex;align-items:center;justify-content:space-between;padding-bottom:1dvh}
 #journal .d-devTitle .d-title{margin:0}
@@ -155,40 +147,19 @@ body .hd-return kbd{color:var(--gold)}
 #atlas .a-compass{top:0;color:var(--gold)}
 #atlas .a-compass:after{content:'';display:block;margin:auto;border:4px solid transparent;border-bottom:7px solid currentColor;margin-top:-5px;filter:var(--belt-shadow)}
 #atlas .a-ruler{bottom:11%;white-space:nowrap;border:solid #fffc;border-width:0 1px 1px}
-#atlas .a-zoom{position:absolute;bottom:0;right:-22px;display:grid}
-#atlas .a-zoom button{min-width:34px;min-height:34px;padding:0;justify-content:center}
-#atlas .a-zoom svg{width:22px;height:22px}
-#atlas:not(.large) :is(.a-actions,.a-list,.a-status){display:none}
-@media(hover:hover){
- #atlas:not(.large) .a-zoom{opacity:0;transition:opacity .18s}
- #atlas:not(.large):is(:hover,:focus-within) .a-zoom{opacity:1}
-}
+#atlas:not(.large) .a-status{display:none}
 body:is(.clean,.in-menu,.loading,.d-no-mini,.weather-open) #atlas:not(.large),body:has(:is(#mageView,#skyPanel,#climate):not([hidden])) #atlas:not(.large){visibility:hidden;pointer-events:none}
-#atlas.large{z-index:48;inset:0;width:auto;aspect-ratio:auto}
+#atlas.large{z-index:48;inset:6dvh 5vw;width:auto;aspect-ratio:auto}
 #atlas.large canvas{cursor:crosshair}
-#atlas.large .a-frame:before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(#07131f91,transparent 24% 76%,#07131fa6)}
-#atlas.large .a-zoom{right:3vw;top:50%;bottom:auto;transform:translateY(-50%)}
-#atlas.large .a-zoom button{min-width:46px;min-height:46px}
-#atlas.large .a-zoom svg{width:28px;height:28px}
-#atlas .a-actions{display:flex;gap:16px;position:absolute;right:max(3vw,env(safe-area-inset-right));top:max(16px,env(safe-area-inset-top))}
-#atlas .a-actions button:last-child{margin-left:12px}
-#atlas .a-actions button[aria-pressed=true]{color:var(--gold);opacity:1}
-#atlas .a-actions button:last-child:focus-visible:not(:hover){color:white;opacity:.82}
 #atlas .a-status{position:absolute;bottom:5dvh;left:4vw;max-width:42%;pointer-events:none}
-#atlas .a-list{position:absolute;top:72px;right:3vw;max-height:65%;width:min(284px,86vw);overflow:auto;background:#091926c7;backdrop-filter:blur(10px);padding:10px 16px;overscroll-behavior:contain;scrollbar-width:thin}
-#atlas .a-list div{display:flex}
-#atlas .a-list button{flex:auto;text-align:left}
-#atlas .a-list button[aria-label]{flex:none;justify-content:center}
 #atlas.large .a-compass{left:5vw;top:max(21px,env(safe-area-inset-top));font-size:14px}
 #atlas.large .a-ruler{bottom:5dvh;font-size:12px}
-body.d-no-blur #atlas .a-list{backdrop-filter:none}
 @media(max-width:740px),(max-height:510px){
  #atlas:not(.large){width:clamp(78px,21vw,102px);left:7px;top:7px}
  #atlas:not(.large) .a-ruler{display:none}
- #atlas .a-actions{gap:4px}#atlas .a-actions button{gap:5px}#atlas .a-actions button:last-child{margin:0}
  #atlas .a-status{font-size:11px;max-width:60%}
  #atlas.large .a-ruler{bottom:15dvh}
- #gameMenu #journal{padding:2dvh 4vw;width:100%;background:#07141ede}
+ #gameMenu #journal{padding:2dvh 4vw;width:100%}
  #dawn .d-materials{width:100%}
  #d-cards canvas{width:min(70%,16dvh)}
  #dawn #d-cards button{min-width:96px}
@@ -197,9 +168,7 @@ body.d-no-blur #atlas .a-list{backdrop-filter:none}
  .hd-lines svg+span+svg{margin-left:10px}
 }
 @media(max-width:550px){
- #atlas .a-actions span{display:none}
  #atlas.large .a-compass{left:9vw}
- #atlas .a-actions button{justify-content:center;width:46px}
  .d-dev{display:flex;flex-direction:column}
  .d-dev nav{display:flex;flex-direction:row;justify-content:space-between;border-right:none;border-bottom:1px solid var(--edge)}
  #journal .d-dev nav button{flex-direction:column;height:66px;gap:3px;font-size:10px;justify-content:center}
@@ -207,7 +176,6 @@ body.d-no-blur #atlas .a-list{backdrop-filter:none}
  #dawn section#d-bag{padding-inline:3vw}
  .d-tip{font-size:11px}
  #dawn #d-cards button{min-width:100px}
- #dawn .d-strip>button{min-width:30px}
  #dawn section#d-pause{padding-left:7vw}
  .hd-lines button{flex-direction:column;justify-content:center;font-size:11px}
  .hd-lines button span{text-align:center}
@@ -229,3 +197,59 @@ body.d-no-blur #atlas .a-list{backdrop-filter:none}
 @media(prefers-reduced-motion:reduce){
  #dawn section,#journal,#gameMenu button,#atlas button,#gameMenu svg,.hd-lines button,#d-cards canvas{animation:none;transition:none}
 }
+
+/* The same live scene stays behind every menu. */
+#dawn section#d-start{padding:6dvh 8vw;align-items:flex-start}
+#d-start h1{font:650 clamp(36px,min(5.3vw,10dvh),90px)/.98 system-ui;letter-spacing:-.045em;margin:0 0 5dvh;color:#fff9ec}
+#d-start h1::first-line{color:var(--gold)}
+#d-start nav button{height:clamp(45px,8dvh,62px);gap:16px;font-size:14px}
+#d-start nav:not(:has(:hover)) button:focus{opacity:1;color:var(--gold)}
+#savedWorlds select{border:none;color:white;background:transparent;font:inherit;cursor:pointer;text-shadow:var(--shade);padding:12px 8px}
+#savedWorlds option{background:#142332}
+#gameMenu #journal{width:min(88vw,800px);padding-inline:3vw}
+#journal .d-dev nav{border:0}
+#journal .d-sections h3:after{display:none}
+#journal .d-sections h3{letter-spacing:1px;color:var(--gold)}
+#journal .d-sections .options{gap:8px 14px;justify-content:flex-start}
+#journal .d-sections :is(button,select){filter:drop-shadow(0 1px 2px #1118);font:var(--belt-type)}
+#journal .d-sections button:not(:has(svg)):before{content:"";height:5px;width:5px;flex:none;border:1px solid currentColor;transform:rotate(45deg);margin-right:4px}
+#journal .d-sections button:hover:before{background:currentColor}
+#journal .d-sections button[aria-pressed=true]{color:var(--gold)!important}
+#atlas.large .a-frame{overflow:hidden;border-radius:12px}
+#atlas.large .a-status{bottom:4%;left:3%}
+#atlas.large .a-ruler{bottom:4%}
+#atlas.large .a-compass{left:4%;top:4%}
+body #menuButton{display:none}
+@media(pointer:coarse){
+ body #menuButton{display:flex;backdrop-filter:blur(3px);border-radius:50%}
+ body #menuButton svg{width:29px;height:29px}
+}
+body :is(#mageStick,#flightStick){
+ background:radial-gradient(circle,#fff1 0%,transparent 67%);border:1px solid #fff5;
+ box-shadow:none;backdrop-filter:blur(3px);opacity:.86
+}
+body :is(#mageStick,#flightStick) i{
+ background:transparent;box-shadow:none;border:2px solid #fffc;filter:var(--belt-shadow);display:grid;place-items:center
+}
+body :is(#mageStick,#flightStick) i:after{content:'';width:20%;aspect-ratio:1;border-radius:50%;background:currentColor}
+body :is(#mageStick,#flightStick):active i,body #mageStick:is(.guarding,.fast) i{color:var(--belt-gold);border-color:currentColor;background:#ffdb9112}
+body :is(#moves,#flightLift) :is(button,#jump,#sink,#rise,#descend,#level){
+ font:var(--belt-type);background:none;border:0;box-shadow:none;outline:none;color:white;opacity:.8;
+ border-radius:50%;backdrop-filter:blur(2px);text-shadow:0 1px 4px #080d18
+}
+body :is(#moves,#flightLift) button svg{width:29px;height:29px;filter:var(--belt-shadow)}
+body :is(#moves,#flightLift) button:is(:active,.held,[aria-pressed=true],#jump){color:var(--belt-gold);opacity:1}
+@media(max-width:740px){
+ #gameMenu #journal{width:100%}
+ #dawn section#d-start{padding-left:5vw}
+ #d-start nav button{font-size:12px}
+}
+@media(max-width:540px) and (orientation:portrait){
+ #dawn section#d-start{justify-content:space-between;align-items:center;padding-block:6dvh}
+ #d-start h1{font-size:5.4dvh;text-align:center}
+ #d-start nav button{height:5.8dvh}
+ #dawn #d-bag .d-materials{right:2vw;width:62vw;height:76%;top:12%}
+ #dawn #d-cards button{gap:9px;font-size:11px}
+ #d-cards canvas{width:48px}
+}
+@media(max-height:500px){#d-bag .d-tip{display:none}#d-start h1{font-size:8dvh;margin-bottom:2dvh}}

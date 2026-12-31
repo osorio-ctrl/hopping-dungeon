@@ -5,7 +5,7 @@ import {turboTrail,flightStrokes} from './turbo-trail.js';
 import {destination} from '../terrain/terrain-stream.js';
 import {Steering,MothBack,bendMoth,wingPoint} from '../moth/steering.js';
 import {solve} from '../moth/steps.js';
-import {toolbelt,beltIcon} from './toolbelt.js';
+import {toolbelt,beltIcon,animals} from './toolbelt.js';
 import {clamp} from '../world.js';
 import {follow} from './camera.js';
 import {airPose,aerobatics,scoutOrigin} from './giyerno-air.js';
@@ -355,10 +355,8 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    if(mode==='coming')scene.foley?.('flute');
    if(mode==='perched')scene.foley?.('pet');
    phase=mode;age=0;state.companion=mode==='away'?null:{perched:mode==='perched'}};
- const back=document.createElement('button');
- back.className='hd-return';back.hidden=true;
- back.innerHTML=beltIcon('<path d="M14 7 4 16l10 9M5 16h15q7 0 7-7V5"/>')+'<kbd>F</kbd> Volver al Errante';
- back.onclick=leave;document.body.append(back);
+ const main=belt.bar.querySelector('[data-tool="giyerno"]');
+ const original=main.innerHTML;
  function pilot(giant){
    if(giant.dead||state.deck)return;
    if(phase!=='away')leave();
@@ -368,13 +366,18 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    const walking=giant.rabbit||giant.air<.08;
    state.scout={giant,lon,lat,altitude:z,floor:z-13*size(giant),heading,walking,
      groundYaw:heading,orbitYaw:heading,pitch:0,bank:0,beat:0,turn:0,cloud:0,speed:0,range:450,zoom:1};
-   back.hidden=false;
+   const [name,path]=animals[giant.rabbit?1:2];
+   belt.bar.ariaLabel='Herramientas de '+name;
+   main.title=main.ariaLabel=name;
+   main.innerHTML=beltIcon('<path d="'+path+'"/>');
+   screen=null;belt.select(0);belt.show(true,innerWidth/2,innerHeight*.14);
  }
  function leave(){
    if(state.scout?.giant){
      const a=state.scout.giant;
      a.speed=0;a.vz=0;a.course=a.heading;
-     delete state.scout;back.hidden=true;return;
+     delete state.scout;screen=null;belt.show(false);main.innerHTML=original;belt.bar.ariaLabel='Herramientas de Giyerno';
+     main.title=main.ariaLabel='Controlar a Giyerno';return;
    }
    if(state.scout)release={...state.scout};
    else if(anchor&&!state.dead&&!state.map&&!state.free){
@@ -452,7 +455,13 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
      const dist=max((b.rabbit?45:88)*k,a.range);
      const q=destination(a.lon,a.lat,heading+PI,dist),base=ground(...q);
      const ceiling=Math.asin(clamp((z-(Number.isFinite(base)?base:0)-5)/dist,-1,1));
-     cam.lookAt(V.fromDegrees(a.lon,a.lat,z),new C.HeadingPitchRange(heading,min(ceiling,(a.viewPitch??0)-.18),dist));
+     const centre=V.fromDegrees(a.lon,a.lat,z);
+     cam.lookAt(centre,new C.HeadingPitchRange(heading,min(ceiling,(a.viewPitch??0)-.18),dist));
+     const pt=project(centre);
+     if(pt){
+       const r=clamp(scene.canvas.clientHeight*(b.rabbit?25:48)*k/(2*dist*Math.tan(cam.frustum.fovy*.5)),44,innerHeight*.46);
+       screen={x:pt.x,y:pt.y,r};belt.show(true,pt.x,pt.y-r-38);
+     }
      return;
    }
    const p=V.fromDegrees(a.lon,a.lat,a.viewHeight??a.altitude);
@@ -470,7 +479,9 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    cam.lookUp(.078);
  }
  function draw(dt,frame,hands){
-   mesh.clear();screen=null;contactPoints.length=0;
+   mesh.clear();contactPoints.length=0;
+   if(state.scout?.giant)return;
+   screen=null;
    if(phase==='away')return;
    age+=dt;beat+=dt*11;
    if(state.dead||state.free||state.map){release=null;leave();return}

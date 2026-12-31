@@ -1,3 +1,4 @@
+import {gameStore} from '../saves.js';
 // Object space boxes [centre, dimensions, material, ...]. Cutting a run
 // splits it into at most six disjoint runs, including the new end faces.
 export function closest(boxes,p,r,woodOnly=false){
@@ -57,9 +58,9 @@ export function notch(p,scale,weapon,soft=false){
 export function journal(name){
  const key='hd.carve.1.'+name;
  let map=new Map();
- try{map=new Map(JSON.parse(localStorage.getItem(key)||'[]'))}catch{}
+ try{map=new Map(JSON.parse(gameStore().getItem(key)||'[]'))}catch{}
  function flush(){
-   try{localStorage.setItem(key,JSON.stringify([...map]))}catch{}
+   try{gameStore().setItem(key,JSON.stringify([...map]))}catch{}
  }
  return {get size(){return map.size},keys:()=>map.keys(),flush,get:id=>map.get(id),save(id,value,defer=false){
    map.delete(id);

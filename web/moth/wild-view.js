@@ -160,6 +160,7 @@ export function wildView(C,scene,mobile){
     for(const {a,s,d,fade,base,piloted} of list){
       keep.add(a.id);
       const v=live.get(a.id)||start(a),{u,spine,back}=v;
+      v.survey=s;
       u.piloted=+!!piloted;
       const dt=clamp(a.clock-v.last,0,.25);v.last=a.clock;
       spine.step(dt,a.heading);

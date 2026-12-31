@@ -1,13 +1,8 @@
-import {beltIcon,highlight,sideRail,scoutIcon} from './toolbelt.js';
+import {animals,beltIcon,highlight,sideRail} from './toolbelt.js';
+import {muzzle} from './feeding.js';
 import {size,bodyBase} from '../moth/range.js';
 import {distance,shift} from '../fauna/ecology.js';
 import {clamp} from '../world.js';
-
-const animals=[
- ['Giyerno',scoutIcon],
- ['Conejo','M10 14C2-1 14 0 15 13h2C18 0 30-1 22 14c8 8 1 14-6 14S2 22 10 14Zm1 5v1m10-1v1m-6 3h2'],
- ['Polilla','M16 14C6 2 1 6 4 17l6 1c-10 11 4 13 6 2 2 11 16 9 6-2l6-1C31 6 26 2 16 14Zm0 10V12l-4-7m4 7 4-7']
-];
 
 export function whistle(C,scene,state,tool,pet){
  const herd=scene.giantPrey,V=C.Cartesian3,M=C.Matrix4;
@@ -108,12 +103,13 @@ export function whistle(C,scene,state,tool,pet){
      }
    }else stroke=null;
    if(!stroke)delete state.body.caress;
-   hearts.hidden=true;
-   if(state.deck)return;
-   const love=herd.animals.find(a=>a.hearts>0&&distance(a,state)<500);
+   const love=!state.deck&&herd.animals.find(a=>a.hearts>0&&distance(a,state)<500);
+   hearts.hidden=!love;
    if(!love)return;
-   const px=C.SceneTransforms.worldToWindowCoordinates(scene,V.fromDegrees(love.lon,love.lat,bodyBase(love)+size(love)*(love.rabbit?36:13)));
-   hearts.hidden=false;
+   const eating=love.rabbit&&love.snack>0;
+   const p=eating?muzzle(love,herd.view.pose(love)):love;
+   const z=eating?p.z+size(love)*6:bodyBase(love)+size(love)*(love.rabbit?36:13);
+   const px=C.SceneTransforms.worldToWindowCoordinates(scene,V.fromDegrees(p.lon,p.lat,z));
    hearts.style.left=clamp((px?.x??innerWidth/2)-40,10,innerWidth-120)+'px';
    hearts.style.top=clamp(px?.y??innerHeight*.32,96,innerHeight-90)+'px';
  }
@@ -125,5 +121,5 @@ export function whistle(C,scene,state,tool,pet){
      list.style.top=clamp(y,97,innerHeight-97)+'px';
    }
  }
- return {show,clicked,tick,call,select,toast};
+ return {show,clicked,tick,call,select,toast,get open(){return !dialog.hidden},close(){dialog.hidden=true}};
 }

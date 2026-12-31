@@ -1,4 +1,4 @@
-import {beltIcon} from './mage/toolbelt.js';
+import {gameStore} from './saves.js';
 import {sampleBase} from './terrain/local.js';
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const wrap=x=>((x+180)%360+360)%360-180;
@@ -41,17 +41,14 @@ function stamp(ctx,kind,x,y,size,tame){
 }
 export function installChart({state,data,lakes,residentHeight,markers,expand,close}){
  const root=document.createElement('section');root.id='atlas';root.setAttribute('aria-label','Mapa del mundo');
- const action=(label,path,show=true)=>'<button aria-label="'+label+'">'+beltIcon('<path d="'+path+'"/>')+(show?'<span>'+label+'</span>':'')+'</button>';
- root.innerHTML='<div class="a-frame"><canvas role="button" tabindex="0" aria-label="Ampliar mapa"></canvas><div class="a-compass">N</div><div class="a-ruler"></div></div>'+
- '<div class="a-zoom">'+action('Acercar mapa','M6 16h20M16 6v20',false)+action('Alejar mapa','M6 16h20',false)+'</div>'+
- '<div class="a-actions">'+action('Errante','M16 3 26 28 16 23 6 28Z')+action('Planeta','M29 16a13 13 0 1 0-26 0 13 13 0 1 0 26 0M3 16h26M16 3C8 9 8 23 16 29 24 23 24 9 16 3Z')+action('Marcas','M16 29C13 25 6 18 6 12a10 10 0 0 1 20 0c0 6-7 13-10 17ZM20 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0')+action('Cerrar mapa','M7 7 25 25M7 25 25 7',false)+'</div>'+
- '<div class="a-list" hidden></div><div class="a-status" role="status"></div>';
+ root.innerHTML='<div class="a-frame"><canvas role="button" tabindex="0" aria-label="Ampliar mapa"></canvas><div class="a-compass">N</div><div class="a-ruler"></div></div><div class="a-status" role="status"></div>';
  document.body.append(root);
  const find=sel=>root.querySelector(sel),canvas=find('canvas'),ctx=canvas.getContext('2d');
- const status=find('.a-status'),list=find('.a-list'),ruler=find('.a-ruler');
+ const status=find('.a-status'),ruler=find('.a-ruler');
  const key='hd.chart.pins.1';
- let pins=[],external=[];
- try{pins=readPins(localStorage.getItem(key))}catch{}
+ let pins=[],external=[],target;
+ const identity=a=>a.kind==='pin'?a.ref:a.id??a.kind+'/'+a.name;
+ try{pins=readPins(gameStore().getItem(key))}catch{}
  window.addEventListener('hd:places',e=>{
    if(!Array.isArray(e.detail))return;
    external=e.detail.filter(p=>p&&Number.isFinite(p.lon+p.lat)&&Math.abs(p.lat)<=90)
@@ -59,10 +56,11 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    paint();
  });
  function save(){
-   try{localStorage.setItem(key,JSON.stringify(pins));return true}catch{return false}
+   try{gameStore().setItem(key,JSON.stringify(pins));return true}catch{return false}
  }
  const pos=()=>({lon:state.lon,lat:state.lat});
  let open=false,center=pos(),miniScale=.018,span=miniScale,follow=true;
+ const rasters=[];
  let w=0,h=0,base=null,task=null,refresh=0,again=0,drawn=[],notice=0;
  const ptr=new Map();
  let dragged=false,down;
@@ -74,17 +72,19 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    const ratio=Math.min(2,devicePixelRatio||1);w=width;h=height;
    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
    ctx.setTransform(ratio,0,0,ratio,0,0);
-   task=null;paint();schedule();
+   task=null;base=rasters[+open]||base;paint();schedule();
  }
  // Rebuild just the terrain layer, in short slices. Movement and pins redraw
  // independently and never cause a DEM request or a Cesium pick.
  function schedule(){
    if(task||!w||!h||!root.offsetWidth)return;
-   const nx=open?Math.min(w,Math.max(260,Math.min(1050,Math.round(w*.8)))):154;
+   const nx=open?Math.min(w,Math.max(260,Math.min(1050,Math.round(w*.8)))):256;
    const ny=Math.min(540,Math.max(48,Math.round(nx*h/w)));
    const target=document.createElement('canvas');target.width=nx;target.height=ny;
    const c=target.getContext('2d'),img=c.createImageData(nx,ny),z=new Float32Array(nx*ny);
-   const loc={...center},s=span,pr=view(),sx=w/nx,sy=h/ny;
+   // Sample a margin on the minimap only. Keep the old raster while moving.
+   const margin=open?1:1.75;
+   const loc={...center},s=span,pr=view(),sx=w*margin/nx,sy=h*margin/ny;
    const job=task={loc,s};let row=0;const smooth=new Float32Array(nx*ny);
    const gap=s<.006?2:s<.04?10:s<.3?50:s<3?200:600;
    function chunk(){
@@ -95,7 +95,7 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
        for(let i=0;i<nx;i++){
          const idx=j*nx+i,k=idx*4;
          if(!pass){
-           const p=pr.point((i+.5)*sx,(j+.5)*sy);
+           const p=pr.point((i+.5)*sx-w*(margin-1)/2,(j+.5)*sy-h*(margin-1)/2);
            if(Math.abs(p.lat)>90){z[idx]=-9000;continue}
            const local=s<5?residentHeight(p.lon,p.lat):NaN;
            const v=Number.isFinite(local)?local:sampleBase(data,p.lon,p.lat);
@@ -126,22 +126,16 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
        }
      }while(row<3*ny&&performance.now()<until);
      if(row<3*ny){requestAnimationFrame(chunk);return}
-     c.putImageData(img,0,0);base={target,loc,s,dy:pr.dy,height:h};task=null;
+     c.putImageData(img,0,0);base=rasters[+open]={target,loc,s:s*margin,dy:pr.dy,height:h*margin};task=null;
      refresh=performance.now();paint();
    }
    requestAnimationFrame(chunk);
  }
- function selection(){
-   home.setAttribute('aria-pressed',String(list.hidden&&follow));
-   planet.setAttribute('aria-pressed',String(list.hidden&&!follow&&span===360));
-   legend.setAttribute('aria-pressed',String(!list.hidden));
- }
  function invalidate(){
-   selection();
    task=null;clearTimeout(again);paint();again=setTimeout(schedule,55);
  }
  function marks(){
-   return [...external,...markers(),...pins.map((p,i)=>({...p,kind:'pin',index:i,name:'Pin '+(i+1)}))];
+   return [...external,...markers(),...pins.map((p,i)=>({...p,ref:p,kind:'pin',index:i,name:'Pin '+(i+1)}))];
  }
  function paint(){
    if(!w||!root.offsetWidth)return;
@@ -153,13 +147,28 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    }
    drawn=[];
    const size=open?2:1;
-   for(const a of marks()){
+   const all=marks();
+   const live=all.find(a=>identity(a)===target?.key);
+   if(live&&target)target.mark=live;
+   for(const a of all){
      let [x,y]=pr.pixel(a);
      const tame=a.kind==='pet'||a.kind.startsWith('tame');
      if(x<0||y<0||x>w||y>h)continue;
      if(tame&&Math.hypot(x-w/2,y-h/2)<size*10){x+=size*10;y-=size*8}
      const kind=a.kind==='tameRabbit'?'rabbit':a.kind==='tameMoth'?'moth':a.kind;
      stamp(ctx,kind,x,y,size,tame);drawn.push({...a,x,y});
+   }
+   if(target){
+     const [tx,ty]=pr.pixel(target.mark),dx=tx-w/2,dy=ty-h/2,r=Math.hypot(dx,dy);
+     ctx.save();ctx.strokeStyle='#ffdb91';ctx.lineWidth=2;ctx.shadowColor='#0a111c';ctx.shadowBlur=3;
+     if(!open&&r>w*.32){
+       ctx.translate(w/2+dx*w*.36/r,h/2+dy*w*.36/r);
+       ctx.rotate(Math.atan2(dy,dx));ctx.beginPath();ctx.moveTo(-5,-6);ctx.lineTo(3,0);ctx.lineTo(-5,6);ctx.stroke();
+     }else{
+       const pin=drawn.find(a=>identity(a)===target.key);
+       ctx.beginPath();ctx.arc(pin?.x??tx,pin?.y??ty,open?19:10,0,Math.PI*2);ctx.stroke();
+     }
+     ctx.restore();
    }
    const [x,y]=pr.pixel(pos());
    ctx.save();ctx.translate(x,y);ctx.rotate(state.travel??state.heading??0);
@@ -170,13 +179,13 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    const m=pr.dx*metre*Math.cos(center.lat*Math.PI/180),len=Math.max(.01,m*(open?92:42));
    const scale=10**Math.floor(Math.log10(len)),v=scale*(len/scale>=5?5:len/scale>=2?2:1);
    ruler.style.width=(v/m)+'px';ruler.textContent=v>=1000?v/1000+' km':v+' m';
-   if(open&&now>notice)status.textContent=center.lat.toFixed(5)+'°  '+center.lon.toFixed(5)+'°  ·  Toca para marcar';
+   if(open&&now>notice)status.textContent=target?.mark.name||'';
  }
  function tick(){
    if(!document.hidden&&root.offsetWidth&&w&&getComputedStyle(root).visibility==='visible'){
      if(follow)center=pos();
      const [x,y]=base?view().pixel(base.loc):[0,0];
-     if(!task&&(!base||Math.abs(x-w/2)>w*.038||Math.abs(y-h/2)>h*.038||performance.now()-refresh>(open?8500:4200)))schedule();
+     if(!task&&(!base||Math.abs(x-w/2)>w*(open?.038:.17)||Math.abs(y-h/2)>h*(open?.038:.17)||performance.now()-refresh>(open?8500:4200)))schedule();
      paint();
    }
  }
@@ -189,31 +198,24 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
    if(!open)miniScale=span;
    invalidate();
  }
- function jump(p,tracking=false){
-   follow=tracking;center={lon:p.lon,lat:p.lat};span=miniScale;list.hidden=true;invalidate();
- }
- function directory(){
-   list.replaceChildren();
-   const all=marks();
-   for(const a of all.sort((a,b)=>Number(b.kind==='pin')-Number(a.kind==='pin'))){
-     const row=document.createElement('div'),go=document.createElement('button');
-     go.textContent=a.name+' · '+a.lat.toFixed(3)+'°, '+a.lon.toFixed(3)+'°';
-     go.onclick=()=>jump(a);row.append(go);
-     if(a.kind==='pin'){
-       const del=document.createElement('button');del.textContent='×';del.setAttribute('aria-label','Eliminar '+a.name);
-       del.onclick=()=>{pins.splice(a.index,1);tell(save()?'Pin eliminado':'Cambio solo en esta sesión');directory();paint()};row.append(del);
-     }
-     list.append(row);
-   }
-   if(!all.length)list.textContent='Sin marcas todavía';
- }
- const [plus,minus]=find('.a-zoom').children;plus.onclick=()=>zoom(.5);minus.onclick=()=>zoom(2);
- const [home,planet,legend,exit]=find('.a-actions').children;
- home.onclick=()=>jump(pos(),true);
- planet.onclick=()=>{follow=false;center={lon:0,lat:0};span=360;list.hidden=true;invalidate()};
- legend.onclick=()=>{list.hidden=!list.hidden;selection();if(!list.hidden)directory()};exit.onclick=close;
  const xy=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*w/r.width,(e.clientY-r.top)*h/r.height]};
- canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY*.002,-.65,.65)),...xy(e))};
+ canvas.onwheel=e=>{e.preventDefault();e.stopPropagation?.();zoom(Math.exp(clamp(e.deltaY*.002,-.65,.65)),...xy(e))};
+ function hit(x,y,pinsOnly=false){
+   let best,d=18;
+   for(const a of drawn){
+     if(pinsOnly&&a.kind!=='pin')continue;
+     const r=Math.hypot(x-a.x,y-a.y);
+     if(r<=d){best=a;d=r}
+   }
+   return best;
+ }
+ canvas.oncontextmenu=e=>{
+   e.preventDefault();
+   const pin=hit(...xy(e),true);
+   if(!pin)return;
+   if(target?.key===pin.ref)target=null;
+   pins.splice(pin.index,1);save();tell('Marca eliminada');paint();
+ };
  canvas.onpointerdown=e=>{
    if(e.button!==0)return;
    canvas.setPointerCapture(e.pointerId);
@@ -235,17 +237,20 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  canvas.onpointercancel=canvas.onlostpointercapture=e=>{ptr.delete(e.pointerId)};
  canvas.onpointerup=e=>{
    if(!ptr.delete(e.pointerId)||dragged)return;
-   if(!open){expand();return}
-   if(!list.hidden){list.hidden=true;selection();return}
    const [x,y]=xy(e),p=view().point(x,y);
-   const mark=drawn.find(q=>Math.hypot(q.x-x,q.y-y)<12);
-   if(mark){tell(mark.name+' · '+mark.lat.toFixed(5)+'°, '+mark.lon.toFixed(5)+'°');return}
+   const mark=hit(x,y);
+   if(mark){
+     const key=identity(mark);
+     target=key===target?.key?null:{key,mark};
+     tell(target?mark.name:'');paint();return;
+   }
+   if(!open){expand();return}
    if(Math.abs(p.lat)>90)return;
-   if(pins.length>=200){tell('Elimina un pin en Marcas para añadir otro');return}
+   if(pins.length>=200){tell('Elimina un pin para añadir otro');return}
    pins.push(p);tell(save()?'Pin '+pins.length+' guardado':'Pin guardado solo en esta sesión');paint();
  };
  canvas.onkeydown=e=>{
-   if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!open)expand();else home.click()}
+   if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!open)expand();else close()}
    if(e.key==='+'||e.key==='-'){e.preventDefault();zoom(e.key==='+'?.5:2)}
  };
  new ResizeObserver(fit).observe(canvas);
@@ -253,14 +258,14 @@ export function installChart({state,data,lakes,residentHeight,markers,expand,clo
  function setOpen(next){
    if(next===open)return;
    const old=root.getBoundingClientRect();
-   open=next;root.classList.toggle('large',open);list.hidden=true;
+   open=next;root.classList.toggle('large',open);
    center=pos();follow=true;span=miniScale;notice=0;ptr.clear();
    canvas.setAttribute('aria-label',open?'Mapa del mundo. Toca para colocar un pin':'Ampliar mapa');
    const box=root.getBoundingClientRect();
    if(old.width&&box.width&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
      root.animate([{transform:'translate('+(old.left-box.left)+'px,'+(old.top-box.top)+'px) scale('+(old.width/box.width)+','+(old.height/box.height)+')'},{transform:'none'}],{duration:330,easing:'cubic-bezier(.19,.78,.25,1)'});
    }
-   selection();fit();if(open)exit.focus({preventScroll:true});
+   fit();if(open)canvas.focus({preventScroll:true});
  }
  return {setOpen};
 }

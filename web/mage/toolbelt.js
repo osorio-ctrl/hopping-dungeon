@@ -7,6 +7,12 @@ const equipment=[
  ['flute','Flauta · Llamar a compañeros','<path d="M4 25 24 5l3 3L7 28zM6 23l3 3m11-17 3 3m2-8 3 3M11 21l-3-3m7-1-3-3m7-1-3-3"/>']
 ];
 export const scoutIcon='M16 12C10 4 1 3 3 10l3 6 7 1-5 4-2 7 7-5 3-5 3 5 7 5-2-7-5-4 7-1 3-6c2-7-7-6-13 2ZM16 9v11';
+export const animals=[
+ ['Giyerno',scoutIcon],
+ ['Conejo','M10 14C2-1 14 0 15 13h2C18 0 30-1 22 14c8 8 1 14-6 14S2 22 10 14Zm1 5v1m10-1v1m-6 3h2'],
+ ['Polilla','M16 14C6 2 1 6 4 17l6 1c-10 11 4 13 6 2 2 11 16 9 6-2l6-1C31 6 26 2 16 14Zm0 10V12l-4-7m4 7 4-7']
+];
+
 export function beltIcon(path){
  return '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 }
@@ -177,25 +183,18 @@ export function toolbelt(host=document.body,onReturn=null){
    tool.tx=clamp((e.clientX-box.left)/box.width*2-1,-1,1);
    tool.ty=clamp(1-(e.clientY-box.top)/box.height*2,-1,1);
  }
- function focus(dt){
+ function focus(dt,menu=false){
    if(onReturn&&until&&performance.now()>=until){
      until=0;
      if(!bar.hidden&&!drag&&tool.id==='return')onReturn();
    }
-   const target=!bar.hidden&&(drag||performance.now()<until)?1:0;
+   const target=menu||!bar.hidden&&(drag||performance.now()<until)?1:0;
    const next=slow+(target-slow)*(1-Math.exp(-dt*18));
    if(next!==slow){
      slow=next<.005?0:next>.995?1:next;
-     const filter=slow?'blur('+(slow*2.9).toFixed(2)+'px)':'';
-     for(const el of host.children){
-       if(el===bar||el.tagName==='SCRIPT'||el.tagName==='STYLE'||(el.hidden&&!el.dataset.hdBlur))continue;
-       if(filter&&!el.dataset.hdBlur){el.dataset.hdBlur='1';el.dataset.hdFilter=el.style.filter}
-       if(el.dataset.hdBlur){
-         el.style.filter=filter||el.dataset.hdFilter;
-         if(!filter){delete el.dataset.hdBlur;delete el.dataset.hdFilter}
-       }
-     }
    }
+   // Both belts can finish their transitions in the same frame.
+   // Only the world is blurred. Interactive overlays always stay sharp.
    return 1-slow*.57;
  }
  function doubleTap(){

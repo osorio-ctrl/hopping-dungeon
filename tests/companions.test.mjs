@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {companions} from '../web/moth/companions.js';
 import {create,territory,advance} from '../web/moth/range.js';
 import {distance,shift} from '../web/fauna/ecology.js';
+import {chew} from '../web/mage/feeding.js';
 import {carrots} from '../web/mage/carrots.js';
 import {visit,flyBeside} from '../web/moth/expedition.js';
 import {giantContact} from '../web/moth/contact.js';
@@ -18,6 +19,32 @@ function family(){
  const run=n=>{for(let i=0;i<n;i++)advance([cell],ctx,1/30)};
  return {pets,cell,ctx,add,run,garden};
 }
+test('feeding keeps the extracted lattice, follows the mouth, and finishes before another meal',()=>{
+ const {add,run,garden}=family(),a=add(true,145);
+ const root={...origin,key:'food',z:123,out:1,angle:1,tilt:1.5,cuts:new Set([77])};
+ garden.roots.set(root.key,root);
+ run(2);
+ const meal=garden.updateMeal();
+ assert.equal(meal.root,root);
+ assert.equal(meal.rabbit,a);
+ assert.equal(garden.anchor(root),undefined);
+ garden.roots.set('extra',{...root,key:'extra',eaten:false});
+ assert.equal(garden.food(a),undefined);
+ const view={spine:{yaw:a.heading},prev:{bite:[0,1,30]},pose:{bite:[0,7,30]},u:{tween:.5}};
+ const start=chew(meal,view);
+ assert.equal(root.z,123);
+ run(75);
+ const jaw=chew(meal,view);
+ assert.ok(Math.abs(jaw.z-start.z)<.01);
+ assert.ok(distance(root,jaw)<20&&distance(root,jaw)>7);
+ assert.ok(root.cuts.has(77)&&root.cuts.size>100);
+ const before=root.cuts.size;
+ run(78);chew(meal,view);
+ assert.ok(root.cuts.size>before&&a.hearts>0);
+ run(9);chew(meal,view);assert.ok(meal.finished);
+ garden.roots.delete('extra');
+ run(44);assert.equal(garden.updateMeal(),null);
+});
 test('only the rabbit taking the extracted root bonds, approaches, rests and can roam again',()=>{
  const {pets,cell,add,run,garden}=family(),a=add(true,420),b=add(true,1050);
  const root={...origin,key:'food',out:0};garden.roots.set('food',root);

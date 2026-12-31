@@ -1,3 +1,4 @@
+import {gameStore} from '../saves.js';
 import {drop} from '../items/yields.js';
 import {offset,point} from '../magic/coordinates.js';
 import {carve,closest,notch} from '../combat/carve.js';
@@ -36,7 +37,7 @@ export function marineCuts(){
       map.get(k).push(b);
     }
  }
- try{marks=JSON.parse(localStorage.getItem(key)||'[]').slice(-256)}catch{}
+ try{marks=JSON.parse(gameStore().getItem(key)||'[]').slice(-256)}catch{}
  function reset(anchor,h,s){
    origin=anchor;level=h;step=s;dirty=false;
    bins.clear();sand.clear();cuts.clear();
@@ -64,7 +65,7 @@ export function marineCuts(){
  }
  function record(mark){
    dirty=true;marks.push(mark);if(marks.length>256)marks.shift();
-   try{localStorage.setItem(key,JSON.stringify(marks))}catch{}
+   try{gameStore().setItem(key,JSON.stringify(marks))}catch{}
  }
  function strike(q,r,weapon,bed){
    if(!origin||q.z>level+r)return;

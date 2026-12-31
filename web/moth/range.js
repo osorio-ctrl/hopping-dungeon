@@ -187,20 +187,26 @@ function decide(c,a,ctx,s,v){
   const forage=restable&&food(a,s.h)&&c[stock]>.06;
   const walking=a.rabbit?'walk':'fly';
   if(a.leap)return;
+  if(a.snack>0){enter(a,'graze');return}
   const gift=a.rabbit&&restable&&ctx.carrots?.food(a);
   if(gift){
     a.intent='carrot';
     if(distance(a,gift)<size(a)*31+5){
-      ctx.carrots.consume(gift);enter(a,'graze');a.hunger=0;a.mealIn=72;
+      const b=delta(a,gift);
+      a.course=Math.atan2(b.dx,b.dy);
+      if(Math.abs(arc(a.course-a.heading))>.14){
+        enter(a,'idle');a.speed=0;v.think=.1;return;
+      }
+      ctx.carrots.consume(gift,a,ctx.player);
+      enter(a,'graze');a.time=0;a.turn=0;a.hunger=0;a.mealIn=72;
       c.food=Math.min(1,c.food+.17);a.speed=0;
-      a.bonded=a.following=true;a.hearts=4;a.snack=3.5;
+      a.bonded=a.following=true;a.snack=6.3;
       ctx.adopt?.(a);
     }else{
       enter(a,'walk');plan(a,ctx,v,gift,radius(a));
     }
     return;
   }
-  if(a.snack>0){enter(a,'graze');return}
   if((a.stroking>0||a.waitNear>0&&!a.bonded)&&!gift){enter(a,'sleep');return}
   if(a.following&&ctx.player){
     const target=ctx.player,d=distance(a,target);
@@ -332,6 +338,7 @@ export function step(c,a,ctx,dt){
   if(!s)return;
   if(immersionStep(a,s,ctx,k,dt)){v.think=0;v.goal=null;v.search=null;return}
   a.hearts=Math.max(0,(a.hearts||0)-dt);
+  if(a.snack>1.9&&a.snack-dt<=1.9)a.hearts=4;
   a.snack=Math.max(0,(a.snack||0)-dt);
   a.waitNear=Math.max(0,(a.waitNear||0)-dt);
   a.stroking=Math.max(0,(a.stroking||0)-dt);
@@ -376,7 +383,7 @@ export function step(c,a,ctx,dt){
   a.glance=approach(a.glance||0,glance,3,dt);
   const angle=arc(a.course-a.heading);
   const turn=a.leap?0:clamp(angle*.95,-.44,.44);
-  a.turn=approach(a.turn,travel?turn:0,3,dt);
+  a.turn=approach(a.turn,travel?turn:a.intent==='carrot'&&a.mode==='idle'?clamp(angle*3,-1.3,1.3):0,3,dt);
   a.heading+=a.turn*dt;
   if(a.leap){a.leap+=dt/jumpDuration;if(a.leap>=1)a.leap=0}
   const slope=s.east*Math.sin(a.heading)+s.north*Math.cos(a.heading);

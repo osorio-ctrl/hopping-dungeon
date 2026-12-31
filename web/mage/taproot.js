@@ -120,6 +120,12 @@ export function carrotBlocks(a,visit){
  for(const [id,c] of cells)if(present(a,id))visit(localPoint(a,[c.x*cell,c.y*cell,c.z*cell],c.stalk,b),cell,cell,cell,c.col,c.stalk);
 }
 let whole;
+// Remove successive cross sections, keeping any damage from extraction.
+export function bite(a,row){
+ if(a.bitten===row)return;
+ a.bitten=row;a.cuts??=new Set();a.faces=null;
+ for(const [id,c] of cells)if(c.z<row)a.cuts.add(id);
+}
 function skin(a){
  const list=[];
  for(const [id,{x,y,z,col,stalk}] of cells){

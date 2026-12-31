@@ -1,3 +1,4 @@
+import {gameStore} from '../saves.js';
 import {drop} from '../items/yields.js';
 import {gustUniforms} from '../weather/gust-map.js';
 import {shoots} from './shoots.js';
@@ -29,9 +30,9 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   function saveCuts(){
     if(!pendingSave)return;
     pendingSave=false;
-    try{localStorage.setItem(key,JSON.stringify(scars))}catch{}
+    try{gameStore().setItem(key,JSON.stringify(scars))}catch{}
   }
-  try{scars=JSON.parse(localStorage.getItem(key)||'[]').slice(-384)}catch{}
+  try{scars=JSON.parse(gameStore().getItem(key)||'[]').slice(-384)}catch{}
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
   const material=globe.material,reach=mobile?72:96;

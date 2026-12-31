@@ -48,11 +48,13 @@ test('map opens, pans and zooms without dropping pins, then adds and deletes a p
  c.onpointerdown(pt(90,50));c.onpointerdown(pt(200,60,2));c.onpointermove(pt(110,65));
  c.onpointerup(pt(110,65));c.onpointerup(pt(200,60,2));
  assert.equal(map.size,0);
- nodes['.a-actions'].children[1].onclick();
+ chart.setOpen(false);state.lon=state.lat=0;chart.setOpen(true);
+ for(let i=0;i<20;i++)c.onwheel({...pt(180,360),deltaY:7000,preventDefault(){}});
  c.onpointerdown(pt(270,180));c.onpointerup(pt(270,180));
  assert.deepEqual(readPins(map.get('hd.chart.pins.1')),[{lon:90,lat:45}]);
- nodes['.a-actions'].children[2].onclick();
- nodes['.a-list'].children[0].children[1].onclick();
+ c.onpointerdown(pt(270,180));c.onpointerup(pt(270,180));
+ assert.equal(readPins(map.get('hd.chart.pins.1')).length,1);
+ c.oncontextmenu({...pt(270,180),preventDefault(){}});
  assert.equal(map.get('hd.chart.pins.1'),'[]');
- nodes['.a-actions'].children[3].onclick();
+ chart.setOpen(false);
 });

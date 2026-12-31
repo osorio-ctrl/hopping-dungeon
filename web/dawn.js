@@ -1,3 +1,4 @@
+import {gameStore,worlds,current,chooseWorld} from './saves.js';
 import {beltIcon} from './mage/toolbelt.js';
 import {labels,describe} from './items/models.js';
 import {inventoryDrag} from './items/drag.js';
@@ -7,6 +8,7 @@ import {courseVector,streetFrame} from './leviatham/footing.js';
 
 const $=id=>document.getElementById(id);
 const paths={
+ newGame:'M12 2v20M2 12h20',
  seaSound:'M3 9H7L12 4V20L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19',
  impacts:'M2 8H6L8 5H16L18 8H22V20H2ZM16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0',
  meadow:'M12 21Q12 6 3 4Q7 9 6 21ZM13 21Q15 3 22 3Q17 11 18 21Z',
@@ -61,11 +63,12 @@ function devTabs(){
  journal.prepend(title,row);
 }
 
+const store=key=>key==='materials.v1'?gameStore():localStorage;
 function read(key){
- try{return JSON.parse(localStorage.getItem('hd.'+key)||'{}')||{}}catch{return {}}
+ try{return JSON.parse(store(key).getItem('hd.'+key)||'{}')||{}}catch{return {}}
 }
 function write(key,value){
- try{localStorage.setItem('hd.'+key,JSON.stringify(value))}catch{}
+ try{store(key).setItem('hd.'+key,JSON.stringify(value))}catch{}
 }
 export function installDawn(env){
  const {state,menu,query,boss,C,giants,pet}=env;
@@ -74,17 +77,30 @@ export function installDawn(env){
  devTabs();
  const ui=document.createElement('div');ui.id='dawn';
  const pages={
-   start:'<button data-do="play" aria-label="Entrar al juego"></button>',
+   start:'<h1>Hopping<br>Dungeon</h1><nav>'+button('play','Continuar','play')+button('settings','Ajustes','gear')+button('fresh','Nueva partida','newGame')+'</nav><div id="savedWorlds"></div>',
    pause:'<div id="d-life"></div><nav aria-label="Pausa">'+button('play','Continuar','play')+button('bag','Inventario','bag')+button('map','Mapa','map')+button('settings','Ajustes','gear')+button('credits','Créditos','book')+button('dev','DEV','tools')+button('start','Salir','exit')+'</nav>',
-   bag:heading('Inventario')+'<div class="d-materials"><div class="d-tip">Arrastra fuera para soltar la pila · Con el derecho pulsado, clic izquierdo para soltar uno</div><div class="d-strip"><button id="d-left" aria-label="Material anterior">‹</button><div id="d-cards"></div><button id="d-right" aria-label="Material siguiente">›</button></div><div id="d-count" aria-live="polite"></div></div>',
+   bag:heading('Inventario')+'<div class="d-materials"><div class="d-tip">Arrastra fuera para soltar la pila · Con el derecho pulsado, clic izquierdo para soltar uno</div><div class="d-strip"><div id="d-cards"></div></div><div id="d-count" aria-live="polite"></div></div>',
    settings:heading('Ajustes')+'<div class="d-prefs"></div>',
    credits:heading('Créditos')+'<p>Hopping Dungeon · Tierra 3D</p><p>Cesium · Mapzen / AWS · NOAA ETOPO · NASA Blue Marble · Natural Earth · IGN LiDAR HD · Copernicus DEM</p><p>Vegetación de Beyond the Last Dawn y Dylearn. Agua de AnyWater y Ultra Water.</p><a href="./sonidos.html" target="_blank" rel="noopener">Sonidos y licencias ↗</a>'
  };
  ui.innerHTML=Object.entries(pages).map(([k,html])=>'<section hidden id="d-'+k+'">'+html+(['pause','start'].includes(k)?'':button('back','Volver','back'))+'</section>').join('');
  panel.append(ui);
- let route='',stack=[],started=false,selected=0;
- const trigger=$('menuButton');trigger.setAttribute('aria-label','Menú del Errante (P)');
+ let route='',stack=[],selected=0;
+ const trigger=$('menuButton');trigger.setAttribute('aria-label','Menú del Errante (Esc)');
  trigger.onclick=()=>open('pause');
+ function switchWorld(id){
+   if(!chooseWorld(id)){$('savedWorlds').textContent='No se pudo guardar la partida';return}
+   const url=new URL(location.href);
+   for(const k of [...url.searchParams.keys()])if(!['v','offline','lang'].includes(k))url.searchParams.delete(k);
+   url.hash='entrar';history.replaceState(null,'',url.href);location.reload();
+ }
+ const count=worlds().count;
+ if(count>1){
+   const select=document.createElement('select');select.ariaLabel='Partida guardada';
+   for(let i=0;i<count;i++)select.add(new Option('Partida '+(i+1),i,false,i===current));
+   select.onchange=()=>switchWorld(+select.value);
+   $('savedWorlds').append(select);
+ }
  const pause=ui.querySelector('#d-pause nav');
  let wheelAt=-Infinity;
  pause.onwheel=e=>{
@@ -125,11 +141,15 @@ export function installDawn(env){
  function pick(n){
    selected=(n+cards.length)%cards.length;inventory();
    const list=$('d-cards'),c=cards[selected];
-   list.scrollTo({left:c.offsetLeft+(c.offsetWidth-list.clientWidth)/2,behavior:'smooth'});
+   list.scrollTo({top:c.offsetTop+(c.offsetHeight-list.clientHeight)/2,behavior:'smooth'});
  }
 
- $('d-left').onclick=()=>pick(selected-1);
- $('d-right').onclick=()=>pick(selected+1);
+ let lastWheel=-Infinity;
+ $('d-bag').onwheel=e=>{
+   e.preventDefault();e.stopPropagation();
+   if(!e.deltaY||e.timeStamp-lastWheel<90)return;
+   pick(selected+Math.sign(e.deltaY));lastWheel=e.timeStamp;
+ };
  window.addEventListener('hd:materials',e=>{
    const stock=read('materials.v1');
    for(const key of Object.keys(e.detail||{})){
@@ -160,7 +180,7 @@ export function installDawn(env){
  }
  function markers(){
    const marks=[],known=giants.pets.known;
-   const add=(kind,p,name)=>{if(p&&!p.dead&&Number.isFinite(p.lon+p.lat))marks.push({kind,lon:p.lon,lat:p.lat,name})};
+   const add=(kind,p,name)=>{if(p&&!p.dead&&Number.isFinite(p.lon+p.lat))marks.push({kind,id:p.id??kind,lon:p.lon,lat:p.lat,name})};
    if(!boss.dead){
      add('whale',boss.pose,'Leviatán');
      const spawn=boss.streets?.chart?.town?.spawn;
@@ -178,16 +198,16 @@ export function installDawn(env){
  const chart=installChart({...env,markers,expand:()=>open('map'),close:back});
  function display(next){
    stopDrag();
-   route=next;state.portrait=next==='start';
+   route=next;state.portrait=next==='start'||stack.includes('start');
    if(next==='play'){
-     started=true;stack=[];route='';menu.show(false);chart.setOpen(false);return;
+     state.started=true;stack=[];route='';menu.show(false);chart.setOpen(false);return;
    }
    panel.dataset.page=next;
    if(!menu.open)menu.show(true);
    for(const k in pages)$('d-'+k).hidden=k!==next;
    chart.setOpen(next==='map');
    if(next==='map')return;
-   if(next==='start')panel.setAttribute('aria-label','Toca para entrar');else panel.removeAttribute('aria-label');
+   if(next==='start')panel.setAttribute('aria-label','Hopping Dungeon');else panel.removeAttribute('aria-label');
    if(next==='pause'){
      const life=Math.ceil(Math.max(0,Math.min(1,state.dead?0:(state.hp??1)))*5);
      $('d-life').innerHTML=Array.from({length:5},(_,i)=>'<span class="'+(i<life?'full':'')+'">'+icon('heart')+'</span>').join('');
@@ -206,32 +226,36 @@ export function installDawn(env){
  function back(){display(stack.pop()||'play')}
  ui.onclick=e=>{
    const action=e.target.closest('button')?.dataset.do;
-   if(action==='back')back();else if(action)open(action);
+   if(action==='fresh')switchWorld();else if(action==='back')back();else if(action)open(action);
  };
- panel.onclick=e=>{if((e.target===panel||e.target===ui)&&panel.dataset.page!=='start'&&panel.dataset.page!=='map')back()};
+ panel.onclick=e=>{if((e.target===panel||e.target===ui)&&panel.dataset.page!=='start')back()};
  window.addEventListener('keydown',e=>{
    if(e.altKey||e.metaKey||e.ctrlKey||document.querySelector('dialog[open]')||!$('mageView').hidden)return;
    const key=e.key.toLowerCase();
    if(!menu.open){
      if(e.repeat||!$('skyPanel').hidden||!$('climate').hidden||e.target.matches?.('input,select,textarea'))return;
-     const shortcut={p:'pause',i:'bag',m:'map'}[key];
+     if(key==='escape'&& (!$('skyPanel').hidden||!$('climate').hidden||document.querySelector('.hd-pet:not([hidden])')))return;
+     const shortcut={escape:'pause',p:'pause',i:'bag',m:'map'}[key];
      if(shortcut){e.preventDefault();e.stopImmediatePropagation();open(shortcut)}
      return;
    }
-   if(menu.dev)return;
-   if(route==='start'&&['enter',' ','arrowup','w'].includes(key)){e.preventDefault();e.stopImmediatePropagation();open('play');return}
+   if(menu.dev&&key!=='escape')return;
+   if(e.target.tagName==='SELECT'&&key!=='escape')return;
+   if(route==='start'&&['w'].includes(key)){e.preventDefault();e.stopImmediatePropagation();open('play');return}
    if(key==='escape'||(key==='m'&&route==='map')||(key==='i'&&route==='bag')||(key==='p'&&route==='pause')){
      e.preventDefault();e.stopImmediatePropagation();if(!e.repeat&&route!=='start')back();return;
    }
    if(route==='map')return;
-   if(route==='bag'&&['arrowleft','arrowright'].includes(key)){
-     e.preventDefault();pick(selected+(key==='arrowleft'?-1:1));cards[selected].focus({preventScroll:true});return;
+   if(route==='bag'&&['arrowleft','arrowright','arrowup','arrowdown'].includes(key)){
+     e.preventDefault();pick(selected+(key==='arrowleft'||key==='arrowup'?-1:1));cards[selected].focus({preventScroll:true});return;
    }
    if(key==='arrowdown'||key==='arrowup'){
      e.preventDefault();const buttons=[...$('d-'+route).querySelectorAll('button,a')];
      buttons[(buttons.indexOf(document.activeElement)+(key==='arrowdown'?1:-1)+buttons.length)%buttons.length]?.focus();
    }
  },true);
- if(![...query.keys()].some(k=>!['magia','v','offline','lang'].includes(k)))open('start');
- else started=true;
+ if(location.hash==='#entrar'){
+   history.replaceState(null,'',location.pathname+location.search);display('play');
+ }else if(![...query.keys()].some(k=>!['magia','v','offline','lang'].includes(k)))open('start');
+ else state.started=true;
 }

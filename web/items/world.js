@@ -1,3 +1,4 @@
+import {gameStore} from '../saves.js';
 import {offset,point} from '../magic/coordinates.js';
 import {moveStone,shove,stoneBody} from '../rocks/dynamics.js';
 import {weaponRenderer} from '../mage/weapons.js';
@@ -7,10 +8,10 @@ const zero={lon:0,lat:0};
 const slot='hd.materials.v1';
 const limit=64;
 export function stock(){
- try{return JSON.parse(localStorage.getItem(slot)||'{}')||{}}catch{return {}}
+ try{return JSON.parse(gameStore().getItem(slot)||'{}')||{}}catch{return {}}
 }
 function save(bag){
- try{localStorage.setItem(slot,JSON.stringify(bag));return true}catch{return false}
+ try{gameStore().setItem(slot,JSON.stringify(bag));return true}catch{return false}
 }
 function position(q){return q.x==null?q:{...point(zero,q.x,q.y),z:q.z}}
 export function pickups(random=Math.random){

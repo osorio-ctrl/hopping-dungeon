@@ -1,3 +1,4 @@
+import {gameStore,resumePoint} from './saves.js';
 import {heartBearing} from './leviatham/appearance.js';
 import {visit,flyBeside} from './moth/expedition.js';
 import {setTown,townEnabled} from './leviatham/townSwitch.js';
@@ -32,6 +33,7 @@ import {shift} from './fauna/ecology.js';
 import {residents,localObserver} from './leviatham/valleyFauna.js';
 import {wildlife} from './fauna/system.js';
 import {supportFrame} from './moth/contact.js';
+import {feedingShot} from './mage/feeding.js';
 import {giantPrey} from './moth/wild.js';
 import {wingWind} from './fauna/wing-wind.js';
 import {characterShadow} from './mage/shadows.js';
@@ -153,7 +155,7 @@ async function boot(){
   const bed=seabed(C,scene,data,mobile,shore);
   let diveStart=query.get('buceo')==='1';
   let storage;
-  try{storage=localStorage}catch{}
+  try{storage=gameStore()}catch{}
   const field=landscape(storage,fields);
   scene.waterDepth=(p,lake)=>depthAt(data,p,lake,shore)+bed.extraDepth(p)-(field.dens.active.size?field.dens.delta(p,true):0);
   window.addEventListener('pagehide',field.save);
@@ -164,6 +166,13 @@ async function boot(){
   scree?.ready.catch(failure);
   const state={travel:0,lon:number('lon',6.911,-180,180),lat:number('lat',45.926,-89.999,89.999),
     range:number('range',11,MIN,followLimit),heading:number('heading',-40,-360,360)*rad,tilt:number('tilt',14,-89.95,89.95)};
+  if(![...query.keys()].some(k=>!['magia','v','offline','lang'].includes(k))){
+    Object.assign(state,resumePoint(storage));
+    window.addEventListener('pagehide',()=>{
+      if(!state.started||state.deck||state.dead)return;
+      try{storage?.setItem('hd.lastPlace',JSON.stringify({lon:state.lon,lat:state.lat}))}catch{}
+    });
+  }
   const startingCave=caveDestination(query.get('cueva'));
   if(startingCave){
     Object.assign(state,startingCave,{heading:0,tilt:6,range:query.get('cueva')==='gruta'?6:11});
@@ -712,7 +721,7 @@ async function boot(){
   const inGame=()=>!state.scout&&!state.free&&!state.map&&state.range<=playRange;
   canvas.onpointerdown=e=>{
     if(boss.frozen&&inGame())return;
-    if(state.scout&&equipment.pet.clicked(e))tap=walking=null;
+    if(state.scout&&equipment.pet.clicked(e)){tap=walking=null;e.preventDefault();return}
     if(inGame()&&equipment.down(e)){tap=walking=null;return}
     canvas.setPointerCapture(e.pointerId);
     tap=!state.scout&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
@@ -769,7 +778,8 @@ async function boot(){
     }
     if(!help.open&&e.key==='Escape'&&!e.repeat){
       e.preventDefault();
-      if(!$('skyPanel').hidden)$('closeSky').click();
+      if(equipment.pipe.open)equipment.pipe.close();
+      else if(!$('skyPanel').hidden)$('closeSky').click();
       else if(!$('climate').hidden&&!menu.open)$('weather').click();
       else menu.toggle();
       return;
@@ -803,7 +813,7 @@ async function boot(){
       return;
     }
     const k=e.key.toLowerCase();
-    if(!e.repeat&&k==='f'){e.preventDefault();recenter();return}
+    if(!e.repeat&&k==='f'&&!state.scout){e.preventDefault();recenter();return}
     if(!e.repeat&&inGame()&&/^[12345]$/.test(k)){belt.select(+k-1);return}
     if(k==='h'&&!e.repeat){document.body.classList.toggle('clean');$('restoreSky').hidden=true;}
     if(k==='?'&&!e.repeat)$('help').click();
@@ -919,7 +929,11 @@ async function boot(){
     profile?.begin();
     const realDt=Math.max(0,(t-last)/1000);last=t;
     const focusDt=Math.min(.1,realDt);
-    const rate=Math.min(belt.focus(focusDt),equipment.pet.belt.focus(focusDt))*boss.slowdown;
+    const browsing=menu.open||help.open||!$('skyPanel').hidden||!$('climate').hidden||equipment.pipe.open;
+    const browsingRate=Math.min(belt.focus(focusDt,browsing),equipment.pet.belt.focus(focusDt));
+    const blur=browsingRate<1&&!document.body.classList.contains('d-no-blur')?'blur('+((1-browsingRate)*2.9/.57).toFixed(2)+'px)':'';
+    if(canvas.style.filter!==blur)canvas.style.filter=blur;
+    const rate=browsingRate*boss.slowdown;
     clockLag+=realDt*1000*(1-rate);
     t-=clockLag;
     const dt=Math.min(.08,realDt)*rate;
@@ -1130,6 +1144,8 @@ async function boot(){
       const aspect=scene.canvas.clientWidth/Math.max(1,scene.canvas.clientHeight);
       camera.lookAt(target,new C.HeadingPitchRange(angle,-.135,Math.max(5.25,3.92*aspect)));
     }
+    const meal=scene.carrots?.updateMeal();
+    if(meal)feedingShot(C,camera,meal,giants.view,ground,state);
     const geo=camera.positionCartographic;
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
     if(state.deck){

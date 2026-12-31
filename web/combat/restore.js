@@ -1,3 +1,4 @@
+import {gameStore} from '../saves.js';
 // Only terrain and harvested scenery. Fauna, player progression, settings,
 // the city, and other applications sharing this origin are left alone.
 export const sceneryKeys=['hd.excavation.1','hd:terrain:3','hd.grass.cuts.1',
@@ -27,7 +28,7 @@ export function restoreMenu(field,state){
     for(const k of ['lon','lat','range','tilt'])url.searchParams.set(k,state[k]);
     url.searchParams.set('heading',state.heading*180/Math.PI);
     confirm.disabled=true;
-    try{restoreScenery(localStorage,field)}
+    try{restoreScenery(gameStore(),field)}
     catch{
       box.querySelector('p').textContent='No se pudo modificar el guardado local.';
       confirm.disabled=false;

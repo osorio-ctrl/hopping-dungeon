@@ -1,3 +1,4 @@
+import {scope} from '../saves.js';
 // The database keeps even empty cells. Eviction is not a respawn trigger.
 // Write a moving group and its old and new cells in one transaction.
 export function archive(info){
@@ -5,7 +6,7 @@ export function archive(info){
   let db;
   const ready=new Promise(resolve=>{
     try{
-      const request=indexedDB.open('hopping-wildlife',1);
+      const request=indexedDB.open(scope('hopping-wildlife'),1);
       request.onupgradeneeded=()=>request.result.createObjectStore('cells',{keyPath:'key'});
       request.onsuccess=()=>{db=request.result;info.storage='local';resolve();};
       request.onerror=request.onblocked=()=>resolve();

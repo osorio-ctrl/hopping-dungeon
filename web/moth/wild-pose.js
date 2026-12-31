@@ -29,7 +29,13 @@ export function animate(a,rig){
       motion.head[1]-=p*(1.45+.55*Math.sin(a.clock*3.2));
       motion.head[0]+=p*Math.sin(a.clock*2)*.8;
     }
-    return makeRabbit(a.variant,a.clock,motion).model;
+    if(a.snack>0){
+      const lift=Math.max(0,Math.min(1,(t-1.08)/1.12));
+      motion.head[1]+=motion.eat*lift*lift*(3-2*lift)*7;
+    }
+    const creature=makeRabbit(a.variant,a.clock,motion);
+    rig.bite=creature.face(motion.chewing*Math.sin(motion.gnaw)*.36,-4.65,13);
+    return creature.model;
   }
   const body=[0,13,16*a.phase],cast=(p,v,max)=>{
     if(v[1]>=0)return;
@@ -65,6 +71,7 @@ export function sortDetail(data){
 }
 export function poseJob(a,rig){
   const result=sortDetail(animate(a,rig));
+  if(a.rabbit)result.bite=rig.bite;
   if(a.body)result.body=sortDetail(buildMoth(a.variant));
   return result;
 }
