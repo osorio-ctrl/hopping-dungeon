@@ -257,7 +257,7 @@ async function boot(){
     $('grid').textContent=block+'×';
   }
   pixelSize();
-  function zoom(log){goal=clamp(log,Math.log(MIN),Math.log(followLimit));}
+  function zoom(log){goal=clamp(log,Math.log(MIN),Math.log(state.deck?.visit==='escort'?110:followLimit));}
   let rotating=false;
   function setSpin(on){
     if(rotating===on)return;
@@ -283,6 +283,7 @@ async function boot(){
   const pad=controls(()=>{
     walking=null;tap=null;setSpin(false);dome.ui.reset();$('action').value='';
   },()=>{
+    if(state.deck?.escort)return;
     if(state.scout)state.scout.turbo=!state.scout.turbo;
     else equipment.belt.doubleTap();
   },urgent);
@@ -490,7 +491,7 @@ async function boot(){
       followRig.offset=(followRig.offset||0)+(side-(followRig.offset||0))*(1-Math.exp(-dt*15));
     }else followRig.offset=0;
     // Release collision damping continuously before leaving play range.
-    const k=zoomBlend(distance,20,playRange);
+    const k=q?.escort?0:zoomBlend(distance,20,playRange);
     const orbital=cameraPitch(distance,state.tilt)*rad;
     if(tool?.tracking){
       const roof=q?.inside?boss.streets.chart.interior(q.x,q.z):!q&&cavern(state.lon,state.lat);
@@ -562,9 +563,9 @@ async function boot(){
     }
     boardCity(null,null,zone);
     if(zone==='escort'){
-      state.range=66;zoom(Math.log(66));state.tilt=22;
+      state.heading=state.deck.travel=0;state.range=58;zoom(Math.log(58));state.tilt=10;
       belt.select(2);equipment.selector.select(0);
-      equipment.pipe.toast('W/S · Avanzar y retroceder   A/D · Girar   E/Q · Altura');
+      equipment.pipe.toast('Fijar / Ctrl · Mantén el arco y suelta para disparar');
     }
   };
   let passHUD;
@@ -718,18 +719,19 @@ async function boot(){
     const [a,b=a]=pointers.values();
     return [(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y)];
   };
+  const riding=()=>!!(state.scout?.giant&&state.scout.seated);
   const inGame=()=>!state.scout&&!state.free&&!state.map&&state.range<=playRange;
   canvas.onpointerdown=e=>{
-    if(boss.frozen&&inGame())return;
-    if(state.scout&&equipment.pet.clicked(e)){tap=walking=null;e.preventDefault();return}
-    if(inGame()&&equipment.down(e)){tap=walking=null;return}
+    if(boss.frozen&&(inGame()||riding()))return;
+    if(state.scout&&!riding()&&equipment.pet.clicked(e)){tap=walking=null;e.preventDefault();return}
+    if((inGame()||riding())&&equipment.down(e)){tap=walking=null;return}
     canvas.setPointerCapture(e.pointerId);
-    tap=!state.scout&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
+    tap=!state.deck?.escort&&!state.scout&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   };
   canvas.onpointermove=e=>{
-    if(inGame()&&!boss.frozen&&equipment.move(e))return;
-    if(state.scout?.giant&&e.pointerType==='mouse')equipment.mountedPointer(e);
+    if((inGame()||riding())&&!boss.frozen&&equipment.move(e))return;
+    if(!riding()&&state.scout?.giant&&e.pointerType==='mouse')equipment.mountedPointer(e);
     if(!pointers.has(e.pointerId))return;
     const [x,y,d]=gesture();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -841,7 +843,7 @@ async function boot(){
       let strength=Math.hypot(x,y),direction=movementBearing(state,x,y),remaining;
       input.rise||=keys.has(' ');
       input.dive||=keys.has('c');
-      if(equipment.line.move(dt,y,input.jump,x)){walking=null;return true}
+      if(!state.deck?.escort&&equipment.line.move(dt,y,input.jump,x)){walking=null;return true}
       // Space is vertical in water, including on a flooded street. Only
       // an intentional directional evasion can start a horizontal stroke.
       if(state.body.swimming){
@@ -862,7 +864,7 @@ async function boot(){
       if(state.deck){
         if(!boss.streets)return false;
         if(state.deck.escort){
-          flyBeside(state.deck,boss.streets.chart,{x,y,rise:input.rise||keys.has('e'),dive:input.dive||keys.has('q'),boost:keys.has('shift')},dt);
+          flyBeside(state.deck,boss.streets.chart,{x,y,aim:state.tool?.down,rise:input.rise||keys.has('e'),dive:input.dive||keys.has('q'),boost:keys.has('shift')},dt);
           state.travel=state.deck.travel;state.steering=state.travel;
           return false;
         }
@@ -947,7 +949,7 @@ async function boot(){
       if(axis('arrowright','arrowleft')||axis('arrowup','arrowdown'))setSpin(false);
       if(!watching)flight.step(dt,keys.has('shift'));
     }else state.range=Math.exp(zoomStep(Math.log(state.range),goal,dt));
-    const playing=inGame();
+    const playing=inGame(),fighting=playing||riding();
     if(!playing){
       walking=null;
       if(followRig.arm!=null)followRig={};
@@ -959,7 +961,7 @@ async function boot(){
     }
     if(boss.frozen){pad.read();walking=null}
     state.danger=null;
-    equipment.begin(dt,playing&&!boss.frozen&&!first&&!menu.open&&!help.open&&$('mageView').hidden&&studio.hidden);
+    equipment.begin(dt,fighting&&!boss.frozen&&!first&&!menu.open&&!help.open&&$('mageView').hidden&&studio.hidden);
     state.steering=undefined;
     if(state.scout){
       const input=pad.read();
@@ -977,7 +979,7 @@ async function boot(){
       const entry=state.boardFromLine;delete state.boardFromLine;
       if(!state.deck)boardCity(null,entry);
     }
-    boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0),playing&&!first?state:null,dt,!!watching?.boss);boss.tracking=false;
+    boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0),fighting&&!first?state:null,dt,!!watching?.boss);boss.tracking=false;
     state.follow=playing&&!first?follow(dt):null;
     if(state.deck){
       boss.draw(state,dt);
@@ -1131,7 +1133,7 @@ async function boot(){
     }
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck){
-      boss.draw(playing?state:null,dt);
+      boss.draw(fighting?state:null,dt);
       if(boss.touch&&playing&&!first&&!menu.open)boardCity(null,boss.touch);
     }
     battle.camera(boss,camera);
@@ -1173,6 +1175,8 @@ async function boot(){
     // Decide the waterline once, after advancing this frame's waves and
     // before drawing the ocean, seabed, whale, sky or underwater filter.
     scene.diveDepth=eyeDepth;
+    const combatWater=state.deck?.inside||state.deck?.escort||boss.visible&&(boss.provoked||scene.bowFocus===boss);
+    scene.combatWater=(scene.combatWater||0)+(+!!combatWater-(scene.combatWater||0))*(1-Math.exp(-dt*3));
     profile?.mark('movement, camera and Leviathan simulation');
     terrainState.step(dt,observer);
     lakes.update(state.deck?{lon,lat,range:earthRange}:observer);
@@ -1229,15 +1233,15 @@ async function boot(){
     if(rider)fauna.deckTick(localObserver(rider),rider.y+state.body.lift+.025,rider.wildlife,t,view.utc,dome.info.shared.beam,rider.frame);
     const animalsReady=ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
     if(ready)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk);
-    escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],playing&&!first?state:null,
+    escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],fighting&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // Keep the player's floor if the scout or DEV camera evicts the local tile.
     profile?.mark('vegetation, rocks and ecology');
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,boss.frozen?0:dt,state.deck?deckStep:footProbe,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
-    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving,!!state.scout?.walking);
-    wounds.tick(dt,observer,playing&&!first);
+    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout||!!state.deck?.escort,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving,!!state.scout?.walking,!!state.scout?.giant?.rabbit);
+    wounds.tick(dt,observer,fighting&&!first);
     shadows(state,standing,hasModel?character.caster:null,dome.info,t);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,!!state.scout||hasModel);
     if(ready&&!state.deck&&!boss.frozen&&dt>0){
@@ -1283,6 +1287,10 @@ async function boot(){
         installDawn({loot:equipment.loot,menu,state,boss,giants,data,residentHeight:chartHeight,lakes,pet:equipment.pet,query,C});
         if(query.get('colision')==='montana')requestAnimationFrame(()=>{
           trackBoss();boss.startPass(mountainPass());passHUD=passDisplay();
+        });
+        else if(['vuelo','interior'].includes(query.get('prueba')))requestAnimationFrame(()=>{
+          const zone=query.get('prueba')==='vuelo'?'escort':'inside';
+          document.querySelector('[data-visit="'+zone+'"]').click();
         });
         else if(['ciudad','lomo'].includes(query.get('leviatham')))requestAnimationFrame(()=>boardCity(query.get('maniobra')));
         else if(query.get('leviatham')==='1')requestAnimationFrame(()=>query.has("ataque")?watchStrike(query.get("ataque")):trackBoss(query.get("maniobra")));

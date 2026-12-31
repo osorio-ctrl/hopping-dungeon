@@ -123,10 +123,11 @@ export function mage(C,scene,query,widget,inLake){
     const body=detached?{...state.body,speed:0,sink:0,turnRate:0,turnIntent:0}:
       swimmingNow||range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
-    const action=swimmingNow?'Swim':state.portrait||state.scout?.seated?'Sit':menu.value||motion;
+    const seated=state.scout?.seated||state.deck?.escort;
+    const action=swimmingNow?'Swim':state.portrait||seated?'Sit':menu.value||motion;
     const base=surface+(body?.lift??0);
     const immersion=body?.immersionBlend??(water&&action==='Swim'?1:0);
-    const height=base+.025-.805*immersion-(state.scout?.seated?.79:0);
+    const height=base+.025-.805*immersion-(seated?.79:0);
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
     cuts.sync(state.wound);
     actor.show=!state.dead&&(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
@@ -152,16 +153,17 @@ export function mage(C,scene,query,widget,inLake){
       C.Matrix4.clone(state.deck.frame,frame);
       // The chart follows the feet at chest depth. Align the swimming
       // rig to the same waterline as the ocean, leaving collision intact.
+      if(state.deck.escort)C.Matrix4.multiplyByTranslation(frame,new C.Cartesian3(0,0,-.79),frame);
       if(Number.isFinite(state.deck.lake)){
         const lift=swimLift(state.deck,immersion);
         for(let i=0;i<3;i++)frame[12+i]+=frame[8+i]*lift;
       }
     }
-    else if(state.supportFrame)C.Matrix4.clone(supportFrame(C,origin,state.supportFrame),frame);
+    else if(state.supportFrame&&!seated)C.Matrix4.clone(supportFrame(C,origin,state.supportFrame),frame);
     else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;
-    const target=tool?.focused?tool.aimBearing:state.steering??travel??bearing;
+    const target=tool?.focused?tool.aimBearing:seated&&tool?.id==='bow'?(state.scout?.viewHeading??heading):state.steering??travel??bearing;
     const aim=Number.isFinite(target)?target:heading;
     if(detached)bearing??=aim;
     else if(body&&water)bearing=swimBearing(bearing,aim,body,dt);
@@ -179,7 +181,7 @@ export function mage(C,scene,query,widget,inLake){
       }
       if(tool.id==='bow'&&!tool.block){
         const pixel=cursorPixel(scene.canvas,tool.cursor);
-        const point=tool.fire?.target??bowTarget(C,scene,frame,pixel,tool.cursorDepth,bearing);
+        const point=tool.fire?.target??bowTarget(C,scene,frame,pixel,tool.cursorDepth,bearing,tool.longShot);
         tool.bowTarget=point;
         const grip=debug?.joints?.[26]||[0,0,1.7];
         if(point)bowPose(tool,bearing,bowAxis(grip,point,tool.fire?.draw??Math.max(.24,tool.pull),tool.fire?tool.fire.assist:tool.assist));
@@ -198,7 +200,7 @@ export function mage(C,scene,query,widget,inLake){
     if(!actor.ready)return false;
     batchMageJoints(C,actor);
     seat??=actor.getNode('Asiento');
-    seat.show=action==='Sit'&&!state.scout?.seated;
+    seat.show=action==='Sit'&&!seated;
     if(action!==active){active=action;clock=0}
     menu.dataset.active=action;
     step??=pose(C,actor,rig);

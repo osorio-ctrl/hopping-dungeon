@@ -253,3 +253,20 @@ body :is(#moves,#flightLift) button:is(:active,.held,[aria-pressed=true],#jump){
  #d-cards canvas{width:48px}
 }
 @media(max-height:500px){#d-bag .d-tip{display:none}#d-start h1{font-size:8dvh;margin-bottom:2dvh}}
+
+/* The saddle has its own controls above the altitude pair. */
+#moves button.saddle{right:4px;bottom:76px;width:60px;height:60px;display:grid;justify-items:center;
+ color:var(--belt-gold);background:radial-gradient(circle,#0e192cce 64%,transparent 65%),
+ conic-gradient(#ffe4a8 var(--draw,0deg),#fff2 0);touch-action:none;user-select:none}
+#moves button.saddle:last-child{right:80px}
+#moves button.saddle[hidden]{display:none}
+#moves button.saddle[aria-pressed=true]{box-shadow:0 0 0 2px #ffdf96}
+.hd-assist.locked[data-range]{transform:translate(-50%,-50%)}
+.hd-assist.locked[data-range]:before{content:attr(data-range);position:absolute;top:26px;left:50%;
+ transform:translateX(-50%);white-space:nowrap;font:var(--belt-type);text-shadow:0 1px 4px #000,0 0 2px #000}
+.hd-quiver.saddle{left:calc(8px + env(safe-area-inset-left));top:42%;width:108px}
+@media(max-height:520px){
+ .hd-icons.side.hd-quiver.saddle{width:52px;height:144px;top:38%}
+ .hd-quiver.saddle span{display:none}
+}
+body>.hd-belt.scout.rider:not([hidden]){opacity:1;pointer-events:auto}

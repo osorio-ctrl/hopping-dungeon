@@ -236,7 +236,7 @@ function fly(a,dt,keys,ground,water){
  const boost=a.boosting=!a.submerged&&!!(a.turbo||keys.boost)&&drive>0;
  const k=1-exp(-dt*6);
  a.turn=(a.turn||0)+(turn-(a.turn||0))*k;
- a.heading+=a.turn*dt*(boost?1.42:2.23);
+ a.heading+=a.turn*dt*(keys.aim?1.1:boost?1.42:2.23);
  a.pitch+=((nose*(drive?.62:.91))-a.pitch)*k;
  const launching=a.takeoff>0;
  const lift=min(dt,a.takeoff||0)*4.6;
@@ -361,7 +361,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
  function pilot(giant){
    if(giant.dead||state.deck)return;
    if(phase!=='away')leave();
-   phase='away';release=null;state.companion=null;
+   phase='away';release=null;state.companion=null;belt.bar.classList.add('rider');
    giant.stroking=0;
    scene.giantPrey?.orders?.delete(giant.id);
    state.body=locomotion();delete state.perch;delete state.supportFrame;
@@ -381,7 +381,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
      if(state.scout.seated){
        state.perch=a.id;state.travel=a.heading;state.heading=state.scout.viewHeading??a.heading;
      }
-     delete state.scout;screen=null;belt.show(false);main.innerHTML=original;belt.bar.ariaLabel='Herramientas de Giyerno';
+     delete state.scout;screen=null;belt.bar.classList.remove('rider');belt.show(false);main.innerHTML=original;belt.bar.ariaLabel='Herramientas de Giyerno';
      main.title=main.ariaLabel='Controlar a Giyerno';return;
    }
    if(state.scout)release={...state.scout};
@@ -441,9 +441,13 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
          speed:b.speed,moving:b.speed>.01});
        a.zoom+=((a.zoomGoal??1)-a.zoom)*(1-exp(-dt*9));
      }else if(dt&&!(b.stiffUntil>performance.now())){
-       flightStep(a,dt,input,(lon,lat)=>max(0,ground(lon,lat)||0)+13*k,undefined,undefined);
+       flightStep(a,dt,{...input,aim:tool.down},(lon,lat)=>max(0,ground(lon,lat)||0)+13*k,undefined,undefined);
      }
-     a.range=(b.rabbit?91:190)*k*a.zoom;
+     const framing=tool.focused||tool.down;
+     a.aimHold=framing?1.35:max(0,(a.aimHold||0)-dt);
+     follow(a,'aimMix',a.aimHold>0?1:0,dt,5);
+     const wide=(b.rabbit?91:190)*k;
+     a.range=(wide+(min(wide,b.rabbit?40:70)-wide)*a.aimMix)*a.zoom;
      scoutView(a,dt);
      return;
    }
@@ -458,7 +462,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
      const b=a.giant,k=size(b),height=b.rabbit?b.z+20*k+(bodyBase(b)-b.z)*.68:a.altitude;
      const z=follow(a,'giantHeight',height,a.viewDt||0,5);
      const dist=max(4.5,a.range);
-     const close=a.seated&&Number.isFinite(state.walkZ)?smooth(clamp((.48-a.zoom)/.37,0,1)):0;
+     const close=a.seated&&Number.isFinite(state.walkZ)?max(a.aimMix||0,smooth(clamp((.48-a.zoom)/.37,0,1))):0;
      const q=destination(a.lon,a.lat,heading+PI,dist),base=ground(...q);
      const ceiling=Math.asin(clamp((z-(Number.isFinite(base)?base:0)-5)/dist,-1,1));
      const centre=V.fromDegrees(a.lon+(state.lon-a.lon)*close,a.lat+(state.lat-a.lat)*close,close?z+(state.walkZ+.85-z)*close:z);
@@ -466,7 +470,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
      const pt=project(centre);
      if(pt){
        const r=clamp(scene.canvas.clientHeight*(b.rabbit?25:48)*k/(2*dist*Math.tan(cam.frustum.fovy*.5)),44,innerHeight*.46);
-       screen={x:pt.x,y:pt.y,r};belt.show(true,pt.x,pt.y-r-38);
+       screen={x:pt.x,y:pt.y,r};belt.show(true,innerWidth*.5,42);
      }
      return;
    }

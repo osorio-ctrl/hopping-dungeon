@@ -12,29 +12,33 @@ const arc=(at,theta,r,z)=>add(at,[r*sin(theta),r*cos(theta),z]);
 // without moving relative to a marked impact.
 export function boardSummon(a,player,env){
  const {id,random,arena,cast}=a,anchor=position(player);
- const q=player.deck;
+ const q=player.deck,flight=q.escort;
+ // Project only the current cruise at cast time. Turning, braking or
+ // climbing after the rings appear must still evade the whole salvo.
+ const speed=flight?max(-14,min(35,flight.speed||0)):0;
+ const ahead=t=>flight?arc(anchor,flight.heading,speed*t,0):anchor;
  const pack=id==='legion'?escort(false):null;
  const count=pack?3:id==='dragons'?2:5;
  for(let i=0;i<count;i++){
    const theta=a.seed+i*2.4;
-   const b={aboard:true,cast,age:-i*(pack?1.65:1.4),seed:theta,at:a.mouth};
+   const b={aboard:true,flight:!!flight,cast,age:-i*(pack?1.65:1.4),seed:theta,at:a.mouth};
    if(id==='meteors'){
-     const mark=arc(anchor,theta,i?7+random()*10:0,0);
+     const mark=arc(ahead(3.4-b.age),theta,i?(flight?22:7)+random()*10:0,0);
      const room=q.inside&&env.deckChart?.interior(mark[0],-mark[1]);
      if(room&&(!Number.isFinite(room.height)||room.ceiling<mark[2]+3||room.height>mark[2]))continue;
-     const height=room?min(23,room.ceiling-mark[2]-1):38;
+     const height=room?min(23,room.ceiling-mark[2]-1):flight?98:38;
      // Form beneath the ceiling when submerged. Never hit the planet below.
-     Object.assign(b,{kind:'rock',goal:mark,radius:1.12,fall:3.4,life:3.4,
+     Object.assign(b,{kind:'rock',goal:mark,radius:flight?3.2:1.12,fall:3.4,life:3.4,
        origin:arc(mark,theta,min(6,height*.22),height)});
    }else{
-     const pos=arc(anchor,theta,pack?15:27,pack?1.2:3);
+     const pos=arc(ahead(flight?2.4-b.age:0),theta,flight?(pack?42:72):(pack?15:27),pack?1.2:3);
      Object.assign(b,{kind:pack?'spirit':'wyrm',pos,life:pack?11:10});
      if(pack){
        const template=pack[Math.floor(random()*pack.length)];
        b.spirit={...template,...b.at,id:'ward-'+arena.time+'-'+i,mode:'chase',summoned:true,
-         size:2.6,heading:aim(pos,anchor),action:'caza',target:player};
+         size:flight?5.2:2.6,heading:aim(pos,anchor),action:'caza',target:player};
      }else{
-       b.scale=.008;
+       b.scale=flight?.018:.008;
        b.chain=Array.from({length:39},(_,j)=>arc(pos,theta,.88*j,.4*sin(j*.3)));
      }
    }
@@ -58,7 +62,7 @@ export function boardStep(b,player,h,env,warn,hit){
    b.at=project(add(b.origin,sub(b.goal,b.origin),t*t));b.mark=at;
    b.up=env.deckUp;
    b.v=mul(env.deckUp||[0,0,1],-1);
-   if(length(sub(b.goal,goal))<6)warn(player,b.fall-b.age,b.fall,at,'Lluvia del firmamento',aim(goal,b.origin));
+   if(length(sub(b.goal,goal))<(b.flight?68:6))warn(player,b.fall-b.age,b.fall,at,'Lluvia del firmamento',aim(goal,b.origin));
    if(t<1)return true;
    if(length(sub(b.goal,goal))<b.radius*2.2)hit(at,.16,aim(goal,b.origin));
    return burst(b,b.goal,!!player.body?.swimming);
@@ -66,7 +70,7 @@ export function boardStep(b,player,h,env,warn,hit){
  const ghost=b.spirit;
  if(ghost&&!ghost.hp)return false;
  const d=sub(goal,b.pos),r=length(d);
- const speed=ghost?3.2:6,reach=ghost?1.25:1.65;
+ const speed=b.flight?(ghost?9:16):(ghost?3.2:6),reach=b.flight?(ghost?2.5:3.5):(ghost?1.25:1.65);
  if(!b.line&&r<speed*1.45+reach){
    b.line=unit(d);b.left=(r-reach)/speed;
  }

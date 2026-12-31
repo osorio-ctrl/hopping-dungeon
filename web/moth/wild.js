@@ -74,11 +74,14 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
   function tick(p,dt,utc,beam,player,sun){
     // Terrain can be ready before the habitat maps finish decompressing.
     // Wait before seeding or moving herds so food() has a valid lookup.
-    if(!flora.lookup)return;
+    if(!flora.lookup||p.range>20500||Math.abs(p.lat)>73){
+      const q=player.deck;
+      view.tick(q?.escort&&q.frame?[expedition(C,q,player,dt)]:[],beam);
+      wind.clear();all=[];return;
+    }
     observer=p;
     if(scene.boss?.frozen)dt=0;
     dust.step(dt,p,beam);
-    if(p.range>20500||Math.abs(p.lat)>73){view.tick([],beam);wind.clear();all=[];return}
     if(!last||distance(last,p)>1800)load({lon:p.lon,lat:p.lat});
     elapsed+=dt;
     if(elapsed-saved>15){save();saved=elapsed}
@@ -109,7 +112,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
       const d=Math.hypot(distance(camera,a),eye.height-a.z);
       const range=mobile?9000:13500;
       const fade=clamp((range-d)/3100,0,1)*clamp((20500-(p.range??0))/4500,0,1);
-      if(fade>0)list.push({a,s,d,fade,piloted:player.scout?.giant===a});
+      if(fade>0)list.push({a,s,d,fade,piloted:player.scout?.giant===a&&!(player.scout.seated&&player.tool?.id==='bow'&&(player.tool.down||player.tool.focused))});
     }
     if(player.deck?.escort&&player.deck.frame)list.push(expedition(C,player.deck,player,dt));
     list.sort((a,b)=>a.d-b.d);

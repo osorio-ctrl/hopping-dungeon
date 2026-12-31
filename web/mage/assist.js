@@ -1,6 +1,7 @@
+import {streetFrame,courseVector} from '../leviatham/footing.js';
 import {followTarget,manualView} from './bow-tracking.js';
 import {offset} from '../magic/coordinates.js';
-import {arrowSpeed} from './weapons.js';
+import {arrowSpeed,mountedRange} from './weapons.js';
 import {worldCell} from '../combat/injury.js';
 import {bowReachable,cursorDepth,cursorPixel} from './bow-aim.js';
 
@@ -42,7 +43,7 @@ export function weaponAssist(C,scene,state,tool){
      state.heading=view.yaw;
      state.tilt=view.pitch*180/Math.PI;
      state.travel=tool.aimBearing;
-     if(state.deck)state.deck.travel=state.travel;
+     if(state.deck&&!state.deck.escort)state.deck.travel=state.travel;
    }
    lock=tool.tracking=scene.bowFocus=undefined;
    tool.assist=previous=undefined;strength=0;mark.hidden=true;
@@ -88,7 +89,10 @@ export function weaponAssist(C,scene,state,tool){
    const old=checks.get(row.actor);
    if(!release&&old&&now-old.time<(old.ok?80:32)&&hypot(old.x-row.x,old.y-row.y)<9&&Math.abs(old.depth-row.depth)<.6)return old.ok;
    const depth=cursorDepth(C,scene,row,tool.focused?playerInverse:undefined);
-   const ok=depth==null||depth+(row.giant?row.size:max(.16,min(2,row.size*.42)))>=row.depth;
+   // Ignore the saddle between eye and hand. The flight sweep still
+   // checks every obstacle from the actual arrow rest onwards.
+   const saddle=row.boss&&tool.air&&depth<Math.max(5,row.depth-row.distance+8);
+   const ok=depth==null||saddle||depth+(row.giant?row.size:max(.16,min(2,row.size*.42)))>=row.depth;
    checks.set(row.actor,{time:now,x:row.x,y:row.y,depth:row.depth,ok});
    return ok;
  }
@@ -175,11 +179,22 @@ export function weaponAssist(C,scene,state,tool){
    const inv=playerInverse=M.inverseTransformation(frame,playerInverse??new M());
    range=sword?3.1:46;
    radius=max(24,min(65,min(canvas.clientWidth,canvas.clientHeight)*(sword?.082:.055)));
+   if(tool.focused&&state.deck?.escort&&scene.boss?.visible){
+     const q=state.deck,side=scene.boss.streets.chart.side(q.x,q.y,1);
+     if(side>0)poses.set(scene.boss,{position:M.multiplyByPoint(frame,new V(0,q.z-side,1.55),new V()),size:12,giant:true});
+   }
    if(tool.focused&&!state.deck){
      const boss=scene.boss;
      if(boss?.pose&&alive(boss)&&boss.visible!==false){
        const {lon,lat,z}=boss.pose;
-       if(Number.isFinite(lon+lat+z))poses.set(boss,{position:V.fromDegrees(lon,lat,z),size:1800,giant:true});
+       const local=tool.air&&boss.approach,chart=boss.streets?.chart;
+       if(local&&chart&&boss.spine&&boss.chart){
+         const x=max(100,min(13400,local.x)),y=max(-520,min(590,local.y));
+         const sign=local.z<0?-1:1;
+         const edge=chart.side(x,y,sign);
+         const v=courseVector(boss.pose,streetFrame(boss.spine,x,y,sign*Math.abs(edge||0)).pos);
+         poses.set(boss,{position:M.multiplyByPoint(boss.chart,V.fromArray(v),new V()),size:12,giant:true});
+       }else if(Number.isFinite(lon+lat+z))poses.set(boss,{position:V.fromDegrees(lon,lat,z),size:1800,giant:true});
      }
      for(const a of scene.giantPrey?.animals||[]){
        if(a!==state.scout?.giant&&alive(a)&&!a.bonded&&Number.isFinite(a.z))poses.set(a,{position:V.fromDegrees(a.lon,a.lat,a.z+(a.rabbit?82:0)),size:220,giant:true});
@@ -220,6 +235,10 @@ export function weaponAssist(C,scene,state,tool){
    mark.style.left=box.left+aim.x*box.width/canvas.clientWidth+'px';
    mark.style.top=box.top+aim.y*box.height/canvas.clientHeight+'px';
    mark.style.opacity=aim.weight*.85;
+   if(tool.air&&aim.locked){
+     const metres=Math.round(hypot(...aim.point));
+     mark.dataset.range=metres+' m'+(tool.longShot&&metres>mountedRange?' · Fuera de alcance':'');
+   }else delete mark.dataset.range;
    mark.style.color=aim.enemy?'#ff8267':'#ffdf96';
  }
  return {begin,reset,manual,update,focus,cycle,release:pixel=>choose(pixel,true)};

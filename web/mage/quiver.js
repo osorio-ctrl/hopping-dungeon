@@ -36,7 +36,9 @@ export function quiver(tool,command,input){
  sideRail(box,rail,n=>select(index+n));
  function show(visible,x,y,next,posture){
    box.hidden=!visible||tool.id!=='bow';
-   if(!box.hidden){
+   box.classList.toggle('saddle',!!tool.air);
+   if(tool.air){box.style.left='';box.style.top=''}
+   else if(!box.hidden){
      box.style.left=Math.max(0,Math.min(innerWidth-124,x+Math.min(133,innerWidth*.18)))+'px';
      box.style.top=Math.max(97,Math.min(innerHeight-97,y))+'px';
    }

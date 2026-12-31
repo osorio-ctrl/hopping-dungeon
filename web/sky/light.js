@@ -25,6 +25,7 @@ float externalReceiver(vec3 p){
 }
 uniform vec2 waterSlope;
 uniform float deepView;
+uniform float combatWater;
 uniform float magicLight;
 uniform sampler2D vapor;
 uniform sampler2D moonMap;

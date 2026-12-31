@@ -33,7 +33,7 @@ export function visit(q,chart,body){
  if(zone==='escort'){
    const a=create(territory({key:'expedition'}),{lon:0,lat:0},false,0,.5,2400);
    Object.assign(a,{heading:0,course:0,z:0,air:1,mode:'fly'});
-   Object.assign(q,{x:7310,y:530,z:chart.side(7310,530,1)+107,travel:0,escort:a});
+   Object.assign(q,{x:7310,y:530,z:chart.side(7310,530,1)+320,travel:0,escort:a});
    return true;
  }
  return false;
@@ -42,13 +42,20 @@ export function visit(q,chart,body){
 // leave the encounter between two frames. Local +north is chart -Z.
 export function flyBeside(q,chart,input,dt){
  const a=q.escort,k=1-Math.exp(-dt*6);
- a.turn+=(input.x-a.turn)*k;a.heading+=a.turn*dt*(input.boost?1.42:2.23);
+ a.turn+=(clamp(input.x,-1,1)-a.turn)*k;a.heading+=a.turn*dt*(input.aim?1.1:input.boost?1.42:2.23);
  a.speed+=((input.y<0?14:input.boost?155:35)*input.y-a.speed)*k;
  a.vz=((+input.rise)-(+input.dive))*(input.boost?68:18);
- q.y=clamp(q.y+a.vz*dt,-590,750);
- q.x=clamp(q.x+Math.sin(a.heading)*a.speed*dt,700,13400);
- const surface=chart.side(q.x,q.y,1);
- q.z=clamp(q.z-Math.cos(a.heading)*a.speed*dt,(surface||0)+67,3100);
+ // Sweep along the moving hull. Reject blocked components instead of
+ // teleporting the mount out to the next ledge.
+ const n=Math.max(1,Math.ceil(Math.hypot(a.vz,a.speed)*dt/1.5)),h=dt/n;
+ const limit=(x,y)=>(chart.side(x,y,1)||0)+67;
+ for(let i=0;i<n;i++){
+   const x=clamp(q.x+Math.sin(a.heading)*a.speed*h,700,13400);
+   const y=clamp(q.y+a.vz*h,-590,750);
+   if(q.z>=limit(x,q.y))q.x=x;
+   if(q.z>=limit(q.x,y))q.y=y;
+   q.z=clamp(q.z-Math.cos(a.heading)*a.speed*h,limit(q.x,q.y),3100);
+ }
  q.travel=a.heading;a.phase+=dt*a.speed/32;
 }
 export function expedition(C,q,player,dt){

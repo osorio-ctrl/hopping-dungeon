@@ -1,5 +1,5 @@
 import {clamp} from '../world.js';
-import {arrowSpeed,arrowDrag,arrowGravity,arrowRest} from './weapons.js';
+import {arrowSpeed,mountedDrag,arrowDrag,arrowGravity,arrowRest} from './weapons.js';
 
 const {sin,cos,abs,hypot,atan2,exp,min,max}=Math;
 const wrap=x=>atan2(sin(x),cos(x));
@@ -68,15 +68,15 @@ export function followTarget(tool,state,row,dt){
 
 // Predict the intercept from the actual hand, with the same drag, speed and
 // gravity as the projectile. The arrow remains ballistic after release.
-export function intercept(grip,point,velocity,draw){
+export function intercept(grip,point,velocity,draw,air=false){
  if(!velocity)return point;
- const speed=arrowSpeed(draw);
+ const speed=arrowSpeed(draw,air),drag=air?mountedDrag:arrowDrag;
  let time=0,drop=0;
  for(let i=0;i<5;i++){
    const length=hypot(point[0]-grip[0]+velocity[0]*time,point[1]-grip[1]+velocity[1]*time,
      point[2]-grip[2]+velocity[2]*time+drop);
-   time=clamp((Math.expm1(arrowDrag*length)/arrowDrag-arrowRest)/speed,0,1.65);
-   drop=.5*arrowGravity*time*time/(1+arrowDrag*length/3);
+   time=clamp((Math.expm1(drag*length)/drag-arrowRest)/speed,0,1.65);
+   drop=.5*arrowGravity*time*time/(1+drag*length/3);
  }
  return point.map((v,i)=>v+velocity[i]*time);
 }

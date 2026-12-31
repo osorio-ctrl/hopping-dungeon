@@ -47,7 +47,9 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
   field.hurtPlayer=(hit,power,push)=>{
     if(!hit||state.dead||safe>0||state.map||state.free)return;
     safe=.32;scene.foley?.('pain');
-    if(push)knockdown(state.body,push,0,state.bearing??state.travel);
+    // The saddle owns the root. A free fall cannot settle while the
+    // mount is moving the player, so keep the damage and absorb the push.
+    if(push&&!state.scout?.seated&&!state.deck?.escort)knockdown(state.body,push,0,state.bearing??state.travel);
     if(damage(state,hit,power,push)){
       state.dead=true;
       state.body.speed=state.body.roll=state.body.stroke=0;

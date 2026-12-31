@@ -34,11 +34,13 @@ export function sweep(previous,current,hit){
  }
  return false;
 }
-export const arrowSpeed=draw=>28+20*draw;
+// The large mounts use the same flight law with a heavier, faster bolt.
+export const mountedRange=1350,mountedDrag=.00012;
+export const arrowSpeed=(draw,mounted=false)=>mounted?200+320*draw:28+20*draw;
 export const arrowDrag=.0017,arrowGravity=9.81,arrowRest=.05;
-export function shot(origin,axis,draw){
- const v=unit(axis).map(x=>x*arrowSpeed(draw));
- return {p:origin.slice(),v,age:0,axis:unit(axis),stuck:false};
+export function shot(origin,axis,draw,mounted=false){
+ const v=unit(axis).map(x=>x*arrowSpeed(draw,mounted));
+ return {p:origin.slice(),v,age:0,mounted,draw,distance:0,axis:unit(axis),stuck:false};
 }
 export function fly(a,dt,wind,hit){
  a.age+=dt;
@@ -46,10 +48,14 @@ export function fly(a,dt,wind,hit){
  const steps=max(1,Math.ceil(dt*hypot(...a.v)/.14)),h=dt/steps;
  for(let i=0;i<steps;i++){
    const vx=a.v[0],vy=a.v[1],vz=a.v[2];
-   const dx=wind[0]-vx,dy=wind[1]-vy,dz=wind[2]-vz,drag=arrowDrag*hypot(dx,dy,dz);
+   const dx=wind[0]-vx,dy=wind[1]-vy,dz=wind[2]-vz,drag=(a.mounted?mountedDrag:arrowDrag)*hypot(dx,dy,dz);
    const ax=dx*drag,ay=dy*drag,az=-arrowGravity+dz*drag,hh=.5*h*h;
    const p=[a.p[0]+vx*h+ax*hh,a.p[1]+vy*h+ay*hh,a.p[2]+vz*h+az*hh];
    a.v=[vx+ax*h,vy+ay*h,vz+az*h];
+   if(a.mounted){
+     a.distance+=hypot(p[0]-a.p[0],p[1]-a.p[1],p[2]-a.p[2]);
+     if(a.distance>mountedRange){a.expired=true;return}
+   }
    if(hit(p,a.p,a.v)){
      // Keep the rendered tip at the sample that actually hit the voxel.
      a.p=p;a.axis=unit(a.v);a.stuck=true;a.age=0;return;

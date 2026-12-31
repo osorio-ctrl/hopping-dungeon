@@ -1,4 +1,4 @@
-import {add,unit,forward,assistAxis,arrowSpeed,arrowDrag,arrowGravity,arrowRest} from './weapons.js';
+import {add,unit,forward,assistAxis,arrowSpeed,mountedRange,mountedDrag,arrowDrag,arrowGravity,arrowRest} from './weapons.js';
 import {clamp} from '../world.js';
 import {intercept} from './bow-tracking.js';
 
@@ -65,7 +65,7 @@ export function edgePan(canvas,tool,dt){
  if(x||y)return [-x*222*Math.min(.06,dt),y*280*Math.min(.06,dt)];
 }
 
-export function bowTarget(C,scene,frame,pixel,depth,bearing){
+export function bowTarget(C,scene,frame,pixel,depth,bearing,air=false){
  if(!pixel||!frame)return;
  const ray=scene.camera.getPickRay(new C.Cartesian2(pixel.x,pixel.y));
  if(!ray)return;
@@ -75,9 +75,9 @@ export function bowTarget(C,scene,frame,pixel,depth,bearing){
  // Ignore the Errant, the held bow and foreground objects between the
  // camera and the archer. In open space converge 24 m past the archer.
  const near=-eye.x*d.x-eye.y*d.y+(1.7-eye.z)*d.z;
- const surface=Number.isFinite(depth)&&depth>near+1.6&&depth<near+370;
- const t=surface?depth:Math.max(2,near+24);
- const target={point:[eye.x+d.x*t,eye.y+d.y*t,eye.z+d.z*t],surface,bearing};
+ const surface=Number.isFinite(depth)&&depth>near+1.6&&depth<near+(air?mountedRange:370);
+ const t=surface?depth:Math.max(2,near+(air?400:24));
+ const target={point:[eye.x+d.x*t,eye.y+d.y*t,eye.z+d.z*t],surface,bearing,air};
  if(!Number.isFinite(bearing))return target;
  // From behind, converge on the actual picked pixel. As the camera orbits
  // to the face, project screen motion onto a plane in front of the chest.
@@ -109,14 +109,14 @@ export function bowAxis(grip,target,draw,assist){
  if(blend>0&&blend<1)raw=unit(add(raw,add(facing,raw,-1),blend));
  if(assist){
    if(assist.locked){
-     const point=intercept(grip,assist.point,assist.velocity,draw);
-     const axis=constrain(trajectory(grip,{point,surface:true},draw),bearing);
+     const point=intercept(grip,assist.point,assist.velocity,draw,target.air);
+     const axis=constrain(trajectory(grip,{point,surface:true,air:target.air},draw),bearing);
      // Only the locked solution can leave the small cursor-assist cone.
      // Preserve the forward limit while the hips are still turning.
      const yaw=atanYaw(raw)+wrap(atanYaw(axis)-atanYaw(raw))*assist.weight;
      return constrain(forward(yaw,elevation(raw)+(elevation(axis)-elevation(raw))*assist.weight),bearing);
    }
-   const toward=trajectory(grip,{point:assist.point,surface:true},draw);
+   const toward=trajectory(grip,{point:assist.point,surface:true,air:target.air},draw);
    if(!Number.isFinite(bearing)||bowReachable(toward,bearing))raw=assistAxis(raw,toward,assist.weight,.29);
  }
  return constrain(raw,bearing);
@@ -125,11 +125,11 @@ function trajectory(grip,target,draw){
  const v=add(target.point,grip,-1);
  const distance=Math.hypot(...v);
  if(!target.surface||distance<.1)return unit(v);
- const speed=arrowSpeed(draw);
+ const speed=arrowSpeed(draw,target.air),drag=target.air?mountedDrag:arrowDrag;
  let length=distance,drop=0;
  for(let i=0;i<4;i++){
-   const time=(Math.expm1(arrowDrag*length)/arrowDrag-arrowRest)/speed;
-   drop=.5*arrowGravity*time*time/(1+arrowDrag*length/3);
+   const time=(Math.expm1(drag*length)/drag-arrowRest)/speed;
+   drop=.5*arrowGravity*time*time/(1+drag*length/3);
    if(drop>distance*.55)return unit(v);
    length=Math.hypot(v[0],v[1],v[2]+drop);
  }

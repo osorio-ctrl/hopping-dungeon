@@ -62,10 +62,10 @@ export const divePass=`  if(diveDepth>.001){
     float z=texture(depthTexture,uv).r;
     vec4 q=czm_windowToEyeCoordinates(uv*czm_viewport.zw,z);
     float distanceEye=z>=.9999999||z<=0.?1.e6:length(q.xyz/q.w);
-    float metres=min(400.,distanceEye*mix(1.,.00125,aboard?0.:deepView));
+    float metres=min(400.,distanceEye*mix(1.,.00125,aboard?0.:deepView)*mix(1.,mix(.04,.42,interior),combatWater));
     float incidence=dot(ray,waterUp);
     float daylight=.43+.57*smoothstep(-.16,.3,sun);
-    float energy=daylight*(.08+.92*exp(-diveDepth*.014))+.16*deepView;
+    float energy=daylight*(.08+.92*exp(-diveDepth*.014))+.16*deepView+.25*combatWater;
     vec3 fog=blueScatter(diveDepth,incidence,daylight)*(1.-.76*caveAmbient);
     fog=mix(fog,vec3(.026,.21,.30)*(.85+.25*incidence),interior);
     vec3 transmission=exp(-metres*vec3(.029,.020,.015)*mix(1.,.44,interior));

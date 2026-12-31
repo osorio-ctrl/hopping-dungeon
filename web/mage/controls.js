@@ -63,7 +63,7 @@ export function controls(begin,doubleTap,urgent){
  function reset(){
    release();dive=rise=leap=roll=false;previous=-Infinity;
  }
- function display(on,body,flying=false,guard=false,moving=false,walking=false){
+ function display(on,body,flying=false,guard=false,moving=false,walking=false,rabbit=false){
    if(on===panel.hidden){
      panel.hidden=!on;document.body.classList.toggle('playing',on);
      if(!on)reset();
@@ -74,13 +74,13 @@ export function controls(begin,doubleTap,urgent){
    panel.classList.toggle('swimming',!!water);panel.classList.toggle('soaring',flying);
    stick.classList.toggle('guarding',guard);sink.hidden=walking||(!water&&!flying&&!hanging);
    jump.hidden=hanging&&!body.ledge.climbing;
-   const label=hanging&&body.ledge.climbing?'Subir':walking?'Despegar':urgent()?'Esquivar':flying||water?'Subir':'Saltar';
+   const label=rabbit?'Saltar':hanging&&body.ledge.climbing?'Subir':walking?'Despegar':urgent()?'Esquivar':flying||water?'Subir':'Saltar';
    const down=hanging&&!flank?'Soltar':'Bajar';
    if(sink.lastElementChild.textContent!==down)sink.lastElementChild.textContent=down;
    const title=down+(flying?' (Q)':' (C)');
    if(sink.title!==title)sink.title=title;
    if(jump.lastElementChild.textContent!==label)jump.lastElementChild.textContent=label;
-   const upTitle=flying&&!walking?'Subir (E)':label;
+   const upTitle=rabbit?'Saltar (Espacio)':flying&&!walking?'Subir (E)':label;
    if(jump.title!==upTitle)jump.title=upTitle;
    jump.disabled=!water&&!flying&&body.roll>0;
  }

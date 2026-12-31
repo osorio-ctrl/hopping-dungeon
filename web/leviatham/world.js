@@ -380,6 +380,16 @@ export function worldBoss(C,scene,water,env){
        if(z)return {...p,flank,z:flank*(z+.45)};
      }};
    },
+   // Transform the tip into the current skin pose. The anatomical
+   // damage lattice is much coarser than the visible shell.
+   hitFlight(q,r,power){
+     if(!hull||!boss.spine||!boss.visible||boss.dead||
+        Math.abs(boss.pose.z-q.z)>16500||Math.hypot(...offset(boss.pose,q))>16500)return false;
+     C.Cartesian3.fromDegrees(q.lon,q.lat,q.z,C.Ellipsoid.WGS84,target);
+     C.Matrix4.multiplyByPoint(inverse,target,target);
+     const p=localPoint(boss.spine,toWhaleFrame(target,course),streetFrame);
+     return !!p&&boss.hitDeck(p.x,p.y,p.z,r,power);
+   },
    hitDeck(x,y,z,r,power){
      if(!visible||!hull||boss.dead)return false;
      const cell=hull(x,y,z,r,boss.wound?.holes,clock);
@@ -607,7 +617,7 @@ export function worldBoss(C,scene,water,env){
      else C.Cartesian3.clone(scene.camera.positionWC,target);
      C.Matrix4.multiplyByPoint(inverse,target,target);
      observer=toWhaleFrame(target,course);
-     if(player&&!rider&&!player.dead&&!player.free&&!player.scout&&!player.map&&range<20000&&boss.streets.chart){
+     if(player&&!rider&&!player.dead&&!player.free&&(!player.scout||player.scout.seated)&&!player.map&&range<20000&&boss.streets.chart){
        const local=localPoint(spine,observer,streetFrame);
        if(local){
          local.y+=(player.body?.lift||0)-1.4;
@@ -617,7 +627,7 @@ export function worldBoss(C,scene,water,env){
      }
      // Keep collision coordinates untouched while the eyes alternate
      // between the traveller and a neutral gaze during migration.
-     const present=player&&!player.dead&&!player.map&&!player.free&&!player.scout&&
+     const present=player&&!player.dead&&!player.map&&!player.free&&(!player.scout||player.scout.seated)&&
        Math.hypot(target.x,target.y,target.z)<15500;
      attention=present?(attention+dt)%11:0;
      if(!player||present&&(active||attention<4.7||attention>6.1&&attention<7.4))

@@ -339,6 +339,14 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    let eyes;
    if(cloth){
      m[4][13]+=.046;
+     if((focus.scout?.seated||focus.deck?.escort)&&action==='Sit'){
+       const a=focus.deck?.escort??focus.scout.giant;
+       const lean=clamp((a.speed||0)/120,0,1),turn=clamp(a.turn||0,-1,1);
+       const weight=a.rabbit?Math.sin(Math.PI*(a.leap||0)):Math.sin(a.clock*4.4)*.13;
+       twist(m[3],0,.09+lean*.17+weight*.16);
+       twist(m[3],2,-turn*.19);
+       twist(m[4],0,-lean*.12-weight*.08);
+     }
      if(controlled)eyes={x:0,y:0};
      else if(swimDraw)eyes=swimBow(m,focus.tool,twist);
      else{
@@ -407,14 +415,6 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      }else if(!controlled&&body?.linePose)linePose(m,world,twist,leg,body.linePose,restHip,focus.bearing??0);
      else if(!controlled)hold(m,world,focus.tool,swimDraw);
      if(!controlled)transitionStance(focus.tool,dt,swimDraw,touchdown);
-     if(focus.scout?.seated&&action==='Sit'){
-       const a=focus.scout.giant;
-       const lean=clamp((a.speed||0)/120,0,1),turn=clamp(a.turn||0,-1,1);
-       const weight=a.rabbit?Math.sin(Math.PI*(a.leap||0)):Math.sin(a.clock*4.4)*.13;
-       twist(m[3],0,.09+lean*.17+weight*.16);
-       twist(m[3],2,-turn*.19);
-       twist(m[4],0,-lean*.12-weight*.08);
-     }
      else{previousMode='grip';stanceJoints.forEach((i,j)=>solved[j].set(m[i]))}
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
        swimming:action==='Swim',vy:action==='Fall'?-8:0};
