@@ -209,7 +209,7 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  const world=M.multiply(boss.chart,local,new M());
  const foot=M.getTranslation(world,new V()),g=C.Cartographic.fromCartesian(foot);
  state.lon=g.longitude*180/Math.PI;state.lat=g.latitude*180/Math.PI;state.walkZ=g.height;
- deckImmersion(q,state.body,q.seaLevel??0,g.height,dt);
+ if(!q.escort)deckImmersion(q,state.body,q.seaLevel??0,g.height,dt);
  const enu=M.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(foot),new M());
  q.axes=M.multiply(enu,world,new M());
  q.rotate=(x,y,z)=>{const v=M.multiplyByPointAsVector(q.axes,new V(x,y,z),new V());return [v.x,v.y,v.z]};
@@ -217,7 +217,7 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  // Respect the obstacle solver even when the room is narrower than the framing distance.
  const pivot=2.06+state.body.lift;
  const arm=state.follow?range:max(range,2.48*camera.frustum.projectionMatrix[5]);
- if(arm<320&&!q.inside&&!q.flank&&!q.wall&&!q.lake&&boss.streets?.chart){
+ if(arm<320&&!q.escort&&!q.inside&&!q.flank&&!q.wall&&!q.lake&&boss.streets?.chart){
    const safe=meadowPitch(boss.streets.chart,q.x,q.y+pivot,q.z,-h,pitch,arm);
    q.pitchCorrection=max(safe-pitch,(q.pitchCorrection||0)*Math.exp(-dt*7));
    pitch=min(1.55,pitch+q.pitchCorrection*(1-zoomBlend(arm,80,320)));

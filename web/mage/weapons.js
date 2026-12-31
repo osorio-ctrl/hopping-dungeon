@@ -119,6 +119,21 @@ export function weaponMesh(capacity=9800){
      }
    }
  }
+ // Surface quads share the equipment vertex format and shadow pass.
+ function face(p,frame,c,i,cell,col,k){
+   if(used+36>vertices.length)return;
+   const [x,y,z]=frame,u=frame[(i+1)%3],v=frame[(i+2)%3];
+   const r=(col>>16)*k/255,g=((col>>8)&255)*k/255,b=(col&255)*k/255;
+   for(let j=0;j<3;j++){
+     const o=p[j]+x[j]*c[0]+y[j]*c[1]+z[j]*c[2],s=u[j]*cell*.5,t=v[j]*cell*.5;
+     corners[j]=o-s-t;corners[j+3]=o+s-t;corners[j+6]=o+s+t;corners[j+9]=o-s+t;
+   }
+   for(let j=0;j<6;j++){
+     const m=faces[j]*3;
+     vertices[used++]=corners[m];vertices[used++]=corners[m+1];vertices[used++]=corners[m+2];
+     vertices[used++]=r;vertices[used++]=g;vertices[used++]=b;
+   }
+ }
  function sword({hand,axis}){
    const side=unit(cross(axis,up)),n=unit(cross(side,axis));
    const at=(f,w=0)=>add(add(hand,axis,f),side,w);
@@ -188,7 +203,7 @@ export function weaponMesh(capacity=9800){
    }
    if(loaded)arrow(add(draw,axis,1.25),axis,type);
  }
- return {clear(){used=0;revision++},get revision(){return revision},array:()=>vertices.subarray(0,used),sword,bow,arrow,shield,flute,segment};
+ return {clear(){used=0;revision++},get revision(){return revision},array:()=>vertices.subarray(0,used),sword,bow,arrow,shield,flute,segment,face};
 }
 const prepared=new WeakSet();
 export function weaponRenderer(C,scene,capacity=9800,radius=420,casts=true){

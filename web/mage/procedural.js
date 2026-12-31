@@ -2,7 +2,7 @@ import {linePose} from './linePose.js';
 import {swimming} from './aquatic.js';
 import {climbPose,loosePose} from './freefall.js';
 import {attention,tresses} from './attention.js';
-import {stance,hold,balanceArms,swimBow} from './stance.js';
+import {limb,stance,hold,balanceArms,swimBow} from './stance.js';
 import {drape} from './drape.js';
 import {hairDynamics} from './hair.js';
 import {drawStaff,sampleAction,staffPhase} from './handling.js';
@@ -396,8 +396,15 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      align(world(i+1),m[i+2],[sole[4],sole[5],sole[6]],[-sin(q.roll*weight),1,sin(q.pitch*weight)]);
    }
    if(cloth){
-     if(focus.tool)focus.tool.lineMode=body?.linePose?.mode;
-     if(!controlled&&body?.linePose)linePose(m,world,twist,leg,body.linePose,restHip,focus.bearing??0);
+     const touch=body?.caress;
+     if(focus.tool)focus.tool.lineMode=touch?'caress':body?.linePose?.mode;
+     if(!controlled&&touch){
+       const {x,y,z,t}=touch,b=focus.bearing??0;
+       const hand=[(-cos(b)*x+sin(b)*y)/scale,z/scale,(sin(b)*x+cos(b)*y)/scale];
+       twist(m[3],0,.12+.13*Math.max(0,1-hand[1]));
+       hand[1]+=.105*sin(t*6.2);hand[0]+=.062*cos(t*6.2);
+       limb(m,world,23,hand,[.5,-.85,-.18],[0,1,0]);
+     }else if(!controlled&&body?.linePose)linePose(m,world,twist,leg,body.linePose,restHip,focus.bearing??0);
      else if(!controlled)hold(m,world,focus.tool,swimDraw);
      if(!controlled)transitionStance(focus.tool,dt,swimDraw,touchdown);
      else{previousMode='grip';stanceJoints.forEach((i,j)=>solved[j].set(m[i]))}

@@ -33,7 +33,7 @@ export function regions(p){
   return out.sort((a,b)=>distance(p,a)-distance(p,b));
 }
 export const territory=p=>({...p,animals:[],serial:0,attempt:0,food:1,nectar:1});
-function create(c,p,rabbit,sex,r,age){
+export function create(c,p,rabbit,sex,r,age){
   const heading=r*tau;
   return {lon:p.lon,lat:p.lat,id:c.key+'#'+c.serial++,rabbit,sex,age,genes:.86+.28*r,
     variant:Math.floor(r*(rabbit?coats:varieties).length),heading,course:heading,
@@ -189,12 +189,29 @@ function decide(c,a,ctx,s,v){
   if(a.leap)return;
   const gift=a.rabbit&&restable&&ctx.carrots?.food(a);
   if(gift){
-    a.intent='food';
-    if(distance(a,gift)<radius(a)+12){
+    a.intent='carrot';
+    if(distance(a,gift)<size(a)*31+5){
       ctx.carrots.consume(gift);enter(a,'graze');a.hunger=0;a.mealIn=72;
       c.food=Math.min(1,c.food+.17);a.speed=0;
+      a.bonded=a.following=true;a.hearts=4;a.snack=3.5;
+      ctx.adopt?.(a);
     }else{
       enter(a,'walk');plan(a,ctx,v,gift,radius(a));
+    }
+    return;
+  }
+  if(a.snack>0){enter(a,'graze');return}
+  if((a.stroking>0||a.waitNear>0&&!a.bonded)&&!gift){enter(a,'sleep');return}
+  if(a.following&&ctx.player){
+    const target=ctx.player,d=distance(a,target);
+    // Stop before the feet sweep through the player. Hysteresis keeps
+    // a resting pet from standing up at every small camera adjustment.
+    const stop=size(a)*(a.rabbit?30:24)+5;
+    if(d<stop+(a.mode==='sleep'?19:0)){
+      a.intent='rest';enter(a,'sleep');a.speed=0;
+    }else{
+      a.intent='follow';enter(a,walking);
+      plan(a,ctx,v,target,radius(a));
     }
     return;
   }
@@ -314,7 +331,26 @@ export function step(c,a,ctx,dt){
   const s=v.s;
   if(!s)return;
   if(immersionStep(a,s,ctx,k,dt)){v.think=0;v.goal=null;v.search=null;return}
-  if(v.think<=0){decide(c,a,ctx,s,v);v.think=.6}
+  a.hearts=Math.max(0,(a.hearts||0)-dt);
+  a.snack=Math.max(0,(a.snack||0)-dt);
+  a.waitNear=Math.max(0,(a.waitNear||0)-dt);
+  a.stroking=Math.max(0,(a.stroking||0)-dt);
+  const pilot=ctx.pilot;
+  const manual=pilot?.giant===a;
+  if(manual&&!a.rabbit){
+    a.clock+=dt;a.time+=dt;
+    Object.assign(a,{lon:pilot.lon,lat:pilot.lat,z:pilot.altitude,heading:pilot.heading,course:pilot.heading,
+      turn:pilot.turn||0,vz:pilot.vertical||0,speed:pilot.speed,mode:pilot.walking?'walk':'fly'});
+    a.air=smooth((a.z-s.h-13*k)/(22*k));a.phase+=dt*a.speed/(16*k);
+    return;
+  }
+  if(manual){
+    const input=pilot.input||{},d=Math.hypot(input.x||0,input.y||0);
+    a.intent='pilot';enter(a,d>.05||a.leap?'walk':'idle');
+    if(d>.05)a.course=(pilot.groundYaw??a.heading)+Math.atan2(input.x,input.y);
+    if(input.toggle&&!a.leap&&s.dry){a.leap=.001;input.toggle=false}
+    v.think=0;
+  }else if(v.think<=0){decide(c,a,ctx,s,v);v.think=.6}
   a.age+=dt;a.clock+=dt;a.cool-=dt;
   const flying=!a.rabbit&&(a.mode==='fly'||a.mode==='migrate');
   if(a.rabbit||flying||a.air<.05)a.time+=dt;
@@ -323,7 +359,7 @@ export function step(c,a,ctx,dt){
   if(a.pregnant!=null)a.pregnant-=dt;
   a.jumpWait=(a.jumpWait||0)-dt;a.avoid=(a.avoid||0)-dt;
   const travel=['walk','fly','migrate'].includes(a.mode);
-  if(travel)followRoute(a,ctx,v,radius(a));
+  if(travel&&!manual)followRoute(a,ctx,v,radius(a));
   const stock=a.rabbit?'food':'nectar';
   const eating=(a.mode==='graze'||a.mode==='nectar')&&s.dry&&a.air<.05&&c[stock]>.05;
   if(eating)c[stock]=Math.max(0,c[stock]-dt*.004);
@@ -345,7 +381,12 @@ export function step(c,a,ctx,dt){
   if(a.leap){a.leap+=dt/jumpDuration;if(a.leap>=1)a.leap=0}
   const slope=s.east*Math.sin(a.heading)+s.north*Math.cos(a.heading);
   const cruise=a.rabbit?rabbitCruise/(1+.8*Math.abs(slope)):flying?(a.mode==='migrate'?82:59):4.2*k;
-  const speed=travel?cruise*(a.rabbit?1:Math.sqrt(a.genes))*Math.max(0,Math.cos(angle))*smooth(1-a.avoid/4):0;
+  let speed=travel?cruise*(a.rabbit?1:Math.sqrt(a.genes))*Math.max(0,Math.cos(angle))*smooth(1-a.avoid/4):0;
+  if(a.following&&player&&!manual&&!a.leap){
+    const gap=distance(a,player)-k*(a.rabbit?30:24)-5;
+    speed*=.22+.78*smooth(gap/(a.rabbit?26:66));
+    if(gap<.7&&travel){enter(a,'sleep');a.speed=speed=0}
+  }
   a.speed=approach(a.speed,speed*(a.rabbit?1:flying?smooth(a.air):1-smooth(a.air*8)),1.65,dt);
   if(a.rabbit)a.speed=Math.min(rabbitCruise,a.speed);
   const q=forward(a,a.heading,a.speed*dt);
@@ -360,7 +401,8 @@ export function step(c,a,ctx,dt){
       ceiling=Math.max(ceiling,top);
       if(!flying)enter(a,'fly');
     }
-    const cruiseZ=ceiling+255+70*Math.sin(a.clock*.11);
+    const cruiseZ=a.following&&player?Math.max(pad,ceiling+Math.min(255,Math.max(68,distance(a,player)*.43))):
+      ceiling+255+70*Math.sin(a.clock*.11);
     const goal=flying||a.mode==='fly'?cruiseZ:pad;
     const rate=clamp((goal-a.z)*.8,-44,65);
     a.vz=approach(a.vz||0,rate,3,dt);
@@ -372,7 +414,7 @@ export function step(c,a,ctx,dt){
     a.east=approach(a.east??0,clamp(s.east,-.85,.85),4,dt);
     a.north=approach(a.north??0,clamp(s.north,-.85,.85),4,dt);
   }
-  const risk=flying&&a.z<s.ahead+reach*.71&&wasAir>.7;
+  const risk=flying&&a.z<s.ahead+reach*(a.following?.15:.71)&&wasAir>.7;
   if(a.speed<.001)return;
   // A footprint spans hundreds of metres. Cache only terrain probes for
   // this survey; moving obstacles are still checked on every substep.
@@ -381,6 +423,9 @@ export function step(c,a,ctx,dt){
     v.checked=s;v.bearing=a.heading;v.leaping=!!a.leap;
     v.blocked=!pathClear(a,q,reach,s,land);
     v.brake=v.blocked||!pathClear(a,test,reach,s,land);
+  }
+  if(a.bonded&&player&&!manual&&distance(player,q)<k*(a.rabbit?27:19)+4&&distance(player,q)<distance(a,player)){
+    a.speed=0;return;
   }
   const unsafe=(p,gap)=>{
     const other=overlap(a,p,others,gap);

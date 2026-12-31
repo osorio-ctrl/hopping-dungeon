@@ -1,3 +1,4 @@
+import {vertex} from './grip.js';
 import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {deformation} from './render.js';
 import {MothBack,Steering} from './steering.js';
@@ -57,8 +58,9 @@ in vec3 color;
 flat in float fine;
 uniform vec4 lightDir;
 uniform vec2 coverage;
+uniform float piloted;
 void main(){
-  if(hdForeground(mageWindow))discard;
+  if(piloted<.5&&hdForeground(mageWindow))discard;
   float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
   if(mask>=coverage.x*mix(1.,coverage.y,fine))discard;
   float sun=max(0.,dot(normalize(surfaceNormal),lightDir.xyz));
@@ -134,7 +136,7 @@ export function wildView(C,scene,mobile){
   const vectors=n=>Array.from({length:n},()=>new V());
   function start(a){
     const spine=new Steering();spine.yaws.fill(a.heading);spine.rebuild();
-    const u={floorY:-100,wallZ:120,perched:0,habit:new V(),frames:vectors(28),sleep:0,isRabbit:+a.rabbit,
+    const u={piloted:0,floorY:-100,wallZ:120,perched:0,habit:new V(),frames:vectors(28),sleep:0,isRabbit:+a.rabbit,
       clock:0,flight:0,fold:0,pitch:0,breath:0,openPose:0,tween:0,bank:0,scaleMetres:1,
       grade:new C.Cartesian2(),detailOrigin:new V(),detailHeights:vectors(17),
       bearing:new C.Cartesian2(),footprint:new V(),heights:vectors(27),coverage:new C.Cartesian2()};
@@ -155,9 +157,10 @@ export function wildView(C,scene,mobile){
     const jobs=[];
     const camera=scene.camera;
     const frustum=camera.frustum.computeCullingVolume(camera.positionWC,camera.directionWC,camera.upWC);
-    for(const {a,s,d,fade} of list){
+    for(const {a,s,d,fade,base,piloted} of list){
       keep.add(a.id);
       const v=live.get(a.id)||start(a),{u,spine,back}=v;
+      u.piloted=+!!piloted;
       const dt=clamp(a.clock-v.last,0,.25);v.last=a.clock;
       spine.step(dt,a.heading);
       spine.links[2]+=a.glance||0;
@@ -177,7 +180,8 @@ export function wildView(C,scene,mobile){
       u.tween=Math.min(1,u.tween+dt/v.interval);
       if(a.clock>=v.next&&!v.pending&&!v.ready)jobs.push({a,v,d,priority:a.clock-v.next+(v.dynamic?0:1)});
       if(!v.dynamic)continue;
-      C.Transforms.eastNorthUpToFixedFrame(p,undefined,v.matrix);
+      if(base)C.Matrix4.clone(base,v.matrix);
+      else C.Transforms.eastNorthUpToFixedFrame(p,undefined,v.matrix);
       C.Cartesian2.fromElements(Math.sin(spine.yaw),Math.cos(spine.yaw),u.bearing);
       const offset=delta(s,a);
       V.fromElements(offset.dx,offset.dy,s.r,u.footprint);
@@ -200,7 +204,28 @@ export function wildView(C,scene,mobile){
         const frames=v.frames=back.step(dt,a.clock,{spine,air:a.air,pitch:u.pitch,lean:u.bank},a.mode==='walk'&&a.air<.05,u.sleep);
         for(let i=0;i<28;i++)V.fromArray(frames,3*i,u.frames[i]);
       }
-      v.opacity=Math.min(1,v.opacity+dt*.58);
+      if(base&&v.shell){
+        // Follow the same animated crown voxel through pitch, yaw and wingbeats.
+        const data=v.shell.data;
+        if(v.seat==null){
+          let best=-Infinity;
+          for(let j=0;j<data.length;j+=16){
+            if(data[j+15]!==7)continue;
+            const score=data[j+1]-Math.abs(data[j])*1.2-Math.abs(data[j+2]-12)*.8;
+            if(score>best){best=score;v.seat=j}
+          }
+        }
+        const rig={...u,frames:v.frames,habit:[0,0,0]};
+        let top=-Infinity,x=0,z=0;
+        for(let i=0;i<8;i++){
+          const [px,py,pz]=vertex(data,v.seat??0,i,rig);
+          x+=px/8;z+=pz/8;top=Math.max(top,py);
+        }
+        const c=Math.cos(u.bank),b=Math.sin(u.bank),r=c*x-b*top,h=b*x+c*top;
+        const dx=r*u.bearing.y+z*u.bearing.x,dy=z*u.bearing.y-r*u.bearing.x;
+        C.Matrix4.multiplyByTranslation(base,new V(-dx*k,-dy*k,-h*k-.015),v.matrix);
+      }
+      v.opacity=base?1:Math.min(1,v.opacity+dt*.58);
       C.Cartesian2.fromElements(v.opacity*fade,clamp((4200-d)/1700,0,1),u.coverage);
       active.push(v);
     }

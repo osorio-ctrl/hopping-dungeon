@@ -235,7 +235,7 @@ function warn(player,left,wind,at,move){
  player.danger={left,wind,bearing:atan2(x,y),move};
 }
 function hit(e,player,at,power,env){
- if(!player||player.dead||player.deck||e.nextHit>e.time||evade(player))return;
+ if(!player||player.dead||player.deck&&!player.deck.escort||e.nextHit>e.time||evade(player))return;
  const [x,y]=offset(player,at),h=atan2(x,y);
  if(guarded(player,h)){player.parryForce=Math.min(1.7,.65+power*2);player.parry=.21;return true}
  e.nextHit=e.time+.53;
@@ -448,7 +448,7 @@ export function advance(e,player,dt,env={}){
  for(const b of e.entities.slice()){
    b.age+=dt;
    if(b.age<0){keep.push(b);continue}
-   const h=min(dt,b.age),live=!b.preview&&player&&!player.dead&&!player.deck?player:null;
+   const h=min(dt,b.age),live=!b.preview&&player&&!player.dead&&(!player.deck||player.deck.escort)?player:null;
    const goal=live?actor(live):b.target;
    const near=q=>live?hypot(...local(q,goal)):Infinity;
    if(b.kind==='rock'){

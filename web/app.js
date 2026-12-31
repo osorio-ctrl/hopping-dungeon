@@ -1,3 +1,6 @@
+import {visit,flyBeside} from './moth/expedition.js';
+import {setTown,townEnabled} from './leviatham/townSwitch.js';
+import {distance as animalDistance} from './fauna/ecology.js';
 import {repairTransparency,openWorld,WorldContextError} from './graphics.js';
 import {restoreMenu} from './combat/restore.js';
 import {contactPaths,movePebbles} from './flora/motion.js';
@@ -27,6 +30,7 @@ import {species,worldScale} from './fauna/species.js';
 import {shift} from './fauna/ecology.js';
 import {residents,localObserver} from './leviatham/valleyFauna.js';
 import {wildlife} from './fauna/system.js';
+import {supportFrame} from './moth/contact.js';
 import {giantPrey} from './moth/wild.js';
 import {wingWind} from './fauna/wing-wind.js';
 import {characterShadow} from './mage/shadows.js';
@@ -299,7 +303,8 @@ async function boot(){
     if(room)return room;
     const pos={lon,lat},pond=terrainState.simulation.water.at(pos);
     const stone=scree?.top(lon,lat,base)??base;
-    const height=flora.top(lon,lat,stone);
+    const logs=flora.top(lon,lat,stone);
+    const height=scene.carrots?.top(pos,logs)??logs;
     const giant=giants.contact.surface(state,pos,height);
     if(giant?.grippable)return giant;
     if(check&&flora.blocked({lon,lat,z:height+state.body.lift},state))return {height:Infinity};
@@ -359,6 +364,7 @@ async function boot(){
   function unboard(){
     if(!state.deck)return;
     const old=state.deck.home;
+    if(state.deck.restoreTown)setTown(false);
     delete state.deck;Object.assign(state,old);
     state.body=locomotion();rig={};walking=null;goal=Math.log(state.range);
     $('boardCity').textContent='Caminar sobre Leviatham';
@@ -368,7 +374,7 @@ async function boot(){
     unboard();
     endScout();watching=null;flight.toggle(false);
     dome.ui.reset();
-    stopControls();diveStart=false;state.body=locomotion();state.travel=0;state.walkZ=undefined;rig={};followRig={};
+    stopControls();diveStart=false;state.body=locomotion();delete state.supportFrame;state.travel=0;state.walkZ=undefined;rig={};followRig={};
     delete state.map;state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   const bossZoomLimit=Math.log(MAX/18000);
@@ -463,7 +469,7 @@ async function boot(){
     view.range=distance+(view.range-Math.min(20,distance))*(1-k);
     return view;
   }
-  function boardCity(action,touch){
+  function boardCity(action,touch,zone){
     if(state.deck){unboard();if(menu.open)menu.toggle();return}
     if(boss.dead)return;
     const offset=action?nextPassage(Date.now(),action):watching?.offset||0;
@@ -472,6 +478,12 @@ async function boot(){
     state.deck={...passenger(offset),x:4256,z:886,home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
     const q=state.deck;
     if(touch)Object.assign(q,touch,{placed:true});
+    else if(zone){
+      q.visit=zone;
+      if(zone==='london'){q.london=true;q.restoreTown=!townEnabled;setTown(true)}
+      if(zone==='skin'){q.x=7310;q.flank=1}
+      if(zone==='shore')q.travel=Math.PI;
+    }
     else if(query.get('zona')==='londres'){q.london=true;q.travel=Math.PI/2}
     else if(query.get('zona')==='lago')Object.assign(q,{x:7310,z:-339});
     else if(query.get('zona')==='piel')Object.assign(q,{x:7310,z:0,flank:1});
@@ -481,6 +493,45 @@ async function boot(){
     if(menu.open)menu.toggle();
   }
   $('boardCity').onclick=()=>boardCity();
+  for(const button of document.querySelectorAll('[data-visit]'))button.onclick=()=>{
+    const zone=button.dataset.visit;
+    unboard();endScout();boss.cancelPreview();boss.provoked=false;
+    equipment.line.reset();delete state.supportFrame;
+    $('action').value='';setSpin(false);
+    if(zone==='root'||zone==='moth'){
+      const field=scene.carrots;
+      let root=[...field.roots.values()].filter(a=>!a.eaten&&!a.out)
+        .sort((a,b)=>animalDistance(a,state)-animalDistance(b,state))[0];
+      if(!root){
+        field.survey({lon:6.911,lat:45.926},3);
+        root=[...field.roots.values()].find(a=>!a.eaten&&!a.out);
+      }
+      if(!root){equipment.pipe.toast('Busca tierra firme para esta prueba');return}
+      let q=shift(root,0,-21),angle=0;
+      if(zone==='root'){
+        let best=Infinity;
+        for(let i=0;i<24;i++){
+          const t=i*Math.PI/12,at=d=>shift(root,-d*Math.sin(t),-d*Math.cos(t));
+          const slope=[6,12,18,25,32,43,56].map(d=>{const p=at(d);return ground(p.lon,p.lat)-root.soil});
+          const cost=slope.reduce((s,h)=>s+Math.abs(h-.5),0)+Math.max(0,...slope.slice(0,3))*3;
+          if(cost<best){q=at(16);angle=t-.23;best=cost}
+        }
+      }
+      go(q.lon,q.lat);state.heading=state.travel=angle;state.range=13;state.tilt=zone==='root'?-3:11;zoom(Math.log(13));
+      if(zone==='root'){belt.select(2);equipment.selector.select(5)}
+      else {belt.select(4);equipment.pipe.select(2)}
+      giants.demo(root,zone==='root');
+      if(menu.open)menu.toggle();
+      equipment.pipe.toast(zone==='root'?'Dispara a la zanahoria y camina hacia atrás':'Toca la polilla para interactuar');
+      return;
+    }
+    boardCity(null,null,zone);
+    if(zone==='escort'){
+      state.range=66;zoom(Math.log(66));state.tilt=22;
+      belt.select(2);equipment.selector.select(0);
+      equipment.pipe.toast('W/S · Avanzar y retroceder   A/D · Girar   E/Q · Altura');
+    }
+  };
   let passHUD;
   function trackBoss(action){
     boss.cancelPreview();
@@ -700,9 +751,11 @@ async function boot(){
     if(menu.open)return;
     if(e.key==='Home'&&!help.open){e.preventDefault();$('near').click();return}
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.metaKey)return;
-    if(inGame()&&['r','x','b','v','c'].includes(e.key.toLowerCase())&&
-       (equipment.line.mode||equipment.line.crossing)&&!e.repeat&&equipment.line.command(e.key.toLowerCase())){
-      e.preventDefault();walking=null;return;
+    if(inGame()&&(equipment.line.crossing&&['q','e'].includes(e.key.toLowerCase())||
+       equipment.line.mode==='near'&&e.key.toLowerCase()==='b')){
+      e.preventDefault();keys.delete(e.key.toLowerCase());
+      if(!e.repeat)equipment.line.command(e.key.toLowerCase());
+      walking=null;return;
     }
     if(e.key==='Control'&&inGame()){
       e.preventDefault();
@@ -744,14 +797,14 @@ async function boot(){
   window.addEventListener('blur',pauseInput);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseInput()});
   function move(dt){
-    rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowdown','arrowup')*dt*140);
+    if(!state.deck?.escort&&!equipment.line.crossing)rotate((axis('q','e')+axis('arrowleft','arrowright'))*dt*220,axis('arrowdown','arrowup')*dt*140);
     const input=pad.read(),x=axis('d','a')+input.x,y=axis('w','s')+input.y;
     if(!state.map&&state.range<=playRange){
       if(state.dead)return false;
       let strength=Math.hypot(x,y),direction=movementBearing(state,x,y),remaining;
       input.rise||=keys.has(' ');
       input.dive||=keys.has('c');
-      if(equipment.line.move(dt,y,input.jump)){walking=null;return true}
+      if(equipment.line.move(dt,y,input.jump,x)){walking=null;return true}
       // Space is vertical in water, including on a flooded street. Only
       // an intentional directional evasion can start a horizontal stroke.
       if(state.body.swimming){
@@ -771,6 +824,11 @@ async function boot(){
       if(strength||input.jump||input.dodge)$('action').value='';
       if(state.deck){
         if(!boss.streets)return false;
+        if(state.deck.escort){
+          flyBeside(state.deck,boss.streets.chart,{x,y,rise:input.rise||keys.has('e'),dive:input.dive||keys.has('q'),boost:keys.has('shift')},dt);
+          state.travel=state.deck.travel;state.steering=state.travel;
+          return false;
+        }
         const moved=strideOnDeck(boss.streets,state.deck,state.body,{...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),direction,strength,remaining,
           run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace},dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
@@ -871,6 +929,7 @@ async function boot(){
         land:keys.has('c'),boost:keys.has('shift')
       });
     }
+    if(playing&&!state.deck&&!state.scout&&!boss.frozen&&!menu.open&&!help.open)scene.carrots?.step(state,dt);
     const moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);
     if(state.boardFromLine){
       const entry=state.boardFromLine;delete state.boardFromLine;
@@ -887,11 +946,13 @@ async function boot(){
       }
       if(!state.deck.placed){
         const q=state.deck,chart=boss.streets.chart;
+        const visited=chart&&visit(q,chart,state.body);
         if(q.london&&chart?.town){
           const {x,y,z}=chart.town.spawn;
           q.x=x;q.z=z;q.y=y;
         }
-        if(q.flank){
+        if(visited)q.placed=true;
+        else if(q.flank){
           q.y=530;q.z=q.flank*(chart.side(q.x,q.y,q.flank)+.45);
         }else{
           let h=boss.streets.sample(q.x,q.z,q.london?q.y:chart?.groundAt(q.x,q.z).height);
@@ -993,9 +1054,12 @@ async function boot(){
         const lookPitch=Math.min(divePitch,state.follow?.lookPitch??divePitch);
         // A terrain tile can replace a provisional height by hundreds of metres.
         if(Math.abs(target-rig.pivot)>7)rig={map:state.map};
+        const ride=state.supportFrame;
+        if(ride){if(Number.isFinite(rig.pivot))rig.pivot+=ride.carry;ride.carry=0}
         const shot=orbitCamera(rig,dt,target,zoomRange,divePitch,eyeProbe,!!inside,depth,lookPitch);
-        camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,shot.pivot),
-          new C.HeadingPitchRange(heading,-shot.angle,shot.range));
+        const centre=C.Cartesian3.fromDegrees(lon,lat,shot.pivot),orbit=new C.HeadingPitchRange(heading,-shot.angle,shot.range);
+        if(ride)camera.lookAtTransform(supportFrame(C,centre,ride),orbit);
+        else camera.lookAt(centre,orbit);
         if(shot.look)camera.lookUp(shot.look);
         viewPitch=shot.angle-shot.look;
       }else camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,target),
@@ -1121,6 +1185,7 @@ async function boot(){
       const close=range<130&&!state.map;
       const paths=pathsFor(observer,state,close&&hasModel?character.debug:null,close?fauna.visible:[],
         close?scree.loose:[],close?flora.logs:[],dt,close?equipment.pet.contactPoints:[],close?equipment.arrows:[]);
+      if(close&&scene.carrots)paths.push(...scene.carrots.paths);
       grass.info.contacts=paths.length;
       grass.info.impulses=movePebbles(paths,observer,scree.loose);
       grass.react(paths,dt);

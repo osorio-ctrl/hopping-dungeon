@@ -4,7 +4,7 @@ const equipment=[
  ['sword','Espada','<path d="M11 18L24 5l4-1-1 5-13 13M7 15l10 10M11 21l-6 6M4 25l3 3"/>'],
  ['bow','Arco','<path d="M5 5q21 0 22 22L7 25zM4 28L26 6m-7 0h7v7"/>'],
  ['shield','Escudo · equipar o quitar','<path d="M16 3L27 7v8q0 9-11 14Q5 24 5 15V7zM16 4v23M6 12h20"/>'],
- ['flute','Flauta transversal · llamar al Giyerno','<path d="M4 25 24 5l3 3L7 28zM6 23l3 3m11-17 3 3m2-8 3 3M11 21l-3-3m7-1-3-3m7-1-3-3"/>']
+ ['flute','Flauta · Llamar a compañeros','<path d="M4 25 24 5l3 3L7 28zM6 23l3 3m11-17 3 3m2-8 3 3M11 21l-3-3m7-1-3-3m7-1-3-3"/>']
 ];
 const companion=[
  ['giyerno','Controlar a Giyerno','<path d="M11 15Q4 1 9 2Q13 2 16 13Q19 2 23 2Q28 1 21 15C32 30 0 32 11 15Z"/><path d="M12 20v1m8-1v1m-5 3h2"/>'],

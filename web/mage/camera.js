@@ -5,6 +5,7 @@ import {clamp} from '../world.js';
 export function follow(s,key,goal,dt,w){
   const v=key+'Velocity';
   if(!Number.isFinite(s[key])){s[v]=0;return s[key]=goal}
+  if(!Number.isFinite(s[v]))s[v]=0;
   const x=s[key]-goal,b=s[v]+w*x,decay=Math.exp(-w*dt);
   s[v]=(s[v]-w*b*dt)*decay;
   return s[key]=goal+(x+b*dt)*decay;

@@ -316,6 +316,7 @@ export function worldBoss(C,scene,water,env){
  }
 
  function injure(h,power){
+   if(power>0&&!previewing)boss.provoked=true;
    if(damage(boss,h,power,[0,0,24])){
      boss.dead=true;boss.pose.stage='Corazón arrancado';visible=false;ink.hide();boss.crest=0;
    }
@@ -406,7 +407,8 @@ export function worldBoss(C,scene,water,env){
      const p=boss.pose;
      boss.pass?.approach(p,dt,!!cmd);
      cooldown=Math.max(0,cooldown-dt);
-     const live=player&&!watch&&!player.deck&&!player.dead&&Number.isFinite(player.walkZ);
+     const live=player&&!watch&&!player.dead&&Number.isFinite(player.walkZ)&&boss.provoked;
+     if(!live&&!previewing&&(!player||player.dead||watch))boss.provoked=false;
      if(previewing?!watch:!live&&(active||arena.entities.length))reset(!previewing&&!watch);
      // A spectator time skip is a different sample of the global journey.
      if(arena.run&&(elapsed<0||elapsed>2000))reset();
@@ -416,7 +418,7 @@ export function worldBoss(C,scene,water,env){
        active=start(pending,p,null,true,arena);pending=null;
        const bed=env.surface(active.target);
        active.target.z=bed.wet?Math.max(bed.z-bed.depth+2,Math.min(bed.z,p.z)):bed.z+2;
-     }else if(cmd&&!active&&!cooldown&&live&&Math.hypot(...offset(position,player),position.z-player.walkZ)<13500){
+     }else if(cmd&&!active&&!cooldown&&live&&(player.deck||Math.hypot(...offset(position,player),position.z-player.walkZ)<18000)){
        const id=arsenal[sequence++%arsenal.length][0];
        active=start(id,position,{lon:player.lon,lat:player.lat,z:player.walkZ},false,arena);
      }

@@ -1,3 +1,4 @@
+import {suspension} from './suspension.js';
 import {add,unit} from './weapons.js';
 import {clamp} from '../world.js';
 const {hypot,sin,cos,PI,max,min}=Math;
@@ -9,7 +10,8 @@ export function cable(length){
  const count=max(2,Math.ceil(length/pixel));
  const nodes=new Float32Array((count+1)*3),wave=new Float32Array(count+1),velocity=wave.slice();
  let time=0,shock=0,prev,radial=0,rate=0,side=[1,0],span=length;
- function update(a,b,dt,load=-1,wind=0){
+ let support;
+ function update(a,b,dt,load=-1,wind=0,actor){
    dt=clamp(dt,.0001,.08);time+=dt;
    const d=add(b,a,-1),h=hypot(d[0],d[1]);
    span=hypot(...d);
@@ -21,18 +23,21 @@ export function cable(length){
    rate+=(speed-rate)*(1-Math.exp(-dt*8));prev=d;
    shock=max(shock*Math.exp(-dt*2.5),Math.min(1,Math.abs(jerk)*.19));
    const sag=min(h*.085,.045*h+Math.sqrt(max(0,length*length-span*span))*.36,7.5);
+   if(load>=0)support??=suspension(count,length);
+   const drop=support?.update(dt,span,load,actor);
+   const turn=(actor?.spin||0)*.38;
    const steps=Math.ceil(dt*90),step=dt/steps;
    const breeze=clamp(wind*.035,-.42,.42);
    for(let k=0;k<steps;k++){
      for(let i=1;i<count;i++){
        const lap=wave[i+1]+wave[i-1]-2*wave[i],t=i/count;
        velocity[i]+=step*(3400*lap-6*velocity[i]-23*wave[i]+
-         (breeze*10+sin(time*3-t*7)*.68-jerk*2.2)*4*t*(1-t));
+         (turn+breeze*10+sin(time*3-t*7)*.68-jerk*2.2)*4*t*(1-t));
      }
      for(let i=1;i<count;i++)wave[i]+=velocity[i]*step;
    }
    for(let i=0;i<=count;i++){
-     const t=i/count,j=i*3,weight=load<0?0:min(t*(1-load),load*(1-t))*min(4,span*.28);
+     const t=i/count,j=i*3,weight=drop?.[i]||0;
      nodes[j]=a[0]+d[0]*t+side[0]*wave[i];
      nodes[j+1]=a[1]+d[1]*t+side[1]*wave[i];
      nodes[j+2]=a[2]+d[2]*t-4*t*(1-t)*sag-weight;

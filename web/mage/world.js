@@ -1,3 +1,4 @@
+import {supportFrame} from '../moth/contact.js';
 import {chest} from './wading.js';
 import {swimBearing} from './aquatic.js';
 import {bowPose,bowTarget,bowAxis,cursorPixel} from './bow-aim.js';
@@ -156,6 +157,7 @@ export function mage(C,scene,query,widget,inLake){
         for(let i=0;i<3;i++)frame[12+i]+=frame[8+i]*lift;
       }
     }
+    else if(state.supportFrame)C.Matrix4.clone(supportFrame(C,origin,state.supportFrame),frame);
     else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;

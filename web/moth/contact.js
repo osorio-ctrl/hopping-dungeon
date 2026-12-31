@@ -1,3 +1,12 @@
+// Express local up in the moving tangent plane, as on the whale's deck.
+export function supportFrame(C,origin,tilt){
+  const R=C.Matrix3,M=C.Matrix4,V=C.Cartesian3;
+  const z=V.normalize(new V(-tilt.east,-tilt.north,1),new V());
+  const x=V.normalize(V.cross(V.UNIT_Y,z,new V()),new V());
+  const y=V.cross(z,x,new V()),r=new R();
+  [x,y,z].forEach((u,i)=>R.setColumn(r,i,u,r));
+  return M.multiplyByMatrix3(C.Transforms.eastNorthUpToFixedFrame(origin),r,new M());
+}
 import {surveyHeight} from './range.js';
 import {vertex} from './grip.js';
 import {point,offset} from '../magic/coordinates.js';
@@ -50,7 +59,9 @@ export function contactPatch(v,a,player,survey){
     }
   }
   scan(v.pose,v.prev,0);scan(v.shell,null,1e7);
-  return {patch,lon:a.lon,lat:a.lat,id:a.id,S,C};
+  return {patch,lon:a.lon,lat:a.lat,id:a.id,S,C,bonded:a.bonded,
+    east:(a.east||0)+u.bank*C-Math.sin(u.pitch||0)*S,
+    north:(a.north||0)-u.bank*S-Math.sin(u.pitch||0)*C};
 }
 
 function local(p,q){
@@ -67,6 +78,24 @@ function side(b,x,y){
 }
 export function giantContact(terrain){
   let patch,standing;
+  function closest(s,id){
+    if(patch?.id!==id)return;
+    const [x,y]=local(patch,s),foot=s.walkZ+s.body.lift;
+    let nearest;
+    for(const b of patch.patch.values()){
+      const u=clamp(x,b.left,b.right)-x,v=clamp(y,b.back,b.front)-y;
+      const z=clamp(foot+1.72,b.lo,b.hi)-foot,d=hypot(u,v,z-1.72);
+      if(!nearest||d<nearest.d)nearest={x:u*patch.C+v*patch.S,y:v*patch.C-u*patch.S,z,d};
+    }
+    return nearest;
+  }
+  function bind(s,p,dt,carry){
+    const h=s.supportFrame??={east:0,north:0,carry:0};
+    const k=1-Math.exp(-dt*7);
+    h.id=p.id;h.carry+=carry;
+    h.east+=(clamp(p.east||0,-.68,.68)-h.east)*k;
+    h.north+=(clamp(p.north||0,-.68,.68)-h.north)*k;
+  }
   function surface(s,q,floor){
     if(!patch||!Number.isFinite(s.walkZ)||s.dead)return;
     const body=s.body,g=body.ledge;
@@ -132,6 +161,7 @@ export function giantContact(terrain){
   }
   function update(s,next,dt){
     const prev=patch,b=s.body;
+    if(s.supportFrame&&(!next||s.supportFrame.id!==next.id||b.lift||b.ragdoll||standing==null&&!b.ledge?.giant))delete s.supportFrame;
     patch=next;
     if(!patch||(prev&&prev.id!==patch.id)||s.dead){
       standing=null;
@@ -144,17 +174,23 @@ export function giantContact(terrain){
     standing=null;
     if(g&&!n){release(s,g.z);return}
     if(n&&o&&(g||!b.lift&&!b.vy&&!b.ragdoll)){
+      const yaw=Math.atan2(patch.S*prev.C-patch.C*prev.S,patch.C*prev.C+patch.S*prev.S);
+      if(Number.isFinite(s.heading))s.heading+=yaw;
+      if(!g&&Number.isFinite(s.travel))s.travel+=yaw;
       const [u,v]=local(prev,s);
       x=u+(n.left+n.right-o.left-o.right)*.5;
       y=v+(n.back+n.front-o.back-o.front)*.5;
       if(g){
         if(g.axis)y=n[g.key]+.42*g.sign;else x=n[g.key]+.42*g.sign;
-        g.z+=(n.hi+n.lo-o.hi-o.lo)*.5;
+        const dz=(n.hi+n.lo-o.hi-o.lo)*.5;
+        g.z+=dz;bind(s,patch,dt,dz);
         g.dir=Math.atan2(patch.S,patch.C)+(g.axis?0:Math.PI/2)+(g.sign>0?Math.PI:0);
         s.travel=b.direction=g.dir;s.walkZ=g.z;
         Object.assign(s,world(patch,x,y));return;
       }
-      if(abs(n.hi-z)<6&&overlap(n,x,y,.23)){z=s.walkZ=n.hi;Object.assign(s,world(patch,x,y))}
+      if(abs(z-o.hi)<1.1&&overlap(n,x,y,.23)){
+        bind(s,patch,dt,n.hi-o.hi);z=s.walkZ=n.hi;Object.assign(s,world(patch,x,y));
+      }
       else [x,y]=local(patch,s);
     }
     if(g||b.ledge||b.swimming)return;
@@ -201,7 +237,7 @@ export function giantContact(terrain){
     const length=max(.001,d),power=min(24,max(closing,length/max(.001,dt)));
     Object.assign(s,q);
     if(h<z-.8){s.walkZ=h;b.lift=z-h}
-    if(power>11.5)knockdown(b,[dx/length*power,dy/length*power,2],0,s.travel);
+    if(!patch.bonded&&power>11.5)knockdown(b,[dx/length*power,dy/length*power,2],0,s.travel);
   }
-  return {update,surface,control,get count(){return patch?.patch.size??0}};
+  return {update,surface,control,closest,get count(){return patch?.patch.size??0}};
 }

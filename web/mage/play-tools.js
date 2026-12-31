@@ -1,3 +1,4 @@
+import {whistle} from './whistle.js';
 import {carrots} from './carrots.js';
 import {quiver} from './quiver.js';
 import {arrowFX} from './arrow-fx.js';
@@ -50,13 +51,15 @@ export function weaponTerrain(q,r,weapon,scene,field,ground,lakeAt){
 }
 export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakeAt,rotate){
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
- const fx=arrowFX(C,scene),roots=scene.carrots=carrots(ground,lakeAt,field,fx);
+ const fx=arrowFX(C,scene),roots=scene.carrots=carrots(ground,lakeAt,field,fx,flora);
  const line=tether(C,scene,state,boss,ground,roots,fx);
- const selector=quiver(tool,line.command),garden=weaponRenderer(C,scene,72000,300,false);
+ const selector=quiver(tool,line.command),garden=weaponRenderer(C,scene,240000,300);
+ const cargo=weaponRenderer(C,scene,96000,300);
  const context={state,field,fauna,boss,scene,ground,lakeAt,flora,scree,fx};
  const assist=weaponAssist(C,scene,state,tool);
  const pet=giyerno(C,scene,state,tool,ground,airObstacles(flora,scree,boss,fauna),lakeAt);
- let hitBox,gardenAt,gardenRevision;
+ const pipe=whistle(C,scene,state,tool,pet);
+ let hitBox,gardenAt,gardenRevision,cargoRevision;
  const {mesh,setFrame}=weaponRenderer(C,scene),M=C.Matrix4,V=C.Cartesian3;
  const sight=document.createElement('div');
  sight.className='hd-sight';sight.hidden=true;document.body.append(sight);
@@ -106,6 +109,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    tool.cursorDepth=cursorDepth(C,scene,cursorPixel(canvas,tool.cursor));
  });
  function down(e){
+   if(active&&e.button===2&&line.command('reel')){e.preventDefault();return true}
    if(active&&e.button===0&&line.held){e.preventDefault();return line.command('pin')}
    if(line.crossing&&e.button===0)return true;
    if(active&&tool.id==='bow'&&tool.down&&e.pointerType==='touch'&&e.pointerId!==tool.pointer){
@@ -113,12 +117,13 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      canvas.setPointerCapture(e.pointerId);e.preventDefault();return true;
    }
    if(e.button===2){tool.orbiting=true;assist.manual()}
+   if(active&&pipe.clicked(e))return true;
    if(pet.clicked(e))return true;
    if(state.scout)return false;
    if(e.button===0&&active&&(!allowed()||e.pointerType==='touch')&&hitBox&&Math.abs(e.clientX-hitBox.x)<hitBox.r&&e.clientY>hitBox.top&&e.clientY<hitBox.bottom){
      belt.reveal();return true;
    }
-   if(active&&tool.id==='flute'&&e.button===0&&!tool.block){pet.call();return true}
+   if(active&&tool.id==='flute'&&e.button===0&&!tool.block){pipe.call();return true}
    if(active&&belt.guard(e)){canvas.setPointerCapture(e.pointerId);e.preventDefault();return true}
    if(tool.block)return true;
    if(!allowed()||e.button!==0)return false;
@@ -172,9 +177,10 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  function cancel(){panTouch=null;assist.reset();tool.orbiting=false;draw=0;belt.cancel();blade=prior=null}
  function begin(dt,playing){
+   pipe.tick(dt);
    active=!!playing&&!state.dead&&!state.body.ragdoll&&!state.body.ledge&&state.body.action!=='Sit';
    if(state.deck!==lastDeck){arrows.length=0;cancel();line.reset();fx.clear();origin=null;lastDeck=state.deck}
-   if(!active){selector.show(false);if(state.dead||state.free||state.scout||state.map)line.reset();cancel();tool.aim=tool.aimTime=tool.guardMix=tool.guardMixTime=0;sight.hidden=true;belt.show(false);state.tool=null;return}
+   if(!active){selector.show(false);pipe.show();if(state.dead||state.free||state.scout||state.map)line.reset();cancel();tool.aim=tool.aimTime=tool.guardMix=tool.guardMixTime=0;sight.hidden=true;belt.show(false);state.tool=null;return}
    if(tool.id!=='none'&&(!hasArm(state,'R')||!hasArm(state,'L')))belt.select(0);
    if(!hasArm(state,'L'))tool.block=false;
    if(serial!==tool.serial){panTouch=null;serial=tool.serial;blade=prior=null;delay=0}
@@ -258,6 +264,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    }
    const q=geographic(p);
    const weapon=sword?'sword':'arrow';
+   if(roots.damage(q,near?.blast?3.4:sword?.84:.46,origin))return impact(sword?'chop':'arrowWood');
    const plant=(flora.logs.length||near?.plants?.length!==0)&&flora.strike(q,r,weapon,near?.plants,velocity,origin);
    if(plant?.leaf){
      if(!near?.rustled){
@@ -284,7 +291,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function finish(dt,visible){
    posed.clear();mesh.clear();hitBox=null;sight.hidden=flash.hidden=true;
    if(state.scout||pet.phase==='released'||(!active&&pet.phase!=='away'&&(state.free||state.dead)))pet.draw(dt);
-   if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){garden.mesh.clear();gardenAt=null;assist.reset();selector.show(false);belt.show(false);blade=prior=null;return}
+   if(!active||state.body.ragdoll||state.body.ledge||!visible||!character.debug?.joints){garden.mesh.clear();cargo.mesh.clear();gardenAt=null;assist.reset();selector.show(false);pipe.show();belt.show(false);blade=prior=null;return}
    const {deck,body}=state;
    const z=deck?deck.y+body.lift+.025:character.debug.height;
    const previous=origin;
@@ -295,12 +302,17 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    const wind=deck?[0,0,0]:[state.air?.u||0,state.air?.v||0,state.air?.w||0];
    fx.draw(dt,frame,shift,wind);
    if(deck){
-     garden.mesh.clear();gardenAt=null;
+     garden.mesh.clear();cargo.mesh.clear();gardenAt=null;
    }else{
      roots.survey(origin,dt);
      // Keep stationary roots in their own ENU frame across camera motion.
-     if(!gardenAt||roots.revision!==gardenRevision||hypot(...relative(gardenAt,origin))>23){
-       garden.mesh.clear();garden.setFrame(frame);roots.draw(garden.mesh,origin);
+     const rebase=!gardenAt||hypot(...relative(gardenAt,origin))>23;
+     if(rebase||cargoRevision!==roots.moving){
+       cargo.mesh.clear();cargo.setFrame(frame);roots.draw(cargo.mesh,origin,true);
+       cargoRevision=roots.moving;
+     }
+     if(rebase||roots.revision!==gardenRevision){
+       garden.mesh.clear();garden.setFrame(frame);roots.draw(garden.mesh,origin,false);
        gardenAt=origin;gardenRevision=roots.revision;
      }
    }
@@ -309,12 +321,13 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    belt.show(true,pt?.x,pt?pt.y-40:58);
    const feet=C.SceneTransforms.worldToWindowCoordinates(scene,M.multiplyByPoint(frame,new V(0,0,0),new V()));
    if(pt&&feet)hitBox={x:(pt.x+feet.x)*.5,r:max(19,Math.abs(feet.y-pt.y)*.225),top:min(pt.y,feet.y),bottom:max(pt.y,feet.y)};
-   selector.show(true,pt?.x??innerWidth/2,pt&&feet?(pt.y+feet.y)*.5:innerHeight/2,line.mode);
+   pipe.show(pt?.x??innerWidth/2,pt&&feet?(pt.y+feet.y)*.5:innerHeight/2);
+   selector.show(true,pt?.x??innerWidth/2,pt&&feet?(pt.y+feet.y)*.5:innerHeight/2,line.mode,line.posture);
    const hands=character.debug.joints;
    if(pet.phase!=='released')pet.draw(dt,frame,hands);
    const heading=state.bearing??state.heading;
    if(tool.shield&&hasArm(state,'L'))mesh.shield(hands,heading,tool.guardMix,tool.guardAngle,-1,tool.id==='bow'||tool.id==='flute'&&!tool.perch);
-   if(tool.id==='flute')mesh.flute(hands,tool.perch||tool.block,heading);
+   if(tool.id==='flute'&&!body.caress)mesh.flute(hands,tool.perch||tool.block,heading);
    if(line.held||line.crossing){blade=prior=null}
    else if(tool.id==='sword'){
      const next=heldSword(hands,heading,tool.guardMix,tool);
@@ -394,5 +407,5 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(!active||state.scout)return;
    assist.focus(!tool.focused);
  }
- return {pet,line,selector,begin,finish,belt,down,move,release,cancel,arrows,toggleFocus,cycle:assist.cycle};
+ return {pet,pipe,line,selector,begin,finish,belt,down,move,release,cancel,arrows,toggleFocus,cycle:assist.cycle};
 }

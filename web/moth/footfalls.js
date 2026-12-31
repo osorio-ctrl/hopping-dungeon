@@ -30,6 +30,7 @@ export function tremors(field,scene,impact){
       if(!dt||!prior||Math.abs(a.lat-player.lat)*111195>2400||(!a.leap&&a.phase===prior.phase))continue;
       for(const {q,jump,r,angle} of pawEvents(a,prior)){
         const d=Math.hypot(...offset(player,q));
+        if(a.bonded&&d<r+85)continue;
         if(d<1900)impact?.(q,r,jump,d);
         const range=Math.hypot(d,Number.isFinite(player.walkZ-a.z)?player.walkZ-a.z:0);
         const gain=Math.max(0,1-range/(r*(jump?18:12)));

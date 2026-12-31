@@ -10,6 +10,11 @@ export function poseState(a){
   const idle=habits(mode,t);
   const habit=idleUniforms(idle);
   if(a.mode==='nectar')habit[0]=-.35*(1+.12*Math.sin(4*t))*(1-a.air);
+  if(!a.rabbit&&a.stroking>0){
+    const weight=Math.min(1,a.stroking,(3-a.stroking)*3);
+    habit[0]+=weight*(.22+.14*Math.sin(3*a.clock));
+    habit[1]+=weight*.16*Math.sin(a.clock*2.4);
+  }
   const breath=.24*Math.sin(a.clock*2.6)-idle.sleep*3.85-a.air*1.72*Math.sin(a.clock*4.4-.65);
   return {mode,t,idle,habit,breath};
 }
@@ -18,6 +23,12 @@ export function animate(a,rig){
   if(a.rabbit){
     const motion=behavior(5,mode?t:a.clock,{phase:a.phase,action:mode,
       leap:a.leap,speed:mode?0:a.speed,spine:{links:a.links}});
+    motion.collar=!!a.bonded;
+    if(a.stroking>0){
+      const p=Math.min(1,a.stroking);
+      motion.head[1]-=p*(1.45+.55*Math.sin(a.clock*3.2));
+      motion.head[0]+=p*Math.sin(a.clock*2)*.8;
+    }
     return makeRabbit(a.variant,a.clock,motion).model;
   }
   const body=[0,13,16*a.phase],cast=(p,v,max)=>{

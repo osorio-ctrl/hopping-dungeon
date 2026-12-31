@@ -1,5 +1,6 @@
 import {offset,point} from '../magic/coordinates.js';
 import {add,unit,weaponRenderer} from './weapons.js';
+import {follow} from './camera.js';
 import {cable,electric} from './line.js';
 import {clamp} from '../world.js';
 import {strike} from '../fauna/physics.js';
@@ -16,7 +17,7 @@ export function stun(actor,seconds=4){
 }
 export function tether(C,scene,state,boss,ground,carrots,fx){
  const view=weaponRenderer(C,scene,24000,900,false);
- let link,mode,time=0,charge,bridge,keys={},motion,climb=0;
+ let link,mode,time=0,charge,bridge,jumpQueued=false,motion,climb=0;
  const feet=()=>state.deck?{x:state.deck.x,y:-state.deck.z,z:state.deck.y+state.body.lift}:
    {lon:state.lon,lat:state.lat,z:state.walkZ+state.body.lift};
  const floorAt=p=>p.x==null?ground(p.lon,p.lat):boss.streets?.chart?.groundAt(p.x,-p.y)?.height;
@@ -34,7 +35,7 @@ export function tether(C,scene,state,boss,ground,carrots,fx){
    motion=null;mode=null;link=null;
    if(drop)bridge=null;
    else if(bridge)mode='bridge';
-   keys={};climb=0;
+   jumpQueued=false;climb=0;
  }
  function reset(){detach();charge=null;view.mesh.clear()}
  function attach(target,type){
@@ -42,11 +43,11 @@ export function tether(C,scene,state,boss,ground,carrots,fx){
    if(!p)return;
    detach();
    const length=hypot(...relative(q,p));
-   link={target,type,length,line:cable(length),reel:false,tension:0};
+   link={target,type,last:q,length,line:cable(length),reel:false,tension:0};
    mode=type==='taser'?'taser':'held';
  }
  function command(k){
-   if(k==='x'){detach(!motion);return true}
+   if(k==='jump'&&(link||motion)){jumpQueued=true;return true}
    if(k==='pin'&&link){
      if(link.type==='taser'){
        const {target}=link;
@@ -66,7 +67,7 @@ export function tether(C,scene,state,boss,ground,carrots,fx){
      bridge.line.update([0,0,0],relative(start,end),.016);
      return true;
    }
-   if(k==='r'&&link&&link.type==='rope'){
+   if(k==='reel'&&link&&link.type==='rope'){
      link.reel=!link.reel;mode=link.reel?'reel':'held';
      if(!link.reel&&state.body.cableZ!=null&&!link.target.whale){
        const keep=link;detach();link=keep;mode='held';
@@ -75,11 +76,12 @@ export function tether(C,scene,state,boss,ground,carrots,fx){
    }
    if(k==='b'&&bridge&&!motion&&mode==='near'){
      const d=relative(bridge.start,feet());
-     motion={t:hypot(...d)<3?0:1,sign:hypot(...d)<3?1:-1,phase:0,speed:0};
+     motion={t:hypot(...d)<3?0:1,sign:hypot(...d)<3?1:-1,phase:0,speed:0,yaw:0,spin:0,pose:'balance',choice:0,drop:0,lean:0,tilt:0};
      mode='cross';return true;
    }
-   if(motion&&(k==='c'||k==='v')){
-     keys[k]=!keys[k];keys[k==='v'?'c':'v']=false;return true;
+   if(motion&&(k==='q'||k==='e')){
+     motion.choice=(motion.choice+(k==='e'?1:2))%3;
+     climb=0;return true;
    }
    return false;
  }
@@ -90,10 +92,20 @@ export function tether(C,scene,state,boss,ground,carrots,fx){
    else Object.assign(state,{lon:p.lon,lat:p.lat,walkZ:p.z});
    Object.assign(b,{cableZ:p.z,lift:0,vy:0,action:'Idle',swimming:false,immersionBlend:0,stepOffset:0});
  }
- function move(dt,y,jump){
+ function move(dt,y,jump,x=0){
    time+=dt;
    const b=state.body;
    if(!link&&!bridge)return false;
+   if((jump||jumpQueued)&&(link||motion)){
+     const vy=motion?.vertical||0;
+     detach(!motion);
+     if(!b.swimming){
+       b.vy=8+clamp(vy,-1.5,1.5);b.lift+=.04;
+       b.releaseTime=.26;b.buffer=b.grace=0;b.autoJump=false;b.action='Fall';
+       return true;
+     }
+     return false;
+   }
    const q=feet(),target=(link||bridge).target,end=target.point();
    if(!end||target.actor?.dead||target.carrot?.eaten||b.ragdoll||b.ledge||!Number.isFinite(q.z+end.z)){
      detach();return false;
@@ -116,31 +128,41 @@ export function tether(C,scene,state,boss,ground,carrots,fx){
    if(bridge){
      const {line,start,length}=bridge,far=relative(start,end);
      if(hypot(...far)>length*1.4+8){detach();return false}
-     line.update([0,0,0],far,dt,motion?.t,state.air?.u);
+     if(motion){
+       const a=motion;
+       follow(a,'speed',clamp(y,-1,1)*3.35,dt,12);
+       follow(a,'spin',clamp(x,-1,1)*2.25,dt,13);
+       a.yaw+=dt*a.spin;
+       a.t=clamp(a.t+a.sign*dt*a.speed/max(.5,line.span),0,1);
+       a.phase+=dt*a.speed*4.5;
+     }
+     line.update([0,0,0],far,dt,motion?.t,state.air?.u,motion);
      if(!motion){
        mode=min(distance,hypot(...relative(start,q)))<3?'near':'bridge';
        return false;
      }
-     if(jump){detach(false);b.vy=6;b.lift+=.1;return true}
      const a=motion;
-     a.speed=mix(a.speed,clamp(y,-1,1)*3.35,1-exp(-dt*10));
-     a.t=clamp(a.t+a.sign*dt*a.speed/max(.5,line.span),0,1);
-     a.phase+=dt*a.speed*4.5;
      const g=line.gait(a.t,a.speed);
      if(g.shake>.57)climb=.92;
      climb=max(0,climb-dt);
-     const pose=keys.v?'hang':keys.c||climb?'crawl':'balance';
+     const pose=a.choice===2?'hang':a.choice===1||climb?'crawl':'balance';
      const next=absolute(start,line.sample(a.t));
      const floor=floorAt(next);
      const room=Number.isFinite(floor)?max(0,next.z-floor):10;
      const hang=pose==='hang'&&room>3.2;
      const drop=hang?3.13:0;
-     a.drop=mix(a.drop||0,drop,1-exp(-dt*14));
+     follow(a,'drop',drop,dt,11);
+     a.vertical=a.z==null?0:(next.z-a.z)/max(dt,.001);a.z=next.z;
      next.z-=a.drop;
      if(Number.isFinite(floor))next.z=max(next.z,floor);
      place(next);
-     state.steering=atan2(g.dir[0]*a.sign,g.dir[1]*a.sign);
-     b.linePose={...g,phase:a.phase,tilt:g.tilt*a.sign,mode:hang?'hang':pose==='hang'?'crawl':pose,drop:a.drop};
+     const axis=atan2(g.dir[0]*a.sign,g.dir[1]*a.sign);
+     state.travel=state.steering=axis+a.yaw;
+     if(state.deck)state.deck.travel=state.travel;
+     a.pose=hang?'hang':pose==='hang'?'crawl':pose;
+     follow(a,'lean',g.lean-.065*a.spin,dt,10);
+     follow(a,'tilt',g.tilt*a.sign,dt,10);
+     b.linePose={...g,axis,spin:a.spin,phase:a.phase,tilt:a.tilt,lean:a.lean,mode:a.pose,drop:a.drop};
      if((a.t===1&&a.speed*a.sign>.2||a.t===0&&a.speed*a.sign<-.2)&&room<1.5)detach(false);
      return true;
    }
@@ -169,8 +191,9 @@ export function tether(C,scene,state,boss,ground,carrots,fx){
      return true;
    }
    const tension=link.tension;
+   const last=link.last;link.last=q;
    if(link.type==='rope'&&tension>.015){
-     if(target.carrot)carrots.pull(target.carrot,q,tension,dt);
+     if(target.carrot)carrots.pull(target.carrot,q,tension,dt,last);
      else if(target.actor&&!target.whale&&!target.giant){
        const a=target.actor;
        if(species[a.kind]?.size<5){
@@ -240,5 +263,5 @@ export function tether(C,scene,state,boss,ground,carrots,fx){
      if(Math.floor(time*12)!==charge.frame){charge.frame=Math.floor(time*12);fx.zap(p)}
    }
  }
- return {command,reset,attach,move,draw,get mode(){return mode},get held(){return !!link},get crossing(){return !!motion},get bridge(){return bridge}};
+ return {command,reset,attach,move,draw,get mode(){return mode},get held(){return !!link},get crossing(){return !!motion},get posture(){return motion?.pose},get bridge(){return bridge}};
 }

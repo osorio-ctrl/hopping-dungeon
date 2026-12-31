@@ -1,3 +1,4 @@
+import {size,bodyBase} from '../moth/range.js';
 import {scoutCruise} from '../moth/locomotion.js';
 import {weaponRenderer,add,forward,perchPoint} from './weapons.js';
 import {turboTrail,flightStrokes} from './turbo-trail.js';
@@ -354,7 +355,27 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    if(mode==='coming')scene.foley?.('flute');
    if(mode==='perched')scene.foley?.('pet');
    phase=mode;age=0;state.companion=mode==='away'?null:{perched:mode==='perched'}};
+ const back=document.createElement('button');
+ back.textContent='F · Volver al Errante';back.hidden=true;
+ back.style.cssText='position:fixed;bottom:12%;left:50%;transform:translateX(-50%);z-index:14;color:white;background:#10202ecc;border:1px solid #fff4;border-radius:10px;padding:9px 15px';
+ back.onclick=leave;document.body.append(back);
+ function pilot(giant){
+   if(giant.dead||state.deck)return;
+   if(phase!=='away')leave();
+   phase='away';release=null;state.companion=null;
+   giant.stroking=0;
+   const {lon,lat,z,heading}=giant;
+   const walking=giant.rabbit||giant.air<.08;
+   state.scout={giant,lon,lat,altitude:z,floor:z-13*size(giant),heading,walking,
+     groundYaw:heading,orbitYaw:heading,pitch:0,bank:0,beat:0,turn:0,cloud:0,speed:0,range:450,zoom:1};
+   back.hidden=false;
+ }
  function leave(){
+   if(state.scout?.giant){
+     const a=state.scout.giant;
+     a.speed=0;a.vz=0;a.course=a.heading;
+     delete state.scout;back.hidden=true;return;
+   }
    if(state.scout)release={...state.scout};
    else if(anchor&&!state.dead&&!state.map&&!state.free){
      const p=C.Cartographic.fromCartesian(anchor);
@@ -404,6 +425,20 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
  function step(dt,input){
    if(!state.scout)return;
    const a=state.scout;
+   if(a.giant){
+     const b=a.giant,k=size(b);
+     if(b.dead){leave();return}
+     if(b.rabbit){
+       Object.assign(a,{input,lon:b.lon,lat:b.lat,heading:b.heading,altitude:bodyBase(b),floor:b.z,
+         speed:b.speed,moving:b.speed>.01});
+       a.zoom+=((a.zoomGoal??1)-a.zoom)*(1-exp(-dt*9));
+     }else if(dt&&!(b.stiffUntil>performance.now())){
+       flightStep(a,dt,input,(lon,lat)=>max(0,ground(lon,lat)||0)+13*k,undefined,undefined);
+     }
+     a.range=(b.rabbit?91:190)*k*a.zoom;
+     scoutView(a,dt);
+     return;
+   }
    flightStep(a,dt,input,ground,blocked,water);
    scoutView(a,dt);
  }
@@ -411,6 +446,15 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    const a=state.scout;
    if(!a)return;
    const heading=a.viewHeading??a.heading;
+   if(a.giant){
+     const b=a.giant,k=size(b),height=b.rabbit?b.z+20*k+(bodyBase(b)-b.z)*.68:a.altitude;
+     const z=follow(a,'giantHeight',height,a.viewDt||0,5);
+     const dist=max((b.rabbit?45:88)*k,a.range);
+     const q=destination(a.lon,a.lat,heading+PI,dist),base=ground(...q);
+     const ceiling=Math.asin(clamp((z-(Number.isFinite(base)?base:0)-5)/dist,-1,1));
+     cam.lookAt(V.fromDegrees(a.lon,a.lat,z),new C.HeadingPitchRange(heading,min(ceiling,(a.viewPitch??0)-.18),dist));
+     return;
+   }
    const p=V.fromDegrees(a.lon,a.lat,a.viewHeight??a.altitude);
    const dist=(5.3+(cinema.checked?1.65*a.cloud:0)-.95*(a.viewFold||0))*(a.zoom??1);
    const back=destination(a.lon,a.lat,heading+PI,dist);
@@ -480,5 +524,5 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    screen={x:pt.x,y:pt.y,r:max(29,h*span*(a?1.15:.58))};
    if(a)belt.show(true,pt.x,pt.y-screen.r*.91-38);
  }
- return {belt,zoom,draw,contactPoints,clicked,call,camera,leave,steer,step,get phase(){return phase},get screen(){return screen}};
+ return {pilot,belt,zoom,draw,contactPoints,clicked,call,camera,leave,steer,step,get phase(){return phase},get screen(){return screen}};
 }

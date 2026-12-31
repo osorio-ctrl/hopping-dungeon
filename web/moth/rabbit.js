@@ -77,6 +77,17 @@ export function makeRabbit(k,t,m,inspect=false){
  finish(3);
  oval(chest,[13,13,12],(v,w)=>v<.07||w>.65?C[3]:C[2]);
  fur(chest,[13,13,12],I,450,(v,w)=>v<.1||w>.55?C[3]:C[2],1.52);
+ // The wild animator streams fixed-size pose buffers. Stow the same
+ // small set of voxels inside the chest until the animal bonds.
+ if(m.collar!==undefined){
+   const p=m.collar?1:.035;
+   for(let i=0;i<32;i++){
+     const q=i*PI/16;
+     g.box(plus(chest,[13.25*p*cos(q),13.4*p*sin(q),p*4]),3.25*p,3.25*p,3.1*p,
+       i%4?0x178884:0x4cd3af,8);
+   }
+   for(const s of [-1,1])g.box(plus(chest,[s*14*p,-1.5*p,4.5*p]),2.6*p,4.6*p,4.6*p,0xf1b547,8);
+ }
  finish(1);
  const tail=[0,14+bob+1.4*sin(t*4)-4*push,-23];
  oval(tail,[5,5,5],C[3]);fur(tail,[5,5,5],I,150,C[3],1.8);

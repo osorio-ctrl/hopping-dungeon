@@ -44,8 +44,8 @@ export function grappleTarget(q,deck,near,wounds,boss,scene,carrots,kind,ground,
    return {actor,size:actor.contact?.height||species[actor.kind]?.size||1,point:()=>socket(actor,cell)};
  }
  if(!deck){
-   const root=carrots.hit(q);
-   if(root)return kind==='rope'?{carrot:root,point:()=>root}:false;
+   const root=carrots.anchor(q);
+   if(root)return kind==='rope'?root:false;
    for(const a of scene.giantPrey?.animals??[]){
      if(a.dead||abs(q.lat-a.lat)>.006)continue;
      const k=size(a),[x,y]=offset(a,q),h=(q.z-bodyBase(a))/k;
@@ -101,6 +101,7 @@ export function specialHit(type,p,origin,ctx){
      else field.impact(q,flame,1,state.heading,false,false,.55);
    }
    if(blast){
+     scene.carrots?.damage(q,3.35,origin);
      for(const a of flora.candidates(q,4).slice(0,50)){
        const d=offset(q,a);
        if(hypot(...d)>4)continue;

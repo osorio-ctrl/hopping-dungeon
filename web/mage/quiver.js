@@ -22,6 +22,7 @@ export function quiver(tool,command){
  .hd-quiver span{margin-left:45px;font-size:11px;letter-spacing:.15px}
  .hd-lines{left:50%;bottom:12%;transform:translateX(-50%);justify-content:center;gap:5px;width:max-content;max-width:94vw;flex-wrap:wrap}
  .hd-lines button{padding:6px 9px;border-radius:8px;background:#101927b8;box-shadow:inset 0 0 0 1px #fff3}
+ .hd-lines span{padding:6px;background:#101927ac;border-radius:6px}
  .hd-lines button:hover,.hd-lines button:focus-visible{background:#485164}
  `;
  document.head.append(css);
@@ -53,20 +54,27 @@ export function quiver(tool,command){
    e.stopPropagation();e.preventDefault();
    if(e.timeStamp-last>88){select(index+Math.sign(e.deltaY||e.deltaX));last=e.timeStamp}
  },{passive:false});
- function show(visible,x,y,next){
+ function show(visible,x,y,next,posture){
    box.hidden=!visible||tool.id!=='bow';
    if(!box.hidden){
      box.style.left=Math.max(0,Math.min(innerWidth-108,x+Math.min(133,innerWidth*.18)))+'px';
      box.style.top=Math.max(88,Math.min(innerHeight-88,y))+'px';
    }
-   if(mode===next)return;
-   mode=next;help.replaceChildren();help.hidden=!mode;
-   if(!mode)return;
-   const keys=mode==='taser'?['Clic · Descarga','X · Soltar']:mode==='cross'?['C · Arrastrarse','V · Colgarse','X · Soltar']:mode==='near'?['B · Cruzar','X · Retirar']:mode==='bridge'?['X · Retirar']:
-     mode==='reel'?['R · Frenar','X · Soltar']:['Clic · Anclar','R · Recoger','X · Soltar'];
-   for(const key of keys){
-     const b=document.createElement('button');b.textContent=key;
-     b.onclick=()=>command(key.startsWith('Clic')?'pin':key[0].toLowerCase());help.append(b);
+   const screen=next==='cross'?posture||'balance':next;
+   if(mode===screen)return;
+   mode=screen;help.replaceChildren();help.hidden=!mode||mode==='bridge';
+   if(help.hidden)return;
+   const jump=['jump','Espacio · Saltar'];
+   const pose={balance:'Equilibrio',crawl:'A ras de cuerda',hang:'Colgado'}[mode];
+   const actions=pose?[['q','Q  ‹'],[null,pose],['e','›  E'],[null,'A/D · Girar'],jump]:
+     mode==='taser'?[['pin','Clic · Descarga'],jump]:
+     mode==='near'?[['b','B · Cruzar']]:
+     mode==='reel'?[['reel','Clic derecho · Frenar'],jump]:
+     [['pin','Clic · Anclar'],['reel','Clic derecho · Recoger'],jump];
+   for(const [key,text] of actions){
+     const b=document.createElement(key?'button':'span');b.textContent=text;
+     if(key)b.onclick=()=>command(key);
+     help.append(b);
    }
  }
  return {show,select};

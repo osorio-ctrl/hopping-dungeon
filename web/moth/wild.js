@@ -1,3 +1,5 @@
+import {expedition} from './expedition.js';
+import {companions} from './companions.js';
 import {habitatAt,restoreHerd} from './habitat.js';
 import {giantContact,contactPatch} from './contact.js';
 import {mothWind} from './downwash.js';
@@ -20,7 +22,9 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
   });
   const store=archive({}),view=wildView(C,scene,mobile),cache=new WeakMap();
   let cells=[],last,token=0,elapsed=0,saved=0,observer,all=[],cursor=0;
-  const save=()=>store.save(cells);
+  const pets=companions(window.localStorage);
+  const save=()=>{pets.save();return store.save(cells)};
+  let demoTarget;
   window.addEventListener('pagehide',save);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
   async function load(center){
@@ -68,7 +72,12 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     if(!last||distance(last,p)>1800)load({lon:p.lon,lat:p.lat});
     elapsed+=dt;
     if(elapsed-saved>15){save();saved=elapsed}
-    all=cells.flatMap(c=>c.animals);
+    if(demoTarget&&cells.length){
+      const a=pets.demo(cells,land,demoTarget,demoTarget.rabbit);
+      if(a||--demoTarget.tries<=0)demoTarget=null;
+    }
+    const travel=pets.sync(cells);
+    all=cells.flatMap(c=>c.animals).concat(travel.animals);
     const pending=cells.filter(c=>c.attempt<132&&c.animals.length<7&&distance(c,p)<13700);
     if(pending.length&&dt){
       const c=pending[cursor++%pending.length];
@@ -76,8 +85,9 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
       if(a)all.push(a);
     }
     const walking=!player.map&&!player.deck&&!player.free&&!player.scout&&!player.dead&&Number.isFinite(player.walkZ);
-    const ctx={cache,land,depth:scene.waterDepth,carrots:walking?scene.carrots:null,budget:mobile?3:6,food,others:all,utc,blocked,sun,player:walking?player:null,ground};
-    const nearby=cells.filter(c=>distance(c,p)<18000);
+    const ctx={cache,land,adopt:pets.adopt,pilot:player.scout,depth:scene.waterDepth,carrots:walking?scene.carrots:null,budget:mobile?3:6,food,others:all,utc,blocked,sun,player:walking?player:null,ground};
+    const nearby=cells.filter(c=>distance(c,p)<18000||c.animals.some(a=>a.bonded));
+    if(travel.animals.length)nearby.push(travel);
     const steps=Math.ceil(dt/.04);
     for(let i=0;i<steps;i++)advance(nearby,ctx,dt/steps);
     const list=[];
@@ -89,8 +99,9 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
       const d=Math.hypot(distance(camera,a),eye.height-a.z);
       const range=mobile?9000:13500;
       const fade=clamp((range-d)/3100,0,1)*clamp((20500-(p.range??0))/4500,0,1);
-      if(fade>0)list.push({a,s,d,fade});
+      if(fade>0)list.push({a,s,d,fade,piloted:player.scout?.giant===a});
     }
+    if(player.deck?.escort&&player.deck.frame)list.push(expedition(C,player.deck,player,dt));
     list.sort((a,b)=>a.d-b.d);
     view.tick(list,beam);
     wind.tick(list,p,dt,view);
@@ -105,5 +116,9 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     }
     contact.update(player,next,dt);
   }
-  return {tick,contact,shock,wind,dust,get animals(){return all},get cells(){return cells}};
+  return {tick,contact,shock,wind,dust,pets,view,
+    request(rabbit,p,free){const a=pets.request(rabbit,p,all,free);
+      for(const b of pets.known.values())if(b.rabbit===rabbit)cache.delete(b);
+      return a},
+    demo(p,rabbit=true){demoTarget={...p,rabbit,tries:45}},get animals(){return all},get cells(){return cells}};
 }

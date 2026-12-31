@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {companions} from '../web/moth/companions.js';
+import {create,territory,advance} from '../web/moth/range.js';
+import {distance,shift} from '../web/fauna/ecology.js';
+import {carrots} from '../web/mage/carrots.js';
+import {visit,flyBeside} from '../web/moth/expedition.js';
+import {giantContact} from '../web/moth/contact.js';
+const origin={lon:6.911,lat:45.926,walkZ:120};
+const flat=()=>({wet:false,top:120,h:120});
+function family(){
+ const cell=territory({...origin,key:'test'}),pets=companions(),garden=carrots(()=>120,()=>false);
+ const ctx={cache:new WeakMap(),land:flat,food:()=>true,utc:0,player:origin,others:cell.animals,adopt:pets.adopt,carrots:garden};
+ function add(rabbit,y){
+   const a=create(cell,shift(origin,0,y),rabbit,0,.5,2400);
+   a.z=rabbit?120:550;a.heading=a.course=Math.PI;cell.animals.push(a);return a;
+ }
+ const run=n=>{for(let i=0;i<n;i++)advance([cell],ctx,1/30)};
+ return {pets,cell,ctx,add,run,garden};
+}
+test('only the rabbit taking the extracted root bonds, approaches, rests and can roam again',()=>{
+ const {pets,cell,add,run,garden}=family(),a=add(true,420),b=add(true,1050);
+ const root={...origin,key:'food',out:0};garden.roots.set('food',root);
+ assert.equal(garden.food(a),undefined);
+ root.out=1;run(5);
+ assert.equal(a.intent,'carrot');assert.equal(b.intent,'carrot');
+ run(950);
+ assert.ok(root.eaten&&a.bonded&&a.following&&!b.bonded);
+ assert.equal(pets.known.size,1);
+ assert.ok(distance(origin,a)>120&&distance(origin,a)<180);
+ assert.equal(a.mode,'sleep');
+ pets.request(true,origin,cell.animals,true);
+ assert.equal(a.following,false);assert.equal(a.bonded,true);
+});
+test('calling never spawns or teleports and a travelling moth survives region switches without duplication',()=>{
+ const {cell,add,pets,run}=family();
+ assert.equal(pets.request(true,origin,[]),undefined);
+ assert.equal(pets.request(false,origin,[]),undefined);
+ const a=add(false,1300),start=distance(a,origin);
+ assert.equal(pets.request(false,origin,cell.animals),a);
+ assert.equal(distance(a,origin),start);
+ run(150);
+ assert.ok(distance(a,origin)<start-20);
+ assert.equal(pets.sync([]).animals[0],a);
+ assert.equal(pets.sync([cell]).animals.length,0);
+ assert.equal(cell.animals[0],a);
+});
+test('dev diver and escort use local moving coordinates',()=>{
+ const chart={groundAt:()=>({level:948}),interior:()=>({height:-700,ceiling:700}),side:()=>940};
+ const q={visit:'inside'},b={};visit(q,chart,b);
+ assert.ok(q.inside&&q.dive>32&&q.y<700&&b.holdDepth);
+ const d={visit:'escort'};visit(d,chart,b);
+ for(let i=0;i<180;i++)flyBeside(d,chart,{x:0,y:1,rise:true,dive:false,boost:true},1/60);
+ assert.equal(d.z,1007);assert.ok(d.y>530&&Number.isFinite(d.x));
+});
+test('local support carries the rider through a large hop and turns the camera',()=>{
+ const contact=giantContact(()=>0),s={...origin,body:{lift:0,vy:0},heading:0,travel:0};
+ const patch=(hi,yaw)=>({...origin,S:Math.sin(yaw),C:Math.cos(yaw),id:'animal',bonded:true,
+   patch:new Map([[0,{id:0,left:-3,right:3,back:-3,front:3,lo:10,hi}]])});
+ contact.update(s,patch(120,0),.02);
+ contact.update(s,patch(129,.1),.02);
+ assert.equal(s.walkZ,129);assert.ok(Math.abs(s.heading-.1)<1e-5);
+ assert.ok(contact.closest(s,'animal').d<2);
+ contact.update(s,undefined,.02);assert.equal(s.supportFrame,undefined);
+});
