@@ -119,11 +119,11 @@ export function carrotBlocks(a,visit){
  const b=basis(a);
  for(const [id,c] of cells)if(present(a,id))visit(localPoint(a,[c.x*cell,c.y*cell,c.z*cell],c.stalk,b),cell,cell,cell,c.col,c.stalk);
 }
-let buried,whole;
-function skin(a,cutoff){
+let whole;
+function skin(a){
  const list=[];
  for(const [id,{x,y,z,col,stalk}] of cells){
-   if(z<cutoff||a.cuts?.has(id))continue;
+   if(a.cuts?.has(id))continue;
    for(let i=0;i<3;i++)for(const side of [-1,1]){
      const other=id+steps[i]*side;
      if(present(a,other)&&cells.get(other).stalk===stalk)continue;
@@ -136,7 +136,8 @@ function skin(a,cutoff){
 export function render(a,p,mesh,part='all'){
  const rigid=basis(a);
  const bases=a.leaves?.map(l=>l.base.map((v,i)=>v+p[i]));
- const faces=a.cuts?(a.faces??=skin(a,-50)):a.out?(whole??=skin(a,-50)):(buried??=skin(a,-16));
+ // Occlusion belongs to the terrain. A cave can expose any depth.
+ const faces=a.cuts?(a.faces??=skin(a)):(whole??=skin(a));
  for(const {c,i,side,col,stalk} of faces){
    if(part==='root'&&stalk>=0||part==='leaves'&&stalk<0)continue;
    const frame=a.leaves?.[stalk]?.frame||rigid;

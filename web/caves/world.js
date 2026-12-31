@@ -1,7 +1,8 @@
+import {outerTread} from './rim.js';
 import {footprint} from './portal.js';
-import {nearby,network,fracture,profiles,stops} from './network.js';
+import {sitesNear,network,fracture,profiles,stops,profileFor} from './network.js';
 import {shell,vertex,fragment} from './mesh.js';
-import {point} from '../magic/coordinates.js';
+import {offset,point} from '../magic/coordinates.js';
 
 export function destination(kind){
   if(!Object.hasOwn(stops,kind))return;
@@ -30,7 +31,8 @@ export function roomAt(net,x,y,z,r=0){
     function side(d){
       const b=net.neighbour(c,d);
       if(!b){
-        if(c.open&&Number.isFinite(c.rim?.[d]))floor=Math.max(floor,c.rim[d]);
+        const rim=outerTread(c,d,x,y,net.step);
+        if(c.open&&Number.isFinite(rim))floor=Math.max(floor,rim);
         return;
       }
       if(!b.open&&z>=b.ceiling)floor=Math.max(floor,b.ground);
@@ -45,16 +47,32 @@ export function roomAt(net,x,y,z,r=0){
 export function caveWorld(C,scene,u,ground,depth){
   const {context}=scene,M=C.Matrix4,V=C.Cartesian3,D=C.Cartesian4;
   const inverse=new M(),eye=new V(),probe=new V();
-  let net,basin,frame,cmd,shader,dark=0,rejected,last=-Infinity,clock=0,sun=1,destroyed=false,stats;
+  const rejected=new Map();
+  let refit,nextFit=0,net,basin,frame,cmd,shader,dark=0,last=-Infinity,clock=0,sun=1,destroyed=false,stats;
   const changes=new Map();
   function release(){
-    cmd?.vertexArray.destroy();cmd=null;net=null;basin=null;stats=null;dark=0;u.caveEye.w=0;
+    cmd?.vertexArray.destroy();cmd=null;refit=null;net=null;basin=null;stats=null;dark=0;u.caveEye.w=0;
+  }
+  const geo=new C.Cartographic();
+  // Sample in the same rotated tangent frame as the shader, including
+  // ellipsoid curvature for large ravines and distant skylights.
+  function tread(x,y){
+    V.fromElements(x,y,net.datum,probe);
+    M.multiplyByPoint(frame,probe,probe);
+    C.Cartographic.fromCartesian(probe,C.Ellipsoid.WGS84,geo);
+    const lon=geo.longitude*180/Math.PI,lat=geo.latitude*180/Math.PI;
+    const h=net.marine?-depth({lon,lat}):ground.planted?.(lon,lat);
+    if(Number.isFinite(h))return h+net.datum-geo.height;
   }
   function build(){
-    const {vertices,indices,drips,columns,pools,breakdown}=shell(net);
+    const {vertices,indices,drips,columns,pools,breakdown,refresh}=shell(net,tread);
     stats={kind:net.kind,rooms:net.chambers.length,branches:net.routes.length,shafts:net.shafts.length,shelves:net.shelves.length,cells:net.cells.size,columns,drips,pools,breakdown,triangles:indices.length/3};
     const usage=C.BufferUsage.STATIC_DRAW;
     const vertexBuffer=C.Buffer.createVertexBuffer({context,usage,typedArray:vertices});
+    refit=()=>{
+      const patch=refresh(vertices,96);
+      if(patch)vertexBuffer.copyFromArrayView(patch.data,patch.offset);
+    };
     const indexBuffer=C.Buffer.createIndexBuffer({context,usage,typedArray:indices,indexDatatype:C.IndexDatatype.UNSIGNED_INT});
     const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[0,1].map(index=>({
       index,vertexBuffer,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:12*index}))});
@@ -69,32 +87,37 @@ export function caveWorld(C,scene,u,ground,depth){
   }
   scene.primitives.add({update(f){if(cmd&&f.passes.render)f.commandList.push(cmd)},
     isDestroyed:()=>destroyed,destroy(){destroyed=true;release();shader?.destroy()}});
-  function load(site){
+  const surfaceAt=p=>ground.planted?.(p.lon,p.lat)??ground(p.lon,p.lat);
+  function load(site,heading){
     const sea=site.kind==='marina';
-    const {step,rows,run}=profiles[site.kind];
+    const {step,rows,run}=profileFor(site);
     // Look for a real uphill face. The same rotation is used for sampling,
     // locating the avatar and cutting the globe, including at high latitudes.
-    let angle=0,best=-Infinity;
-    if(!site.featured)for(let k=0;k<12;k++){
+    let angle=heading??0,best=-Infinity;
+    if(heading==null&&!site.featured)for(let k=0;k<12;k++){
       const a=k*Math.PI/6;
       const at=d=>{
         const p=point(site,-Math.sin(a)*d,Math.cos(a)*d);
-        return sea?-depth(p):ground(p.lon,p.lat);
+        return sea?-depth(p):surfaceAt(p);
       };
-      const score=at(run*step)*.68+at(run*step*1.35)*.32-at(0);
+      const front=at(0),grade=at(step*run)-front;
+      const shoulder=at(step*run*1.35)-front;
+      const entry=at(step*2)-front;
+      const score=Math.min(grade,run*.66)+Math.min(shoulder,run*.9)*.32
+        -Math.abs(entry)*.78-Math.max(0,-entry)*3;
       if(score>best){best=score;angle=a}
     }
     const cos=Math.cos(angle),sin=Math.sin(angle);
     const measure=(x,y)=>{
       const p=point(site,x*cos-y*sin,y*cos+x*sin);
-      return sea?-depth(p):ground(p.lon,p.lat);
+      return sea?-depth(p):surfaceAt(p);
     };
-    const surface=ground(site.lon,site.lat);
+    const surface=surfaceAt(site);
     if(!Number.isFinite(surface)||sea!==(surface<.2))return;
     const spacing=step*4,cache=new Map();
     function height(x,y){
       // Keep the surface seam exact. Interpolate buried rock between probes.
-      if(y<=(profiles[site.kind].run+1)*step||Math.abs(x)<3*step)return measure(x,y);
+      if(y<=(run+1)*step||Math.abs(x)<3*step)return measure(x,y);
       const i=Math.floor(x/spacing),j=Math.floor(y/spacing),u=x/spacing-i,v=y/spacing-j;
       const at=(a,b)=>{
         const k=b*1024+a;
@@ -112,7 +135,7 @@ export function caveWorld(C,scene,u,ground,depth){
     // Never strand an entrance where the local DEM is too steep.
     if(!site.featured&&(Math.abs(model.sample(0,.1).floor-model.datum)>1||
       model.centres.some((x,j)=>!model.sample(x*model.step,(j+.5)*model.step))))return;
-    release();net=model;
+    release();net=model;net.heading=angle;
     for(const index of changes.get(site.id)??[]){
       const cell=net.cells.get(index);
       if(fracture(cell,20))cell.broken=.001;
@@ -142,7 +165,7 @@ export function caveWorld(C,scene,u,ground,depth){
         return cell?.pool===level&&cell.floor<level;
       }};
     }
-    build();
+    build();return true;
   }
   function tick(state,t,ready,beam){
     clock=t*.001;
@@ -151,14 +174,27 @@ export function caveWorld(C,scene,u,ground,depth){
     if(clock-last>.55){
       last=clock;
       const pinned=net&&locate(p,state.walkZ);
-      const site=pinned?net.site:nearby(p,ground(p.lon,p.lat)<.2);
-      if(net&&(!site||site.id!==net.site.id))release();
-      if(site&&(!net||!pinned&&Math.abs((net.marine?-depth(site):ground(site.lon,site.lat))-net.datum)>1.25)
-          &&(rejected?.id!==site.id||clock>=rejected.retry)){
-        load(site);
-        rejected=net?null:{id:site.id,retry:clock+6};
+      for(const [id,until] of rejected)if(clock>=until)rejected.delete(id);
+      const d=net?Math.hypot(...offset(p,net.site)):Infinity;
+      // Refine an approach on the drawn terrain, but do not rotate the
+      // entrance or replace a tunnel while somebody is walking inside.
+      if(net&&(!pinned||pinned.cell.open&&pinned.cell.j<2)&&!rejected.has(net.site.id)){
+        const h=net.marine?-depth(net.site):surfaceAt(net.site);
+        if(Math.abs(h-net.datum)>.85&&!load(net.site,net.heading))
+          rejected.set(net.site.id,clock+4);
+      }
+      if(!pinned){
+        const sites=sitesNear(p,ground(p.lon,p.lat)<.2);
+        const first=sites.find(s=>s.id===net?.site.id||!rejected.has(s.id));
+        // Keep a gallery stable at sector boundaries. Only try one new
+        // layout at a time, and skip failed sites on the following tick.
+        if(net&&(d>(net.kind==='gigante'?1350:385)||net.site.featured&&first?.id!==net.site.id))release();
+        if(first&&first.id!==net?.site.id&&(first.featured||!net||d>=310||d>first.distance+72)){
+          if(!load(first))rejected.set(first.id,clock+18);
+        }
       }
     }
+    if(refit&&clock>=nextFit){refit();nextFit=clock+.16}
     sun=beam.w;
   }
   function updateEye(){

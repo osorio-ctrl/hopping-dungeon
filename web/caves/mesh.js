@@ -1,8 +1,9 @@
+import {attachRim} from './rim.js';
 // Emit the exposed boundary of the air volume. Neighbouring galleries
 // share an opening rather than intersecting opaque tubes.
-export function shell(net){
+export function shell(net,sample){
   const {step,cells,rand,marine}=net;
-  const vertices=[],indices=[];
+  const vertices=[],indices=[],edges=[];
   let drips=0,columns=0,pools=0,breakdown=0;
   const axes=[[1,0,1],[-1,0,-1],[0,1,1024],[0,-1,-1024]];
   for(const c of cells.values()){
@@ -44,22 +45,19 @@ export function shell(net){
         if(hi<=lo)return;
         quad(x+(dx-dy)*half,y+(dy-dx)*half,lo,dy*step,dx*step,0,hi-lo,0,shade);
       };
-      if(c.cap){
+      const border=(c.open||c.cap)&&!near?.open&&!near?.cap;
+      if(border)edges.push({c,near,dx,dy,d});
+      if(c.cap&&!border){
         const lower=near?.open?ceiling:Math.max(ceiling,(near?.ground??c.land)-(near?.cap?0:.45));
         if(ground>lower)quad(x+(dx-dy)*half,y+(dy-dx)*half,lower,dy*step,dx*step,0,ground-lower,8,.82);
       }
       if(!near){
         edge=true;
-        // Match the actual outside tread, including downward faces on cliffs.
-        const rim=c.rim?.[d]??c.land;
-        if(c.open)wall(Math.min(floor,rim),Math.max(floor,rim));
-        else wall(floor,Math.min(top,Math.max(rim,c.ground)));
+        if(!c.open)wall(floor,top);
         continue;
       }
       if(near.floor>floor)wall(floor,c.open?near.floor:Math.min(top,near.floor),.85);
-      if(c.open){
-        if(!near.open&&!near.cap)wall(Math.max(floor,near.ceiling),near.land,.93);
-      }else if(near.ceiling<top)wall(Math.max(floor,near.ceiling),top,.93);
+      if(!c.open&&near.ceiling<top)wall(Math.max(floor,near.ceiling),top,.93);
     }
     c.spire=c.pendant=c.radius=0;
     if(c.pier){
@@ -92,7 +90,8 @@ export function shell(net){
     }
     c.spire=rise;c.pendant=h;c.radius=w*.63;
   }
-  return {vertices:new Float32Array(vertices),indices:new Uint32Array(indices),drips,columns,pools,breakdown};
+  const refresh=attachRim(edges,step,vertices,indices,sample);
+  return {refresh,vertices:new Float32Array(vertices),indices:new Uint32Array(indices),drips,columns,pools,breakdown};
 }
 
 export const vertex=`

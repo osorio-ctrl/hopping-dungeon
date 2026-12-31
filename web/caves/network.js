@@ -15,32 +15,53 @@ export const profiles={
   marina:{step:1.5,width:15,run:17,rows:110,drop:.75,r:5,room:14}
 };
 const dist=(a,b)=>Math.hypot(...offset(a,b));
-export function nearby(p,marine){
+// Each latitude strip has a whole number of sectors around the planet.
+// Search the neighbouring sectors too, including across the date line.
+export function sitesNear(p,marine=false){
   for(const [kind,site] of Object.entries(stops)){
-    if(dist(p,site)<(kind==='gigante'?1240:435))return {...site,kind,id:kind,featured:true};
+    if(dist(p,site)<(kind==='gigante'?1240:435))return [{...site,kind,id:kind,featured:true}];
   }
-  // Avoid changing a site at chunk boundaries. One candidate per region.
-  const spacing=1080,j=Math.round(p.lat*111195/spacing),lat=j*spacing/111195;
-  const scale=111195*Math.max(.001,Math.cos(lat*Math.PI/180)),i=Math.round(p.lon*scale/spacing);
-  // Regional giants reserve enough space for the whole massif.
-  if(!marine){
-    const size=spacing*4,b=Math.round(p.lat*111195/size),north=b*size/111195;
-    const east=111195*Math.max(.001,Math.cos(north*Math.PI/180));
-    const a=Math.round(p.lon*east/size);
-    const centre={lat:north,lon:a*size/east};
-    if(seed(a,b,506)>.76&&dist(p,centre)<1370)return {...centre,kind:'gigante',id:'gigante-'+a+'-'+b};
+  const list=[];
+  function band(spacing,giant){
+    const rows=Math.round(180*111195/spacing);
+    const row=Math.floor((p.lat+90)*rows/180);
+    for(let j=Math.max(0,row-1);j<=Math.min(rows-1,row+1);j++){
+      const lat=(j+.5)*180/rows-90;
+      const n=Math.max(1,Math.round(360*111195*Math.cos(lat*Math.PI/180)/spacing));
+      const i=Math.floor((p.lon+180)*n/360);
+      for(let k=i-1;k<=i+1;k++){
+        const x=(k%n+n)%n;
+        if(seed(x,j,giant?506:65)<(giant?.74:.14))continue;
+        const v=seed(x,j,41);
+        const kind=giant?'gigante':marine?'marina':v<.43?'gruta':v<.79?'karst':'barranco';
+        const site={lon:(x+.17+.66*seed(x,j,71))*360/n-180,
+          lat:(j+.17+.66*seed(x,j,72))*180/rows-90,kind,id:kind+'-'+x+'-'+j};
+        const distance=dist(p,site);
+        if(distance>(giant?1280:335)||list.some(s=>s.id===site.id))continue;
+        list.push({...site,distance});
+      }
+    }
   }
-  const q=point({lat,lon:i*spacing/scale},(seed(i,j,71)-.5)*112,(seed(i,j,72)-.5)*112);
-  if(dist(p,q)>426||seed(i,j,65)<.52)return;
-  const v=seed(i,j,41),kind=marine?'marina':v<.32?'gruta':v<.76?'karst':'barranco';
-  return {...q,kind,id:kind+'-'+i+'-'+j};
+  if(!marine)band(3820,true);
+  band(marine?410:345,false);
+  return list.sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
 }
+export const nearby=(p,marine)=>sitesNear(p,marine)[0];
 
 const key=(i,j)=>j*1024+i;
 const neighbours=[1,-1,1024,-1024];
 const smooth=x=>x*x*(3-2*x);
+export function profileFor(site){
+  const {kind}=site,{step}=profiles[kind];
+  const profile=profiles[kind],demo=site.featured||Object.values(stops).some(p=>p.lon===site.lon&&p.lat===site.lat);
+  const vary=(k,spread)=>1+spread*(2*seed(Math.round(site.lon*1e5),Math.round(site.lat*1e5),k)-1);
+  const width=demo?profile.width:Math.max(4,Math.round(profile.width*vary(611,.28)/step)*step);
+  const rows=demo?profile.rows:Math.min(245,Math.round(profile.rows*vary(613,.19)));
+  const run=demo?profile.run:Math.min(rows-16,Math.round(profile.run*vary(615,.22)));
+  return {...profile,width,run,rows};
+}
 export function network(site,surface){
-  const {kind}=site,{step,width,run,rows,drop,r,room}=profiles[kind];
+  const {kind}=site,{step,width,run,rows,drop,r,room}=profileFor(site);
   const marine=kind==='marina',giant=kind==='gigante',narrow=kind==='gruta';
   const salt=Math.imul(Math.round(site.lon*1e5),37)^Math.round(site.lat*1e5);
   const rand=(x,y,k=0)=>seed(x,y,salt+k);
