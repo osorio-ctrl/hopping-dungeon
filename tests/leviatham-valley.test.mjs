@@ -9,7 +9,7 @@ import {escort} from '../web/leviatham/escort.js';
 import {deckSPH} from '../web/leviatham/deckSPH.js';
 import {migratingSpine} from '../web/leviatham/motion.js';
 
-import {deckLayers} from '../web/leviatham/landRenderer.js';
+import {deckLayers,translucentWater} from '../web/leviatham/landRenderer.js';
 import {deckFade} from '../web/leviatham/deckFade.js';
 import {streetFrame} from '../web/leviatham/footing.js';
 import {deckDrops} from '../web/leviatham/inkSurface.js';
@@ -93,6 +93,7 @@ test('the two cameras reuse the actual wet meshes while SPH keeps its original s
  assert.equal(sheets.length,3);
  for(const p of sheets){
    assert.match(p.name,/^(Manantial|Lago|WATER)/);
+   assert.equal(translucentWater(p),false,'the continuous sheet must write depth before the town and hull');
    const seed=model.landscape.find(q=>q.mesh===p.mesh);
    assert.equal(seed.count,0);
    assert.equal(p.count,seed.mesh.indices.length);
@@ -597,4 +598,15 @@ test('swim from the former shelf to the beating heart in deep ocean and damage i
    assert.equal(boss.wound.heart,false);
  }
  assert.ok(reach[0]>reach[1]+25);
+});
+
+import {divePass} from '../web/water/divePass.js';
+test('hull illumination goes through water absorption, the surface and bubbles',()=>{
+ const output=divePass.indexOf('out_FragColor');
+ assert.ok(output>0);
+ for(const operation of ['texture(depthTexture','transmission*=','outsideSea(','texture(bubbleMap']){
+   assert.ok(divePass.slice(0,output).includes(operation),operation);
+ }
+ assert.match(divePass,/dot\(ray,waterUp\)/);
+ for(const kind of [5,30,32])assert.equal(translucentWater({mesh:{points:{6:kind}}}),true);
 });

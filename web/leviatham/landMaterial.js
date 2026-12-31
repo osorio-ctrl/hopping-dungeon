@@ -233,7 +233,19 @@ export function landFragment(globe){
    }else if(kind==4){
      ${globe?'if(insideLake)discard;':''}
      if(detail.z<0.||(localDeckSea&&length(surfaceView)<41.))discard;
-     col=coastSurface(chart.xz*.013,clock,vec3(0,1,0),V,sun,2.8,vec3(.52,.67,.6),.31*(1.-smoothstep(.02,.65,detail.w)),1.);
+     // Use optical depth in the open lake instead of treating every
+     // fragment as a shallow shelf, even above the shaft to the heart.
+     float bank=1.-smoothstep(.02,.65,detail.w);
+     vec2 waterUV=chart.xz*.11;
+     float path=mix(17.,2.8,bank);
+     vec2 slope=coastBend(waterUV,clock);
+     vec3 n=normalize(vec3(.12*slope.x,1.,.12*slope.y));
+     float f=pow(1.-clamp(dot(n,V),0.,1.),4.);
+     float glint=pow(clamp(dot(n,normalize(V+sun)),0.,1.),95.);
+     // The near pass already models sky reflections. Match its blue
+     // scatter here before the atmosphere adds haze and directional light.
+     col=coastTint(vec3(.52,.67,.6),path,.22*bank,.32*glint,.035+.29*f,0.);
+     col*=vec3(.84,.89,.92);
    }else if(kind==5){
      vec2 uv=vec2(detail.x*1.3,detail.y*1.5-clock*.64);
      float flow=texture(waterTile,uv).r+.34*texture(waterTile,uv*2.8).r;
@@ -281,7 +293,7 @@ export function landFragment(globe){
      if(mist>cloud.a)discard;
      col=cloud.rgb;
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
-   float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
+   float opacity=kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
    if(kind==33&&hdForeground(mageWindow))discard;
    if((kind<3||kind==6)&&hdForeground(mageWindow))discard;

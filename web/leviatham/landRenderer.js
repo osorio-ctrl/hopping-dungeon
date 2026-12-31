@@ -20,7 +20,7 @@ import {withinPatch} from './landscape.js';
 // [position, tint/material, normal or leaf card] plus [root/scale, yaw/pin].
 // Non-vehicle draws alias the unused axes to the root to keep attribute
 // locations consistent on WebGL and Cesium without padding the plant data.
-const isWater=p=>[4,5,30,32].includes(p.mesh.points[6])||p.name==='displacement'||p.name==='overflow';
+export const translucentWater=p=>[5,30,32].includes(p.mesh.points[6])||p.name==='displacement'||p.name==='overflow';
 // SPH suppresses its seed surfaces. Draw the three continuous, unpinned
 // water meshes as well, without changing the solver's draw counts or buffers.
 export function deckLayers(model){
@@ -154,7 +154,7 @@ export function gardenViewer(gl,model,program,camera,bones){
        gl.bufferSubData(gl.ARRAY_BUFFER,0,p.mesh.points,0,p.mesh.indices?p.mesh.points.length:p.count*11);
        p.uploaded=flow.version;
      }
-     const water=isWater(p);
+     const water=translucentWater(p);
      if(water){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}
      gl.bindVertexArray(vao);
      if(p.mesh.indices)gl.drawElementsInstanced(gl.TRIANGLES,p.mesh.indices.length,gl.UNSIGNED_INT,0,batch.count??p.instances??p.roots.length/6);
@@ -196,6 +196,8 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  const uniformMap={...uniforms,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,roomEye:()=>roomEye,townSheet:()=>signs,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const plantState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false},...foliageStencil(C)});
+ // The distant lake is a continuous surface. Give it a depth sample
+ // before drawing the skin, town and atmosphere. Spray stays translucent.
  const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:false,
    blending:C.BlendingState.ALPHA_BLEND,cull:{enabled:false}});
  const buffers=new Map();
@@ -216,7 +218,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor||p.town||p.fragments).map(([n,offset],index)=>({
      index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant||p.meadow||p.fragments:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor||p.town||p.fragments?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
-   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
+   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState:translucentWater(p)?waterState:plant?plantState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:p.town?p.instances:roots.length/6});
    return {p,cmd,tiles,runs:[],meadow:p.meadow?meadowView(p):null,plants:plant?instances:null,x:Infinity,y:Infinity,z:Infinity};
  };

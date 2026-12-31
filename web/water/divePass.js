@@ -1,5 +1,6 @@
 import {underwater} from './underwater.js';
 export const diveFunctions=underwater+`uniform sampler2D bubbleMap;
+uniform vec3 hullUp;
 // Trace an underwater sightline through a moving water/air interface.
 // Use exactly the same ephemeris, lunar texture and premultiplied cloud
 // buffer as the dry camera. Reproject the refracted direction into vapor.
@@ -53,29 +54,35 @@ export const divePass=`  if(diveDepth>.001){
     vec2 uv=diveWarp(v_textureCoordinates,t,diveDepth);
     vec2 bend=(uv-v_textureCoordinates)*300.;
     vec3 raw=texture(colorTexture,uv).rgb;
-    // The flooded cavity is lit from within, even below the abyss.
-    // Keep refraction, bypass ocean extinction and surface scattering.
-    if(hullWater>.5){
-      vec3 lit=raw+vec3(.18,.26,.27)*sqrt(max(vec3(0.),raw))+vec3(.025,.065,.085);
-      out_FragColor=vec4(min(lit,vec3(1.)),1.);
-      return;
-    }
+    // Fade in local light below the open lake. Keep a finite visibility
+    // distance even at the heart so the sky and distant walls stay hidden.
+    bool aboard=dot(hullUp,hullUp)>.5;
+    vec3 waterUp=aboard?normalize(hullUp):up;
+    float interior=aboard?smoothstep(2.,46.,diveDepth):0.;
     float z=texture(depthTexture,uv).r;
     vec4 q=czm_windowToEyeCoordinates(uv*czm_viewport.zw,z);
     float distanceEye=z>=.9999999||z<=0.?1.e6:length(q.xyz/q.w);
-    float metres=min(400.,distanceEye*mix(1.,.00125,deepView));
-    float incidence=dot(ray,up);
+    float metres=min(400.,distanceEye*mix(1.,.00125,aboard?0.:deepView));
+    float incidence=dot(ray,waterUp);
     float daylight=.43+.57*smoothstep(-.16,.3,sun);
     float energy=daylight*(.08+.92*exp(-diveDepth*.014))+.16*deepView;
     vec3 fog=blueScatter(diveDepth,incidence,daylight)*(1.-.76*caveAmbient);
-    vec3 transmission=exp(-metres*vec3(.029,.020,.015));
-    // Dissolve the finite seafloor into the same scattering colour as
-    // open water before its shortest edge can enter the view.
-    transmission*=1.-smoothstep(42.,62.,metres);
+    fog=mix(fog,vec3(.026,.21,.30)*(.85+.25*incidence),interior);
+    vec3 transmission=exp(-metres*vec3(.029,.020,.015)*mix(1.,.44,interior));
+    // The enclosed lake has a longer sightline than open water. Both
+    // converge to fog before a distant scene can leak through.
+    transmission*=1.-smoothstep(42.+51.*interior,62.+98.*interior,metres);
+    // Follow the whale's roll. Stop transmission at the waterline even
+    // for shallow upward rays outside the refracted sky window.
+    if(aboard&&incidence>0.)
+      transmission*=1.-smoothstep(-.12,.08,distanceEye*incidence-diveDepth);
     float deep=smoothstep(32.,98.,diveDepth);
     float beam=1.-smoothstep(.19,.72,length(uv-vec2(.5,.47)));
     float nearLight=(.14+.21*deep+.24*beam)*(1.-smoothstep(5.,38.,metres));
     vec3 c=raw*vec3(.91,1.,1.)*(.24+.76*energy+.6*nearLight)*transmission+fog*(1.-transmission);
+    // Close-range illumination is independent of time of day inside
+    // the whale. Attenuate it in the same water as the ordinary light.
+    c+=interior*transmission*(raw*vec3(.38,.43,.42)+vec3(.018,.051,.064));
     // Lift shadow detail around the swimmer without whitening open water.
     c+=nearLight*transmission*(vec3(.18,.30,.43)*sqrt(max(raw,vec3(0.))))*max(vec3(0.),1.-c);
     vec3 direction=normalize(ray+.012*vec3(bend,0.));
@@ -87,11 +94,11 @@ export const divePass=`  if(diveDepth>.001){
     float reach=min(metres,diveDepth/max(.001,incidence));
     if(incidence>.36&&diveDepth<incidence*distanceEye+.025&&diveDepth<165.){
       float path=diveDepth/incidence;
-      vec3 east=seaSkyFrame(up)[0],north=cross(up,east);
+      vec3 east=seaSkyFrame(waterUp)[0],north=cross(waterUp,east);
       vec2 st=vec2(dot(ray,east),dot(ray,north))*path;
       vec2 ripple=vec2(sin(dot(st,vec2(5.,8.))+1.7*t),cos(dot(st,vec2(9.,-5.))-2.3*t));
       vec2 slope=.016*ripple+.42*clamp(waterSlope,vec2(-.4),vec2(.4))*exp(-path*.1);
-      vec3 normal=normalize(up-east*slope.x-north*slope.y);
+      vec3 normal=normalize(waterUp-east*slope.x-north*slope.y);
       vec3 rd=refract(ray,-normal,1.333);
       float weight=smoothstep(.36,.64,incidence)*smoothstep(-.025,.28,distanceEye-path);
       vec3 through=fog*(.62+.15*glints);
@@ -103,8 +110,8 @@ export const divePass=`  if(diveDepth>.001){
       c=mix(c,through*atten+fog*(1.-atten),weight);
     }
     float direct=(weather.x>0.?transmittance(vec2(0.)):1.)*(1.-caveAmbient);
-    c+=direct*seaBeam(ray,up,solarDisk.xyz,vec3(.38,.65,.67),reach,t);
-    if(nightPower>.001)c+=direct*nightPower*seaBeam(ray,up,lunarDisk.xyz,vec3(.14,.28,.52),reach,t);
+    c+=direct*seaBeam(ray,waterUp,solarDisk.xyz,vec3(.38,.65,.67),reach,t);
+    if(nightPower>.001)c+=direct*nightPower*seaBeam(ray,waterUp,lunarDisk.xyz,vec3(.14,.28,.52),reach,t);
     // Suspended particles drift at different rates in the local current.
     vec2 drift=uv*vec2(53.,35.)+vec2(.16,.53)*t;
     vec2 cell=floor(drift);

@@ -9,7 +9,7 @@ import {common} from './volume.js';
 // Surface models are evaluated only inside their projected sphere.
 export const lightSource=common+whaleLight+`
 uniform sampler2D colorTexture;
-uniform float diveDepth,caveAmbient,hullWater;
+uniform float diveDepth,caveAmbient;
 uniform vec3 caster0,caster1,caster2,caster3,caster4,caster5,caster6;
 float segmentDistance(vec3 p,vec3 a,vec3 b){
  vec3 v=b-a,d=p-a;

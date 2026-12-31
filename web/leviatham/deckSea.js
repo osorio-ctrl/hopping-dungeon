@@ -104,7 +104,7 @@ export function deckSea(gl,layers,mobile=false){
      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,state.pixels);
      revision=state.revision;
    }
-   const view={clip,depth:planes,eye:camera,sun:local(axes,sun),moon:local(axes,moon),radius:68};
+   const view={deckLake:true,clip,depth:planes,eye:camera,sun:local(axes,sun),moon:local(axes,moon),radius:68};
    return sea.draw(view,{...state,mask,maskRevision:maskId},bed,depth,texture);
  }
  const deck={locate,draw,get air(){return simulation?.air},get active(){return !!frame},destroy(){

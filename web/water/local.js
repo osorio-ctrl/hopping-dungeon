@@ -72,7 +72,7 @@ void main(){
 export const fragment=`#version 300 es
 precision highp float;
 uniform highp sampler2D bed,depthMap,mask;
-uniform bool lake;
+uniform bool lake,deckLake;
 uniform float shelter;
 uniform mat4 clip;
 uniform vec2 shift;
@@ -170,7 +170,10 @@ void main(){
  vec3 normal=normalize(vec3(swell+slope.xy,1.));
  float grazing=1.-clamp(dot(normal,V),0.,1.);
  float sun=max(0.,dot(normal,normalize(V+L)));
- vec3 ocean=mix(vec3(.10,.51,.59)*lighting*(1.+dot(swell,vec2(.32,.43))),sky,.101+.84*pow(grazing,4.));
+ // Limit the horizon reflection as the local lake approaches the
+ // depth-writing sheet. The open ocean retains its full Fresnel response.
+ float skyWeight=deckLake?mix(.84,.31,smoothstep(13.,42.,range)):.84;
+ vec3 ocean=mix(vec3(.10,.51,.59)*lighting*(1.+dot(swell,vec2(.32,.43))),sky,.101+skyWeight*pow(grazing,4.));
  ocean+=vec3(1.,.955,.83)*lighting*(.58*pow(sun,420.)+.045*pow(sun,48.));
  vec3 background=textureLod(bed,uv,0.).rgb;
  float distant=lake?max(smoothstep(45.,61.,d),smoothstep(45.,68.,range)):
