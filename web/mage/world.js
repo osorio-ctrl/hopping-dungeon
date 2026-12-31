@@ -44,6 +44,14 @@ export function mage(C,scene,query,widget,inLake){
     else child.src='./mar.html?grupo='+group;
     child.focus();
   };
+  for(const id of ['insideEntry','pickInterior'])document.getElementById(id)?.addEventListener('click',()=>{
+    widget.useDefaultRenderLoop=false;
+    flyout.hidden=false;close.hidden=true;
+    child.title='Leviatán · Las trece campanadas';
+    child.removeAttribute('srcdoc');
+    child.src='./abismo.html';
+    child.focus();
+  });
   function openBoss(moth,rabbit=false){
     widget.useDefaultRenderLoop=false;
     flyout.hidden=false;close.hidden=true;

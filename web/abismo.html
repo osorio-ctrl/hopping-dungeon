@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#050d16"><title>Las trece campanadas · Hopping Dungeon</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#050d16;color:#def0f4;font:15px system-ui;user-select:none;--gold:#ffdc99;--ice:#98dbdf;--line:#a4edef33;--pad:max(19px,3vw,env(safe-area-inset-left))}button,a,select{color:inherit;background:#06132059;border:1px solid var(--line);font:inherit;border-radius:24px;padding:9px 15px;cursor:pointer;backdrop-filter:blur(9px);touch-action:manipulation;text-decoration:none;min-height:41px}button:hover,a:hover,button:focus-visible,select:focus-visible{border-color:var(--gold);color:var(--gold)}[hidden]{display:none!important}button[aria-pressed=false]{opacity:.6}select{background:#0c1d2a;color:#ffe4b4;max-width:100%;font-family:Georgia,serif;font-size:20px}
+canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#world,#play,#panel,#shade{position:fixed;inset:0;width:100%;height:100dvh}
+#shade{pointer-events:none;background:linear-gradient(#01061688,transparent 23%,transparent 70%,#0106169e),radial-gradient(ellipse,transparent 56%,#0304106b)}
+header,footer{position:absolute;left:var(--pad);right:var(--pad);display:flex;justify-content:space-between;align-items:center;gap:10px;pointer-events:none}
+header>* ,footer>*{pointer-events:auto}
+header{top:max(18px,env(safe-area-inset-top));align-items:flex-start}
+footer{bottom:max(16px,env(safe-area-inset-bottom))}
+h1,h2{font:normal clamp(23px,3vw,44px)/1.12 Georgia,serif;color:#fff1d8;margin:6px 0 8px}small,.micro{color:var(--gold);font:600 11px/1.5 monospace;letter-spacing:.16em;text-transform:uppercase}
+#title{pointer-events:none;text-shadow:0 1px 4px #000,0 1px 12px #001325}
+#play{pointer-events:none}#play button,#play a,#stick{pointer-events:auto}
+#buttons,nav,#via{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}#hint,#notice,#goal{position:absolute;left:50%;transform:translateX(-50%);text-shadow:0 1px 5px #000,0 1px 9px #000;text-align:center}
+#hint{bottom:20px;color:#d6dfecdd;font-size:13px;width:73%}
+#notice{top:22%;padding:8px 16px;background:#06141ec9;border-radius:18px;max-width:85%;width:max-content}
+#goal{bottom:52px;width:min(630px,78vw);color:#ffe2ac}
+#use{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);background:#091524b8;color:var(--gold)}
+#stick,#jump{display:none;position:absolute;border-radius:100%;bottom:8%;touch-action:none}
+#stick{width:116px;height:116px;left:var(--pad);background:#b9edff12;border:1px solid #cfefee6b;backdrop-filter:blur(3px)}
+#knob{width:41px;height:41px;border-radius:50%;background:#dbf3f369;position:absolute;left:36px;top:36px}
+#jump{right:var(--pad);width:65px;height:65px;font-size:27px}
+#panel{background:radial-gradient(ellipse at 38% 41%,#112e3a,#071724 49%,#040c15 90%);display:flex;flex-direction:column;padding:20px var(--pad);z-index:10}
+#panel header{position:static;flex-wrap:wrap;align-items:center}
+#plate{min-height:0;flex:1;width:100%}#plate canvas{height:100%;width:100%}#legend{display:flex;gap:19px;flex-wrap:wrap;font-size:13px;padding-bottom:12px}
+#read{display:grid;grid-template-columns:1fr 1.65fr 1.3fr;gap:2.4vw;border-top:1px solid var(--line);padding:16px 0 6px;align-items:center}
+#about,p{line-height:1.6;color:#cadae0;margin:0}#label{display:block;margin:7px 0;font-size:10px}
+#via button{font-size:13px;padding:5px 10px;min-height:30px}.primary{background:#f4d095;color:#0d1a24;border:none;font-weight:600}.primary:hover,.primary:focus{background:#ffe5b9;color:#092531}
+#enter{margin-top:10px}#controls{text-align:right}
+dialog{background:#091926ed;backdrop-filter:blur(14px);color:white;width:min(470px,90vw);padding:27px;border:1px solid #67969a77;border-radius:14px}dialog::backdrop{background:#0409129c;backdrop-filter:blur(4px)}
+#choices{display:grid;gap:9px;margin:17px 0}#choices button{text-align:left}dialog p{font-size:15px}
+#maphelp{font-size:13px;color:#9fb9c1}
+@media(pointer:coarse),(max-width:760px){
+ #stick,#jump{display:block}#hint,#maphelp{display:none}#goal{bottom:5%;width:46%;font-size:13px}#use{bottom:18%;max-width:45%}button,a{font-size:13px;padding:7px 11px}small{font-size:10px}#title{max-width:52%}#buttons{max-width:48%}
+}
+@media(max-width:800px){
+ #panel{padding:12px 14px}#read{display:block;padding:10px 0}#controls{text-align:left}
+ #via,nav{justify-content:flex-start;gap:4px}#via{margin-top:9px}#legend{gap:11px;font-size:12px}
+ #about{font-size:14px;line-height:1.38}#panel header{gap:4px}#panel h1{margin:3px 0}
+ #panel button{min-height:32px;padding:5px 9px}#closeMap{position:absolute;top:14px;right:12px}#read select{font-size:17px}
+}
+@media(max-height:610px){
+ #panel{padding:10px 15px}#panel header small,#maphelp,#hint{display:none}#read{display:grid;grid-template-columns:1fr 1.35fr;gap:8px;padding:6px 0}#controls{display:none}#enter{margin:2px 0}
+ #legend{padding-bottom:4px}#about{font-size:12px}#panel h1{font-size:20px}#panel button{padding:4px 8px;min-height:31px}
+ #panel header{height:38px;flex-wrap:nowrap}#panel nav{padding-right:73px}#closeMap{position:absolute;top:11px;right:9px}
+ #goal{bottom:12px;font-size:13px}#use{bottom:55px}
+}
+@media(max-height:720px) and (max-width:550px){#via,#maphelp{display:none}#plate{min-height:160px}#panel{overflow:auto}}
+</style></head>
+<body>
+<canvas id="world" aria-label="Explorar el interior de la ballena"></canvas>
+<div id="play"><div id="shade"></div><header>
+<div id="title"><small id="region"></small><h1 id="name"></h1><span id="items"></span></div>
+<div id="buttons"><button id="lamp" aria-label="Farol" title="Farol · F">☼</button><button id="map">Mapa 3D</button><button id="leave">Salir</button></div>
+</header><div id="notice" hidden role="status"></div><div id="goal"></div>
+<button id="use" hidden></button><div id="hint">WASD · Mover　 Arrastrar · Mirar　 Espacio · Saltar　 F · Farol　 E · Usar　 M · Mapa</div>
+<div id="stick"><div id="knob"></div></div><button id="jump" aria-label="Saltar">↑</button></div>
+<section id="panel" hidden><header><div><small>Hopping Dungeon　 /　 Leviathan　 ·　 14,4 km</small><h1>Las trece campanadas</h1><div id="maphelp">Gira arrastrando · Acerca con la rueda o dos dedos · Desplaza con Mayús y arrastre</div></div>
+<nav><button id="home">Vista libre</button><button id="side">Perfil</button><button id="top">Planta</button><button id="hideSkin" aria-pressed="true">Piel</button><button id="route" aria-pressed="true">Rutas</button><button id="closeMap">Volver</button></nav></header>
+<div id="plate"><canvas aria-label="Corte 3D del Leviatán. Toca una sala numerada."></canvas></div>
+<div id="legend"></div><div id="read"><div><select id="places" aria-label="Lugar"></select><small id="label"></small><button class="primary" id="enter">Explorar zona</button></div><p id="about"></p><div id="controls"><small>Conexiones</small><div id="via"></div></div></div></section>
+<dialog id="door"><small>Leviatán · Travesía</small><h2 id="gate"></h2><p id="story"></p><div id="choices"></div><button id="back">Volver</button></dialog>
+<script type="module" src="./leviatham/abyss/explore.js"></script></body></html>
