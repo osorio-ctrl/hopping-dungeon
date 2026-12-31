@@ -39,7 +39,9 @@ export const apertureRadius=(w,h,deck=false)=>(deck?.54:.50)*Math.min(w,h);
 // the aperture, including tilted/inverted whale streets.
 function occlusionFrame(C,scene,u,state,depth){
   const body=scene.mageOcclusionBody,plane=scene.mageOcclusionPlane;
-  if(!body||!plane)return;
+  // placeWindow has already cleared the body probe. Keep the focal plane
+  // and foliage silhouette live even when the circular cutaway is disabled.
+  if(!body||!plane||scene.foregroundFade===false)return;
   const {camera,drawingBufferWidth:w,drawingBufferHeight:h}=scene;
   const proj=camera.frustum.projectionMatrix,cut=u.mageWindow;
   const scale=state.scout?.giant?Math.max(1,depth*.065):1;

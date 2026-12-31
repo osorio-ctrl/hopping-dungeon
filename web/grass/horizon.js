@@ -51,7 +51,7 @@ export function traceHorizon(view,heading,horizontalFov,ground,mobile=false,maxD
 // The inner disk is resident in every direction. Outside it, prepare a
 // wider fan than the viewport and retain previous patches during turns.
 export function grassPlan(player,profile,mobile,size=16,limit=3*(mobile?96:142)){
-  const reach=limit+22,ring=Math.min(limit*.6,mobile?84:110);
+  const reach=limit+22,ring=Math.min(limit*.8,mobile?108:140);
   const px=Math.floor(player.x/size),py=Math.floor(player.y/size);
   const r=Math.ceil(reach/size)+1;
   const plan=[];
@@ -61,7 +61,8 @@ export function grassPlan(player,profile,mobile,size=16,limit=3*(mobile?96:142))
     if(d>reach)continue;
     const zone=profile.classify(x,y);
     if(d>ring&&(zone==='behind'||zone==='hidden'))continue;
-    const priority=d+(zone==='visible'?0:zone==='margin'?12:24);
+    // Around the player, preload in all directions before filling the fan.
+    const priority=d+(d<35||zone==='visible'?0:zone==='margin'?8:16);
     plan.push({i,j,x,y,d,zone,priority,key:i+'/'+j});
   }
   return plan.sort((a,b)=>a.priority-b.priority);

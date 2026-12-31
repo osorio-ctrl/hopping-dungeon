@@ -9,11 +9,11 @@ import {offset} from '../magic/coordinates.js';
 import {shadeMap} from '../mage/shadows.js';
 import {foliageStencil,apertureMap} from '../mage/visibility.js';
 import {plantUniforms} from '../magic/surface.js';
-import {visibleRoots,reusable} from './visibility.js';
+import {visibleRoots,reusable,meadowBands,patchDetail,markPioneers} from './visibility.js';
 import {traceHorizon,grassPlan,surfaceHeight} from './horizon.js';
 // Beyond the Last Dawn's nested grass sampling on a read-only Cesium globe.
 // Instance buffers and textures are independent of the heightmap provider.
-import {CHUNK_SIZE as S,CELLS} from './grassGrid.js';
+import {CHUNK_SIZE as S,CELLS,CELL_SIZE} from './grassGrid.js';
 import {plantBuffer} from './plants.js';
 import {createGrassNoise} from './noise.js';
 import {createGrassTextures} from './atlas.js';
@@ -35,7 +35,9 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   try{scars=JSON.parse(gameStore().getItem(key)||'[]').slice(-384)}catch{}
   const chunks=new Map(),player=new C.Cartesian3(),view=new C.Cartesian3();
   const info={submitted:0,pending:0,instances:0,chunks:0,rays:0,margin:0,planned:0,horizon:0};
-  const material=globe.material,reach=mobile?72:96;
+  const material=globe.material,bands=meadowBands(mobile),reach=bands[3];
+  const distances=new C.Cartesian4(...bands);
+  const uploadBudget=mobile?.85:1.15;
   let queue=[],lastScan=-Infinity,previousHeading=0,previousFov=0;
   const lastPlayer=new C.Cartesian3(),lastView=new C.Cartesian3();
   let anchorPoint,frame,inverse,noise,atlas,wind,shader,uniformMap;
@@ -113,7 +115,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
       grassNoise:()=>wind,pool:()=>pool,currentMap:()=>current||context.defaultTexture,player:()=>player,viewPos:()=>view,
       sunWorld:()=>material.uniforms.sunWorld,
       surfaceAtlas:()=>material._textures.atlas??context.defaultTexture,
-      seconds:()=>seconds,visibility:()=>visibility,reach:()=>reach};
+      seconds:()=>seconds,visibility:()=>visibility,grassBands:()=>distances};
   });
   const renderState=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
   function remove(key){
@@ -133,7 +135,6 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   function command(c,instances,old){
     if(!instances.length)return null;
     const count=instances.length/11;
-    const vertexCount=c.tier<2?6:c.d<10&&!mobile?60:30;
     const born=old?.draw?old.born:seconds;
     c.born=born;
     info.instances+=count;
@@ -142,7 +143,6 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
       c.buffer=old.buffer;c.tiltBuffer=old.tiltBuffer;c.tiltDirty=true;
       const draw=old.draw;
       draw.instanceCount=count;
-      draw.count=vertexCount;
       draw.boundingVolume=c.bounds;
       return draw;
     }
@@ -160,18 +160,18 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     attrs.push({index:5,vertexBuffer:c.tiltBuffer,componentsPerAttribute:2,componentDatatype:C.ComponentDatatype.BYTE,
       normalize:true,strideInBytes:2,instanceDivisor:1});
     const vertexArray=new C.VertexArray({context,indexBuffer:indices,attributes:attrs});
-    return new C.DrawCommand({vertexArray,instanceCount:count,count:vertexCount,offset:c.tier<2?60:0,
+    return new C.DrawCommand({vertexArray,instanceCount:count,count:6,offset:60,
       modelMatrix:frame,primitiveType:C.PrimitiveType.TRIANGLES,
-      shaderProgram:shader,uniformMap:{...uniformMap,growth:()=>smooth(seconds-born,0,.38)},
+      shaderProgram:shader,uniformMap:{...uniformMap,growth:()=>smooth(seconds-born,0,.62)},
       renderState,pass:C.Pass.OPAQUE,boundingVolume:c.bounds});
   }
   // Cache one-metre surface samples, interpolating the base of each plant.
-  function ground(x,y){
+  function ground(x,y,continuous=false){
     C.Cartesian3.fromElements(x,y,0,point);
     C.Matrix4.multiplyByPoint(frame,point,point);
     C.Cartographic.fromCartesian(point,C.Ellipsoid.WGS84,work);
     if(inLake(work.longitude/rad,work.latitude/rad))return NaN;
-    const h=surfaceHeight(C,globe,work,false);
+    const h=surfaceHeight(C,globe,work,false,continuous);
     // Transform elevation back to tangent height, including Earth's curvature.
     return Number.isFinite(h)?h-work.height:NaN;
   }
@@ -181,7 +181,9 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     const x0=cx*S,y0=cy*S,side=S/spacing+1,heights=new Float64Array(side*side);
     let low=Infinity,high=-Infinity;
     for(let j=0;j<side;j++)for(let i=0;i<side;i++){
-      const h=ground(x0+i*spacing,y0+j*spacing);
+      // Test the underlying slope, not the risers between voxel treads.
+      // Project accepted blades onto the visible steps after sampling.
+      const h=ground(x0+i*spacing,y0+j*spacing,true);
       heights[j*side+i]=h;
       if(Number.isFinite(h)){low=Math.min(low,h);high=Math.max(high,h);}
     }
@@ -247,10 +249,11 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     if(old?.draw)info.instances-=old.roots.length/11;
     // The sampler uses a smooth 1 m stencil to reject steep slopes.
     // Put nearby roots on their actual tread after that calculation.
-    if(values&&c.tier===2)for(let i=c.sampled||0;i<values.length;i+=11){
+    if(values)for(let i=c.sampled||0;i<values.length;i+=11){
       const h=ground(values[i],values[i+1]);
       if(Number.isFinite(h))values[i+2]=h-.032;
     }
+    if(values)markPioneers(values,c.i*S,c.j*S,CELL_SIZE);
     c.draw=values?command(c,values,old):null;
     if(c.draw)for(const q of scars)clip(c,localCut(q),q.r);
     if(old?.draw&&old.draw!==c.draw)old.draw.vertexArray.destroy();
@@ -275,10 +278,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     queue=[];
     for(const c of plan){
       const old=chunks.get(c.key);
-      const tier=c.d<19+(old?.tier===2?3:0)?2:c.d<46+(old?.tier>=1?5:0)?1:0;
-      // Distant grass uses fewer clusters from the same fixed world lattice.
-      const sparse=c.d>(old?.sparse===2?39:46)||tier===2&&c.d>(old?.sparse===2?12:16)?2:1;
-      if(old?.draw&&tier===2&&old.tier===tier)old.draw.count=c.d<10&&!mobile?60:30;
+      const {tier,sparse}=patchDetail(c.d,bands,old);
       const pending=waiting.get(c.key);
       if(pending&&pending.epoch===epoch&&pending.tier===tier&&pending.sparse===sparse)continue;
       if(pending)waiting.delete(c.key);
@@ -289,7 +289,9 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     C.Cartesian3.clone(player,lastPlayer);
     C.Cartesian3.clone(view,lastView);
   }
-  function tick({lon,lat,range,heading},height,t){
+  function tick({lon,lat,range,heading,follow},height,t){
+    // Combat can point the camera independently of the player's heading.
+    heading=follow?.heading??heading;
     seconds=t/1000;
     material.uniforms.grassTime=seconds;
     visibility=(1-smooth(range,65,125))*material.uniforms.meadows;
@@ -331,11 +333,11 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
     // density until the replacement is ready. Ignore obsolete epochs.
     for(const [id,c] of tasks){
       if(!c.values)break;
-      if(c.tier===2&&c.epoch===epoch&&waiting.get(c.key)===c){
+      if(c.epoch===epoch&&waiting.get(c.key)===c){
         const a=c.values;
         let i=c.sampled||0;
         for(;i<a.length;i+=11){
-          if(i%704===0&&performance.now()-start>.65)break;
+          if(i%704===0&&performance.now()-start>uploadBudget)break;
           const h=ground(a[i],a[i+1]);
           if(Number.isFinite(h))a[i+2]=h-.032;
         }
@@ -346,9 +348,9 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
       if(waiting.get(c.key)!==c)continue;
       waiting.delete(c.key);
       if(c.epoch===epoch&&Math.hypot(c.x-player.x,c.y-player.y)<=reach+40)install(c,c.values);
-      if(performance.now()-start>.65)break;
+      if(performance.now()-start>uploadBudget)break;
     }
-    while(queue.length&&tasks.size<6&&performance.now()-start<=.65){
+    while(queue.length&&tasks.size<8&&performance.now()-start<=uploadBudget){
       const c=queue.shift(),values=prepare(c);
       if(values!==undefined)install(c,values);
     }
@@ -360,7 +362,7 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
   function compact(c){
     if(reusable(c,player,localPlanes)&&(!c.stems?.size||c.slots))return uploadTilts(c);
     if(c.stems?.size){c.slots??=new Int32Array(c.roots.length/11);c.tiltDirty=true}
-    const length=visibleRoots(c.roots,player,reach,localPlanes,packed,3,c.slots);
+    const length=visibleRoots(c.roots,player,reach,localPlanes,packed,3,c.slots,bands);
     c.selection??=[];
     for(let i=0;i<localPlanes.length;i++)
       c.selection[i]=C.Cartesian4.clone(localPlanes[i],c.selection[i]);
@@ -384,10 +386,17 @@ export function grassLayer(C,scene,mobile,shift,inLake,field,runoff){
         C.Matrix4.multiplyByVector(transpose,planes[i],localPlanes[i]);
       }
       for(const c of chunks.values()){
-        if(!c.draw||Math.hypot(c.x-player.x,c.y-player.y)>reach+S*.71)continue;
+        if(!c.draw)continue;
+        const nearest=Math.hypot(c.x-player.x,c.y-player.y)-S*Math.SQRT1_2;
+        if(nearest>reach)continue;
         if(state.cullingVolume.computeVisibility(c.bounds)===C.Intersect.OUTSIDE)continue;
         compact(c);
         if(!c.draw.instanceCount)continue;
+        // Swap indices only once every plant in this patch has finished
+        // the shader transition. Use live distance even during a worker job.
+        const strip=c.tier<2||nearest>=16;
+        c.draw.offset=strip?60:0;
+        c.draw.count=strip?6:!mobile&&nearest<8?60:30;
         info.submitted+=c.draw.instanceCount;
         state.commandList.push(c.draw);
       }

@@ -347,7 +347,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   function* populate(plan){
     const {lon,lat,groups,inverse,counts}=plan;
     if(plan.range<=2850)for(const tree of [false,true]){
-      const radius=tree?(mobile?300:396):(mobile?86:112);
+      const radius=tree?(mobile?354:466):(mobile?140:180);
       if(!tree&&plan.range>190)continue;
       let index=0;
       for(const c of candidates(lon,lat,tree,radius,lookup,true)){
@@ -359,7 +359,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         const h=height(lng,phi);
         if(!Number.isFinite(h)){plan.missing=true;continue;}
         if(c.threshold>=density(env,tree,phi,h))continue;
-        let size=c.size*clamp((radius-c.distance)/(tree?28:8),.01,1);
+        let size=c.size*clamp((radius-c.distance)/(tree?56:34),.01,1);
         let slope=0;
         if(tree){
           const reach=condition===2?size*.78:1.9;
@@ -372,7 +372,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
         }else counts.understory++;
         // Stagger the switch by a stable trait, not a frame-wide threshold.
         const factor=.84+.32*angle/(2*Math.PI);
-        const far=!edits.get(rootID)&&(plan.range>(tree?125:48)*factor||c.distance>(tree?(mobile?37:56):(mobile?12:19))*factor);
+        const far=!edits.get(rootID)&&(plan.range>(tree?125:68)*factor||c.distance>(tree?(mobile?46:68):(mobile?18:27))*factor);
         if(!far)counts.detailed++;
         const variant=id+(far?10:0),key=env.biome*20+variant;
         if(!groups.has(key))groups.set(key,{variant,biome:env.biome,values:[]});

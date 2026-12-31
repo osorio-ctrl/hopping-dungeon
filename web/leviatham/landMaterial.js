@@ -24,6 +24,7 @@ export function landVertex(globe){
  ${globe?`out vec3 deckFromEye;
  uniform vec4 course;
  uniform vec3 centres[${count}],tangents[${count}],dorsals[${count}];
+ uniform vec3 roomEye;
  uniform float clock,deckAltitude;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
  uniform sampler2D waterTile;
  out vec3 tint,chart,surfaceView;
@@ -50,6 +51,16 @@ export function landVertex(globe){
        detail.xy=(vec2(mod(spray.w,4.),3.-floor(spray.w*.25))+sign(spray.xy)*.48+.5)*.25;
        color*=.66+.46*p.y+.14*p.x;
      }
+     ${globe?`
+     if(kind==0&&placement.y<=-19.&&roomEye.x>0.){
+       bool tuft=placement.y< -200.;
+       float edge=-placement.y-(tuft?200.:0.);
+       float d=length(base.xz-roomEye.xz);
+       float growth=1.-smoothstep(edge*(.61+.13*fract(angle*3.3)),edge,d);
+       if(tuft)growth*=smoothstep(18.,30.,d);
+       if(growth<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+       p*=growth;
+     }`:''}
      p=base.xyz+base.w*p;
    }else if(kind==5){
      ${spillVertex}

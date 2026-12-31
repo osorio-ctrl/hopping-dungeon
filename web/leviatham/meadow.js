@@ -25,10 +25,12 @@ function blades(single=false){
 function patch(name,mesh,capacity){
  return {name,mesh,roots:new Float32Array(capacity*6),meadow:true,x:6400,reach:6400,instances:0,revision:0};
 }
-function root(p,x,y,z,size,angle){
+// Negative placement follows the moving spine. For meadow plants its
+// magnitude also carries the outer fade distance in metres.
+function root(p,x,y,z,size,angle,edge=-1){
  if(p.instances*6>=p.roots.length)return;
  const r=p.roots,k=p.instances++*6;
- r[k]=x;r[k+1]=y;r[k+2]=z;r[k+3]=size;r[k+4]=angle;r[k+5]=-1;
+ r[k]=x;r[k+1]=y;r[k+2]=z;r[k+3]=size;r[k+4]=angle;r[k+5]=edge;
 }
 function plant(id,capacity,far=false){
  const spec=biomes[floor(id/10)].species[id%10];
@@ -63,20 +65,21 @@ export function meadows(chart){
  const land=rings.map(([inner,step,r])=>patch('Terrazas '+step,boxes(step),4*(r*r-(step===4?0:inner*inner))/(step*step)));
  const terrain=hills(chart,land,hash,shade);
  const ground=land[0];
- const grass=patch('Prado',blades(),32000);
- const herbs=[plant(47,165,true),plant(57,165,true),plant(56,130,true),plant(108,150,true)];
+ const grass=patch('Prado',blades(),74000);
+ const herbs=[plant(47,280,true),plant(57,280,true),plant(56,280,true),plant(108,280,true)];
  const trees=[plant(52,90),plant(50,90),plant(43,90)],distant=[plant(52,9500,true),plant(50,9500,true),plant(43,9500,true)];
- const thickets=[plant(56,2100,true),plant(57,2100,true),plant(108,2100,true)];
- const tussocks=patch('Hierba de ladera',blades(true),18000);
+ const thickets=[47,57,56,108].map(id=>plant(id,2600,true));
+ const tussocks=patch('Hierba de ladera',blades(true),26000);
  const layers=[ground,grass,...herbs,...trees,...distant,...land.slice(1),...thickets,tussocks];
  let generation=0;
  const center=[-20000,0],chunks=new Map();
  let enabled,lastMode,idle=false;
- function lawn(cx,cz){
+ function lawn(cx,cz,sparse=1){
    const heights=new Float32Array(17*17);
    for(let i=0;i<289;i++)heights[i]=chart.elevation(cx*16+i%17,-cz*16-floor(i/17))||NaN;
-   const points=plantBuffer({cx,cy:cz,tier:2,heights},noise,(x,y)=>town.occupied(x,-y)||chart.surface(x,-y)!==undefined);
+   const points=plantBuffer({cx,cy:cz,tier:2,heights,sparse},noise,(x,y)=>town.occupied(x,-y)||chart.surface(x,-y)!==undefined);
    for(let k=0;k<points.length;k+=11)points[k+2]=chart.elevation(points[k],-points[k+1]);
+   points.sparse=sparse;
    return points;
  }
  // Prepare one surrounding exact grass tile when the browser has idle
@@ -87,14 +90,14 @@ export function meadows(chart){
    const cx=center[0]/16,cz=-center[1]/16;
    let next;
    for(let i=cx-3;i<cx+3&&!next;i++)for(let j=cz-3;j<cz+3;j++)
-     if(!chunks.has(i*1000+j)){next=[i,j];break}
+     if(chunks.get(i*1000+j)?.sparse!==1){next=[i,j];break}
    if(!next)return;
    idle=true;
    requestIdleCallback(deadline=>{
      idle=false;
      if(deadline.timeRemaining()<4||lastMode!==1||enabled!==townEnabled||center[0]/16!==cx||-center[1]/16!==cz)return;
      const [i,j]=next,key=i*1000+j;
-     if(!chunks.has(key))chunks.set(key,lawn(i,j));
+     if(chunks.get(key)?.sparse!==1)chunks.set(key,lawn(i,j));
      prefetch();
    });
  }
@@ -144,14 +147,19 @@ export function meadows(chart){
    forest(cx,cz,active,wide);
    if(!active||wide)return;
    const keep=new Set();
-   for(let i=cx/16-2;i<cx/16+2;i++)for(let j=-cz/16-2;j<-cz/16+2;j++){
+   // The centre may move 8 m along either axis before the next rebuild.
+   // Keep another half-diagonal of roots beyond the visible band.
+   for(let i=cx/16-3;i<cx/16+3;i++)for(let j=-cz/16-3;j<-cz/16+3;j++){
      const key=i*1000+j;
-     const pts=chunks.get(key)??lawn(i,j);
+     const sparse=max(abs(i*16+8-cx),abs(j*16+8+cz))>32?2:1;
+     const cached=chunks.get(key);
+     const pts=cached&&cached.sparse<=sparse?cached:lawn(i,j,sparse);
      chunks.set(key,pts);keep.add(key);
      for(let k=0;k<pts.length;k+=11){
        const x=pts[k],z=-pts[k+1],y=chart.soil?.depth(x,z)?chart.elevation(x,z):pts[k+2],r=(x-cx)**2+(z-cz)**2;
-       if(!y||r>1024||r>400&&pts[k+10]>1)continue;
-       root(grass,x,y-.032,z,pts[k+3],pts[k+8]*6.28);
+       const dense=pts[k+10]>1;
+       if(!y||r>(dense?31*31:46*46))continue;
+       root(grass,x,y-.032,z,pts[k+3],pts[k+8]*6.28,dense?-19:-34);
      }
    }
    for(const key of chunks.keys()){
@@ -161,20 +169,27 @@ export function meadows(chart){
    prefetch();
    // Extend the sward with sparse broad tufts and the same alpine
    // flowers. Anchor each root on the tread actually drawn underneath.
-   for(let i=cx-160;i<cx+160;i++)for(let j=cz-160;j<cz+160;j++){
+   for(let i=cx-192;i<cx+192;i++)for(let j=cz-192;j<cz+192;j++){
      const x=i+hash(i,j,33),z=j+hash(i,j,34);
      const r=(x-cx)**2+(z-cz)**2;
-     const herb=hash(i,j,36)<.19/(1+max(0,r-730)/2500);
-     const tuft=r>810&&hash(i,j,99)<.60/(1+r/3200);
-     if(!herb&&!tuft)continue;
+     if(r>192*192)continue;
+     // Invert the density curves once per seed. A root disappears at its
+     // own fixed radius, with 12 m of overlap for the moving survey centre.
+     const u=hash(i,j,36),v=hash(i,j,99);
+     if(u>=.19&&v>=.72)continue;
+     const herb=u<.19?min(179,Math.sqrt(1156+3200*(.19/u-1))):0;
+     const tuft=v<.72?min(180,Math.sqrt(3600*(.72/v-1))):0;
+     const d=Math.sqrt(r)-12;
+     if(herb<=d&&tuft<=d)continue;
      const h=terrain.height(x,z);
      if(!h||town.occupied(x,z,.4)||chart.surface(x,z)!==undefined)continue;
      const scale=1+hash(i,j,39)*.92,angle=hash(i,j,43)*6.28;
-     if(tuft)root(tussocks,x,h-.035,z,scale*.56,angle);
-     if(herb){
-       const group=r<=730?herbs:thickets;
+     // The extra 200 marks tufts that grow in beyond the close grass.
+     if(tuft>20&&tuft>d)root(tussocks,x,h-.035,z,scale*.68,angle,-200-tuft);
+     if(herb>d&&herb){
+       const group=r<=1156?herbs:thickets;
        const p=group[floor(hash(i,j,37)*group.length)];
-       root(p,x,h-.024,z,scale*(r<=730?.52:.72),angle);
+       root(p,x,h-.024,z,scale*.57,angle,-herb);
      }
    }
  }
