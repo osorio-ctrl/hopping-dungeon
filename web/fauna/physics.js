@@ -26,9 +26,15 @@ export function strike(a,u,v,w,power,utc,hit){
     }
     if(s.body==='fungus')return true;
     if(!a.towed&&power<1&&!a.dead&&!a.ragdoll&&Math.hypot(u,v,w)<resistance(s)){
-      a.panic=1.8;a.escape=Math.atan2(u,v);return false;
+      a.panic=1.8;a.escape=Math.atan2(u,v);
+      // Light impacts displace a live animal while its gait keeps running.
+      const f=1/(1+.35*s.size),p=a.shove??={x:0,y:0,z:0};
+      p.x=clamp(p.x+u*f,-12,12);p.y=clamp(p.y+v*f,-12,12);p.z=clamp(p.z+w*f,-8,8);
+      if(s.body==='bird'&&!s.grounded){a.perched=false;a.site=null;a.restTime=0}
+      return false;
     }
   }
+  delete a.shove;
   const b=a.ragdoll??={u:0,v:0,w:0,height:Math.max(0,a.alt??0),roll:0,spin:0,
     side:a.variation<.5?-1:1,rest:0,blend:1};
   const k=1/(1+.25*s.size);
@@ -147,8 +153,21 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       if(!opacity(a)){delete a.ragdoll;continue;}
     }
     if(d>155||s.body==='fungus')continue;
-    const g=ground(a);
+    let g=ground(a);
     if(!g)continue;
+    if(a.shove&&!a.dead&&!a.ragdoll){
+      const p=a.shove,k=g.water?6:4,decay=Math.exp(-dt*k),t=(1-decay)/k;
+      const q=shift(a,p.x*t,p.y*t),there=ground(q);
+      const flight=s.body==='bird'&&!s.grounded;
+      if(there&&(flight||there.water===g.water&&Math.abs(there.h-g.h)<.5)){
+        Object.assign(a,q);
+        if(flight)a.alt=Math.max(.08,a.alt+g.h-there.h+p.z*t);
+        else if(s.water&&there.water)a.alt=clamp(a.alt+p.z*t,-there.depth,0);
+        g=there;a.z=g.h;
+      }
+      p.x*=decay;p.y*=decay;p.z*=decay;
+      if(Math.hypot(p.x,p.y,p.z)<.08)delete a.shove;
+    }
     if(a.dead&&a.ragdoll?.rest>2.2&&a.z<=g.h+.09)continue;
     const r=radius(s)*(a.bodyScale??1);
     const breeze=observer.windAt?.(dx,dy)??observer.air??{};
@@ -218,9 +237,18 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       }
     }else if(a.attack?.hostile)a.attack=null;
     if((a.perched||a.tending||a.nestling)&&!a.ragdoll)continue;
-    if(s.small||a.dead&&a.ragdoll?.rest>2.2)continue;
-    if(Math.abs(z-(player.walkZ+(player.body?.lift||0)+1.25))<1.27+r)
-      separate(a,player,r+.48,1);
+    if(a.dead&&a.ragdoll?.rest>2.2)continue;
+    if(!player.deck&&Math.abs(z-(player.walkZ+(player.body?.lift||0)+1.25))<1.27+r){
+      const n=separate(a,player,r+.48,1),b=player.body;
+      if(n&&b?.speed>.2&&!a.ragdoll&&!a.dead){
+        const speed=b.speed*(n.nx*Math.sin(b.direction)+n.ny*Math.cos(b.direction));
+        if(speed>.12){
+          const kick=Math.min(speed,resistance(s)*.7);
+          strike(a,n.nx*kick,n.ny*kick,.2*kick,0,utc);
+        }
+      }
+    }
+    if(s.small)continue;
     if(!bins){
       bins=new Map();
       for(const o of stones)obstacle(o,true);

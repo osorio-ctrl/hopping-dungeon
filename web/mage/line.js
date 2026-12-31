@@ -43,6 +43,16 @@ export function cable(length){
      nodes[j+2]=a[2]+d[2]*t-4*t*(1-t)*sag-weight;
    }
  }
+ function kick(t,down,lateral,kg,rider=false){
+   if(!Number.isFinite(t+down+lateral+kg)||t<=0||t>=1)return;
+   support??=suspension(count,length);
+   support.impact(t,down,kg,rider);
+   const c=count*t,r=max(2,min(count*.22,1.5/pixel));
+   for(let i=max(1,Math.ceil(c-r));i<=min(count-1,c+r);i++){
+     const k=(1+cos(PI*(i-c)/r))*.5*kg/(kg+2.55);
+     velocity[i]+=k*(lateral-velocity[i]);
+   }
+ }
  function sample(t){
    const u=clamp(t,0,1)*count,i=min(count-1,Math.floor(u)),f=u-i;
    return [0,1,2].map(k=>nodes[i*3+k]*(1-f)+nodes[i*3+k+3]*f);
@@ -54,7 +64,7 @@ export function cable(length){
    return {dir,tilt:Math.asin(clamp(dir[2],-1,1)),lean:clamp(-wave[i]*.44-sway*.13,-.55,.55),
      shake:max(shock,Math.abs(sway)*.6,Math.abs(dir[2])*.95),speed};
  }
- return {nodes,count,update,sample,gait,get span(){return span}};
+ return {nodes,count,update,sample,gait,kick,get span(){return span}};
 }
 
 // A limited angular velocity avoids instantaneous reversals and handles

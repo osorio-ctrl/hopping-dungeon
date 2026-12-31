@@ -1,9 +1,10 @@
+import {beltIcon,highlight,sideRail,scoutIcon} from './toolbelt.js';
 import {size,bodyBase} from '../moth/range.js';
 import {distance,shift} from '../fauna/ecology.js';
 import {clamp} from '../world.js';
 
 const animals=[
- ['Giyerno','M16 13C7 1 1 6 6 14l6 4-4 7 8-4 8 4-4-7 6-4c5-8-1-13-10-1Zm0-4v13'],
+ ['Giyerno',scoutIcon],
  ['Conejo','M10 14C2-1 14 0 15 13h2C18 0 30-1 22 14c8 8 1 14-6 14S2 22 10 14Zm1 5v1m10-1v1m-6 3h2'],
  ['Polilla','M16 14C6 2 1 6 4 17l6 1c-10 11 4 13 6 2 2 11 16 9 6-2l6-1C31 6 26 2 16 14Zm0 10V12l-4-7m4 7 4-7']
 ];
@@ -13,25 +14,24 @@ export function whistle(C,scene,state,tool,pet){
  const ui=(cls,tag='div',host=document.body)=>{
    const o=document.createElement(tag);o.className=cls;host.append(o);return o;
  };
- const list=ui('hd-quiver hd-pipe'),rail=ui('','div',list),label=ui('','span',list);
+ const list=ui('hd-pipe hd-icons side'),rail=ui('','div',list),label=ui('','span',list);
  const dialog=ui('hd-lines hd-pet'),note=ui('hd-lines hd-call'),hearts=ui('hd-love');
  list.hidden=dialog.hidden=note.hidden=hearts.hidden=true;
  ui('','style',document.head).textContent=`
- .hd-pipe{color:#ffe19a}.hd-pipe span,.hd-call,.hd-pet strong{border-radius:8px;padding:5px 7px;background:#0d1c28bd;backdrop-filter:blur(7px)}
- .hd-pipe span{padding:4px}.hd-pipe button[aria-pressed=true]{background:#10232ca6;border-radius:50%}
+ .hd-call,.hd-pet strong{border-radius:8px;padding:5px 7px;background:#0d1c28bd;backdrop-filter:blur(7px)}
  .hd-pet{bottom:16%}.hd-call{bottom:24%;pointer-events:none}
  .hd-love{position:fixed;font:bold 28px system-ui;color:#ff5472;text-shadow:0 2px 0 #86254c,0 0 9px #ff9c89;pointer-events:none;z-index:13;white-space:nowrap}
  .hd-love b{display:inline-block;animation:hd-rise 1.5s ease-out infinite}.hd-love b:nth-child(2){animation-delay:-.8s;font-size:38px}
  .hd-love b:last-child{animation-delay:-.25s}
  @keyframes hd-rise{0%{opacity:0;transform:translateY(12px) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translateY(-65px) scale(1.08)}}`;
  hearts.innerHTML='<b>♥</b><b>♥</b><b>♥</b>';
- let selected=0,last=-Infinity,press,lastTap=-Infinity,lastIndex,until=0,subject,stroke;
+ list.ariaLabel="Compañeros";
+ let selected=0,lastTap=-Infinity,lastIndex,until=0,subject,stroke;
  function toast(text){note.hidden=false;note.textContent=text;until=performance.now()+3200}
  function select(i){
    selected=(i+3)%3;
-   rail.style.transform='translateY('+(-23-46*selected)+'px)';
+   highlight(rail,selected,true);
    label.textContent=animals[selected][0];
-   [...rail.children].forEach((b,j)=>b.setAttribute('aria-pressed',String(j===selected)));
  }
  function call(free=false){
    dialog.hidden=true;
@@ -45,24 +45,14 @@ export function whistle(C,scene,state,tool,pet){
  }
  animals.forEach(([name,path],i)=>{
    const b=ui('','button',rail);b.title=name+' · Doble clic para liberar';b.ariaLabel=name;
-   b.innerHTML='<svg viewBox="0 0 32 32"><path d="'+path+'"/></svg>';
+   b.innerHTML=beltIcon('<path d="'+path+'"/>');
    b.onclick=e=>{
-     if(press?.moved&&e.detail)return;
      const t=performance.now(),free=i===lastIndex&&t-lastTap<390;
      select(i);call(free);lastTap=free?-Infinity:t;lastIndex=i;
    };
  });
  select(0);
- list.onpointerdown=e=>{press={y:e.clientY};e.stopPropagation()};
- list.onpointermove=e=>{
-   if(!press||!e.buttons)return;
-   const d=press.y-e.clientY;
-   if(Math.abs(d)>27){select(selected+Math.sign(d));press={y:e.clientY,moved:true}}
- };
- list.addEventListener('wheel',e=>{
-   e.preventDefault();e.stopPropagation();
-   if(e.timeStamp-last>88){select(selected+Math.sign(e.deltaY));last=e.timeStamp}
- },{passive:false});
+ sideRail(list,rail,n=>select(selected+n));
  function option(name,fn){
    const b=ui('','button',dialog);b.textContent=name;b.onclick=()=>{dialog.hidden=true;fn(subject)};
  }
@@ -132,8 +122,8 @@ export function whistle(C,scene,state,tool,pet){
    list.hidden=x==null||tool.id!=='flute';
    if(x==null||!['none','flute'].includes(tool.id)||subject?.dead)dialog.hidden=true;
    if(!list.hidden){
-     list.style.left=clamp(x+Math.min(133,innerWidth*.18),0,innerWidth-108)+'px';
-     list.style.top=clamp(y,88,innerHeight-88)+'px';
+     list.style.left=clamp(x+Math.min(133,innerWidth*.18),0,innerWidth-124)+'px';
+     list.style.top=clamp(y,97,innerHeight-97)+'px';
    }
  }
  return {show,clicked,tick,call,select,toast};

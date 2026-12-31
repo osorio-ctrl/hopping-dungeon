@@ -52,7 +52,7 @@ export function weaponTerrain(q,r,weapon,scene,field,ground,lakeAt){
 export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakeAt,rotate){
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
  const fx=arrowFX(C,scene),roots=scene.carrots=carrots(ground,lakeAt,field,fx,flora);
- const line=tether(C,scene,state,boss,ground,roots,fx);
+ const line=tether(C,scene,state,boss,ground,roots,fx,fauna);
  const selector=quiver(tool,line.command),garden=weaponRenderer(C,scene,240000,300);
  const cargo=weaponRenderer(C,scene,96000,300);
  const context={state,field,fauna,boss,scene,ground,lakeAt,flora,scree,fx};

@@ -1,7 +1,8 @@
 import {seed,clamp} from '../world.js';
 import {point,offset} from '../magic/coordinates.js';
 import {rootMotion} from './rootMotion.js';
-import {render,socket,surface,carve,touch} from './taproot.js';
+import {flex,loadLeaf} from './carrotLeaves.js';
+import {basis,render,socket,surface,carve,touch} from './taproot.js';
 export {carrotBlocks} from './taproot.js';
 const {cos,hypot,floor}=Math;
 const gap=122,scale=111195;
@@ -57,7 +58,7 @@ export function carrots(ground,lake,field,fx,flora){
  function anchor(q){
    const item=contact(q);if(!item)return;
    const {a,hit}=item;
-   return {carrot:a,point:()=>!a.eaten&&!a.cuts?.has(hit.id)?socket(a,hit.b):undefined};
+   return {carrot:a,stalk:hit.stalk,b:hit.b,point:()=>!a.eaten&&!a.cuts?.has(hit.id)?socket(a,hit.b,hit.stalk):undefined};
  }
  function damage(q,r,origin){
    const item=contact(q,Math.min(.24,r));
@@ -75,7 +76,8 @@ export function carrots(ground,lake,field,fx,flora){
    }
    return base;
  }
- function pull(a,q,force,dt,last){
+ function pull(a,q,force,dt,last,target){
+   loadLeaf(target,q,force);
    const first=!a.out;
    if(physics.pull(a,q,force,dt,last)){moving++;if(first)revision++}
  }
@@ -83,7 +85,15 @@ export function carrots(ground,lake,field,fx,flora){
    paths.length=0;
    if(!Number.isFinite(state.walkZ))return;
    for(const a of roots.values()){
-     if(a.eaten||a.out!==1||distance(state,a)>300)continue;
+     if(a.eaten)continue;
+     const d=distance(state,a);
+     if(d>300)continue;
+     const active=d<(a.leaves?76:65)||a.leafLoad;
+     if(active){
+       if(!a.leaves)revision++;
+       flex(a,basis(a),state.air,dt);moving++;
+     }else if(a.leaves){delete a.leaves;moving++;revision++}
+     if(a.out!==1)continue;
      const q={lon:state.lon,lat:state.lat,z:state.walkZ+state.body.lift,walkZ:state.walkZ,body:state.body};
      if(physics.integrate(a,dt,q,paths)){
        moving++;state.lon=q.lon;state.lat=q.lat;state.walkZ=q.walkZ;
@@ -102,11 +112,11 @@ export function carrots(ground,lake,field,fx,flora){
  function draw(mesh,q,dynamic){
    const list=[];
    for(const a of roots.values()){
-     if(a.eaten||!!a.out!==dynamic)continue;
+     if(a.eaten||dynamic&&!a.out&&!a.leaves||!dynamic&&a.out)continue;
      const p=[...offset(q,a),a.z-q.z],d=hypot(...p);
      if(d<260)list.push({d,p,a});
    }
-   for(const {p,a} of list.sort((a,b)=>a.d-b.d))render(a,p,mesh);
+   for(const {p,a} of list.sort((a,b)=>a.d-b.d))render(a,p,mesh,a.out||!a.leaves?'all':dynamic?'leaves':'root');
  }
  return {get revision(){return revision},get moving(){return moving},roots,survey,hit,anchor,damage,top,pull,step,paths,food,consume,draw};
 }

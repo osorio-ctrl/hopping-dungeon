@@ -6,8 +6,42 @@ const equipment=[
  ['shield','Escudo · equipar o quitar','<path d="M16 3L27 7v8q0 9-11 14Q5 24 5 15V7zM16 4v23M6 12h20"/>'],
  ['flute','Flauta · Llamar a compañeros','<path d="M4 25 24 5l3 3L7 28zM6 23l3 3m11-17 3 3m2-8 3 3M11 21l-3-3m7-1-3-3m7-1-3-3"/>']
 ];
+export const scoutIcon='M16 12C10 4 1 3 3 10l3 6 7 1-5 4-2 7 7-5 3-5 3 5 7 5-2-7-5-4 7-1 3-6c2-7-7-6-13 2ZM16 9v11';
+export function beltIcon(path){
+ return '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
+}
+export function highlight(rail,index,vertical=false){
+ [...rail.children].forEach((el,j)=>{
+   el.setAttribute('aria-pressed',String(j===index));el.classList.toggle('edge',j!==index);
+ });
+ if(vertical)rail.style.transform='translateY('+(-27-54*index)+'px)';
+}
+export function sideRail(box,rail,cycle){
+ let drag,last=-Infinity,moved=false;
+ box.role='toolbar';
+ box.onpointerdown=e=>{drag={y:e.clientY,id:e.pointerId};moved=false;e.stopPropagation()};
+ box.onpointermove=e=>{
+   if(!drag||drag.id!==e.pointerId||!e.buttons)return;
+   const dy=drag.y-e.clientY;
+   if(Math.abs(dy)>27){
+     box.setPointerCapture(e.pointerId);cycle(Math.sign(dy));drag.y=e.clientY;moved=true;
+   }
+ };
+ box.onpointerup=box.onpointercancel=()=>{drag=null};
+ box.addEventListener('click',e=>{if(moved&&e.detail)e.stopPropagation()},true);
+ box.addEventListener('wheel',e=>{
+   e.stopPropagation();e.preventDefault();
+   const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
+   if(delta&&e.timeStamp-last>125){cycle(Math.sign(delta));last=e.timeStamp}
+ },{passive:false});
+ box.onkeydown=e=>{
+   if(!['ArrowUp','ArrowDown'].includes(e.key))return;
+   e.preventDefault();e.stopPropagation();cycle(e.key==='ArrowUp'?-1:1);
+   rail.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+ };
+}
 const companion=[
- ['giyerno','Controlar a Giyerno','<path d="M11 15Q4 1 9 2Q13 2 16 13Q19 2 23 2Q28 1 21 15C32 30 0 32 11 15Z"/><path d="M12 20v1m8-1v1m-5 3h2"/>'],
+ ['giyerno','Controlar a Giyerno','<path d="'+scoutIcon+'"/>'],
  ['return','Liberar y volver al Errante','<circle cx="16" cy="16" r="12"/><path d="M8 8 24 24"/>']
 ];
 export function toolbelt(host=document.body,onReturn=null){
@@ -15,6 +49,7 @@ export function toolbelt(host=document.body,onReturn=null){
  const bar=document.createElement('div'),rail=document.createElement('div'),windowEl=document.createElement('div');
  const slots=onReturn?[0,1]:[0,1,2,4];
  bar.className=onReturn?'hd-belt scout':'hd-belt';bar.role='toolbar';
+ bar.classList.add("hd-icons");
  bar.ariaLabel=onReturn?'Herramientas de Giyerno':'Herramientas';
  const style=document.createElement('style');
  style.textContent=`
@@ -32,14 +67,22 @@ export function toolbelt(host=document.body,onReturn=null){
  .hd-belt.show,.hd-belt:focus-within{opacity:1;transition:opacity .13s}
  .hd-belt .tools>div{position:absolute;left:50%;top:0;display:flex;width:max-content;height:60px;align-items:center;
  transition:transform .23s cubic-bezier(.22,.72,.2,1)}
- .hd-belt button,.hd-belt button:hover,.hd-belt button[aria-pressed=true]{all:unset;display:grid;
+ .hd-icons button,.hd-icons button:hover,.hd-icons button[aria-pressed=true]{all:unset;display:grid;
  place-items:center;width:54px;height:54px;cursor:pointer;color:white;opacity:.69;filter:drop-shadow(0 1px 2px #141316) drop-shadow(0 1px 4px #140e09a8);
  transition:transform .23s,color .2s,opacity .2s,filter .2s;touch-action:none}
- .hd-belt button[aria-pressed=true]{color:#ffdb91;transform:scale(1.27);opacity:1}
- .hd-belt button:focus-visible{outline:1px solid currentColor;outline-offset:-5px;border-radius:50%}
- .hd-belt svg{width:30px;height:30px;pointer-events:none}
- .hd-belt button.equipped{color:#7fffea;opacity:1}
- .hd-belt button.edge{filter:drop-shadow(0 2px 2px #181419) blur(.7px)}
+ .hd-icons button[aria-pressed=true]{color:#ffdb91;transform:scale(1.27);opacity:1}
+ .hd-icons button:focus-visible{outline:1px solid currentColor;outline-offset:-5px;border-radius:50%}
+ .hd-icons svg{width:30px;height:30px;pointer-events:none}
+ .hd-icons button.equipped{color:#7fffea;opacity:1}
+ .hd-icons button.edge{filter:drop-shadow(0 2px 2px #181419) blur(.7px)}
+ .hd-icons button:hover{color:#fff4d6;opacity:1}
+ .hd-icons button[aria-pressed=true]:hover{color:#ffdb91}
+ .hd-icons.side{position:fixed;z-index:15;touch-action:none;user-select:none;display:flex;align-items:center;
+ width:124px;height:194px;transform:translateY(-50%);overflow:hidden;mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+ .hd-icons.side[hidden]{display:none}
+ .hd-icons.side>div{position:absolute;top:50%;transition:transform .23s cubic-bezier(.22,.72,.2,1)}
+ .hd-icons.side span{margin-left:54px;font:600 12px system-ui;letter-spacing:.15px;pointer-events:none;color:#ffdb91;text-shadow:0 1px 2px #141316,0 1px 5px #140e09}
+ @media(prefers-reduced-motion:reduce){.hd-icons.side>div,.hd-icons button,.hd-belt .tools>div{transition:none}}
  .hd-danger{position:fixed;transform:translate(-50%,-50%);pointer-events:none;z-index:8;
  border-radius:50%;border:2px solid currentColor;box-shadow:0 0 18px currentColor,inset 0 0 28px currentColor}
  .hd-danger.now{border-width:4px;box-shadow:0 0 32px currentColor,inset 0 0 42px currentColor,0 0 5px white}
@@ -85,9 +128,7 @@ export function toolbelt(host=document.body,onReturn=null){
      }
      index=slots.indexOf(next);tool.id=items[next][0];
    }
-   [...rail.children].forEach((el,j)=>{
-     el.setAttribute('aria-pressed',String(j===index));el.classList.toggle('edge',j!==index);
-   });
+   highlight(rail,index);
    const shield=bar.querySelector('[data-tool=shield]');
    shield?.setAttribute('aria-pressed',String(tool.shield));
    shield?.classList.toggle('equipped',tool.shield);
@@ -97,7 +138,7 @@ export function toolbelt(host=document.body,onReturn=null){
  function cycle(n,scroll=false){select(slots[clamp(index+n,0,slots.length-1)],scroll)}
  items.forEach(([id,label,path],j)=>{
    const el=document.createElement('button');el.type='button';el.title=label;el.ariaLabel=label;el.dataset.tool=id;
-   el.innerHTML='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
+   el.innerHTML=beltIcon(path);
    el.onclick=e=>{if(!e.detail)select(j)};(j===3?bar:rail).append(el);
  });
  bar.onpointerenter=reveal;

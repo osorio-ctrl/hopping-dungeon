@@ -751,8 +751,7 @@ async function boot(){
     if(menu.open)return;
     if(e.key==='Home'&&!help.open){e.preventDefault();$('near').click();return}
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.metaKey)return;
-    if(inGame()&&(equipment.line.crossing&&['q','e'].includes(e.key.toLowerCase())||
-       equipment.line.mode==='near'&&e.key.toLowerCase()==='b')){
+    if(inGame()&&equipment.line.crossing&&['q','e'].includes(e.key.toLowerCase())){
       e.preventDefault();keys.delete(e.key.toLowerCase());
       if(!e.repeat)equipment.line.command(e.key.toLowerCase());
       walking=null;return;

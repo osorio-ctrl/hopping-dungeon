@@ -22,7 +22,7 @@ export function rootMotion(ground,field,fx,flora){
    const [dx,dy]=offset(last,q),travel=clamp(dx*u+dy*v,0,dt*14);
    if(travel<.00001)return;
    const goal=atan2(x,y);
-   if(!a.out){a.bore={lon:a.lon,lat:a.lat};a.angle=goal}
+   if(!a.out){a.bore={lon:a.lon,lat:a.lat};a.roll=goal-a.angle;a.angle=goal}
    a.angle+=atan2(sin(goal-a.angle),cos(goal-a.angle))*min(1,travel*.22);
    const soil=.93-.38*a.out+.06*sin(a.out*24);
    const work=travel*max(0,force-.09)*1.14/soil;
@@ -37,7 +37,7 @@ export function rootMotion(ground,field,fx,flora){
    a.dust=(a.dust||0)+work;
    if(a.out===1){
      const speed=clamp(work/dt*.5,1,7);
-     Object.assign(a,{vx:u*speed,vy:v*speed,vz:0,yawRate:0,pitchRate:.42,roll:0});
+     Object.assign(a,{vx:u*speed,vy:v*speed,vz:0,yawRate:0,pitchRate:.42});
      field.quarry(a.bore,{angle:goal,radius:2.1,mesh:2,depth:2.6});
    }
    if(a.dust>.84||a.out===1){
