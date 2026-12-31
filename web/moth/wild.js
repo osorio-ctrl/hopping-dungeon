@@ -1,3 +1,4 @@
+import {habitatAt,restoreHerd} from './habitat.js';
 import {giantContact,contactPatch} from './contact.js';
 import {mothWind} from './downwash.js';
 import {pawDust} from './dust.js';
@@ -8,7 +9,7 @@ import {regions,territory,seedNext,advance,size,bodyBase} from './range.js';
 import {wildView} from './wild-view.js';
 import {clamp} from '../world.js';
 
-export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=terrain){
+export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=terrain,data){
   const contact=giantContact(terrain);
   const dust=pawDust(C,scene,mobile,terrain);
   const wind=mothWind(scene,land,dust.blow);
@@ -28,13 +29,15 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     save();
     const records=await store.read(sites);
     if(seq!==token)return;
-    cells=sites.map(p=>records.get(p.key)??territory(p));
+    cells=sites.map(p=>restoreHerd(records.get(p.key)??territory(p),q=>
+      land(q)??habitatAt(data,q,NaN,lakes.contains(q.lon,q.lat))));
   }
   function land(p){
     const h=terrain(p.lon,p.lat);
     if(!Number.isFinite(h))return;
-    const wet=h<=.2||lakes.contains(p.lon,p.lat);
-    return {h,wet,top:distance(observer,p)<450?scree.top(p.lon,p.lat,h):h};
+    const g=habitatAt(data,p,h,lakes.contains(p.lon,p.lat));
+    g.top=!g.wet&&distance(observer,p)<450?scree.top(p.lon,p.lat,h):g.h;
+    return g;
   }
   function food(p,h){
     const env=flora.lookup(p.lon,p.lat);
@@ -73,7 +76,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
       if(a)all.push(a);
     }
     const walking=!player.map&&!player.deck&&!player.free&&!player.scout&&!player.dead&&Number.isFinite(player.walkZ);
-    const ctx={cache,land,food,others:all,utc,blocked,sun,player:walking?player:null,ground};
+    const ctx={cache,land,depth:scene.waterDepth,budget:mobile?3:6,food,others:all,utc,blocked,sun,player:walking?player:null,ground};
     const nearby=cells.filter(c=>distance(c,p)<18000);
     const steps=Math.ceil(dt/.04);
     for(let i=0;i<steps;i++)advance(nearby,ctx,dt/steps);

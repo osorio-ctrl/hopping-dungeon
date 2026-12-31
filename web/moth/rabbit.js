@@ -1,3 +1,4 @@
+import {rabbitScale,jumpRise} from './locomotion.js';
 import {pawRig} from './paws.js';
 import {warp,bendBoxes} from './steering.js';
 import {boxes} from './model.js';
@@ -7,7 +8,7 @@ import {plus,minus,times,normal,cross} from './steps.js';
 import {mix,smooth} from './pilot.js';
 
 const {sin,cos,PI,abs,sqrt}=Math;
-export const rabbit={id:'conejo-gigante',predator:'leviatham-lechuza',preyOrder:2,shoulderHeight:300,metresPerUnit:10};
+export const rabbit={id:'conejo-gigante',predator:'leviatham-lechuza',preyOrder:2,shoulderHeight:30*rabbitScale,metresPerUnit:rabbitScale};
 export const coats=[
  ['Avellana','Pecho de nata',0x794034,0xa45e41,0xc67b52,0xffdfba,0xeaa275,0xffb4aa],
  ['Nieve','Orejas de rosa',0xafa2bd,0xe1d7e9,0xfff4ed,0xfffcf4,0xf8dbe1,0xf09aaa],
@@ -222,7 +223,7 @@ export function rabbitView({strike,draw,flightDeck,sim,mode,variant,t,clock,yaw,
  const eye=[sin(angle)*cos(e),sin(e),cos(angle)*cos(e)],right=[cos(angle),0,-sin(angle)],up=cross(eye,right);
  const portrait=aspect<.96;
  const radius=zoom*(inside?Math.max(29,32/aspect):face?Math.max(21,22/aspect):Math.max(portrait?48:innerWidth<1250?43:37,39/aspect));
- const focus=inside?[0,14+22*m.air,2]:face?plus(m.head,[0,0,6]):[0,19+17*m.air-4*m.eat-3*m.sleep,1];
+ const focus=inside?[0,14+jumpRise*m.air,2]:face?plus(m.head,[0,0,6]):[0,19+(jumpRise-5)*m.air-4*m.eat-3*m.sleep,1];
  const cam={eye,right,up,radius,aspect,focus};
  const feet=creature.rigs.flatMap(r=>[...warp(r.hind,m.links,3),...warp(r.fore,m.links,1)]);
  const state={clock,sleep:0,isRabbit:1,breath:0,flight:0,perched:0,pitch:0,fold:0,floorY:0,wallZ:99,openPose:0,habit:[0,0,0],

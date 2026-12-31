@@ -4,7 +4,7 @@ import {beginAttack,attackStep,motion} from '../fauna/attacks.js';
 import {moth,varieties,buildMoth,boxes,dressLeg} from './model.js';
 import {habits,clean,idleUniforms} from './habits.js';
 import {wounds,mothOrgans} from './anatomy.js';
-import {rabbitView,coats} from './rabbit.js';
+import {rabbitView,coats,rabbit as rabbitModel} from './rabbit.js';
 import {MothBack} from './steering.js';
 import {studio} from './studio.js';
 import {solve,legs,minus,plus,times,normal,rotate,cross,castBoxes,terrain,traverse} from './steps.js';
@@ -32,7 +32,7 @@ function viewer(){
  sound.textContent='Sonido';sound.setAttribute('aria-pressed','false');$('pause').before(sound);
  let bank,nextCall=0;
  function call(){
-   if(bank?.ready('giant',.39))animal(bank,{id:rabbit?'giant-rabbit':'giant-moth',size:300},.58);
+   if(bank?.ready('giant',.39))animal(bank,{id:rabbit?'giant-rabbit':'giant-moth',size:rabbit?rabbitModel.shoulderHeight:moth.wingspan},.58);
    nextCall=clock+([1,2,5].includes(mode)?4:7)+Math.random()*3;
  }
  sound.onclick=()=>{
@@ -98,7 +98,7 @@ function viewer(){
    $('entry').textContent='Bestiario de jefes  /  Presa 0'+(rabbit?2:1);
    $('species').textContent=rabbit?'‹ Polilla':'Conejo ›';
    $('go').textContent=rabbit?'Montar':'Pilotar';
-   $('span').textContent=(rabbit?300:moth.wingspan)+' m';
+   $('span').textContent=(rabbit?rabbitModel.shoulderHeight:moth.wingspan)+' m';
    $('measure').textContent=rabbit?' hasta el lomo':' de envergadura';
    canvas.setAttribute('aria-label',$('speciesName').textContent+' en 3D');
    const labels=rabbit?['Reposo','Brincar','Caminar','Rascarse','Comer','Aseo','Dormir']:['Extender','Volar','Caminar','Trepar','Posarse','Aseo','Dormir'];
@@ -149,7 +149,7 @@ function viewer(){
  function frame(now){
    const dt=paused?0:Math.min(.1,(now-last)*.001*Number($('rate').value));
    last=now;clock+=dt;
-   if(attackStep(demo,dt)&&bank)attackSound(bank,{id:rabbit?'giant-rabbit':'giant-moth',size:300},false);
+   if(attackStep(demo,dt)&&bank)attackSound(bank,{id:rabbit?'giant-rabbit':'giant-moth',size:rabbit?rabbitModel.shoulderHeight:moth.wingspan},false);
    if(bank&&!demo.attack&&dt>0&&clock>=nextCall)call();
    const strike=motion(demo.attack);
    flightDeck.advance(dt);

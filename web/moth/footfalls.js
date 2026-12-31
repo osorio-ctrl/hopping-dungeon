@@ -24,7 +24,7 @@ export function tremors(field,scene,impact){
   function tick(list,player,dt){
     clock+=dt;power*=Math.exp(-dt*5.6);
     for(const a of list){
-      if(!a.rabbit)continue;
+      if(!a.rabbit||a.swimming){last.delete(a);continue}
       const prior=last.get(a);
       last.set(a,{phase:a.phase,leap:a.leap});
       if(!dt||!prior||Math.abs(a.lat-player.lat)*111195>2400||(!a.leap&&a.phase===prior.phase))continue;

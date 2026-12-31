@@ -17,7 +17,7 @@ function scene(k=0,t=0,mode=0,sim){
 
 test('Rabbit proportions, six coats and stable grip topology through all poses',()=>{
  const ref=scene(),g=pick(ref,camera,0,0);
- assert.equal(rabbit.shoulderHeight,300);
+ assert.equal(rabbit.shoulderHeight,150);
  assert.equal(coats.length,6);assert.ok(g);
  for(const mode of [0,1,2,3,4,6,7])for(const t of [.22,.67,1.5,2.23,4.12,6.21]){
    const s=scene(mode%6,t,mode);
@@ -54,7 +54,7 @@ test('The hand stays attached at different points as the rider steers and jumps'
      assert.ok(norm(minus(hit.p,r.palm))<.00001);
    }
  }
- assert.ok(p.yaw>.4&&p.position[2]>12);
+ assert.ok(p.yaw>.4&&p.position[2]>2&&p.speed<=17.5/rabbit.metresPerUnit);
  assert.equal(p.position[1],0);
 });
 test('Grooming alternates the forelegs and sleep lowers both antennae',()=>{

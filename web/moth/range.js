@@ -1,3 +1,6 @@
+import {plan,followRoute} from './routes.js';
+import {immersionStep} from './habitat.js';
+import {jumpFraction,jumpRise,jumpDuration,rabbitCruise} from './locomotion.js';
 // The giants live in kilometre-scale territories, independently of the
 // 168 m wildlife cells. Only plain records are written to the wildlife DB.
 import {delta,distance,shift,M,season} from '../fauna/ecology.js';
@@ -54,12 +57,13 @@ export function surveyHeight(survey,x,y){
 // take-off envelope and terrain correction in the vertex shader.
 export function survey(a,land,heading=a.heading,lead=0){
   const r=(a.rabbit?36:88)*size(a),step=r/4,grid=new Float32Array(81);
-  let low=Infinity,high=-Infinity,wet=false,rough=0,canopy=-Infinity;
+  let center,low=Infinity,high=-Infinity,wet=false,rough=0,canopy=-Infinity;
   for(let j=0;j<9;j++)for(let i=0;i<9;i++){
     const x=(i-4)*step,y=(j-4)*step,k=j*9+i;
     const g=land(shift(a,x,y));
     if(!g||!Number.isFinite(g.h))return;
     grid[k]=g.h;
+    if(k===40)center=g;
     const side=x*Math.cos(heading)-y*Math.sin(heading);
     const front=x*Math.sin(heading)+y*Math.cos(heading);
     if(a.rabbit&&(Math.abs(side)>r*.65||Math.abs(front)>r*.98))continue;
@@ -79,7 +83,7 @@ export function survey(a,land,heading=a.heading,lead=0){
   // the absolute difference between the nose and tail is large.
   const east=(grid[42]-grid[38])/r,north=(grid[58]-grid[22])/r;
   const dry=!wet&&low>1,stable=dry&&rough<step*(a.rabbit?1.13:.78)&&high-low<r*(a.rabbit?1.45:.76);
-  return {grid,r,high,low,canopy,safe,stable,dry,east,north,ahead,h:grid[40],lon:a.lon,lat:a.lat};
+  return {grid,r,water:center.wet,lake:center.lake,depth:center.depth,high,low,canopy,safe,stable,dry,east,north,ahead,h:grid[40],lon:a.lon,lat:a.lat};
 }
 // Sample the actual visible mesh near the walker, including voxel ledges.
 export function refine(s,player,ground){
@@ -98,8 +102,7 @@ const radius=a=>size(a)*(a.rabbit?35:89);
 // Same takeoff and landing fractions as the bestiary's procedural pose.
 export function bodyBase(a){
   if(!a.rabbit||!a.leap)return a.z;
-  const u=clamp((a.leap-.19)/.59,0,1);
-  return a.z+size(a)*22*4*u*(1-u);
+  return a.z+size(a)*jumpRise*jumpFraction(a.leap);
 }
 function overlap(a,p,others,extra=0){
   for(const b of others){
@@ -135,7 +138,10 @@ export function seedNext(c,observer,land,food,others){
   if(populate(c,a,survey(a,land),others))return a;
 }
 function enter(a,mode){
-  if(a.mode!==mode){a.mode=mode;a.time=0}
+  if(a.mode!==mode){
+    a.mode=mode;a.time=0;
+    if(mode==='sleep'&&a.rabbit)a.speed=0;
+  }
 }
 function breed(c,a,others,land){
   if(a.pregnant>0||a.pregnant==null)return;
@@ -154,7 +160,22 @@ function breed(c,a,others,land){
 function available(a){
   return mature(a)&&a.cool<=0&&a.pregnant==null&&a.hunger<.62&&a.fatigue<.76;
 }
-function decide(c,a,ctx,s){
+// Cache forage sites between decisions. Use the same biome and elevation
+// test for grazing sites, nectar patches and spawning.
+function feedingSite(a,ctx,v){
+  if(v.patch&&distance(a,v.patch)>55&&a.clock<v.patchUntil)return v.patch;
+  const phase=a.heading+a.variant;
+  for(const d of [420,950,1850])for(let i=0;i<8;i++){
+    const p=forward(a,phase+i*tau/8,d),g=ctx.land(p);
+    if(g&&!g.wet&&ctx.food(p,g.h)){
+      v.patchUntil=a.clock+75;
+      return v.patch=p;
+    }
+  }
+  return a.refuge;
+}
+
+function decide(c,a,ctx,s,v){
   const {land,food,others,utc}=ctx;
   const month=season(utc,c.lat),winter=month<=2||month>=10;
   const day=((utc/3600000+a.lon/15)%24+24)%24;
@@ -167,60 +188,77 @@ function decide(c,a,ctx,s){
   const walking=a.rabbit?'walk':'fly';
   if(a.leap)return;
   if(a.pregnant!=null&&a.pregnant<=0&&s.stable&&a.air<.05)breed(c,a,others,land);
-  const mate=available(a)&&c.animals.length+c.animals.filter(b=>b.pregnant!=null).length<11
-    &&c.animals.find(b=>b.rabbit===a.rabbit&&b.sex!==a.sex&&available(b));
-  // Seasonal destination stays fixed in world space, even if the camera moves.
-  const bearing=(winter?Math.PI:0)+(c.lat<0?Math.PI:0);
-  const goal=forward(c,bearing+a.genes-.95,a.rabbit?4100:5950);
-  const target=mate||goal;
-  const d=delta(a,target);
-  const close=mate&&d.d<radius(a)+radius(mate)+460;
-  if(close&&a.sex===0){
+  const canPair=available(a)&&c.animals.length+c.animals.filter(b=>b.pregnant!=null).length<11;
+  let mate,nearest=Infinity;
+  if(canPair)for(const b of c.animals){
+    if(b.rabbit!==a.rabbit||b.sex===a.sex||!available(b)||b.swimming||b.mode==='sleep')continue;
+    const d=distance(a,b);
+    if(d<nearest){nearest=d;mate=b}
+  }
+  const tired=sleepy&&a.hunger<.92||a.fatigue>((a.rabbit||night)?.86:.74);
+  const hungry=a.hunger>.53||a.rabbit&&a.mealIn<=0;
+  const home=distance(a,a.refuge);
+  const close=mate&&nearest<radius(a)+radius(mate)+140&&
+    (!a.rabbit||[.25,.5,.75].every(t=>{
+      const d=delta(a,mate),g=land(shift(a,d.dx*t,d.dy*t));
+      return g&&!g.wet;
+    }));
+  if(close&&a.sex===0&&!tired&&!hungry&&restable&&Math.abs(a.z-mate.z)<radius(a)+radius(mate)){
     a.pregnant=a.rabbit?155:98;a.sire=mate.genes;mate.cool=360;
   }
-  if(forage)a.refuge={lon:a.lon,lat:a.lat};
   if(!a.rabbit&&!s.stable&&a.mode!=='migrate')enter(a,'fly');
-  if(sleepy&&restable&&a.hunger<.92&&a.mode!==eating){enter(a,'sleep');return}
+  if(tired&&home<radius(a)&&restable&&a.mode!==eating){a.intent='home';enter(a,'sleep');return}
   if(a.mode==='sleep'&&restable&&a.time<35&&a.fatigue>.09&&a.hunger<.92)return;
   if(a.mode===eating&&forage&&(a.time<8||a.hunger>.06&&a.time<19))return;
   if(a.mode==='groom'&&a.time<(a.rabbit?5.6:8.7))return;
   if(a.mode==='scratch'&&a.time<4.8)return;
-  const fatigueLimit=(a.rabbit||night)?.86:.74;
-  if(restable&&(a.fatigue>fatigueLimit||a.pregnant<=0&&s.stable)){
+  if(restable&&(a.fatigue>.98||a.pregnant<=0&&s.stable)){
     enter(a,'sleep');return;
   }
-  if(forage&&(a.hunger>.53||a.rabbit&&a.mealIn<=0)){
+  if(forage&&hungry){
+    a.intent='food';v.patch=null;
     enter(a,eating);a.mealIn=37+16*a.genes;return;
   }
-  if(!a.rabbit&&s.stable){
+  if(!a.rabbit&&s.stable&&!tired&&!hungry&&!mate){
     // Descent time is not ground time. Explore on foot after each stop.
     if(a.mode==='walk'&&a.time<14+5*a.genes)return;
     if(a.mode!=='walk'&&((a.mode!=='fly'&&a.mode!=='migrate'&&a.air<.06)||a.landIn<=0)){
       enter(a,'walk');a.landIn=(night?42:25)+12*a.genes;return;
     }
   }
-  if(a.time>32&&Math.sin(a.clock*.31)>.65&&s.safe){
+  if(!tired&&!hungry&&!mate&&a.time>32&&Math.sin(a.clock*.31)>.65&&s.safe){
     enter(a,a.rabbit&&Math.sin(a.clock*.73)>0?'scratch':'groom');return;
   }
-  const migrate=!mate&&d.d>1800;
-  enter(a,migrate?'migrate':walking);
-  if(a.avoid>0)return;
-  if(!a.rabbit&&!s.stable&&(a.landIn<=0||a.fatigue>.74||a.hunger>.53||a.pregnant<=0)){
-    const home=delta(a,a.refuge);
-    if(home.d>40){a.course=Math.atan2(home.dx,home.dy);return}
+  if(v.unreachable){
+    v.unreachable=false;v.patch=null;v.roam=null;v.detourUntil=a.clock+12;
   }
-  if(a.hunger>.53&&!forage){
-    for(const angle of [0,.8,-.8,1.6,-1.6,Math.PI]){
-      const q=forward(a,a.heading+angle,800),g=land(q);
-      if(g&&!g.wet&&food(q,g.h)){a.course=a.heading+angle;return}
+  let target;
+  if(tired&&!(a.clock<v.detourUntil)){
+    a.intent='home';target=a.refuge;
+  }else if(hungry&&c[stock]>.06&&!(a.clock<v.detourUntil)){
+    a.intent='food';target=feedingSite(a,ctx,v);
+  }else if(mate&&!(a.clock<v.detourUntil)){
+    a.intent='mate';target=mate;
+    if(close&&restable){enter(a,'groom');return}
+  }else{
+    // Replace reached destinations, never integrate a perpetual yaw bias.
+    if(!v.roam||distance(a,v.roam)<radius(a)+80){
+      const bearing=(winter?Math.PI:0)+(c.lat<0?Math.PI:0);
+      const r=seed(c.x,a.variant,Math.floor(a.clock));
+      const seasonGoal=forward(c,bearing+a.genes-.95,a.rabbit?4100:5950);
+      v.roam=distance(a,seasonGoal)>2700&&!(a.clock<v.detourUntil)?seasonGoal:
+        forward(a,r*tau,950+r*1500);
     }
+    a.intent='explore';target=v.roam;
   }
-  a.course=(mate||migrate?Math.atan2(d.dx,d.dy):a.heading)+.34*Math.sin(a.clock*.13);
-  if(a.rabbit&&s.dry&&a.speed>9&&a.time>3&&a.jumpWait<=0&&Math.abs(a.turn)<.24){
-    const landing=forward(a,a.heading,165*Math.sqrt(a.genes));
+  enter(a,distance(a,target)>1800?'migrate':walking);
+  plan(a,ctx,v,target,radius(a));
+  if(a.avoid>0)return;
+  if(a.rabbit&&s.dry&&distance(a,target)>radius(a)+120&&a.speed>9&&a.time>3&&a.jumpWait<=0&&Math.abs(a.turn)<.24){
+    const landing=forward(a,a.heading,rabbitCruise*jumpDuration);
     if(!survey({...a,...landing},land)?.stable||overlap(a,landing,others)||ctx.blocked?.(a,landing,radius(a))||
       !pathClear(a,landing,radius(a),s,land))return;
-    a.course=a.heading;a.leap=.001;a.jumpWait=10+6*a.genes;
+    a.course=a.heading;a.leap=.001;a.jumpWait=12+6*a.genes;
   }
 }
 function pathClear(a,p,reach,s,land,heading=a.heading){
@@ -250,20 +288,21 @@ export function step(c,a,ctx,dt){
   const v=ctx.cache.get(a)??{next:0,think:0};
   ctx.cache.set(a,v);
   const k=size(a),wasAir=a.air;
+  a.refuge??={lon:a.lon,lat:a.lat};
   v.next-=dt;v.think-=dt;
   if(v.next<=0){
     v.next=.14+.05*(a.genes-.86);
     const s=survey(a,land,a.heading,a.rabbit?0:Math.max(380,a.speed*6));
     if(!s){v.missing=(v.missing||0)+v.next;if(v.missing>1)v.s=null;return}
     v.missing=0;
+    if(s.water)s.depth??=ctx.depth?.(a,!!s.lake)??Math.max(0,-s.h);
     if(ctx.player&&ctx.ground&&(a.rabbit||a.air<.7))refine(s,ctx.player,ctx.ground);
     v.s=s;
-    if(v.think<=0){
-      decide(c,a,ctx,s);v.think=.6;
-    }
   }
   const s=v.s;
   if(!s)return;
+  if(immersionStep(a,s,ctx,k,dt)){v.think=0;v.goal=null;v.search=null;return}
+  if(v.think<=0){decide(c,a,ctx,s,v);v.think=.6}
   a.age+=dt;a.clock+=dt;a.cool-=dt;
   const flying=!a.rabbit&&(a.mode==='fly'||a.mode==='migrate');
   if(a.rabbit||flying||a.air<.05)a.time+=dt;
@@ -272,6 +311,7 @@ export function step(c,a,ctx,dt){
   if(a.pregnant!=null)a.pregnant-=dt;
   a.jumpWait=(a.jumpWait||0)-dt;a.avoid=(a.avoid||0)-dt;
   const travel=['walk','fly','migrate'].includes(a.mode);
+  if(travel)followRoute(a,ctx,v,radius(a));
   const stock=a.rabbit?'food':'nectar';
   const eating=(a.mode==='graze'||a.mode==='nectar')&&s.dry&&a.air<.05&&c[stock]>.05;
   if(eating)c[stock]=Math.max(0,c[stock]-dt*.004);
@@ -286,14 +326,16 @@ export function step(c,a,ctx,dt){
     if(Math.abs(angle)<2.48)glance=clamp(angle,-.54,.54)*focus*smooth((k*120+360-Math.hypot(b.d,a.z-player.walkZ))/320);
   }
   a.glance=approach(a.glance||0,glance,3,dt);
-  const turn=clamp(arc(a.course-a.heading)*.95,-.44,.44);
+  const angle=arc(a.course-a.heading);
+  const turn=a.leap?0:clamp(angle*.95,-.44,.44);
   a.turn=approach(a.turn,travel?turn:0,3,dt);
   a.heading+=a.turn*dt;
-  if(a.leap){a.leap+=dt/3.6;if(a.leap>=1)a.leap=0}
+  if(a.leap){a.leap+=dt/jumpDuration;if(a.leap>=1)a.leap=0}
   const slope=s.east*Math.sin(a.heading)+s.north*Math.cos(a.heading);
-  const cruise=a.rabbit?(a.leap?51:25/(1+.8*Math.abs(slope))):flying?(a.mode==='migrate'?82:59):4.2*k;
-  const speed=travel?cruise*Math.sqrt(a.genes)*(1-.62*Math.abs(turn))*smooth(1-a.avoid/4):0;
+  const cruise=a.rabbit?rabbitCruise/(1+.8*Math.abs(slope)):flying?(a.mode==='migrate'?82:59):4.2*k;
+  const speed=travel?cruise*(a.rabbit?1:Math.sqrt(a.genes))*Math.max(0,Math.cos(angle))*smooth(1-a.avoid/4):0;
   a.speed=approach(a.speed,speed*(a.rabbit?1:flying?smooth(a.air):1-smooth(a.air*8)),1.65,dt);
+  if(a.rabbit)a.speed=Math.min(rabbitCruise,a.speed);
   const q=forward(a,a.heading,a.speed*dt);
   const reach=radius(a),test=forward(q,a.heading,cruise*1.8);
   if(!a.rabbit){
@@ -338,7 +380,7 @@ export function step(c,a,ctx,dt){
     if(a.avoid<=0&&!risk){
       if(!a.rabbit&&!flying){enter(a,'fly');a.landIn=18}
       a.course=a.rabbit?detour(a,reach,s,land):a.heading+(a.genes<1?-1:1)*2.05;
-      a.avoid=4;
+      a.avoid=4;v.expiry=0;
     }
     a.speed=approach(a.speed,0,stop?9:4,dt);
     if(stop)return;

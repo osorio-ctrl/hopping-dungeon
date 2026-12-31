@@ -211,7 +211,7 @@ async function boot(){
   const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains,field,runoff);
   grass.ready.catch(failure);
   const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains,field);
-  const giants=scene.giantPrey=giantPrey(C,scene,mobile,residentHeight,lakes,flora,scree,field,ground);
+  const giants=scene.giantPrey=giantPrey(C,scene,mobile,residentHeight,lakes,flora,scree,field,ground,data);
   const shadows=characterShadow(C,scene,mat.uniforms,flora.lighting);
   flora.ready.catch(e=>console.warn('Atlas botánico',e));
   installGuide(help,flora.info);
@@ -1025,7 +1025,7 @@ async function boot(){
       if(q.lake!==undefined)eyeDepth=Math.max(eyeDepth,immersion(q.y+q.cameraHeight,q.lake,scene.diveDepth));
     }
     else if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
-    else if((state.free||playing)&&geo.height<floor+3+Math.max(0,boss.crest)){
+    else if((state.free||state.scout||playing)&&geo.height<floor+3+Math.max(0,boss.crest)){
       const pool=runoff().at(sampleEye);
       const top=ground(sampleEye.lon,sampleEye.lat);
       const lake=lakes.contains(sampleEye.lon,sampleEye.lat);

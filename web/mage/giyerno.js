@@ -1,3 +1,4 @@
+import {scoutCruise} from '../moth/locomotion.js';
 import {weaponRenderer,add,forward,perchPoint} from './weapons.js';
 import {turboTrail,flightStrokes} from './turbo-trail.js';
 import {destination} from '../terrain/terrain-stream.js';
@@ -146,7 +147,7 @@ function hopStep(a,dt){
    a.hop=null;a.landing=.16;a.tuck=a.springPitch=0;
  }
 }
-function walk(a,dt,keys,ground){
+function walk(a,dt,keys,ground,water){
  a.groundYaw??=a.heading;
  a.turn=0;a.pitch=0;
  a.landing=max(0,(a.landing||0)-dt);
@@ -167,9 +168,11 @@ function walk(a,dt,keys,ground){
    const [lon,lat]=destination(a.lon,a.lat,yaw,span);
    const z=ground(lon,lat);
    if(!Number.isFinite(z)||z-a.floor>hopLimit){a.speed=0;break}
-   if(z<=.05||z<a.floor-hopLimit){
+   const wet=z<.2||!!water?.(lon,lat,z);
+   if(wet||z<a.floor-hopLimit){
      a.walking=false;a.moving=false;a.speed=0;
      a.lon=lon;a.lat=lat;a.floor=max(0,z);
+     if(wet)a.entering=true;
      a.orbitYaw=a.groundYaw;a.orbitPitch=a.groundPitch??0;
      break;
    }
@@ -191,7 +194,7 @@ function walk(a,dt,keys,ground){
  }
 }
 
-export function flightStep(a,dt,keys,ground,blocked){
+export function flightStep(a,dt,keys,ground,blocked,water){
  if(!dt)return;
  a.rig??=new GiyernoRig(a.heading);
  a.orbitYaw??=a.heading;
@@ -206,8 +209,8 @@ export function flightStep(a,dt,keys,ground,blocked){
  if(a.walking){
    a.drive=a.liftAxis=a.vertical=a.airSpeed=0;
    a.boosting=false;
-   walk(a,dt,keys,ground);
- }else fly(a,dt,keys,ground);
+   walk(a,dt,keys,ground,water);
+ }else fly(a,dt,keys,ground,water);
  const k=1-exp(-dt*6);
  a.fold+=((a.walking?1-.3*(a.tuck||0):0)-a.fold)*(1-exp(-dt*12));
  a.cloud+=((a.boosting&&!a.walking?1:0)-a.cloud)*k;
@@ -222,13 +225,13 @@ export function flightStep(a,dt,keys,ground,blocked){
  a.range=clamp(max(a.altitude-a.floor,5.3*a.zoom),8,20000);
 }
 
-function fly(a,dt,keys,ground){
+function fly(a,dt,keys,ground,water){
  const turn=clamp(keys.x||0,-1,1);
  a.steering=abs(turn)>.04;
  const drive=a.drive=clamp((keys.y||0)+Number(!!keys.forward)-Number(!!keys.stop),-1,1);
  const nose=a.liftAxis=keys.land?-1:clamp((keys.rise||0)-(keys.dive||0),-1,1);
  a.moving=!!(drive||nose);
- const boost=a.boosting=!!(a.turbo||keys.boost)&&drive>0;
+ const boost=a.boosting=!a.submerged&&!!(a.turbo||keys.boost)&&drive>0;
  const k=1-exp(-dt*6);
  a.turn=(a.turn||0)+(turn-(a.turn||0))*k;
  a.heading+=a.turn*dt*(boost?1.42:2.23);
@@ -238,13 +241,12 @@ function fly(a,dt,keys,ground){
  a.takeoff=max(0,(a.takeoff||0)-dt);
  // Stop each axis on release, including after a boost. Reverse never
  // turns the chest around and climbing alone never adds forward motion.
- const goal=drive*(drive<0?14:boost?155:35);
+ const goal=drive*(a.submerged?8:drive<0?14:boost?155:scoutCruise);
  const prior=a.airSpeed??a.speed;
  const v=prior*goal>0?prior:0;
  a.airSpeed=goal+(v-goal)*exp(-dt*4);
  const travel=goal*dt+(v-a.airSpeed)/4;
  a.vertical=launching?lift/dt:keys.land?-5.4:nose*(boost?68:18);
- a.speed=hypot(a.airSpeed,a.vertical);
  const steps=max(1,Math.ceil(abs(travel)/1.4));
  for(let i=0;i<steps;i++){
    const span=travel/steps;
@@ -252,6 +254,20 @@ function fly(a,dt,keys,ground){
    const h=ground(lon,lat);
    const height=Number.isFinite(h)?max(0,h):a.floor;
    a.lon=lon;a.lat=lat;a.floor=height;
+   const pool=Number.isFinite(h)?water?.(lon,lat,h):a.pool;
+   a.pool=pool;
+   if(pool){
+     // The waterline anchors the ocean renderer. Only the bed stops a dive.
+     a.floor=pool.level;
+     const wet=a.altitude<=pool.level+.18||a.entering;
+     if(wet&&!nose&&!launching)a.vertical=-1.5;
+     if(wet)a.vertical=clamp(a.vertical,-6,8);
+     a.altitude=max(pool.bed+footHeight,a.altitude+a.vertical*dt/steps);
+     a.submerged=a.altitude<pool.level;
+     if(nose>0||a.submerged)a.entering=false;
+     continue;
+   }
+   a.submerged=a.entering=false;
    const base=height+footHeight;
    const dz=a.vertical*dt/steps;
    const desired=a.altitude+dz;
@@ -261,9 +277,10 @@ function fly(a,dt,keys,ground){
      a.moving=false;a.speed=a.vertical=a.airSpeed=0;
      break;
    }
-   a.altitude=max(height+(height<=.05?.82:footHeight),desired);
+   a.altitude=max(height+footHeight,desired);
    if(dz>=0&&!launching&&height>desired-footHeight)a.altitude=height+2.15;
  }
+ a.speed=hypot(a.airSpeed,a.vertical);
 }
 
 // The hop belongs to the paws. Follow the tread change, without its
@@ -298,7 +315,15 @@ export function orbitScout(a,dx,dy){
  a[pitch]=clamp((a[pitch]??0)-dy*.005,-1.30,1.65);
 }
 
-export function giyerno(C,scene,state,tool,ground,blocked){
+export function scoutWater(scene,lakeAt,lon,lat,h){
+ const lake=lakeAt(lon,lat);
+ if(!lake&&h>=.2)return;
+ const level=lake?h:0;
+ return {level,bed:level-Math.max(0,scene.waterDepth({lon,lat},lake))};
+}
+
+export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
+ const water=(lon,lat,h)=>scoutWater(scene,lakeAt,lon,lat,h);
  const render=weaponRenderer(C,scene,15000),mesh=render.mesh;
  const V=C.Cartesian3,M=C.Matrix4,cam=scene.camera;
  const world=(m,p)=>M.multiplyByPoint(m,new V(...p),new V());
@@ -379,7 +404,7 @@ export function giyerno(C,scene,state,tool,ground,blocked){
  function step(dt,input){
    if(!state.scout)return;
    const a=state.scout;
-   flightStep(a,dt,input,ground,blocked);
+   flightStep(a,dt,input,ground,blocked,water);
    scoutView(a,dt);
  }
  function camera(){
@@ -390,7 +415,7 @@ export function giyerno(C,scene,state,tool,ground,blocked){
    const dist=(5.3+(cinema.checked?1.65*a.cloud:0)-.95*(a.viewFold||0))*(a.zoom??1);
    const back=destination(a.lon,a.lat,heading+PI,dist);
    const floor=ground(...back);
-   const groundZ=Number.isFinite(floor)?max(0,floor):a.floor;
+   const groundZ=Number.isFinite(floor)?(water(...back,floor)?.bed??floor):(a.pool?.bed??a.floor);
    const limit=clearance=>Math.asin(clamp(((a.viewHeight??a.altitude)-groundZ-clearance)/dist,-1,1));
    const desired=(a.viewPitch??a.pitch)-.19-.11*(a.viewFold||0);
    // Smooth out steps at the eye too. Only intervene immediately if the

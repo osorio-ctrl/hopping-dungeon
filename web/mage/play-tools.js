@@ -46,7 +46,7 @@ export function weaponTerrain(q,r,weapon,scene,field,ground,lakeAt){
 export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakeAt,rotate){
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
  const assist=weaponAssist(C,scene,state,tool);
- const pet=giyerno(C,scene,state,tool,ground,airObstacles(flora,scree,boss,fauna));
+ const pet=giyerno(C,scene,state,tool,ground,airObstacles(flora,scree,boss,fauna),lakeAt);
  let hitBox;
  const {mesh,setFrame}=weaponRenderer(C,scene),M=C.Matrix4,V=C.Cartesian3;
  const sight=document.createElement('div');

@@ -1,3 +1,4 @@
+import {jumpRise,rabbitScale} from './locomotion.js';
 import {plus,times,normal,cross,dot} from './steps.js';
 import {Pilot,tricks,night,limit,mix,unit} from './pilot.js';
 import {pick,Climber} from './grip.js';
@@ -125,7 +126,7 @@ export function studio(canvas,action,orbit,scale){
    cam.focus=[0,8*(1-air),-13+10*air];
    if(rabbit){
      cam.radius=zoom*Math.max(40,40/cam.aspect);
-     cam.focus=[0,19+18*air-4*scene.motion.eat,2];
+     cam.focus=[0,19+(jumpRise-4)*air-4*scene.motion.eat,2];
    }
    last=scene;
    const grab=climber.step(scene,dt,axis('ArrowRight','ArrowLeft'),axis('ArrowUp','ArrowDown'),previous||{right,up});
@@ -156,7 +157,7 @@ export function studio(canvas,action,orbit,scale){
    if(rabbit){
      $('take').textContent='Saltar';$('flip').textContent='Comer';
      const state=pilot.arc?actions[pilot.arc.sign>0?'left':'right']:pilot.leap?'Salto':Math.abs(pilot.speed)>.6?'Carrera':actions[pilot.action];
-     $('instruments').textContent=state+' · '+Math.round(10*pilot.position[1])+' m · '+Math.round(10*Math.abs(pilot.speed))+' m/s';
+     $('instruments').textContent=state+' · '+Math.round(rabbitScale*pilot.position[1])+' m · '+Math.round(rabbitScale*Math.abs(pilot.speed))+' m/s';
    }
    $('tips').textContent=performance.now()<expiry?notice:climber.blocked?'Sin apoyo al alcance · Toca otro punto o pulsa ⌂':climber.to?'Cambiando de mano · '+climber.count+' pasos':
      rabbit?'WASD mover · Espacio saltar · Flechas trepar · C cámara':'WASD volar · Q/E inclinar · Mayús acelerar · Flechas trepar · C cámara';
