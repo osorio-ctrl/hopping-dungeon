@@ -16,6 +16,7 @@ export const lensSource=`
 ${probeGrid}
 uniform sampler2D colorTexture;
 uniform sampler2D hdCover;
+uniform vec4 hdBody;
 uniform sampler2D depthTexture;
 uniform vec4 focalPlane;
 uniform float lensStrength;
@@ -34,7 +35,8 @@ vec3 brightPart(vec3 c){
 }
 void main(){
   vec2 uv=v_textureCoordinates,texel=1./czm_viewport.zw;
-  if(texelFetch(hdCover,ivec2(0),0).r>0.&&hdProbe(gl_FragCoord.xy,czm_viewport.zw))uv.x+=texel.x;
+  if(min(hdBody.z,hdBody.w)>0.&&texelFetch(hdCover,ivec2(0),0).r>0.
+      &&hdProbe(gl_FragCoord.xy,hdBody))uv.x+=texel.x;
   vec3 center=textureLod(colorTexture,uv,0.).rgb;
   if(lensStrength<.001){out_FragColor=vec4(center,1.);return;}
   float z=axialDepth(uv),focus=focalPlane.z;

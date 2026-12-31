@@ -56,6 +56,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     sampleMode:C.PostProcessStageSampleMode.LINEAR,
     uniforms:{
       hdCover:()=>scene.obstacleCover,
+      hdBody:()=>scene.mageOcclusionBody,
       focalPlane:()=>focusSettings(focalPlane,mat.uniforms.mageWindow,
         scene.drawingBufferWidth,scene.drawingBufferHeight,state.range,
         !state.free&&!state.map&&!state.scout&&!scene.boss?.tracking),

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {focusSettings} from '../web/sky/lens.js';
+import {readFileSync} from 'node:fs';
+import {focusSettings,lensSource} from '../web/sky/lens.js';
 
 test('focus follows mage projection and depth even when camera collision shortens the orbit',()=>{
   const out={},avatar={x:640,y:270,z:32,w:7.7};
@@ -22,4 +23,12 @@ test('depth blur fades out on zoom and resets in untracked and excluded views',(
   assert.deepEqual(focusSettings(out,avatar,0,0,12,true),{x:.5,y:.5,z:12,w:0});
   avatar.z=20;avatar.w=-3;
   assert.equal(focusSettings(out,avatar,800,600,10,true).w,0);
+});
+
+test('lens probes use the same projected body as the cover stage',()=>{
+  const system=readFileSync(new URL('../web/sky/system.js',import.meta.url),'utf8');
+  assert.match(system,/hdBody:\s*\(\)\s*=>\s*scene\.mageOcclusionBody/);
+  assert.match(lensSource,/uniform vec4 hdBody;/);
+  assert.match(lensSource,/bool hdProbe\(vec2 pixel,\s*vec4 body\)/);
+  assert.match(lensSource,/min\(hdBody.z,hdBody.w\)>0\.[^;]*hdProbe\(gl_FragCoord.xy,\s*hdBody\)/);
 });
