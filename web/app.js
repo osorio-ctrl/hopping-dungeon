@@ -60,6 +60,7 @@ import {asset,bytes} from './assets.js';
 import {terrainProvider} from './terrain/provider.js';
 import {prepareLocal} from './terrain/local.js';
 import {gameMenu} from './menu.js';
+import {installDawn} from './dawn.js';
 import {actors} from './field.js';
 import {appearance} from './render.js';
 import {clamp,wrap,MIN,MAX,cameraPitch,zoomBlend,zoomStep,orbitSubject} from './world.js';
@@ -1225,6 +1226,7 @@ async function boot(){
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
         if(relocating){relocating=false;return;}
+        installDawn({menu,state,boss,giants,data,residentHeight,lakes,pet:equipment.pet,query,C});
         if(query.get('colision')==='montana')requestAnimationFrame(()=>{
           trackBoss();boss.startPass(mountainPass());passHUD=passDisplay();
         });

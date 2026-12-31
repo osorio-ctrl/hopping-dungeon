@@ -1,9 +1,9 @@
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
-const mime={ogg:'audio/ogg',txt:'text/plain; charset=utf-8',glb:'model/gltf-binary',js:'text/javascript',css:'text/css',html:'text/html',png:'image/png',json:'application/json',bin:'application/octet-stream'};
+const mime={ogg:'audio/ogg',txt:'text/plain; charset=utf-8',glb:'model/gltf-binary',js:'text/javascript',css:'text/css',html:'text/html',webp:'image/webp',png:'image/png',json:'application/json',bin:'application/octet-stream'};
 createServer(async(req,res)=>{
   const path=req.url.split('?')[0].slice(1)||'index.html';
-  if(!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+(?:\.[12])?\.(ogg|txt|glb|js|css|html|png|json|bin)$/.test(path))return res.writeHead(404).end();
+  if(!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+(?:\.[12])?\.(ogg|txt|glb|js|css|html|webp|png|json|bin)$/.test(path))return res.writeHead(404).end();
   const root=path.startsWith('cesium/')?'../node_modules/cesium/Build/Cesium/'+path.slice(7):'../web/'+path;
   try{
     const content=await readFile(new URL(root,import.meta.url));

@@ -21,7 +21,11 @@ export function gameMenu(pause){
     if(on)$('resume').focus({preventScroll:true});
     else document.activeElement?.blur();
   }
-  toggle.onclick=()=>show(panel.hidden);
+  const toggleDev=()=>{
+    if(panel.hidden)panel.dataset.page='dev';
+    show(panel.hidden);
+  };
+  toggle.onclick=toggleDev;
   $('resume').onclick=()=>show(false);
   panel.onclick=e=>{if(e.target===panel)show(false)};
   const choices=$('bossChoices'),boss=$('bossView');
@@ -33,5 +37,9 @@ export function gameMenu(pause){
   $('closeClimate').onclick=()=>$('weather').click();
   for(const id of ['weather','cloud','inspect','seaView','birdView','whaleEntry','mothEntry','pickWhale','pickMoth','pickRabbit','rabbitEntry','leaves','freeCamera','help','near','far','travelHere'])
     $(id).addEventListener('click',()=>show(false));
-  return {get open(){return !panel.hidden},toggle:toggle.onclick};
+  return {
+    get open(){return !panel.hidden},
+    get dev(){return panel.dataset.page==='dev'&&!panel.hidden},
+    show,toggle:toggleDev
+  };
 }

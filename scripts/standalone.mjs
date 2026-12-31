@@ -15,10 +15,22 @@ async function url(path){
   return 'data:'+type+';base64,'+data.toString('base64');
 }
 async function bundle(file){
-  const result=await build({entryPoints:['web/'+file],bundle:true,write:false,format:'iife',target:'es2022'});
+  // These URLs are module-relative in the hosted build. An inline classic
+  // script has no import.meta.url, so use the portable resource tables.
+  const portableUrls={name:'portable-urls',setup(build){
+    build.onLoad({filter:/(arrow-fx|wild-view)\.js$/},async({path})=>({
+      contents:(await text(path))
+        .replace("new URL('./particles/'+n+'.png',import.meta.url).href","window.HD_FILES['mage/particles/'+n+'.png']")
+        .replace("new URL('./wild-worker.js',import.meta.url)","window.HD_WORKERS['wild-worker.js']")
+    }));
+  }};
+  const result=await build({entryPoints:['web/'+file],bundle:true,write:false,format:'iife',target:'es2022',plugins:[portableUrls]});
   return result.outputFiles[0].text;
 }
 const files=soundFiles();
+for(const name of await readdir('web/mage/particles')){
+  if(name.endsWith('.png'))files['mage/particles/'+name]=await url('web/mage/particles/'+name);
+}
 for(const file of await readdir('web/fauna/models')){
   const path='fauna/models/'+file;files[path]=await url('web/'+path);
 }
@@ -29,6 +41,7 @@ for(const file of [...(await readdir('web/flora')).filter(n=>n.endsWith('.bin'))
   ...['chamonix','regions/aconcagua'].flatMap(dir=>['metadata.json','elevation.bin'].map(name=>'terrain/'+dir+'/'+name))
 ])files[file]=await url('web/'+file);
 const workers={'sim-worker.js':await bundle('weather/sim-worker.js'),'grass-worker.js':await bundle('grass/grass-worker.js')};
+workers['wild-worker.js']=await bundle('moth/wild-worker.js');
 for(const name of ['procedural-worker.js','dem-decode-worker.js'])workers[name]=await bundle('terrain/'+name);
 const assets={};
 for(const file of ['approximateTerrainHeights.json',...(await readdir(cesium+'Assets/IAU2006_XYS')).map(name=>'IAU2006_XYS/'+name)])
@@ -60,7 +73,12 @@ for(const [name,code] of Object.entries(${JSON.stringify(workers)})){
 }`;
 const script=s=>'<script>'+s.replace(/<\\?\/script/gi,'<\\/script')+'</script>';
 const style=css=>'<style>'+css+'</style>';
+let dawn=await text('web/dawn.css');
+for(const name of ['dawn.webp','materials.webp']){
+  dawn=dawn.replaceAll('./'+name,'data:image/webp;base64,'+(await readFile('web/'+name)).toString('base64'));
+}
 const parts=[
+  ['<link rel="stylesheet" href="dawn.css">',style(dawn)],
   ['<link rel="stylesheet" href="./cesium/Widgets/CesiumWidget/CesiumWidget.css">',style(await text(cesium+'Widgets/CesiumWidget/CesiumWidget.css'))],
   ['<link rel="stylesheet" href="style.css">',style(await text('web/style.css'))],
   ['<script src="./cesium/Cesium.js"></script>',script(portable)],
