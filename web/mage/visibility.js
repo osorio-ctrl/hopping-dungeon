@@ -55,7 +55,7 @@ function occlusionFrame(C,scene,u,state,depth){
 export function placeWindow(C,scene,u,state,surface,visible){
   const cut=u.mageWindow;
   cut.z=0;
-  if(scene.mageOcclusionBody)scene.mageOcclusionBody.z=scene.mageOcclusionBody.w=0;
+  if(scene?.mageOcclusionBody)scene.mageOcclusionBody.z=scene.mageOcclusionBody.w=0;
   if(!visible||state.free||state.map)return;
   const {drawingBufferWidth:w,drawingBufferHeight:h,canvas}=scene;
   // On Leviatham the rig's origin already includes the jump and the
