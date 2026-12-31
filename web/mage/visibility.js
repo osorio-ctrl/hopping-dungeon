@@ -49,7 +49,7 @@ export function placeWindow(C,scene,u,state,surface,visible){
     u.mageFloor.y=state.deck.cameraHeight;
     return;
   }
-  const seat=state.scout?.seated&&state.tool?.id==='bow'&&(state.tool.down||state.tool.focused);
+  const seat=state.scout?.seated&&state.scout.giant?.rabbit&&state.tool?.id==='bow'&&(state.tool.down||state.tool.focused);
   const target=seat?state:state.scout||state;
   if(!state.scout&&(state.range>120||!Number.isFinite(surface)))return;
   const z=seat?surface+.89:state.scout?target.altitude:surface+(state.body.lift||0)+(state.body.swimming?.55:1.46);

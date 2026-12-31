@@ -169,7 +169,7 @@ export function wildView(C,scene,mobile){
       const k=u.scaleMetres=size(a);
       const p=V.fromDegrees(a.lon,a.lat,a.z,undefined,v.bounds.center);
       v.bounds.radius=(a.rabbit?91:115)*k;
-      if(frustum.computeVisibility(v.bounds)===C.Intersect.OUTSIDE)continue;
+      if(!piloted&&frustum.computeVisibility(v.bounds)===C.Intersect.OUTSIDE)continue;
       if(v.ready&&(!v.dynamic||u.tween>=1)){
         const pose=v.ready;v.ready=null;
         v.prev=v.pose??pose;v.pose=pose;
@@ -249,7 +249,7 @@ export function wildView(C,scene,mobile){
     update(frame){
       if(!frame.passes.render)return;
       for(const v of active){
-        if(frame.cullingVolume.computeVisibility(v.bounds)===C.Intersect.OUTSIDE)continue;
+        if(!v.u.piloted&&frame.cullingVolume.computeVisibility(v.bounds)===C.Intersect.OUTSIDE)continue;
         v.body?.submit(frame);v.dynamic.submit(frame);
       }
     },

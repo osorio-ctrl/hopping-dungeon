@@ -80,3 +80,25 @@ test('two touches pan and zoom simultaneously, suppress both releases and rebase
  assert.ok(!send('pointerdown',6,10,10));reset();
  assert.ok(!send('pointerdown',9,10,10));assert.deepEqual(pairs,[[3,5]]);
 });
+
+import {create,territory,step,size} from '../web/moth/range.js';
+import {followMothSeat} from '../web/moth/contact.js';
+test('rider and rendered moth remain attached across takeoff, unavailable DEM tiles, banking and landing',()=>{
+ const c=territory({key:'test',lon:0,lat:0});
+ const a=create(c,{lon:0,lat:0},false,0,.5,2400);
+ const k=size(a),pilot={...make(),altitude:100+13*k,giant:a,seatHeight:8*k};
+ const player={lon:0,lat:0,walkZ:100,scout:pilot,body:{lift:0}};
+ const cache=new WeakMap();
+ const ctx={pilot,cache,others:[a],land:()=>undefined};
+ for(let i=0;i<600;i++){
+   const input={x:i>100&&i<190?.6:0,y:i>100&&i<190?.6:0,toggle:i===0||i===300};
+   rideMoth(pilot,1/60,input,k,()=>100);
+   step(c,a,ctx,1/60);
+   assert.ok(followMothSeat(player));
+   assert.ok(player.scout.seated&&cache.get(a).s);
+   assert.ok(delta(a,pilot).d<1e-8&&a.z===pilot.altitude);
+   assert.ok(Math.abs(Math.hypot(delta(a,player).d,player.walkZ-a.z)-pilot.seatHeight)<.03);
+   assert.ok(Number.isFinite(player.walkZ+a.clock+a.phase));
+ }
+ assert.ok(pilot.walking);
+});

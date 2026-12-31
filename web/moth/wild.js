@@ -8,7 +8,7 @@ import {pawDust} from './dust.js';
 import {tremors} from './footfalls.js';
 import {archive} from '../fauna/archive.js';
 import {distance,delta} from '../fauna/ecology.js';
-import {regions,territory,seedNext,advance,size,bodyBase} from './range.js';
+import {regions,territory,seedNext,advance,size,bodyBase,mountSurvey,syncPilotedMoth} from './range.js';
 import {wildView} from './wild-view.js';
 import {clamp} from '../world.js';
 
@@ -74,8 +74,17 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
   function tick(p,dt,utc,beam,player,sun){
     // Terrain can be ready before the habitat maps finish decompressing.
     // Wait before seeding or moving herds so food() has a valid lookup.
+    const scout=player.scout,owned=scout?.giant;
     if(!flora.lookup||p.range>20500||Math.abs(p.lat)>73){
       const q=player.deck;
+      if(owned&&!owned.rabbit&&!owned.dead){
+        syncPilotedMoth(owned,scout,dt);
+        const s=cache.get(owned)?.s??mountSurvey(owned,scout);
+        view.tick([{a:owned,s,d:scout.range||0,fade:1,piloted:true}],beam);
+        const v=view.pose(owned);
+        if(v?.pose)contact.mount(player,contactPatch(v,owned,player,s,true),dt);
+        all=[owned];wind.clear();return;
+      }
       view.tick(q?.escort&&q.frame?[expedition(C,q,player,dt)]:[],beam);
       wind.clear();all=[];return;
     }
@@ -91,6 +100,8 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     }
     const travel=pets.sync(cells);
     all=cells.flatMap(c=>c.animals).concat(travel.animals);
+    // An open terrain-region transition must never evict the ridden animal.
+    if(owned&&!owned.dead&&!all.includes(owned)){travel.animals.push(owned);all.push(owned)}
     const pending=cells.filter(c=>c.attempt<132&&c.animals.length<7&&distance(c,p)<13700);
     if(pending.length&&dt){
       const c=pending[cursor++%pending.length];
@@ -107,12 +118,13 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     const eye=scene.camera.positionCartographic;
     const camera={lon:eye.longitude*180/Math.PI,lat:eye.latitude*180/Math.PI};
     for(const a of all){
-      const s=cache.get(a)?.s;
+      const ridden=a===owned&&!a.rabbit;
+      const s=cache.get(a)?.s??(ridden?mountSurvey(a,scout):null);
       if(!s)continue;
       const d=Math.hypot(distance(camera,a),eye.height-a.z);
       const range=mobile?9000:13500;
-      const fade=clamp((range-d)/3100,0,1)*clamp((20500-(p.range??0))/4500,0,1);
-      if(fade>0)list.push({a,s,d,fade,piloted:player.scout?.giant===a&&!(player.scout.seated&&player.tool?.id==='bow'&&(player.tool.down||player.tool.focused))});
+      const fade=ridden?1:clamp((range-d)/3100,0,1)*clamp((20500-(p.range??0))/4500,0,1);
+      if(fade>0)list.push({a,s,d,fade,piloted:player.scout?.giant===a&&(!a.rabbit||!(player.scout.seated&&player.tool?.id==='bow'&&(player.tool.down||player.tool.focused)))});
     }
     if(player.deck?.escort&&player.deck.frame)list.push(expedition(C,player.deck,player,dt));
     list.sort((a,b)=>a.d-b.d);
@@ -121,7 +133,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     shock.tick(all,player,dt);
     const rider=player.scout?.giant??(walking&&player.perch!=null?all.find(a=>a.id===player.perch):null);
     if(rider&&!rider.dead){
-      const v=view.pose(rider),s=cache.get(rider)?.s;
+      const v=view.pose(rider),s=cache.get(rider)?.s??(!rider.rabbit&&scout?mountSurvey(rider,scout):null);
       if(v?.pose&&s&&contact.mount(player,contactPatch(v,rider,player,s,true),dt))return;
       if(player.scout?.seated)return;
     }

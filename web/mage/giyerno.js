@@ -1,4 +1,5 @@
 import {rideMoth} from '../moth/travel.js';
+import {followMothSeat} from '../moth/contact.js';
 import {locomotion} from './motion.js';
 import {size,bodyBase} from '../moth/range.js';
 import {scoutCruise} from '../moth/locomotion.js';
@@ -312,6 +313,13 @@ export function scoutView(a,dt){
  a.viewDt=dt;
 }
 
+// Fit the entire 144-unit wingspan, including the banked wing tips,
+ // inside the smaller frustum axis. Only lock-on enforces the fit;
+ // manual zoom stays available outside that mode.
+export function mothLockRange(k,range,fovy,aspect){
+ const half=Math.min(fovy*.5,Math.atan(Math.tan(fovy*.5)*aspect));
+ return Math.max(range,80*k/Math.sin(Math.max(.05,half)));
+}
 export function orbitScout(a,dx,dy){
  const yaw=a.walking?'groundYaw':'orbitYaw',pitch=a.walking?'groundPitch':'orbitPitch';
  a[yaw]=(a[yaw]??a.heading)+dx*.005;
@@ -382,6 +390,9 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
      if(!a.rabbit){delete a.mountedPitch;delete a.mountedBank;delete a.cliff}
      if(state.scout.seated){
        state.perch=a.id;state.travel=a.heading;state.heading=state.scout.viewHeading??a.heading;
+       // Re-enter the player camera at the actual rider position,
+       // rather than blending the old giant-scale eye through terrain.
+       state.returnFromMount={heading:state.heading,height:state.walkZ};
      }
      delete state.scout;screen=null;belt.bar.classList.remove('rider');belt.show(false);main.innerHTML=original;belt.bar.ariaLabel='Herramientas de Giyerno';
      main.title=main.ariaLabel='Controlar a Giyerno';return;
@@ -445,9 +456,11 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
      }else if(dt&&!(b.stiffUntil>performance.now())){
        rideMoth(a,dt,{...input,aim:tool.down},k,ground);
      }
-     const framing=tool.focused||tool.down;
+     if(!b.rabbit)followMothSeat(state,a.seatHeight??8*k);
+     const framing=b.rabbit&&(tool.focused||tool.down);
      a.aimHold=framing?1.35:max(0,(a.aimHold||0)-dt);
-     follow(a,'aimMix',a.aimHold>0?1:0,dt,5);
+     if(b.rabbit)follow(a,'aimMix',a.aimHold>0?1:0,dt,5);
+     else a.aimMix=0;
      const wide=(b.rabbit?91:190)*k;
      a.range=(wide+(min(wide,b.rabbit?40:70)-wide)*a.aimMix)*a.zoom;
      scoutView(a,dt);
@@ -463,8 +476,9 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    if(a.giant){
      const b=a.giant,k=size(b),height=b.rabbit?b.z+20*k+(bodyBase(b)-b.z)*.68:a.altitude;
      const z=follow(a,'giantHeight',height,a.viewDt||0,5);
-     const dist=max(4.5,a.range);
-     const close=a.seated&&Number.isFinite(state.walkZ)?max(a.aimMix||0,smooth(clamp((.48-a.zoom)/.37,0,1))):0;
+     const dist=max(4.5,!b.rabbit&&tool.focused?mothLockRange(k,a.range,cam.frustum.fovy,cam.frustum.aspectRatio):a.range);
+     // Lock-on and draw never focus the tiny rider or cut the wings.
+     const close=b.rabbit&&a.seated&&Number.isFinite(state.walkZ)?max(a.aimMix||0,smooth(clamp((.48-a.zoom)/.37,0,1))):0;
      const q=destination(a.lon,a.lat,heading+PI,dist),base=ground(...q);
      const ceiling=Math.asin(clamp((z-(Number.isFinite(base)?base:0)-5)/dist,-1,1));
      const centre=V.fromDegrees(a.lon+(state.lon-a.lon)*close,a.lat+(state.lat-a.lat)*close,close?z+(state.walkZ+.85-z)*close:z);

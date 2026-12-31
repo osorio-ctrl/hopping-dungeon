@@ -195,3 +195,16 @@ test('edge steering changes elevation without changing locked yaw',()=>{
  tool.focused=false;
  assert.deepEqual(bowView(tool,-1.1,.33),{yaw:-1.1,pitch:.33});
 });
+
+import {cameraBearing} from '../web/mage/bow-aim.js';
+test('moth rider turns toward the camera for centre shots, including when looking behind the mount',()=>{
+ for(const yaw of [-2.9,-1.5,0,1.6,3.05]){
+   const {scene,frame}=view(190,yaw,.2);
+   const bearing=cameraBearing(C,scene,frame,0);
+   assert.ok(Math.abs(Math.atan2(Math.sin(bearing-yaw),Math.cos(bearing-yaw)))<1e-7);
+   const target=bowTarget(C,scene,frame,cursorPixel(canvas),190,bearing,true,80);
+   assert.equal(target.surface,false);
+   const axis=bowAxis([0,0,1.7],target,1);
+   assert.ok(Math.abs(Math.atan2(Math.sin(Math.atan2(axis[0],axis[1])-yaw),Math.cos(Math.atan2(axis[0],axis[1])-yaw)))<.02);
+ }
+});

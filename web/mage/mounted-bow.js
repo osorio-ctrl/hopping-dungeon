@@ -39,8 +39,8 @@ export function mountedBow(tool,canvas,focus,release){
    if(tool.pointer===e.pointerId){tool.pointer=null;tool.down=false;tool.pull=tool.held=0}
  };
  draw.oncontextmenu=e=>e.preventDefault();
- return visible=>{
-   lock.hidden=draw.hidden=!visible;
+ return (visible,direct=false)=>{
+   lock.hidden=!visible;draw.hidden=!visible||direct;
    if(!visible){
      if(drag)draw.onpointercancel({pointerId:drag.id});
      return;

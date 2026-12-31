@@ -1,3 +1,64 @@
+// A mounted shot is committed only on release. Movement can always turn
+// the gesture into a camera drag, even after the bow began charging.
+export function mountedPress(begin,fire,cancel,slop=8,hold=180){
+ let press;
+ const same=e=>press&&press.id===e.pointerId;
+ const distance=e=>Math.hypot(e.clientX-press.x,e.clientY-press.y);
+ function down(e){
+   if(press||e.button!==0)return false;
+   press={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,charged:false};
+   return true;
+ }
+ function tick(now){
+   if(press&&!press.charged&&now-press.time>=hold){
+     press.charged=true;
+     begin(press.id);
+   }
+ }
+ function reset(){
+   const old=press;press=undefined;
+   if(old?.charged)cancel(old.id);
+ }
+ function move(e){
+   if(!same(e))return false;
+   if(distance(e)>slop){reset();return false}
+   tick(e.timeStamp);return true;
+ }
+ function up(e){
+   if(!same(e))return false;
+   if(distance(e)>slop){reset();return false}
+   const old=press;press=undefined;
+   fire(old.id,old.charged);
+   return true;
+ }
+ return {down,move,up,tick,reset,owns:e=>!!same(e)};
+}
+
+// A finger resting on the world is only a candidate tap. Once it exceeds
+// the slop, returning to the starting pixel does not resurrect the click.
+// CSS pixels keep the gesture consistent across Android display densities.
+export function touchTap(slop=8,limit=500){
+ let start;
+ const same=e=>start&&start.id===e.pointerId;
+ const distance=e=>Math.hypot(e.clientX-start.x,e.clientY-start.y);
+ function down(e){
+   start=e.pointerType==='touch'&&e.button===0?
+     {id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp}:undefined;
+ }
+ function move(e){
+   if(!same(e))return false;
+   if(distance(e)>slop){start=undefined;return false}
+   return true;
+ }
+ function up(e){
+   if(!same(e))return false;
+   const tap=distance(e)<=slop&&e.timeStamp-start.time<=limit;
+   start=undefined;return tap;
+ }
+ function reset(){start=undefined}
+ return {down,move,up,reset};
+}
+
 // Only contacts starting on the world canvas participate. The stick, bow
 // button and quiver retain their own pointer capture, even with three thumbs.
 export function touchCamera(canvas,begin,orbit,dolly){

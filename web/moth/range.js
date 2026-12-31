@@ -321,25 +321,47 @@ function detour(a,reach,s,land){
   }
   return a.heading+sign*2.6;
 }
+// The player's flying mount is authoritative, not a wild AI agent. A
+// missing DEM tile must never freeze its render transform or delete it.
+export function syncPilotedMoth(a,pilot,dt=0){
+  a.clock+=dt;a.time+=dt;
+  Object.assign(a,{lon:pilot.lon,lat:pilot.lat,z:pilot.altitude,heading:pilot.heading,course:pilot.heading,
+    turn:pilot.turn||0,vz:pilot.vertical||0,speed:pilot.speed,mode:pilot.walking?'walk':'fly'});
+  a.mountedPitch=pilot.pitch||0;a.mountedBank=pilot.bank||0;
+  a.cliff=pilot.cliff?{...pilot.cliff}:null;
+  a.swimming=false;a.east=a.north=0;
+  a.air=pilot.walking?0:pilot.air??1;a.phase+=dt*a.speed/(16*size(a));
+}
+export function mountSurvey(a,pilot){
+  const h=Number.isFinite(pilot.floor)?pilot.floor-13*size(a):a.z-13*size(a);
+  // For a piloted moth this is only a shader/pose fallback; the flight
+  // solver still refuses to move into terrain it cannot legally sample.
+  return survey(a,()=>({h,top:h,wet:false}));
+}
 export function step(c,a,ctx,dt){
   if(a.stiffUntil>performance.now())return;
   const {land,others,blocked}=ctx;
   const v=ctx.cache.get(a)??{next:0,think:0};
   ctx.cache.set(a,v);
   const k=size(a),wasAir=a.air;
+  const pilot=ctx.pilot,manual=pilot?.giant===a,manualMoth=manual&&!a.rabbit;
+  if(manualMoth)syncPilotedMoth(a,pilot,dt);
   a.refuge??={lon:a.lon,lat:a.lat};
   v.next-=dt;v.think-=dt;
   if(v.next<=0){
     v.next=.14+.05*(a.genes-.86);
-    const s=survey(a,land,a.heading,a.rabbit||ctx.pilot?.giant===a?0:Math.max(380,a.speed*6));
-    if(!s){v.missing=(v.missing||0)+v.next;if(v.missing>1)v.s=null;return}
+    const s=survey(a,land,a.heading,a.rabbit||manual?0:Math.max(380,a.speed*6));
+    if(!s){
+      if(manualMoth){v.s=v.s??mountSurvey(a,pilot);return}
+      v.missing=(v.missing||0)+v.next;if(v.missing>1)v.s=null;return
+    }
     v.missing=0;
     if(s.water)s.depth??=ctx.depth?.(a,!!s.lake)??Math.max(0,-s.h);
     if(ctx.pilot?.giant===a&&!a.rabbit&&ctx.ground&&ctx.pilot.walking)refine(s,a,ctx.ground);
     else if(ctx.player&&ctx.ground&&(a.rabbit||a.air<.7))refine(s,ctx.player,ctx.ground);
     v.s=s;
   }
-  const s=v.s;
+  const s=v.s??(manualMoth?(v.s=mountSurvey(a,pilot)):null);
   if(!s)return;
   if(ctx.pilot?.giant!==a&&immersionStep(a,s,ctx,k,dt)){v.think=0;v.goal=null;v.search=null;return}
   a.hearts=Math.max(0,(a.hearts||0)-dt);
@@ -347,19 +369,8 @@ export function step(c,a,ctx,dt){
   a.snack=Math.max(0,(a.snack||0)-dt);
   a.waitNear=Math.max(0,(a.waitNear||0)-dt);
   a.stroking=Math.max(0,(a.stroking||0)-dt);
-  const pilot=ctx.pilot;
-  const manual=pilot?.giant===a;
   const target=!manual&&ctx.objective?.(a);
-  if(manual&&!a.rabbit){
-    a.clock+=dt;a.time+=dt;
-    Object.assign(a,{lon:pilot.lon,lat:pilot.lat,z:pilot.altitude,heading:pilot.heading,course:pilot.heading,
-      turn:pilot.turn||0,vz:pilot.vertical||0,speed:pilot.speed,mode:pilot.walking?'walk':'fly'});
-    a.mountedPitch=pilot.pitch||0;a.mountedBank=pilot.bank||0;
-    a.cliff=pilot.cliff?{...pilot.cliff}:null;
-    a.swimming=false;a.east=a.north=0;
-    a.air=pilot.walking?0:pilot.air??1;a.phase+=dt*a.speed/(16*k);
-    return;
-  }
+  if(manualMoth)return;
   if(!manual&&a.mountedPitch!=null){delete a.mountedPitch;delete a.mountedBank;delete a.cliff}
   if(manual){
     const input=pilot.input||{},d=Math.hypot(input.x||0,input.y||0);

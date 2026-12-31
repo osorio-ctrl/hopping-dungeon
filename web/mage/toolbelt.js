@@ -111,6 +111,7 @@ export function toolbelt(host=document.body,onReturn=null){
  .hd-assist.locked:after{content:'';position:absolute;inset:8px;background:currentColor;box-shadow:0 0 3px #182033}
  .hd-sight{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-50%);width:16px;height:16px;
  border:1px solid #fffc;border-radius:50%;box-shadow:0 0 3px #151515,inset 0 0 3px #151515}
+ .hd-sight.charging{width:22px;height:22px;border:2px solid transparent;background:conic-gradient(#ffdf96 var(--charge),transparent 0) border-box;mask:radial-gradient(transparent 58%,#000 61%)}
  .hd-sight:after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#ffe3ab;width:3px;height:3px;border-radius:50%;box-shadow:0 1px 2px #000}
  `;
  if(!document.getElementById('hd-tool-styles')){

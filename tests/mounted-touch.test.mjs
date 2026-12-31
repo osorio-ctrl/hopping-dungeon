@@ -63,3 +63,14 @@ test('Independent touch IDs for steering, focus, sideways aim, arrow rail and ca
  assert.equal(events.length,0);
  bow.onpointerup(pointer(8,720,300));assert.equal(events.length,1);
 });
+
+import {mothLockRange} from '../web/mage/giyerno.js';
+test('lock-on frames the complete moth in portrait and landscape instead of zooming into the rider',()=>{
+ for(const aspect of [.45,.65,1,16/9,2.3])for(const fovy of [.6,.9,1.2]){
+   const k=2.083,range=mothLockRange(k,190*k,fovy,aspect);
+   assert.ok(range>=190*k);
+   const half=Math.min(fovy*.5,Math.atan(Math.tan(fovy*.5)*aspect));
+   assert.ok(range*Math.sin(half)>=80*k-1e-8);
+   assert.equal(mothLockRange(k,10000,fovy,aspect),10000);
+ }
+});

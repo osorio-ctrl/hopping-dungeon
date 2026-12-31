@@ -76,7 +76,7 @@ export function contactPatch(v,a,player,survey,riding=false){
     }
   }
   scan(v.pose,v.prev,0);scan(v.shell,null,1e7);
-  const perch=Number.isFinite(spineTop)?{x:-sb*cp*spineTop*k,y:-sp*spineTop*k,z:a.z+cb*cp*spineTop*k}:null;
+  const perch=Number.isFinite(spineTop)?{x:-sb*cp*spineTop*k,y:-sp*spineTop*k,z:a.z+cb*cp*spineTop*k,height:spineTop*k}:null;
   return {patch,perch,mesh:{facets:patch,keys:[...patch.keys()]},rabbit:a.rabbit,seat:[px*k,pz*k],lon:a.lon,lat:a.lat,id:a.id,S,C,bonded:a.bonded,
     east:(a.east||0)+u.bank*C-Math.sin(u.pitch||0)*S,
     north:(a.north||0)-u.bank*S-Math.sin(u.pitch||0)*C};
@@ -93,6 +93,23 @@ function side(b,x,y){
   const gaps=[x-b.left,b.right-x,y-b.back,b.front-y];
   const i=gaps.indexOf(min(...gaps));
   return {axis:i>>1,sign:i%2?1:-1,key:faces[i],gap:gaps[i]};
+}
+// Follow the rigid saddle relative to the live scout transform before
+// any asynchronous terrain/mesh update. The animated contact corrects
+// seatHeight when a new pose is available.
+export function followMothSeat(s,height){
+  const a=s.scout;
+  if(!a?.giant||a.giant.rabbit)return false;
+  const yaw=a.heading,bank=a.bank||0,pitch=a.pitch||0;
+  const h=height??a.seatHeight;
+  if(!Number.isFinite(h))return false;
+  a.seatHeight=h;
+  const x=-sin(bank)*cos(pitch)*h,y=-sin(pitch)*h;
+  Object.assign(s,point(a,x*cos(yaw)+y*sin(yaw),y*cos(yaw)-x*sin(yaw)));
+  s.walkZ=a.altitude+cos(bank)*cos(pitch)*h;
+  s.body.vy=s.body.lift=s.body.stepOffset=s.body.stepVelocity=0;
+  a.seatYaw=yaw;a.seated=true;s.travel=yaw;
+  return true;
 }
 export function giantContact(terrain){
   let patch,standing;
@@ -125,8 +142,9 @@ export function giantContact(terrain){
     if(s.scout&&next.perch){
       ({x,y}=next.perch);best={hi:next.perch.z};
       s.scout.seatYaw=Math.atan2(next.S,next.C);
+      if(Number.isFinite(next.perch.height))s.scout.seatHeight=next.perch.height;
     }
-    if(!best)return false;
+    if(!best)return followMothSeat(s);
     patch=next;standing=best.id;
     const dz=best.hi-s.walkZ;
     Object.assign(s,world(next,x,y));s.walkZ=best.hi;

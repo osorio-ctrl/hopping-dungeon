@@ -65,7 +65,15 @@ export function edgePan(canvas,tool,dt){
  if(x||y)return [-x*222*Math.min(.06,dt),y*280*Math.min(.06,dt)];
 }
 
-export function bowTarget(C,scene,frame,pixel,depth,bearing,air=false){
+// The ridden archer turns in the same local (possibly banked) frame
+// as the actual camera ray, rather than following the mount's heading.
+export function cameraBearing(C,scene,frame,fallback){
+ const M=C.Matrix4,V=C.Cartesian3;
+ const v=M.multiplyByPointAsVector(M.inverseTransformation(frame,new M()),scene.camera.directionWC,new V());
+ return Math.hypot(v.x,v.y)>1e-6?Math.atan2(v.x,v.y):fallback;
+}
+
+export function bowTarget(C,scene,frame,pixel,depth,bearing,air=false,minimumSurface=1.6){
  if(!pixel||!frame)return;
  const ray=scene.camera.getPickRay(new C.Cartesian2(pixel.x,pixel.y));
  if(!ray)return;
@@ -75,7 +83,7 @@ export function bowTarget(C,scene,frame,pixel,depth,bearing,air=false){
  // Ignore the Errant, the held bow and foreground objects between the
  // camera and the archer. In open space converge 24 m past the archer.
  const near=-eye.x*d.x-eye.y*d.y+(1.7-eye.z)*d.z;
- const surface=Number.isFinite(depth)&&depth>near+1.6&&depth<near+(air?mountedRange:370);
+ const surface=Number.isFinite(depth)&&depth>near+minimumSurface&&depth<near+(air?mountedRange:370);
  const t=surface?depth:Math.max(2,near+(air?400:24));
  const target={point:[eye.x+d.x*t,eye.y+d.y*t,eye.z+d.z*t],surface,bearing,air};
  if(!Number.isFinite(bearing))return target;

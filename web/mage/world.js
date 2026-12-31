@@ -1,7 +1,8 @@
 import {supportFrame} from '../moth/contact.js';
+import {size as mothSize} from '../moth/range.js';
 import {swimLift} from './wading.js';
 import {swimBearing} from './aquatic.js';
-import {bowPose,bowTarget,bowAxis,cursorPixel} from './bow-aim.js';
+import {bowPose,bowTarget,bowAxis,cursorPixel,cameraBearing} from './bow-aim.js';
 import {errantGeometry} from './caster.js';
 import {batchMageJoints} from './joints.js';
 import {swivel} from './attention.js';
@@ -174,13 +175,14 @@ export function mage(C,scene,query,widget,inLake){
     }
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;
-    const target=tool?.focused?tool.aimBearing:seated&&tool?.id==='bow'?(state.scout?.viewHeading??heading):state.steering??travel??bearing;
+    const direct=!!(seated&&state.scout?.giant&&!state.scout.giant.rabbit&&tool?.mothAim);
+    const target=direct?cameraBearing(C,scene,frame,heading):tool?.focused?tool.aimBearing:seated&&tool?.id==='bow'?(state.scout?.viewHeading??heading):state.steering??travel??bearing;
     const aim=Number.isFinite(target)?target:heading;
     if(detached)bearing??=aim;
     else if(body&&water)bearing=swimBearing(bearing,aim,body,dt);
     else{
       if(body)body.turnRate=0;
-      bearing=body?.ledge?.dir??body?.ragdoll?.dir??swivel(bearing,aim,dt,11);
+      bearing=direct&&tool.fire?aim:body?.ledge?.dir??body?.ragdoll?.dir??swivel(bearing,aim,dt,11);
     }
     const facing=rotationForTravel(bearing,heading,action);
     state.bearing=bearing;
@@ -191,11 +193,12 @@ export function mage(C,scene,query,widget,inLake){
         tool.swordTarget=[(-c*x+s*y)/2.15,z/2.15,(s*x+c*y)/2.15];
       }
       if(tool.id==='bow'&&!tool.block){
-        const pixel=cursorPixel(scene.canvas,tool.cursor);
-        const point=tool.fire?.target??bowTarget(C,scene,frame,pixel,tool.cursorDepth,bearing,tool.longShot);
+        const pixel=cursorPixel(scene.canvas,direct?null:tool.cursor);
+        const point=direct?bowTarget(C,scene,frame,pixel,tool.cursorDepth,aim,tool.longShot,80*mothSize(state.scout.giant)):
+          tool.fire?.target??bowTarget(C,scene,frame,pixel,tool.cursorDepth,bearing,tool.longShot);
         tool.bowTarget=point;
         const grip=debug?.joints?.[26]||[0,0,1.7];
-        if(point)bowPose(tool,bearing,bowAxis(grip,point,tool.fire?.draw??Math.max(.24,tool.pull),tool.fire?tool.fire.assist:tool.assist));
+        if(point)bowPose(tool,bearing,bowAxis(grip,point,tool.fire?.draw??Math.max(.24,tool.pull),direct?undefined:tool.fire?tool.fire.assist:tool.assist));
       }else{
         tool.pitch=tool.y*.85;
         tool.yaw=bearing-tool.x*.65;
@@ -223,6 +226,7 @@ export function mage(C,scene,query,widget,inLake){
     debug.face=cuts.express(dt,{action,tool,look:debug.eyes,health:state.hp,companion:state.companion,
       danger:state.danger,wound:state.wound?.version,parry:state.parry});
     debug.height=height;
+    if(direct)debug.mothFrame=C.Matrix4.clone(frame);
     debug.swimming=action==='Swim'||!!state.body.swimming;
     return true;
   }

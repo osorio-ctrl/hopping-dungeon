@@ -1,4 +1,4 @@
-import {touchCamera} from './mage/touch-camera.js';
+import {touchCamera,touchTap,mountedPress} from './mage/touch-camera.js';
 import {gameStore,resumePoint} from './saves.js';
 import {heartBearing} from './leviatham/appearance.js';
 import {visit,flyBeside} from './moth/expedition.js';
@@ -280,6 +280,9 @@ async function boot(){
   water.attach(dome.info.shared,dome.info.whale);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   let tap=null;
+  const worldTap=touchTap();
+  const mountPress=mountedPress(id=>equipment.startMountedDraw(id),id=>equipment.fireMounted(id),id=>equipment.cancelMounted(id));
+  let mountDrag;
   state.body=locomotion();
   const urgent=()=>!state.scout&&state.danger?.left>0&&state.danger.left<=.245;
   const pad=controls(()=>{
@@ -356,7 +359,7 @@ async function boot(){
   }
   const footProbe=(x,y)=>support(x,y,false).height;
   function stopControls(){
-    equipment?.cancel();keys.clear();pointers.clear();resetTouches?.();tap=walking=null;setSpin(false);pad.reset();
+    equipment?.cancel();keys.clear();pointers.clear();resetTouches?.();worldTap.reset();mountPress.reset();mountDrag=null;tap=walking=null;setSpin(false);pad.reset();
     state.body.swimFrame=undefined;
   }
   const terrainState=environment(C,scene,mat,state,field,ground,lakes.contains,(lon,lat)=>{
@@ -407,7 +410,7 @@ async function boot(){
     unboard();
     endScout();watching=null;flight.toggle(false);
     dome.ui.reset();
-    stopControls();diveStart=false;state.body=locomotion();delete state.supportFrame;delete state.perch;state.travel=0;state.walkZ=undefined;rig={};followRig={};
+    stopControls();delete state.returnFromMount;diveStart=false;state.body=locomotion();delete state.supportFrame;delete state.perch;state.travel=0;state.walkZ=undefined;rig={};followRig={};
     delete state.map;state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
   const bossZoomLimit=Math.log(MAX/18000);
@@ -722,9 +725,10 @@ async function boot(){
     return [(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y)];
   };
   const riding=()=>!!(state.scout?.giant&&state.scout.seated);
+  const mothRiding=()=>riding()&&!state.scout.giant.rabbit;
   const inGame=()=>!state.scout&&!state.free&&!state.map&&state.range<=playRange;
   resetTouches=touchCamera(canvas,ids=>{
-    tap=null;
+    tap=null;worldTap.reset();mountPress.reset();mountDrag=null;
     for(const id of ids)pointers.delete(id);
     equipment.cameraGesture(ids);
   },(dx,dy)=>{
@@ -738,19 +742,36 @@ async function boot(){
   });
   canvas.onpointerdown=e=>{
     if(boss.frozen&&(inGame()||riding()))return;
-    if(state.scout&&!riding()&&equipment.pet.clicked(e)){tap=walking=null;e.preventDefault();return}
+    if(e.pointerType!=='touch'&&state.scout&&!riding()&&equipment.pet.clicked(e)){tap=walking=null;e.preventDefault();return}
+    // Left click/touch on a ridden moth is a candidate shot, not a
+    // weapon-down event: movement can still become a camera orbit.
+    if(mothRiding()&&e.button===0){
+      if(mountPress.down(e)){
+        canvas.setPointerCapture(e.pointerId);
+        pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        mountDrag=e.pointerId;tap=walking=null;e.preventDefault();
+      }
+      return;
+    }
     if((inGame()||riding())&&equipment.down(e)){tap=walking=null;return}
     canvas.setPointerCapture(e.pointerId);
+    if(e.pointerType==='touch'&&!pointers.size)worldTap.down(e);
     tap=!state.deck?.escort&&!state.scout&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   };
   canvas.onpointermove=e=>{
-    if((inGame()||riding())&&!boss.frozen&&equipment.move(e))return;
+    const direct=e.pointerId===mountDrag;
+    if(direct&&mountPress.move(e))return;
+    if(!direct&&!mothRiding()&&(inGame()||riding())&&!boss.frozen&&equipment.move(e))return;
     if(!riding()&&state.scout?.giant&&e.pointerType==='mouse')equipment.mountedPointer(e);
     if(!pointers.has(e.pointerId))return;
     const [x,y,d]=gesture();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const [u,v,l]=gesture(),dx=u-x,dy=v-y;
+    if(e.pointerType==='touch'){
+      if(!direct&&worldTap.move(e))return;
+      tap=null;
+    }
     if(state.scout){
       if(d>1&&l>1)equipment.pet.zoom(Math.log(d/l)*1.45);
       else if(state.scout.giant&&belt.tool.tracking)orbitFocus(belt.tool.tracking,-dx*.006,dy*.14*rad);
@@ -767,7 +788,18 @@ async function boot(){
     else if((e.buttons&2)||e.shiftKey||(!tap&&!state.map))rotate(dx,dy);
   };
   canvas.onpointerup=e=>{
+    if(e.pointerId===mountDrag){
+      if(mothRiding()&&!boss.frozen)mountPress.up(e);else mountPress.reset();
+      mountDrag=null;pointers.delete(e.pointerId);tap=null;return;
+    }
+    const touch=e.pointerType==='touch';
+    const realTap=touch&&worldTap.up(e);
+    if(touch&&!realTap)tap=null;
     if(equipment.release(e))return;
+    if(realTap&&(state.scout&&!riding()?equipment.pet.clicked(e):
+      (inGame()||riding())&&equipment.completeTouchTap(e))){
+      walking=null;pointers.delete(e.pointerId);tap=null;return;
+    }
     if(state.scout)tap=null;
     if(tap&&!state.free&&state.deck){
       walking=streetTap(C,state.deck,camera.getPickRay(new C.Cartesian2(e.clientX,e.clientY)),state.body.lift);
@@ -787,7 +819,8 @@ async function boot(){
   };
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{
     if(belt.tool.pointer===e.pointerId||belt.tool.guardPointer===e.pointerId)equipment.cancel();
-    pointers.delete(e.pointerId);tap=null;
+    if(e.pointerId===mountDrag){mountPress.reset();mountDrag=null}
+    pointers.delete(e.pointerId);worldTap.reset();tap=null;
   };
   window.addEventListener('keydown',e=>{
     if(!studio.hidden){if(e.key==='Escape')viewer.close();return;}
@@ -963,6 +996,19 @@ async function boot(){
     const dt=Math.min(.08,realDt)*rate;
 
     if(state.deck&&(boss.dead||state.free||state.map))unboard();
+    if(state.returnFromMount){
+      const exit=state.returnFromMount;delete state.returnFromMount;
+      if(!state.scout&&!state.free&&!state.map&&!state.deck){
+        stopControls();
+        // Return directly to the close chase camera. The scout's
+        // distance and orientation are not a valid player camera.
+        state.heading=exit.heading;state.tilt=24;state.range=11;goal=Math.log(11);
+        if(Number.isFinite(exit.height))state.walkZ=exit.height;
+        state.follow=null;rig={};followRig={};
+        if(state.supportFrame)state.supportFrame.carry=0;
+        cameraPath(false,0,true);
+      }
+    }
     const delta=state.free?0:goal-Math.log(state.range);
     // Limit travel in log-space. Never gate a frame on network or tile readiness.
     if(state.free){
@@ -981,6 +1027,7 @@ async function boot(){
     }
     if(boss.frozen){pad.read();walking=null}
     state.danger=null;
+    if(mothRiding()&&!boss.frozen&&!menu.open&&!help.open)mountPress.tick(performance.now());else mountPress.reset();
     equipment.begin(dt,fighting&&!boss.frozen&&!first&&!menu.open&&!help.open&&$('mageView').hidden&&studio.hidden);
     state.steering=undefined;
     if(state.scout){
@@ -1103,7 +1150,9 @@ async function boot(){
           state.body.depth=Math.max(0,inlet?-inlet.height-1.7:scene.waterDepth(state,lakes.contains(lon,lat))-6);
           state.body.holdDepth=true;diveStart=false;rig={};$('action').value='';
         }
-        state.walkZ=state.body.cableZ??swimOrigin(supportHere,state.body)+(state.body.swimming&&(!supportHere.pond||supportHere.basin)?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)+(state.body.swimming&&water.height?0:state.body.bob||0);
+        const nextZ=state.body.cableZ??swimOrigin(supportHere,state.body)+(state.body.swimming&&(!supportHere.pond||supportHere.basin)?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)+(state.body.swimming&&water.height?0:state.body.bob||0);
+        if(Number.isFinite(nextZ))state.walkZ=nextZ;
+        else if(!Number.isFinite(state.walkZ))state.walkZ=Number.isFinite(surface)?surface:0;
       }
       const submerged=clamp((state.body.depth||0)*.65,0,1);
       const trim=(state.body.immersionBlend||0)*(.59*(state.tool?.aim||0)+1.18*submerged*(1-.42*(state.tool?.aim||0)));
