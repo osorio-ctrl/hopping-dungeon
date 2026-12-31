@@ -700,6 +700,10 @@ async function boot(){
     if(menu.open)return;
     if(e.key==='Home'&&!help.open){e.preventDefault();$('near').click();return}
     if(help.open||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.metaKey)return;
+    if(inGame()&&['r','x','b','v','c'].includes(e.key.toLowerCase())&&
+       (equipment.line.mode||equipment.line.crossing)&&!e.repeat&&equipment.line.command(e.key.toLowerCase())){
+      e.preventDefault();walking=null;return;
+    }
     if(e.key==='Control'&&inGame()){
       e.preventDefault();
       if(!e.repeat){walking=null;setSpin(false);equipment.toggleFocus()}
@@ -747,6 +751,7 @@ async function boot(){
       let strength=Math.hypot(x,y),direction=movementBearing(state,x,y),remaining;
       input.rise||=keys.has(' ');
       input.dive||=keys.has('c');
+      if(equipment.line.move(dt,y,input.jump)){walking=null;return true}
       // Space is vertical in water, including on a flooded street. Only
       // an intentional directional evasion can start a horizontal stroke.
       if(state.body.swimming){
@@ -867,6 +872,10 @@ async function boot(){
       });
     }
     const moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);
+    if(state.boardFromLine){
+      const entry=state.boardFromLine;delete state.boardFromLine;
+      if(!state.deck)boardCity(null,entry);
+    }
     boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0),playing&&!first?state:null,dt,!!watching?.boss);boss.tracking=false;
     state.follow=playing&&!first?follow(dt):null;
     if(state.deck){
@@ -967,7 +976,7 @@ async function boot(){
           state.body.depth=Math.max(0,inlet?-inlet.height-1.7:scene.waterDepth(state,lakes.contains(lon,lat))-6);
           state.body.holdDepth=true;diveStart=false;rig={};$('action').value='';
         }
-        state.walkZ=swimOrigin(supportHere,state.body)+(state.body.swimming&&(!supportHere.pond||supportHere.basin)?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)+(state.body.swimming&&water.height?0:state.body.bob||0);
+        state.walkZ=state.body.cableZ??swimOrigin(supportHere,state.body)+(state.body.swimming&&(!supportHere.pond||supportHere.basin)?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)+(state.body.swimming&&water.height?0:state.body.bob||0);
       }
       const submerged=clamp((state.body.depth||0)*.65,0,1);
       const trim=(state.body.immersionBlend||0)*(.59*(state.tool?.aim||0)+1.18*submerged*(1-.42*(state.tool?.aim||0)));

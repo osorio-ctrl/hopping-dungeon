@@ -127,7 +127,9 @@ export function spiritWorld(C,scene,field){
    field.weaponSpirits=extra.length?group.concat(extra):group;
    for(const a of field.weaponSpirits){
      if(a.mode==='lost'||!spine&&a.mode!=='chase'&&a.mode!=='burst'||!Number.isFinite(a.lon))continue;
-     const fixed=!boss.frozen&&spine&&toEye&&['orbit','forming'].includes(a.mode)?orbit(a,spine,realm.clock):null;
+     const stunned=a.stiffUntil>performance.now();
+     if(stunned)a.staticClock??=realm.clock;else delete a.staticClock;
+     const fixed=!stunned&&!boss.frozen&&spine&&toEye&&['orbit','forming'].includes(a.mode)?orbit(a,spine,realm.clock):null;
      if(fixed){
        M.multiplyByPoint(boss.chart,V.fromArray(courseVector(p,fixed.pos)),place);
        const g=C.Cartographic.fromCartesian(place);
@@ -147,7 +149,7 @@ export function spiritWorld(C,scene,field){
        continue;
      }
      const h=a.heading,u=Math.sin(h),v=Math.cos(h),c=Math.cos(a.pitch),s=Math.sin(a.pitch);
-     batch.put(a,[local.x,local.y,local.z],[v,-u,0],[u*c,v*c,s],[-u*s,-v*s,c],d,realm.clock,dt);
+     batch.put(a,[local.x,local.y,local.z],[v,-u,0],[u*c,v*c,s],[-u*s,-v*s,c],d,a.staticClock??realm.clock,stunned?0:dt);
    }
  };
 }

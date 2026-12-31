@@ -25,7 +25,7 @@ export function strike(a,u,v,w,power,utc,hit){
       if(damage(a,hit,power,[u,v,w]))die(a,utc);
     }
     if(s.body==='fungus')return true;
-    if(power<1&&!a.dead&&!a.ragdoll&&Math.hypot(u,v,w)<resistance(s)){
+    if(!a.towed&&power<1&&!a.dead&&!a.ragdoll&&Math.hypot(u,v,w)<resistance(s)){
       a.panic=1.8;a.escape=Math.atan2(u,v);return false;
     }
   }
@@ -79,13 +79,13 @@ function tumble(a,s,dt,ground,wind,utc,here){
     const p=shift(a,b.u*t,b.v*t),next=ground(p);
     if(!next)break;
     const rise=bed(next)-bed(here);
-    if(rise>b.height+.45){
+    if(!a.towed&&rise>b.height+.45){
       b.u*=-.24;b.v*=-.24;b.spin*=-.42;
     }else{
       Object.assign(a,p);b.height-=rise;a.z=next.h;here=next;
     }
     b.w-=(s.water&&next.water?3:15)*t;b.height+=b.w*t;b.roll+=b.spin*t;
-    if(s.water&&next.water&&b.height>next.depth){b.height=next.depth;b.w=Math.min(0,b.w);}
+    if(!a.towed&&s.water&&next.water&&b.height>next.depth){b.height=next.depth;b.w=Math.min(0,b.w);}
     if(b.height<=0){
       b.height=0;
       if(b.w< -10&&!a.dead&&damage(a,contact(a,{...a,z:bed(next)-.3}),(-b.w-10)*.04,[0,0,3]))die(a,utc);
@@ -98,7 +98,7 @@ function tumble(a,s,dt,ground,wind,utc,here){
       if(Math.abs(b.w)+Math.hypot(b.u,b.v)<.6)b.rest+=t;
     }else b.rest=0;
   }
-  if(!a.dead&&b.rest>1.15){
+  if(!a.dead&&!a.towed&&b.rest>1.15&&(!b.beached||here.water)){
     a.action='recuperándose';
     b.blend=clamp(1-(b.rest-1.15)/.83,0,1);
     if(!b.blend){
@@ -140,7 +140,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
   }
   for(const a of actors){
     const s=species[a.kind],{dx,dy,d}=delta(observer,a);
-    if(a.den)continue;
+    if(a.den||a.stiffUntil>performance.now())continue;
     if(d>78&&!a.ragdoll&&!a.dead)continue;
     if(a.dead){
       a.corpseAge=(a.corpseAge||0)+dt;

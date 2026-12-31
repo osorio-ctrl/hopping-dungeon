@@ -344,6 +344,36 @@ export function worldBoss(C,scene,water,env){
      }
      return shadowTexture;
    },
+   grapple(q,r,deck){
+     if(!hull||!boss.spine||!visible||boss.dead)return;
+     let p;
+     if(deck)p={x:q.x,y:q.z,z:-q.y};
+     else{
+       if(Math.abs(boss.pose.z-q.z)>16500||Math.hypot(...offset(boss.pose,q))>16500)return;
+       C.Cartesian3.fromDegrees(q.lon,q.lat,q.z,C.Ellipsoid.WGS84,target);
+       C.Matrix4.multiplyByPoint(inverse,target,target);
+       p=localPoint(boss.spine,toWhaleFrame(target,course),streetFrame);
+     }
+     if(!p)return;
+     const cell=hull(p.x,p.y,p.z,r,boss.wound?.holes);
+     const chart=boss.streets.chart;
+     const floor=chart?.groundAt(p.x,p.z);
+     if(!cell&&(deck||!floor?.terrain||p.y>floor.height+r||p.y<floor.base-r))return;
+     return {actor:boss,whale:true,size:6,speed:()=>105,point(){
+       if(!boss.spine||boss.dead||cell&&boss.wound?.holes.has(cell.id))return;
+       if(deck)return q;
+       const v=courseVector(boss.pose,streetFrame(boss.spine,p.x,p.y,p.z).pos);
+       C.Matrix4.multiplyByPoint(boss.chart,C.Cartesian3.fromArray(v),target);
+       const c=C.Cartographic.fromCartesian(target);
+       return {lon:c.longitude*180/Math.PI,lat:c.latitude*180/Math.PI,z:c.height};
+     },board(){
+       if(deck)return;
+       const y=chart.groundAt(p.x,p.z).height;
+       if(Number.isFinite(y)&&Math.abs(p.y-y)<4)return {...p,y};
+       const flank=Math.sign(p.z)||1,z=chart.side(p.x,p.y,flank);
+       if(z)return {...p,flank,z:flank*(z+.45)};
+     }};
+   },
    hitDeck(x,y,z,r,power){
      if(!visible||!hull||boss.dead)return false;
      const cell=hull(x,y,z,r,boss.wound?.holes);
@@ -368,6 +398,9 @@ export function worldBoss(C,scene,water,env){
      if(boss.dead){reset();return}
      if(boss.pass?.inspect){lastMs=ms;return}
      const elapsed=ms-lastMs;
+     if(boss.stiffUntil>performance.now()&&elapsed>0&&elapsed<2000&&boss.pose){
+       lag+=elapsed;lastMs=ms;return;
+     }
      if(elapsed>0&&elapsed<2000)lag+=elapsed*(1-mobility(boss));
      lastMs=ms;utc=ms-lag;boss.pose=migration(utc);
      const p=boss.pose;
@@ -425,6 +458,7 @@ export function worldBoss(C,scene,water,env){
      if(opacity>0||flow.parts.length)ink.draw(flow,course,cmd.modelMatrix,!!rider,opacity);
    },
    draw(player,dt){
+     if(boss.stiffUntil>performance.now())dt=0;
      rider=player?.deck;boss.touch=null;
      const previous=boss.approach;boss.approach=null;
      drawFluid=false;ink.hide();cmd?.gardens.sea.hide();boss.spine=null;

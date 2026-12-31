@@ -134,7 +134,7 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
     return {animals:fauna.actors.filter(a=>!a.dead&&species[a.kind]&&near(a,species[a.kind].size*2.5+1)),
       spirits:(field.weaponSpirits??field.spirits??[]).filter(a=>a.hp&&near(a,a.size*1.5+1)),index};
   }
-  function weaponHit(q,r,v,sword,near){
+  function weaponHit(q,r,v,sword,near,probe=false){
     const reach=sword?.62:.48;
     for(const a of near?.animals??fauna.actors){
       if(a.dead)continue;
@@ -144,13 +144,14 @@ export function combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,
       if(!frame||Math.abs(frame.anchor.z-q.z)>limit)continue;
       const hit=contact(a,q,r,undefined,near?.index);
       if(hit){
+        if(probe)return {actor:a,cell:hit.cell};
         const force=(sword?4:6)/(Math.hypot(...v)||1);
         strike(a,v[0]*force,v[1]*force,v[2]*force,reach,Date.now(),hit);return true;
       }
     }
     for(const a of near?.spirits??field.weaponSpirits??field.spirits??[]){
       if(!a.hp||Math.hypot(...offset(q,a))>a.size*1.5+1)continue;
-      const hit=contact(a,q,r,undefined,near?.index);if(hit){wound(a,reach,hit);return true}
+      const hit=contact(a,q,r,undefined,near?.index);if(hit){if(probe)return {actor:a,cell:hit.cell};wound(a,reach,hit);return true}
     }
     return false;
   }

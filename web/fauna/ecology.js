@@ -209,6 +209,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
   for(const row of active){
     const {a,c,k,x,y}=row,s=species[a.kind];
     if(a.wound)mend(a,step);
+    if(a.stiffUntil>performance.now()){a.huntPlayer=false;continue}
     a.huntPlayer=false;
     if(a.dead||a.ragdoll){
       const dest=cells.get(cellAt(a.lon,a.lat).key);

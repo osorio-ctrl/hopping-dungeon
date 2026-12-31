@@ -1,5 +1,6 @@
 // All equipment, including the swept edge and the projectile, is specified
 // in the same right-handed east, north, up frame measured in metres.
+import {arrowColors} from './quiver.js';
 const {sin,cos,hypot,min,max}=Math;
 export const add=(a,b,s=1)=>[a[0]+s*b[0],a[1]+s*b[1],a[2]+s*b[2]];
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
@@ -98,7 +99,7 @@ export function weaponMesh(capacity=9800){
  const corners=new Float64Array(24);
  const faces=[0,1,2,0,2,3,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7];
  const light=[.7,1,.72,.88,1,.83];
- let used=0;
+ let used=0,revision=0;
  function segment(a,b,w,d,color,flat=up,end=1){
    if(used+216>vertices.length)return;
    const z=unit(add(b,a,-1)),u=cross(z,flat);
@@ -159,14 +160,23 @@ export function weaponMesh(capacity=9800){
    for(const x of [-.78,-.70,-.11,.23,.3])segment(at(x),at(x+.042),.087,.089,0xffd384);
    for(let i=0;i<6;i++)segment(at(-.16-i*.082),add(at(-.16-i*.082),up,.053),.04,.043,0xffefbd);
  }
- function arrow(tip,axis){
+ function arrow(tip,axis,type){
    const at=t=>add(tip,axis,t);
+   if(type&&type!=='plain'){
+     const col=arrowColors[type];
+     segment(at(-.37),at(-.16),.138,.138,col);
+     if(type==='blast')segment(at(-.31),at(-.24),.17,.17,0x4e3020);
+     if(type==='rope')for(let k=0;k<4;k++)segment(at(-.42-.045*k),at(-.39-.045*k),.11,.11,col);
+     if(type==='taser')for(const s of [-1,1]){
+       const side=unit(cross(axis,up));segment(add(at(-.24),side,.082*s),add(tip,side,.082*s),.032,.032,col);
+     }
+   }
    segment(at(-1.25),at(-.11),.037,.037,0xe9c28a);
    segment(at(-.185),tip,.135,.098,0xc8d8da,up,.06);
-   segment(at(-1.21),at(-1.025),.14,.035,0x53caba,up,.42);
+   segment(at(-1.21),at(-1.025),.14,.035,arrowColors[type]??0x53caba,up,.42);
    segment(at(-1.21),at(-1.025),.036,.134,0xf3cb79,up,.42);
  }
- function bow(grip,draw,axis,loaded=true,cant=-.14){
+ function bow(grip,draw,axis,loaded=true,cant=-.14,type){
    const side=unit(cross(axis,up)),vertical=unit(add(cross(side,axis),side,cant));
    for(const s of [-1,1]){
      let last=grip;
@@ -176,9 +186,9 @@ export function weaponMesh(capacity=9800){
      }
      segment(last,draw,.014,.014,0xffedca);
    }
-   if(loaded)arrow(add(draw,axis,1.25),axis);
+   if(loaded)arrow(add(draw,axis,1.25),axis,type);
  }
- return {clear(){used=0},array:()=>vertices.subarray(0,used),sword,bow,arrow,shield,flute,segment};
+ return {clear(){used=0;revision++},get revision(){return revision},array:()=>vertices.subarray(0,used),sword,bow,arrow,shield,flute,segment};
 }
 const prepared=new WeakSet();
 export function weaponRenderer(C,scene,capacity=9800,radius=420,casts=true){
@@ -193,7 +203,7 @@ export function weaponRenderer(C,scene,capacity=9800,radius=420,casts=true){
    renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true}),boundingVolume:new C.BoundingSphere()});
  // Submit a zero-vertex draw under the loading screen. Cesium prepares
  // its log-depth shader once instead of blocking on the first weapon.
- let destroyed=false;
+ let destroyed=false,uploaded=-1;
  scene.primitives.add({isDestroyed:()=>destroyed,destroy(){destroyed=true;vertexArray.destroy();shaderProgram.destroy()},
    update(frame){
      const data=mesh.array();
@@ -208,7 +218,9 @@ export function weaponRenderer(C,scene,capacity=9800,radius=420,casts=true){
        }
      }
      if(!data.length||!command.modelMatrix)return;
-     buffer.copyFromArrayView(data);command.count=data.length/6;
+     if(uploaded!==mesh.revision||command.count!==data.length/6){
+       buffer.copyFromArrayView(data);command.count=data.length/6;uploaded=mesh.revision;
+     }
      if(casts)scene.localShadows?.cast(command);
      frame.commandList.push(command);
    }});

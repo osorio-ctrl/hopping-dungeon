@@ -98,7 +98,18 @@ export function residents(){
        if(a.decay>=1)continue;
      }else{
        if(a.wound)mend(a,dt);
-       move(a,chart,Math.min(.08,dt),t*.001);
+       if(a.burning>0)a.burning=Math.max(0,a.burning-dt);
+       if(!(a.stiffUntil>performance.now())&&!a.towed){
+         if(a.released){
+           const g=habitat(chart,a.x,a.z);
+           if(g){
+             a.alt+=a.g.h-g.h;a.g=g;
+             const target=g.water?Math.min(0,Math.max(-g.depth+a.radius,-a.radius)):0;
+             a.alt+=(target-a.alt)*(1-Math.exp(-dt*8));
+             if(Math.abs(a.alt-target)<.03){a.alt=target;delete a.released}
+           }
+         }else if(species[a.kind].body!=='fish'||a.g.water)move(a,chart,Math.min(.08,dt),t*.001);
+       }
      }
      a.fade=Math.min(1,(40-Math.sqrt(d))*.15);
      a.range2=d;

@@ -40,7 +40,7 @@ export function hullIndex(model,grid){
 export function townImpact(town,mask){
  let cx=Infinity,cz=Infinity;
  const local=[];
- return (x,y,z,r,sword)=>{
+ return (x,y,z,r,sword,probe=false,radius)=>{
    if(!townEnabled||!town.reserved(x,z,1))return false;
    if(Math.abs(x-cx)>8||Math.abs(z-cz)>8){
      cx=x;cz=z;local.length=0;
@@ -68,7 +68,7 @@ export function townImpact(town,mask){
      const l=clamp(e*u+b*t,8),h=clamp(b*u-e*t,9),k=clamp(d*c-a*s,10);
      const X=v[i]+(l*u-h*t)*c-k*s,Y=v[i+1]+l*t+h*u,Z=v[i+2]+(l*u-h*t)*s+k*c;
      if((X-x)**2+(Y-y)**2+(Z-z)**2>r*r||mask.missing(X,Y,Z))continue;
-     if(mask.carve(X,Y,Z,sword?.61:.44))return true;
+     if(probe||mask.carve(X,Y,Z,radius??(sword?.61:.44)))return true;
    }
    return false;
  };

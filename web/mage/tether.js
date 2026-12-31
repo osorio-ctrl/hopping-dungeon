@@ -1,0 +1,244 @@
+import {offset,point} from '../magic/coordinates.js';
+import {add,unit,weaponRenderer} from './weapons.js';
+import {cable,electric} from './line.js';
+import {clamp} from '../world.js';
+import {strike} from '../fauna/physics.js';
+import {species} from '../fauna/species.js';
+
+const {hypot,min,max,sin,cos,atan2,exp}=Math;
+export const relative=(a,b)=>[...(a.x==null?offset(a,b):[b.x-a.x,b.y-a.y]),b.z-a.z];
+export const absolute=(a,p)=>({...(a.x==null?point(a,p[0],p[1]):{x:a.x+p[0],y:a.y+p[1]}),z:a.z+p[2]});
+const mix=(a,b,k)=>a+(b-a)*k;
+export function stun(actor,seconds=4){
+ if(!actor||actor.dead)return false;
+ actor.stiffUntil=performance.now()+1000*seconds;
+ return true;
+}
+export function tether(C,scene,state,boss,ground,carrots,fx){
+ const view=weaponRenderer(C,scene,24000,900,false);
+ let link,mode,time=0,charge,bridge,keys={},motion,climb=0;
+ const feet=()=>state.deck?{x:state.deck.x,y:-state.deck.z,z:state.deck.y+state.body.lift}:
+   {lon:state.lon,lat:state.lat,z:state.walkZ+state.body.lift};
+ const floorAt=p=>p.x==null?ground(p.lon,p.lat):boss.streets?.chart?.groundAt(p.x,-p.y)?.height;
+ function detach(drop=true){
+   const b=state.body;
+   if(link?.target.actor)delete link.target.actor.towed;
+   if(b.cableZ!=null){
+     const h=floorAt(feet());
+     if(Number.isFinite(h)){
+       b.lift=max(0,b.cableZ-h);b.vy=0;
+       if(state.deck)state.deck.y=h;else state.walkZ=h;
+     }
+   }
+   delete b.cableZ;delete b.linePose;
+   motion=null;mode=null;link=null;
+   if(drop)bridge=null;
+   else if(bridge)mode='bridge';
+   keys={};climb=0;
+ }
+ function reset(){detach();charge=null;view.mesh.clear()}
+ function attach(target,type){
+   const q=feet(),p=target.point();
+   if(!p)return;
+   detach();
+   const length=hypot(...relative(q,p));
+   link={target,type,length,line:cable(length),reel:false,tension:0};
+   mode=type==='taser'?'taser':'held';
+ }
+ function command(k){
+   if(k==='x'){detach(!motion);return true}
+   if(k==='pin'&&link){
+     if(link.type==='taser'){
+       const {target}=link;
+       if(stun(target.actor)){charge={target,until:target.actor.stiffUntil};fx.zap?.([0,0,1.6])}
+       detach();return true;
+     }
+     const start=feet(),h=floorAt(start);
+     if(state.body.lift>.28||state.body.swimming||state.body.cableZ!=null||!Number.isFinite(h))return true;
+     start.z+=.13;
+     const end=link.target.point();
+     if(!end){detach();return true}
+     const length=hypot(...relative(start,end));
+     if(length<1)return true;
+     bridge={start,target:link.target,line:cable(length),length};
+     if(link.target.actor)delete link.target.actor.towed;
+     link=null;mode='near';delete state.body.linePose;
+     bridge.line.update([0,0,0],relative(start,end),.016);
+     return true;
+   }
+   if(k==='r'&&link&&link.type==='rope'){
+     link.reel=!link.reel;mode=link.reel?'reel':'held';
+     if(!link.reel&&state.body.cableZ!=null&&!link.target.whale){
+       const keep=link;detach();link=keep;mode='held';
+     }
+     return true;
+   }
+   if(k==='b'&&bridge&&!motion&&mode==='near'){
+     const d=relative(bridge.start,feet());
+     motion={t:hypot(...d)<3?0:1,sign:hypot(...d)<3?1:-1,phase:0,speed:0};
+     mode='cross';return true;
+   }
+   if(motion&&(k==='c'||k==='v')){
+     keys[k]=!keys[k];keys[k==='v'?'c':'v']=false;return true;
+   }
+   return false;
+ }
+ function place(p){
+   const b=state.body;
+   if(!Number.isFinite(p.z))return;
+   if(state.deck)Object.assign(state.deck,{x:p.x,y:p.z,z:-p.y,dive:0,lake:undefined});
+   else Object.assign(state,{lon:p.lon,lat:p.lat,walkZ:p.z});
+   Object.assign(b,{cableZ:p.z,lift:0,vy:0,action:'Idle',swimming:false,immersionBlend:0,stepOffset:0});
+ }
+ function move(dt,y,jump){
+   time+=dt;
+   const b=state.body;
+   if(!link&&!bridge)return false;
+   const q=feet(),target=(link||bridge).target,end=target.point();
+   if(!end||target.actor?.dead||target.carrot?.eaten||b.ragdoll||b.ledge||!Number.isFinite(q.z+end.z)){
+     detach();return false;
+   }
+   // A migrating leviathan can cover more than the entire rope in a frame.
+   // Feed anchor displacement into the rider, never into the animal.
+   const whaleRide=link?.type==='rope'&&target.whale&&end.lon!=null;
+   if(whaleRide){
+     const d=relative(end,q),span=hypot(...d);
+     if(span>link.length+.18){
+       const carried=absolute(end,d.map(n=>n*link.length/span));
+       const h=floorAt(carried);
+       if(Number.isFinite(h))carried.z=max(h,carried.z);
+       Object.assign(q,carried);
+       link.taut=true;
+     }
+   }
+   const delta=relative(q,end),distance=hypot(...delta);
+   if(distance>760){detach();return false}
+   if(bridge){
+     const {line,start,length}=bridge,far=relative(start,end);
+     if(hypot(...far)>length*1.4+8){detach();return false}
+     line.update([0,0,0],far,dt,motion?.t,state.air?.u);
+     if(!motion){
+       mode=min(distance,hypot(...relative(start,q)))<3?'near':'bridge';
+       return false;
+     }
+     if(jump){detach(false);b.vy=6;b.lift+=.1;return true}
+     const a=motion;
+     a.speed=mix(a.speed,clamp(y,-1,1)*3.35,1-exp(-dt*10));
+     a.t=clamp(a.t+a.sign*dt*a.speed/max(.5,line.span),0,1);
+     a.phase+=dt*a.speed*4.5;
+     const g=line.gait(a.t,a.speed);
+     if(g.shake>.57)climb=.92;
+     climb=max(0,climb-dt);
+     const pose=keys.v?'hang':keys.c||climb?'crawl':'balance';
+     const next=absolute(start,line.sample(a.t));
+     const floor=floorAt(next);
+     const room=Number.isFinite(floor)?max(0,next.z-floor):10;
+     const hang=pose==='hang'&&room>3.2;
+     const drop=hang?3.13:0;
+     a.drop=mix(a.drop||0,drop,1-exp(-dt*14));
+     next.z-=a.drop;
+     if(Number.isFinite(floor))next.z=max(next.z,floor);
+     place(next);
+     state.steering=atan2(g.dir[0]*a.sign,g.dir[1]*a.sign);
+     b.linePose={...g,phase:a.phase,tilt:g.tilt*a.sign,mode:hang?'hang':pose==='hang'?'crawl':pose,drop:a.drop};
+     if((a.t===1&&a.speed*a.sign>.2||a.t===0&&a.speed*a.sign<-.2)&&room<1.5)detach(false);
+     return true;
+   }
+   const dir=unit(delta);
+   const force=clamp((distance-link.length-.05)/1.42,0,1);
+   link.tension=mix(link.tension,force,1-exp(-dt*9));
+   if(link.reel){
+     const speed=target.whale?max(52,(target.speed?.()||0)+38):31;
+     link.speed=mix(link.speed||0,speed,1-exp(-dt*6));
+     const step=min(max(0,distance-1.3),link.speed*dt);
+     if(whaleRide)link.length=max(1.3,distance-step);
+     const next=absolute(q,dir.map(v=>v*step)),h=floorAt(next);
+     if(Number.isFinite(h))next.z=max(next.z,h);
+     place(next);state.steering=atan2(dir[0],dir[1]);
+     b.linePose={mode:'reel',dir,phase:time*7,force:1};
+     if(distance<1.55||step>0&&Number.isFinite(h)&&h>end.z&&hypot(delta[0],delta[1])<1.3){
+       const board=target.board?.();
+       detach();
+       if(board)state.boardFromLine=board;
+     }
+     return true;
+   }
+   if(whaleRide&&link.taut){
+     place(q);
+     b.linePose={mode:'reel',dir,phase:time*5,force:1};
+     return true;
+   }
+   const tension=link.tension;
+   if(link.type==='rope'&&tension>.015){
+     if(target.carrot)carrots.pull(target.carrot,q,tension,dt);
+     else if(target.actor&&!target.whale&&!target.giant){
+       const a=target.actor;
+       if(species[a.kind]?.size<5){
+         if(a.dorsal){
+           a.towed=a.released=true;
+           const step=min(distance,dt*8*tension);
+           a.x-=dir[0]*step;a.z+=dir[1]*step;
+           Object.assign(a,point({lon:0,lat:0},a.x,-a.z));
+           const h=floorAt({x:a.x,y:-a.z});
+           const base=a.g.h;
+           a.alt=max(Number.isFinite(h)?h-base:-Infinity,a.alt+clamp(q.z+1.1-end.z,-6,6)*dt);
+         }else{
+           a.towed=true;
+           if(!a.ragdoll)strike(a,0,0,0,0,Date.now());
+           const r=a.ragdoll;
+           if(r){
+             r.rest=0;r.beached=species[a.kind].body==='fish';
+             r.u=-dir[0]*tension*11;r.v=-dir[1]*tension*11;
+             r.w=clamp((q.z+1.15-end.z)*5,-6,15)*tension+1.3;
+           }
+         }
+       }
+     }
+   }
+   b.linePose={mode:'pull',force:tension,dir,phase:time*(2+tension*3)};
+   return false;
+ }
+ function draw(dt,origin,frame,hands,arrows){
+   const mesh=view.mesh;mesh.clear();
+   if(!link&&!bridge&&!charge&&!arrows.length)return;
+   view.setFrame(frame);
+   const hand=hands[26]||[0,0,1.6];
+   function paint(line,base,blue){
+     const n=min(380,line.count),width=blue?.039:.068;
+     let a=add(base,line.sample(0));
+     for(let i=1;i<=n;i++){
+       const b=add(base,line.sample(i/n));
+       mesh.segment(a,b,width,width,blue?0x56dcfb:i%5?0xe0ad68:0x9d643e);
+       a=b;
+     }
+   }
+   if(link){
+     const end=link.target.point();if(!end)return;
+     const p=relative(origin,end);
+     link.line.update(hand,p,dt,-1,state.air?.v);
+     paint(link.line,[0,0,0],link.type==='taser');
+     mesh.arrow(p,unit(add(p,hand,-1)),link.type);
+   }else if(bridge){
+     const base=relative(origin,bridge.start);
+     paint(bridge.line,base,false);
+     for(const t of [0,1]){
+       const p=add(base,bridge.line.sample(t));
+       mesh.segment(add(p,[0,0,-.23]),add(p,[0,0,.46]),.13,.13,0x604135);
+       mesh.segment(p,add(p,[0,0,.12]),.2,.2,0xffc771);
+     }
+   }else{
+     const shot=arrows.find(a=>!a.stuck&&['rope','taser'].includes(a.type));
+     if(shot){
+       const l=shot.wire??=cable(370);l.update(hand,shot.p,dt);paint(l,[0,0,0],shot.type==='taser');
+     }
+   }
+   if(charge){
+     const q=charge.target.point();
+     if(!q||performance.now()>=charge.until){charge=null;return}
+     const p=relative(origin,q);
+     electric(mesh,p,clamp(charge.target.size||1,.58,7),time);
+     if(Math.floor(time*12)!==charge.frame){charge.frame=Math.floor(time*12);fx.zap(p)}
+   }
+ }
+ return {command,reset,attach,move,draw,get mode(){return mode},get held(){return !!link},get crossing(){return !!motion},get bridge(){return bridge}};
+}

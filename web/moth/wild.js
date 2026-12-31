@@ -76,7 +76,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
       if(a)all.push(a);
     }
     const walking=!player.map&&!player.deck&&!player.free&&!player.scout&&!player.dead&&Number.isFinite(player.walkZ);
-    const ctx={cache,land,depth:scene.waterDepth,budget:mobile?3:6,food,others:all,utc,blocked,sun,player:walking?player:null,ground};
+    const ctx={cache,land,depth:scene.waterDepth,carrots:walking?scene.carrots:null,budget:mobile?3:6,food,others:all,utc,blocked,sun,player:walking?player:null,ground};
     const nearby=cells.filter(c=>distance(c,p)<18000);
     const steps=Math.ceil(dt/.04);
     for(let i=0;i<steps;i++)advance(nearby,ctx,dt/steps);

@@ -1,3 +1,4 @@
+import {linePose} from './linePose.js';
 import {swimming} from './aquatic.js';
 import {climbPose,loosePose} from './freefall.js';
 import {attention,tresses} from './attention.js';
@@ -193,7 +194,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
    return {k:21/(1+.47*delta),time:0,weapon:tool?.id};
  }
  function transitionStance(tool,dt,swimDraw,touchdown){
-   const mode=tool?.block?'guard':tool?.perch?'perch':swimDraw?'swimBow':'free';
+   const mode=tool?.lineMode??(tool?.block?'guard':tool?.perch?'perch':swimDraw?'swimBow':'free');
    // Equipment is restored on the tick after ragdoll physics releases.
    if(touchdown||landing&&landing.weapon!==tool?.id){
      landing=landPose(tool);elapsed=1;
@@ -395,7 +396,9 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      align(world(i+1),m[i+2],[sole[4],sole[5],sole[6]],[-sin(q.roll*weight),1,sin(q.pitch*weight)]);
    }
    if(cloth){
-     if(!controlled)hold(m,world,focus.tool,swimDraw);
+     if(focus.tool)focus.tool.lineMode=body?.linePose?.mode;
+     if(!controlled&&body?.linePose)linePose(m,world,twist,leg,body.linePose,restHip,focus.bearing??0);
+     else if(!controlled)hold(m,world,focus.tool,swimDraw);
      if(!controlled)transitionStance(focus.tool,dt,swimDraw,touchdown);
      else{previousMode='grip';stanceJoints.forEach((i,j)=>solved[j].set(m[i]))}
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,

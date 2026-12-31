@@ -198,7 +198,7 @@ export function wildlife(C,scene,mobile,data,flora,lakes,field,scree,look,exact)
         v={...a,stamp:t,next:0,angle:a.heading};
         visual.set(a.id,v);
       }
-      const dt=scene.boss?.frozen?0:Math.min(.25,(t-v.stamp)*.001),blend=1-Math.exp(-dt*13);
+      const dt=scene.boss?.frozen||a.stiffUntil>performance.now()?0:Math.min(.25,(t-v.stamp)*.001),blend=1-Math.exp(-dt*13);
       v.hatch=a.hatch;v.nestling=a.nestling;v.den=a.den;v.perched=a.perched;v.actor=a;v.attack=a.attack;v.stamp=t;
       const step=delta(v,a);
       if(v.den||step.d>13){v.lon=a.lon;v.lat=a.lat;}

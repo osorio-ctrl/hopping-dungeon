@@ -187,6 +187,17 @@ function decide(c,a,ctx,s,v){
   const forage=restable&&food(a,s.h)&&c[stock]>.06;
   const walking=a.rabbit?'walk':'fly';
   if(a.leap)return;
+  const gift=a.rabbit&&restable&&ctx.carrots?.food(a);
+  if(gift){
+    a.intent='food';
+    if(distance(a,gift)<radius(a)+12){
+      ctx.carrots.consume(gift);enter(a,'graze');a.hunger=0;a.mealIn=72;
+      c.food=Math.min(1,c.food+.17);a.speed=0;
+    }else{
+      enter(a,'walk');plan(a,ctx,v,gift,radius(a));
+    }
+    return;
+  }
   if(a.pregnant!=null&&a.pregnant<=0&&s.stable&&a.air<.05)breed(c,a,others,land);
   const canPair=available(a)&&c.animals.length+c.animals.filter(b=>b.pregnant!=null).length<11;
   let mate,nearest=Infinity;
@@ -284,6 +295,7 @@ function detour(a,reach,s,land){
   return a.heading+sign*2.6;
 }
 export function step(c,a,ctx,dt){
+  if(a.stiffUntil>performance.now())return;
   const {land,others,blocked}=ctx;
   const v=ctx.cache.get(a)??{next:0,think:0};
   ctx.cache.set(a,v);

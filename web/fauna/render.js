@@ -191,7 +191,7 @@ export function renderer(C,scene,mobile,info){
       if(!model||d>max)continue;
       model.used=t;
       const g=ground(a);
-      if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&s.water&&!g.water&&!s.shore&&s.id!=='walrus')continue;
+      if(!g||s.body==='fungus'&&g.water||!a.ragdoll&&!a.dorsal&&s.water&&!g.water&&!s.shore&&s.id!=='walrus')continue;
       const size=displaySize(s,model.height)*growth(a,utc)*
         (a.dead?clamp(Math.cbrt(a.mass/Math.max(.025,s.size*s.size*.48)),.32,1):1);
       a.dry=!!(s.body==='bird'?a.dry:s.id==='walrus'||s.shore)&&!g.water&&!a.ragdoll;
@@ -261,7 +261,14 @@ export function renderer(C,scene,mobile,info){
       bounds.radius=Math.max(bounds.radius,length+size*(model.height+4));
       if(s.body==='crab')a.legScale=size;
       a.rigSize=size;a.rigZ=chosen[i].height;
-      pose(s,model.rig,a,t/1000,data,i*bones*12,scene.boss?.frozen?0:dt);
+      const rigid=(a.actor??a).stiffUntil>performance.now();
+      const start=i*bones*12;
+      if(rigid&&a.stillPose)data.set(a.stillPose,start);
+      else{
+        pose(s,model.rig,a,t/1000,data,start,scene.boss?.frozen?0:dt);
+        if(rigid)a.stillPose=data.slice(start,start+bones*12);
+        else if(a.stillPose)delete a.stillPose;
+      }
       const jet=['longfin-squid','cuttlefish','common-octopus'].includes(s.id)&&a.action==='huida';
       const h=a.heading+(s.body==='crab'?Math.PI*.5:jet?Math.PI:0),cs=Math.cos(h),sn=Math.sin(h);
       const tilt=clamp((a.slopeX||0)*cs-(a.slopeY||0)*sn,-.78,.78);
