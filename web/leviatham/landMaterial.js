@@ -13,7 +13,7 @@ import {optics} from '../water/coast.js';
 import {count} from './motion.js';
 
 export const attributes={site:0,tone:1,spray:2,base:3,placement:4,carForward:5,carUp:6};
-export function landVertex(globe){
+export function landVertex(globe,fixed=null){
  return `
  in vec3 site;
  in vec4 tone;
@@ -31,7 +31,7 @@ export function landVertex(globe){
  out vec4 detail;
  flat out int kind;
  void main(){
-   kind=int(tone.w);
+   kind=${fixed??"int(tone.w)"};
    if((kind==0||kind==9)&&base.w<0.){gl_Position=vec4(2.,2.,2.,1.);return;}
    float angle=placement.x;
    mat2 rotation=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));

@@ -1,3 +1,4 @@
+import {rayBlocks} from './rayBlocks.js';
 import {terraceAt} from './terrain/voxel.js';
 // Follow the same resident child order and renderedMesh selection as
 // Cesium 1.127 Globe.getHeight, including temporary fill geometry. Traversing
@@ -64,6 +65,7 @@ function localPick(C,globe){
 
 export function heightSampler(C,globe){
   const pick=localPick(C,globe);
+  const coarse=pick&&rayBlocks(C,globe._surface._tileProvider.tilingScheme.ellipsoid);
   // Retain only exact hits. The key changes on refinement, eviction or LOD
   // fallback. A moving camera must not accumulate an unbounded trail of keys.
   const meshes=new WeakMap();
@@ -84,7 +86,9 @@ export function heightSampler(C,globe){
       return points.get(key);
     }
     stats.misses++;
-    const height=pick?.(tile,mesh,position)??globe.getHeight(position);
+    // Preserve Cesium's edge/skirts fallback on fine regular DEMs.
+    const regular=tile.level>=12&&tile.data.mesh===mesh&&mesh.vertexCountWithoutSkirts===4225;
+    const height=pick?.(tile,mesh,position)??(regular?undefined:coarse?.(mesh,position))??globe.getHeight(position);
     if(Number.isFinite(height)){
       if(points.size>=256)points.delete(points.keys().next().value);
       points.set(key,height);

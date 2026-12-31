@@ -1,12 +1,27 @@
 // Render selection only. Physics, traffic and the exterior view keep the
 // complete chart. No regrouping while the island moves through the world.
-import {streetFrame,courseVector} from './footing.js';
+
 
 export function streetView(C,boss,frame){
- const V=C.Cartesian3,sphere=new C.BoundingSphere();
+ const V=C.Cartesian3,sphere=new C.BoundingSphere(),s=boss.spine;
+ const {heading,pitch}=boss.pose;
+ const a=Math.sin(heading),b=Math.cos(heading),c=Math.cos(pitch),d=Math.sin(pitch);
+ // Same basis and interpolation as streetFrame/courseVector. Reuse all
+ // temporaries for the thousands of bounds tested against this camera.
+ const X=new V(),Y=new V(),Z=new V(),p=new V();
+ function mix(i,f,out){
+   out.x=s[i]*(1-f)+s[i+16]*f;out.y=s[i+1]*(1-f)+s[i+17]*f;out.z=s[i+2]*(1-f)+s[i+18]*f;
+ }
  return (x,y,z,r)=>{
-   const point=streetFrame(boss.spine,x,y,z).pos;
-   V.fromArray(courseVector(boss.pose,point),0,sphere.center);
+   const n=Math.max(0,Math.min(71,Math.floor(x/200))),f=x/200-n,i=n*16;
+   mix(i,f,X);mix(i+4,f,Y);mix(i+12,f,p);
+   if(!V.magnitudeSquared(X))return true;
+   V.normalize(X,X);V.cross(X,Y,Z);
+   if(!V.magnitudeSquared(Z))return true;
+   V.normalize(Z,Z);V.cross(Z,X,Y);
+   const u=p.x+Y.x*y+Z.x*z,v=p.y+Y.y*y+Z.y*z,w=p.z+Y.z*y+Z.z*z;
+   const back=u*c+v*d;
+   V.fromElements(-a*back-b*w,-b*back+a*w,v*c-u*d,sphere.center);
    C.Matrix4.multiplyByPoint(boss.chart,sphere.center,sphere.center);
    sphere.radius=r;
    return frame.cullingVolume.computeVisibility(sphere)!==C.Intersect.OUTSIDE;
@@ -101,34 +116,65 @@ export function meadowView(p){
    extent=Math.max(extent,Math.hypot(mesh.points[i],mesh.points[i+1],mesh.points[i+2]));
  const spread=rock?extent:extent*1.5+.2;
  const data=new Float32Array(roots.length),parts=[];
+ // Reorder the render copy only. Keep the encounter, harvest and
+ // collision arrays in generation order. Cap along X/Z to avoid a
+ // single row spanning the entire field of view.
+ const packed=new Float32Array(roots.length);
+ const blades=!rock&&!mesh.solids;
+ let lastX=Infinity,lastZ=Infinity;
  let revision=-1,count=0;
  function rebuild(){
    parts.length=0;
-   for(let begin=0;begin<p.instances*6;begin+=256*6){
-     const end=Math.min(begin+256*6,p.instances*6);
+   const cells=new Map();
+   const cell=rock?Math.max(8,extent*6):blades?8:24;
+   for(let k=0;k<p.instances*6;k+=6){
+     const id=Math.floor(roots[k]/cell)*65536+Math.floor(roots[k+2]/cell);
+     let indices=cells.get(id);
+     if(!indices){indices=[];cells.set(id,indices)}
+     indices.push(k);
+   }
+   let end=0;
+   for(const indices of cells.values()){
+     const begin=end;
+     for(const index of indices)for(let j=0;j<6;j++)packed[end++]=roots[index+j];
      let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
      for(let k=begin;k<end;k+=6){
-       const x=roots[k],y=roots[k+1],z=roots[k+2],size=Math.abs(roots[k+3]),r=rock?spread:spread*size;
+       const x=packed[k],y=packed[k+1],z=packed[k+2],size=Math.abs(packed[k+3]),r=rock?spread:spread*size;
        x0=Math.min(x0,x-r);x1=Math.max(x1,x+r);
        z0=Math.min(z0,z-r);z1=Math.max(z1,z+r);
        y0=Math.min(y0,y-(rock?size:r));y1=Math.max(y1,y+(rock?0:r));
      }
      parts.push({begin,end,x:(x0+x1)*.5,y:(y0+y1)*.5,z:(z0+z1)*.5,
-       r:12+.85*Math.hypot(x1-x0,y1-y0,z1-z0),seen:undefined});
+       r:2+.69*Math.hypot(x1-x0,y1-y0,z1-z0)+Math.max(0,Math.abs(x1-x0)-48)*.6,seen:undefined});
    }
  }
  return {
    data,get count(){return count},
-   update(visible){
+   update(visible,q){
      let changed=revision!==p.revision;
+     const trim=!!q&&!rock&&q.x>0;
      if(changed){revision=p.revision;rebuild()}
      for(const a of parts){
        const seen=!visible||visible(a.x,a.y,a.z,a.r);
        if(seen!==a.seen){a.seen=seen;changed=true}
      }
+     if(trim&&Math.abs(lastX-q.x)+Math.abs(lastZ-q.z)>2)changed=true;
+     if(!trim&&lastX!==Infinity)changed=true;
      if(!changed)return false;
+     lastX=trim?q.x:Infinity;lastZ=trim?q.z:Infinity;
      let n=0;
-     for(const a of parts)if(a.seen){data.set(roots.subarray(a.begin,a.end),n);n+=a.end-a.begin}
+     for(const a of parts)if(a.seen){
+       if(!trim){data.set(packed.subarray(a.begin,a.end),n);n+=a.end-a.begin;continue}
+       for(let i=a.begin;i<a.end;i+=6){
+         const limit=-packed[i+5],d2=(packed[i]-q.x)**2+(packed[i+2]-q.z)**2;
+         // Mirror the shader's fade with a two-metre guard band.
+         if(limit>=19){
+           const edge=limit>200?limit-200:limit;
+           if(d2>(edge+2)**2||limit>200&&d2<16**2)continue;
+         }
+         for(let j=0;j<6;j++)data[n++]=packed[i+j];
+       }
+     }
      count=n/6;
      return true;
    }

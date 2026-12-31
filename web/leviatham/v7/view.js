@@ -11,9 +11,15 @@ function rgb(c){return typeof c==='string'?parseInt(c.slice(1),16):c}
 export function roomView(C,scene){
  const ctx=scene.context,M=C.Matrix4,V=C.Cartesian3;
  let buffer,vao,cmd,shade,caveCmd,caveShader,caveBuffer,oldMesh,clock=0;
- const xyz=[],quad=(a,b,c,d,col,k=1)=>{
+ // Reuse staging memory. Cesium consumes the active prefix only.
+ let xyz=new Float32Array(65536),used=0,stable=null,fading=false;
+ const quad=(a,b,c,d,col,k=1)=>{
  const n=rgb(col)||0x846449,r=(n>>16&255)*k/255,g=(n>>8&255)*k/255,l=(n&255)*k/255;
- for(let p of [a,b,c,c,d,a])xyz.push(p[0],-p[2],p[1],r,g,l)
+ if(used+36>xyz.length){const next=new Float32Array(xyz.length*2);next.set(xyz);xyz=next}
+ for(let p of [a,b,c,c,d,a]){
+   xyz[used++]=p[0];xyz[used++]=-p[2];xyz[used++]=p[1];
+   xyz[used++]=r;xyz[used++]=g;xyz[used++]=l;
+ }
  };
  function box(x,y,z,w,h,d,col,a=0,slope=0){
  const u=cos(a)*w/2,v=sin(a)*w/2,i=-sin(a)*d/2,j=cos(a)*d/2;
@@ -47,6 +53,7 @@ export function roomView(C,scene){
  let key=m.plotId+'/'+f.k+'/'+b.id,last=cut.get(key)??{hide:false,t:1};
  const hide=front>(last.hide?-.1:.1)&&((b.skin&&edge>.07)||cross<b.w*.5*edge+3);
  k=last.t+((hide?0:1)-last.t)*(1-Math.exp(-dt*21));
+ if(Math.abs(k-Number(!hide))>.001)fading=true;else k=Number(!hide);
  cut.set(key,{hide,t:k});H*=k;by=Y+b.y*k;
  if(k<.012)continue;
  }
@@ -66,9 +73,17 @@ export function roomView(C,scene){
  for(let b of f.phy?.engine.bits||[])box(x+b.x-4000,Y+b.y-1300,z+b.z,b.size,b.size,b.size,b.color,b.angle);
  }
  function render(q,list,s,dt){
- clock+=dt;xyz.length=0;
+ clock+=dt;used=0;fading=false;
  const matrix=M.multiplyByTranslation(q.frame,new V(-q.x,q.z,-q.y-s.body.lift-.025),new M());
  const v=q.v7,inside=v.room;
+ // Geometry is in deck coordinates. Updating the model matrix alone
+ // preserves the movement of the whale for stationary observers.
+ const key=!v.cave&&!v.route?[v,v.near,v.revision,inside,v.level,
+   (inside||v.cut)&&q.x,(inside||v.cut)&&q.y,(inside||v.cut)&&q.z,inside&&v.eye[0],inside&&v.eye[1],v.cut]:null;
+ if(key&&stable&&cmd&&key.every((x,i)=>x===stable[i])){
+   cmd.modelMatrix=matrix;list.push(cmd);return;
+ }
+ stable=null;
  if(inside||v.cave||v.cut){
  const [x,y,z]=[q.x,q.y-35,q.z];
  quad([x-350,y,z-350],[x+350,y,z-350],[x+350,y,z+350],[x-350,y,z+350],0x172b30);
@@ -130,15 +145,16 @@ export function roomView(C,scene){
  box(x,y,z,p.w,p.h,p.d,p.color,angle,g.slope*p.w)
  }
  }
- if(!xyz.length)return;
- const n=xyz.length*4;
+ if(!used)return;
+ if(!fading)stable=key;
+ const n=used*4;
  if(!buffer||buffer.sizeInBytes<n){
  vao?.destroy();shade??=C.ShaderProgram.fromCache({context:ctx,attributeLocations:{pos:0,pigment:1},vertexShaderSource:vs,fragmentShaderSource:fs});
  buffer=C.Buffer.createVertexBuffer({context:ctx,sizeInBytes:2**Math.ceil(Math.log2(n)),usage:C.BufferUsage.DYNAMIC_DRAW});
  vao=makeVA(buffer);
  cmd=new C.DrawCommand({vertexArray:vao,shaderProgram:shade,renderState:rs,pass:C.Pass.OPAQUE,cull:false});
  }
- buffer.copyFromArrayView(new Float32Array(xyz));cmd.count=xyz.length/6;cmd.modelMatrix=matrix;list.push(cmd);
+ buffer.copyFromArrayView(xyz.subarray(0,used));cmd.count=used/6;cmd.modelMatrix=matrix;list.push(cmd);
  }
  function makeVA(vertexBuffer,indexBuffer){return new C.VertexArray({context:ctx,indexBuffer,attributes:[0,1].map(index=>({index,vertexBuffer,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:index*12}))})}
  const section=new C.Cartesian4(),rs=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});

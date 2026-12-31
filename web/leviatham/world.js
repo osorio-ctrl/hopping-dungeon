@@ -327,7 +327,42 @@ export function worldBoss(C,scene,water,env){
    }
    return true;
  }
- const boss={pose:null,tracking:false,arena,get previewing(){return previewing},get visible(){return visible&&!boss.pass?.inspect&&!(active?.dissolve>.97)},get utc(){return utc},
+ function initialise(){
+     if(!cmd){
+       const model=build(populate);
+       boss.streets=streetMap(model);grid=leviathamGrid({...model,batches:hullBatches(model)});
+       model.damage=boss.streets.damage;
+       hull=hullIndex(model,grid);
+       const chart=boss.streets.chart;
+       if(chart){
+         chart.missing=(row,z)=>boss.wound?.holes.has(grid.key(row.x,z<0?-row.z:row.z,row.y));
+         chart.town.mask=model.damage.mask;
+         chart.town.hit=townImpact(chart.town,model.damage.mask);
+       }
+       model.damage.setPosition((x,y,z)=>boss.spine&&streetFrame(boss.spine,x,y,z).pos);
+       model.damage.setSea((x,z)=>{
+         if(!boss.spine||boss.pose.z>2500)return -Infinity;
+         const f=streetFrame(boss.spine,x,0,z);
+         const up=courseVector(boss.pose,f.Y)[2];
+         return up>.15?(-boss.pose.z-courseVector(boss.pose,f.pos)[2])/up:-Infinity;
+       });
+       cmd=buffers(C,scene,model,{
+         ...model.damage.mask.uniforms,
+         combatGlow:()=>glow,dissolve:()=>active?.dissolve||0,mantle:()=>active?.id==='ram'?active.charge:0,whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,deckAltitude:()=>boss.pose.z,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
+     }
+ }
+ let warm=false;
+ async function prepare(){
+   if(cmd||disposed)return;
+   loading??=loadDorsal().then(make=>{populate=make});
+   try{
+     await loading;
+     if(disposed||!populate)return;
+     initialise();
+     warm=true;
+   }catch(e){loading=null;throw e}
+ }
+ const boss={prepare,pose:null,tracking:false,arena,get previewing(){return previewing},get visible(){return visible&&!boss.pass?.inspect&&!(active?.dissolve>.97)},get utc(){return utc},
    get battle(){return active},get frozen(){return !!active?.stun&&(active.preview||active.age<.55)},
    get slowdown(){return active?.shock>.05?.45:1},
    preview(id){if(arsenal.some(row=>row[0]===id)){reset();previewing=true;pending=id}},
@@ -516,28 +551,7 @@ export function worldBoss(C,scene,water,env){
        });
        return;
      }
-     if(!cmd){
-       const model=build(populate);
-       boss.streets=streetMap(model);grid=leviathamGrid({...model,batches:hullBatches(model)});
-       model.damage=boss.streets.damage;
-       hull=hullIndex(model,grid);
-       const chart=boss.streets.chart;
-       if(chart){
-         chart.missing=(row,z)=>boss.wound?.holes.has(grid.key(row.x,z<0?-row.z:row.z,row.y));
-         chart.town.mask=model.damage.mask;
-         chart.town.hit=townImpact(chart.town,model.damage.mask);
-       }
-       model.damage.setPosition((x,y,z)=>boss.spine&&streetFrame(boss.spine,x,y,z).pos);
-       model.damage.setSea((x,z)=>{
-         if(!boss.spine||boss.pose.z>2500)return -Infinity;
-         const f=streetFrame(boss.spine,x,0,z);
-         const up=courseVector(boss.pose,f.Y)[2];
-         return up>.15?(-boss.pose.z-courseVector(boss.pose,f.pos)[2])/up:-Infinity;
-       });
-       cmd=buffers(C,scene,model,{
-         ...model.damage.mask.uniforms,
-         combatGlow:()=>glow,dissolve:()=>active?.dissolve||0,mantle:()=>active?.id==='ram'?active.charge:0,whaleCuts:()=>sheet.texture,wounded:()=>boss.wound?1:0,riverSlopes:water.riverSlopes,rippleStrength:water.rippleStrength,course:()=>course,gaze:()=>gaze,beat:()=>beat,clock:()=>clock,deckAltitude:()=>boss.pose.z,centres:()=>centres,tangents:()=>tangents,dorsals:()=>dorsals});
-     }
+     initialise();
      if(boss.wound)sheet.sync(boss.wound);
      C.Cartesian4.fromElements(Math.sin(p.heading),Math.cos(p.heading),Math.sin(p.pitch),Math.cos(p.pitch),course);
      beat=p.beat;
@@ -655,7 +669,17 @@ export function worldBoss(C,scene,water,env){
      C.Cartesian4.fromArray(offsets,0,gaze);
      C.Cartesian3.clone(centre,cmd.boundingVolume.center);cmd.boundingVolume.radius=15600;
    }};
- scene.primitives.add({update(frame){if(boss.visible&&cmd&&frame.passes.render){
+ scene.primitives.add({update(frame){
+   if(warm&&cmd&&frame.passes.render){
+     warm=false;
+     for(const draw of [cmd.commands[0],cmd.gardens.island.draws[0],...cmd.gardens.warmup()]){
+       if(!draw)continue;
+       const variant=C.DerivedCommand?.createLogDepthCommand?.(draw,scene.context)?.command;
+       // Compile without submitting uniforms before the first texture exists.
+       void (variant||draw).shaderProgram.vertexAttributes;
+     }
+   }
+   if(boss.visible&&cmd&&frame.passes.render){
      if(!rider&&frame.cullingVolume.computeVisibility(cmd.boundingVolume)===C.Intersect.OUTSIDE)return;
      boss.streets.damage.mask.sync(C,scene.context);
      const [inside,depth,skin]=cmd.commands;

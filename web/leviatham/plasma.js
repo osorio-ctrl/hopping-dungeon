@@ -109,10 +109,19 @@ export function plasma(C,scene){
  const shaft=new C.DrawCommand({vertexArray:va,shaderProgram:shader,uniformMap:cmd.uniformMap,pass:C.Pass.OPAQUE,
    renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true}),
    boundingVolume:cmd.boundingVolume});
+ let warm=true;
  scene.primitives.add({isDestroyed:()=>dead,destroy(){dead=true;va.destroy();shader.destroy()},
    update(frame){
      const d=stream.array();
-     if(!frame.passes.render||!d.length)return;
+     if(!frame.passes.render)return;
+     if(warm){
+       warm=false;
+       for(const pass of [shaft,cmd]){
+         const setup=C.DrawCommand.shallowClone(pass);
+         setup.count=0;setup.boundingVolume=undefined;frame.commandList.push(setup);
+       }
+     }
+     if(!d.length)return;
      buf.copyFromArrayView(d);
      shaft.count=stream.solidCount();
      cmd.offset=shaft.count;cmd.count=d.length/10-shaft.count;

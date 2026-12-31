@@ -51,7 +51,20 @@ export function terrainProvider(C,base,mobile,rocks){
     };
   }
   provider.getTileDataAvailable=available;
+  let previous;
   function plan(lon,lat,height,heading,descending){
+    const now=performance.now(),target={lon,lat,height,heading};
+    if(previous){
+      const dt=(now-previous.now)*.001;
+      const east=((lon-previous.lon+540)%360-180)*111195*Math.cos(lat*Math.PI/180);
+      const north=(lat-previous.lat)*111195;
+      const speed=Math.hypot(east,north)/dt;
+      // Reject jumps, suspended tabs and stationary heading changes.
+      if(dt>.05&&dt<2&&speed>.5&&speed<1000){
+        target.travel=Math.atan2(east,north);target.speed=speed;
+      }
+    }
+    previous={lon,lat,now};
     const focus=[];
     // Follow the centre of the descending camera ahead of Cesium's visible LOD.
     const first=Math.max(5,Math.min(18,Math.round(Math.log2(20000000/Math.max(60,height)))));
@@ -59,8 +72,8 @@ export function terrainProvider(C,base,mobile,rocks){
       const [x,y]=tileAt(lon,lat,z);
       if(available(x,y,z))focus.push({x,y,level:z,key:terrainKey(x,y,z)});
     }
-    const ring=terrainPlan({lon,lat,height,heading},mobile);
-    const far=descending?terrainPlan({lon,lat,height,heading},mobile,3):[];
+    const ring=terrainPlan(target,mobile);
+    const far=descending?terrainPlan(target,mobile,3):[];
     const warm=new Map();
     for(const tile of [...focus,...ring,...far]){
       if(!warm.has(tile.key)&&available(tile.x,tile.y,tile.level))warm.set(tile.key,tile);

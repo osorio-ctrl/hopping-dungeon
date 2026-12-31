@@ -14,17 +14,21 @@ export function atlasControls(C,scene,state,query){
  const q=filter.value.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
  sel.replaceChildren(...dest.filter(([id,name])=>(id+' '+name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(q)).map(([id,title])=>new Option(title,id)))
  }
+ async function prepare(){
+ load??=fetch(new URL('./atlas.html',import.meta.url)).then(r=>{if(!r.ok)throw Error('Atlas V7 no disponible');return r.text()}).then(survey).then(data=>{
+ dest=[['V0891','Universidad · V0891'],['corazon','Arena del Latido'],...data.city.districts.map((s,i)=>['barrio-'+i,s]),...data.city.towns.map((s,i)=>['cueva-'+i,'Cueva · '+s.name]),...data.routes.map(r=>[r.id,r.kind+' · '+r.name]),...data.atlas.sites.map((s,i)=>['sitio-'+i,s.title]),...data.plots.filter(p=>p.id!=='V0891').map(p=>[p.id,p.id+' · '+p.use])];
+ return session(data)
+ });
+
+ try{sim=await load}catch(e){load=null;throw e}
+ }
  async function boot(id){
  const rider=state.deck;if(!boarded(rider))return;
  label.textContent='Leyendo el atlas…';go.disabled=true;
  try{
- if(!sim){
- load??=fetch(new URL('./atlas.html',import.meta.url)).then(r=>{if(!r.ok)throw Error('Atlas V7 no disponible');return r.text()}).then(survey).then(data=>{
- dest=[['V0891','Universidad · V0891'],['corazon','Arena del Latido'],...data.city.districts.map((s,i)=>['barrio-'+i,s]),...data.city.towns.map((s,i)=>['cueva-'+i,'Cueva · '+s.name]),...data.routes.map(r=>[r.id,r.kind+' · '+r.name]),...data.atlas.sites.map((s,i)=>['sitio-'+i,s.title]),...data.plots.filter(p=>p.id!=='V0891').map(p=>[p.id,p.id+' · '+p.use])];options();
- data.chart.connect(scene.v7Lake);return session(data)
- });
- sim=await load;
- }
+ if(!sim)await prepare();
+ sim.data.chart.connect(scene.v7Lake);
+ if(!id)options();
  if(id&&state.deck===rider&&boarded(rider)){
  if(!dest.some(t=>t[0]===id)&&id!=='lomo')id='V0891';
  if(rider.v7)rider.v7.goto(id);else if(id!=='lomo')sim.start(state,id);
@@ -33,7 +37,7 @@ export function atlasControls(C,scene,state,query){
  last=null;
  }catch(e){load=null;label.textContent=e.message;console.error(e)}finally{go.disabled=false}
  }
- toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden&&!sim)boot()};
+ toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden&&!sel.options.length)boot()};
  filter.oninput=options;filter.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')boot(sel.value)};
  go.onclick=()=>boot(sel.value);back.onclick=()=>boot('lomo');out.onclick=()=>state.deck?.v7?.leave();
  const floor=i=>{let v=state.deck?.v7;if(v?.room)v.enter(v.room,v.level+i)};
@@ -53,7 +57,7 @@ export function atlasControls(C,scene,state,query){
  if(!frame.passes.render||!boarded(q)||!q.v7||!q.frame||state.free||state.map)return;
  drawer??=roomView(C,scene);drawer.render(q,frame.commandList,state,Math.min(.1,scene.v7dt||.016))
  },isDestroyed:()=>false,destroy(){drawer?.destroy()}});
- return function tick(dt){
+ function tick(dt){
  scene.v7dt=dt;
  const tool=state.tool;
  if(mouse&&['bow','sword','shield'].includes(tool?.id)&&!tool.tracking&&(scene.sectionEarth||state.deck?.v7?.cut)){
@@ -105,4 +109,6 @@ export function atlasControls(C,scene,state,query){
  if(!v)return;
  v.step(dt,v.input);v.input=null;
  }
+ tick.prepare=prepare;
+ return tick;
 }

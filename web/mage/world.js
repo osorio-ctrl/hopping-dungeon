@@ -112,6 +112,10 @@ export function mage(C,scene,query,widget,inLake){
       imageBasedLighting:new C.ImageBasedLighting({imageBasedLightingFactor:new C.Cartesian2(1,1)})
     })})
     .then(model=>{
+      // The traveller crosses thousands of world metres even when idle on
+      // the whale. Local light comes from the game's sky and key light.
+      // Avoid regenerating a radiance cube and reading it back per move.
+      if(model.environmentMapManager)model.environmentMapManager.enabled=false;
       actor=scene.primitives.add(model);
       silhouette(C,scene,actor,cuts.silhouette);
       actor.errorEvent.addEventListener(unavailable);

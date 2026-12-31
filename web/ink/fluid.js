@@ -33,6 +33,9 @@ export function chart(model){
     if(wet[k]<1||floorY[k]<0||floorY[k]>wet[k]+3||roof[k]>wet[k]+20)continue;
     seed.push(x,max(wet[k],floorY[k]+10),z);
   }
+  return restoreChart({floorY,wet,roof,seed});
+}
+export function restoreChart({floorY,wet,roof,seed}){
   const height=(x,z)=>abs(z)<2100&&x>0&&x<14400?max(floorY[key(x,z)],roof[key(x,z)]):-5000;
   return {floorY,wet,roof,height,seed};
 }

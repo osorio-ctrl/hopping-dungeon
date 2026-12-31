@@ -156,6 +156,7 @@ export function session(data){
  updateNear()
  }
  function teleport(x,y,z){
+ v.revision++;
  Object.assign(q,{x,y,z,inside:false,placed:true,flank:0,wall:null,dive:0,lake:undefined,sink:0,submerged:false,onTown:false});
  state.body=locomotion();focus();
  }
@@ -243,6 +244,7 @@ export function session(data){
  if(l< -r||l>m.clear+r)continue;
  let b=f.scene.blocks.find(b=>!b.dead&&l+r>b.y&&l-r<b.y+b.h&&Trial.hit(b,x-u,z-w,r));
  if(!b)continue;
+ v.revision++;
  const phy=f.phy??=Trial.physical(f.scene);
  if(b.mobile)phy.push(b,b.x-x+u,b.z-z+w,2);
  if(phy.strike(b,max(.62,r),x-u,l,z-w)){
@@ -254,6 +256,7 @@ export function session(data){
  return false
  }
  function fall(rec=v.room){
+ v.revision++;
  if(!rec||rec.fall)return;
  rec.fall=Trial.collapse(rec.m);rec.fall.remove(0,1e6);
  if(rec===v.room){
@@ -278,8 +281,8 @@ export function session(data){
  else if(input.strength)Trial.contact(m.floors[v.level].scene,{x:a,z:b},m.floors[v.level].phy,input.direction)
  }
  for(let rec of loaded.values()){
- if(rec.fall){rec.fall.step(dt);continue}
- for(let f of rec.m.floors)if(f.phy&&(f.phy.moving.length||f.phy.engine.bits.length))f.phy.step(dt)
+ if(rec.fall){if(!rec.settled){rec.fall.step(dt);v.revision++;rec.settled=rec.fall.floors.every(f=>f.state==='escombro')}continue}
+ for(let f of rec.m.floors)if(f.phy&&(f.phy.moving.length||f.phy.engine.bits.length)){v.revision++;f.phy.step(dt)}
  }
  if(v.hold&&(v.hold.time+=dt)>1.6){v.hold=null;v.falling=null}
  if(!v.room){
@@ -297,7 +300,7 @@ export function session(data){
  function start(player,id){
  state=player;q=state.deck;if(!boarded(q))return;
  gate={x:q.x,y:q.y,z:q.z,inside:q.inside,dive:q.dive,lake:q.lake};
- v={get mode(){return this.room?'planta':this.cave?'cueva':this.route?'red':'ciudad'},chart:data.chart,loaded,enter,hit,fall,leave,goto,sample,step,eye:[0,1],
+ v={revision:0,get mode(){return this.room?'planta':this.cave?'cueva':this.route?'red':'ciudad'},chart:data.chart,loaded,enter,hit,fall,leave,goto,sample,step,eye:[0,1],
  stationEnd(){if(v.route)teleport(...v.surface.landing(true))},
  station(end){
  if(!v.route)return;

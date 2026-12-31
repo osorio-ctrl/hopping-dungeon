@@ -169,9 +169,19 @@ export function gardenViewer(gl,model,program,camera,bones){
 }
 
 export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,scene){
- const flow=hydraulics(model,deckSPH(model)),cars=addTraffic(model,flow);
+ const flow=hydraulics(model,deckSPH(model,true)),cars=addTraffic(model,flow);
  const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:landVertex(true),
    fragmentShaderSource:landFragment(true),attributeLocations:attributes});
+ // Constant material per batch lets ANGLE remove unused vehicle, water
+ // and foliage branches from the most frequently executed vertex shaders.
+ const programs=new Map();
+ function program(p){
+   if(!p.meadow&&!p.town)return shaderProgram;
+   const kind=p.town?34:p.mesh.points[6];
+   if(!programs.has(kind))programs.set(kind,C.ShaderProgram.fromCache({context,
+     vertexShaderSource:landVertex(true,kind),fragmentShaderSource:landFragment(true),attributeLocations:attributes}));
+   return programs.get(kind);
+ }
  const sheet=new C.Texture({context,source:{arrayBufferView:leafPixels(),width:1024,height:1024},
    flipY:true,sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
  sheet.generateMipmap();
@@ -210,7 +220,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor||p.town||p.fragments).map(([n,offset],index)=>({
      index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant||p.meadow||p.fragments:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor||p.town||p.fragments?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
-   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState:translucentWater(p)?waterState:plant?plantState:renderState,
+   const cmd=new C.DrawCommand({vertexArray,shaderProgram:program(p),uniformMap,modelMatrix,boundingVolume,renderState:translucentWater(p)?waterState:plant?plantState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:p.town?p.instances:roots.length/6});
    return {p,cmd,tiles,runs:[],meadow:p.meadow?meadowView(p):null,plants:plant?instances:null,x:Infinity,y:Infinity,z:Infinity};
  };
@@ -220,6 +230,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  let local=null,localView=[],localZone;
  return {
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>p.name!=='lakeReef'&&!p.meadow&&!p.fragments&&castsIsland(p)).map(b=>b.cmd)},
+   warmup:()=>Array.from(new Map(batches.filter(b=>b.cmd&&(b.p.meadow||b.p.town)).map(b=>[b.cmd.shaderProgram,b.cmd])).values()),
    flow,cars,sea,fade:deckFade(layers),
    draw(list,station,distance,q,visible,exterior,dt=0){
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
@@ -234,11 +245,13 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      center.x=active.center[0];center.y=active.center[1];
      for(const batch of q?.v7?localView:batches){
        if(batch.p.town&&!drawTown(batch.p,station,distance,q))continue;
+       const district=batch.p.district;
+       if(visible&&district&&!visible(district.x,district.y,district.z,Math.max(180,batch.p.reach*2.5)))continue;
        if(!batch.cmd)Object.assign(batch,upload(batch.p));
        const {p,cmd,plants,tiles,runs}=batch;
        if(p.count===0||p.instances===0)continue;
        if(batch.meadow){
-         if(batch.meadow.update(visible)){
+         if(batch.meadow.update(visible,q)){
            cmd.instanceCount=batch.meadow.count;
            if(cmd.instanceCount)buffers.get(p.roots).copyFromArrayView(batch.meadow.data.subarray(0,cmd.instanceCount*6));
          }
@@ -288,7 +301,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    },
    destroy(){
      for(const {cmd} of [...batches,...localView])cmd?.vertexArray.destroy();
-     sea.destroy();shaderProgram.destroy();tile.destroy();sheet.destroy();signs.destroy();
+     flow.deck?.destroy();sea.destroy();for(const s of programs.values())s.destroy();shaderProgram.destroy();tile.destroy();sheet.destroy();signs.destroy();
    }
  };
 }

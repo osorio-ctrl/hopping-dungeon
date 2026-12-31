@@ -2,7 +2,8 @@ import {streetWater} from './streetWater.js';
 // Run the very same solver as leviatham-ink.html in the chart of the
 // moving back. Never sample the ribbons/overflow geometry as water.
 import {offset} from '../magic/coordinates.js';
-import {chart} from '../ink/fluid.js';
+import {backgroundWater} from './waterThread.js';
+import {chart,restoreChart} from '../ink/fluid.js';
 import {SPH} from '../ink/sph.js';
 
 const step=1/60;
@@ -27,8 +28,8 @@ function place(out,b,x,y,z,base,c,s){
  out[0]=a*c+h*s;out[1]=base+h*c-a*s;
  out[2]=az+t*(b[i+30]+b[i+22]*y+b[i+26]*z-az);
 }
-export function deckSPH(model){
- const map=chart(model);
+export function deckSPH(model,asyncMode=false,prepared=null){
+ const map=prepared?restoreChart(prepared):chart(model);
  const water=new SPH(map),free=new SPH({seed:[]});
  // Secondary foam is cosmetic. Bound its neighbour searches separately
  // from the conserved liquid, which keeps its full resolution.
@@ -56,12 +57,13 @@ export function deckSPH(model){
  }
  // The lake fountain has an inexhaustible supply, not an unbounded
  // particle buffer. Its outlets use the model's actual nozzle positions.
- const jets=model.landscape.filter(p=>p.name==='jet').map(p=>{
+ const jets=prepared?.jets??model.landscape.filter(p=>p.name==='jet').map(p=>{
    const [x,y,z]=p.mesh.points;
    const dx=p.mesh.points[32*11]-x,dz=p.mesh.points[32*11+2]-z;
    const span=Math.hypot(dx,dz)||1;
    return {x,y,z,dx:dx/span,dz:dz/span};
  });
+ const thread=asyncMode?backgroundWater(map,jets,water,free,stats):null;
  const occupied=new Uint16Array(420*150);
  const cell=(x,z)=>Math.round(x/30)+420*(75+Math.round(z/30));
  let nozzle=0,cursor=0,pulse=0;
@@ -233,6 +235,7 @@ export function deckSPH(model){
  }
  function update(dt,bones,pose,wind,hit){
    spine=bones;base=pose.z;c=cos(pose.pitch);s=sin(pose.pitch);
+   if(thread?.tick(dt,bones,pose,wind,hit)){carry=stats.prediction;return}
    projectGravity();
    moveFrame(pose,dt,hit);
    const gain=1-Math.exp(-1.65*dt);
@@ -316,8 +319,9 @@ export function deckSPH(model){
  }
  function drawParcels(n){
    const used=min(water.n,n);
+   thread?.debit(used);
    for(let i=0;i<used;i++)erase(water,water.n-1);
    return used;
  }
- return {water,free,stats,visit,update,pack,drawParcels,get freeIndex(){return freeIndex},get end(){return end}};
+ return {water,free,stats,visit,update,pack,drawParcels,destroy:()=>thread?.stop(),get residual(){return carry},get freeIndex(){return freeIndex},get end(){return end}};
 }

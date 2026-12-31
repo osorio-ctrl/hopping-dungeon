@@ -343,9 +343,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  function contact(p,r,sword,velocity,near){
    const [x,y,z]=p;
-   const speed=hypot(...velocity);
-   const power=Math.min(1.45,.14+speed/(sword?17:42));
    const impact=(key,incidence=1)=>{
+     const power=Math.min(1.45,.14+hypot(...velocity)/(sword?17:42));
      scene.foley?.(key,power*incidence,0,{local:[x,y,z+origin.z-(state.deck?.y??state.walkZ)]});
      return true;
    };
@@ -375,8 +374,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
        // Earth coordinates and cannot enter the local collision query.
        if(near.local.animals.length&&wounds.weaponHit({...point({lon:0,lat:0},X,-Z),z:Y},r,velocity,sword,near.local))return impact('skin');
        if(chart.town.hit?.(X,Y,Z,r,sword))return impact(sword?'stone':'arrowRock');
-       const floor=chart.groundAt(X,Z);
-       if(floor.terrain&&Y<=floor.height+r&&Y>=floor.base-r){
+       const floor=chart.solidAt?chart.solidAt(X,Y,Z,r):chart.groundAt(X,Z);
+       if(floor?.terrain&&Y<=floor.height+r&&Y>=floor.base-r){
          if(!near.blast&&hypot(x,y)>.76&&Y>floor.height-1)chart.cuts?.dig(X,Z,sword?.4455:.2);
          return impact(sword?'stone':'arrowRock');
        }
@@ -413,7 +412,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
        drop(q,'stone',1,'soil');
        field.quarry({lon:q.lon,lat:q.lat},{angle:state.heading,radius:.55,mesh:1,depth:sword?.4455:.2});
      }
-     return impact(sword?'stone':'arrowRock',.45+.55*Math.abs(velocity[2])/max(.01,speed));
+     return impact(sword?'stone':'arrowRock',.45+.55*Math.abs(velocity[2])/max(.01,hypot(...velocity)));
    }
    if(near?.bolt?.mounted){
      if(boss.hitFlight(q,r,damage))return whaleHit();

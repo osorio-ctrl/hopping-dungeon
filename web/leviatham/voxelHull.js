@@ -139,7 +139,15 @@ export function dorsal(model){
    if(abs(top[i/3]-948)<4&&[0,16,-16].some(d=>surface(x+d,z)===948||surface(x,z+d)===948))return [.94,.81,.55];
    return [rgb[i],rgb[i+1],rgb[i+2]];
  }
- const chart={open:(x,z)=>!!holes[cell(x,z)],soil,sample,groundAt,elevation,pigment,interior,side,surface,mesh,skin};
+ // Projectile queries require rock only. Avoid probing water, the hull
+ // contour and underground chambers on each 14 cm trajectory sample.
+ function solidAt(x,y,z,r){
+   const i=cell(x,z);
+   if(!top[i]||holes[i]||y<base[i]-r)return;
+   const height=elevation(x,z);
+   if(y<=height+r)return {height,base:base[i],terrain:true};
+ }
+ const chart={open:(x,z)=>!!holes[cell(x,z)],soil,sample,groundAt,solidAt,elevation,pigment,interior,side,surface,mesh,skin};
  chart.reef=lakeReef(grid,top,base,holes,sites,elevation).concat(anatomyReef(model));
  cache.set(model,chart);
  return chart;

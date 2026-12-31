@@ -76,6 +76,7 @@ import {clamp,wrap,MIN,MAX,cameraPitch,zoomBlend,zoomStep,orbitSubject} from './
 
 const followLimit=48;
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
+import {qualityControl} from './qualityControl.js';
 const query=new URLSearchParams(location.search);
 if(query.has('interior')&&!query.has('block'))query.set('block','1');
 const places=[
@@ -265,6 +266,10 @@ async function boot(){
       studio.hidden=true;widget.useDefaultRenderLoop=true;$('leaves').focus();
     },flora.info.site?.biome||1);
   };
+  let adaptive=query.get('autoFPS')==='1'&&!query.has('block')?qualityControl(block):null;
+  // Hold the loading screen for actual world renders after assets arrive.
+  // Stop on a short run of stable frames or a bounded timeout on slow GPUs.
+  let settleStart=0,settledFrames=0;
   function pixelSize(){
     widget.resolutionScale=1/block;
     $('grid').textContent=block+'×';
@@ -284,6 +289,8 @@ async function boot(){
   const battle=battleWorld(scene,field,state,ground,data,lakes,water,flora,scree);
   const boss=scene.boss=worldBoss(C,scene,water,battle);
   const atlasTick=atlasControls(C,scene,state,query);
+  // Start before play so an encounter does not pay for city construction.
+  const preflight=Promise.allSettled([boss.prepare(),atlasTick.prepare()]);
   // A volume transfer belongs to a single local sea solver.
   field.toShore=(q,m,u=0,v=0)=>{
     if(!boss.receive(q,m,u,v))shore.receive(q,m,u,v);
@@ -695,7 +702,7 @@ async function boot(){
     if(watching?.boss&&!boss.pass)watching.goal=bossZoomLimit*ratio;
     else zoom(Math.log(MIN)+Math.log(followLimit/MIN)*ratio);
   };
-  $('grid').onclick=()=>{block=block%4+1;pixelSize();};
+  $('grid').onclick=()=>{adaptive=null;block=block%4+1;pixelSize();};
   $('tilt').onclick=()=>{dome.ui.reset();state.tilt=state.tilt<28?43:state.tilt<60?72:21;};
   $('action').onchange=()=>{endScout();watching=null;flight.toggle(false);dome.ui.reset();if($('action').value){delete state.map;zoom(Math.log(16))};$('action').blur();};
   $('inspect').addEventListener('click',()=>{dome.ui.reset();stopControls();});
@@ -1020,7 +1027,18 @@ async function boot(){
   const profile=query.get('fps')==='1'?frameProfile():null;
   function update(t){
     profile?.begin();
+    // Use the previous elapsed time to shrink the Cesium upload slice
+    // during a hitch. Allow recovery when a landing site needs tiles.
+    if('_loadQueueTimeSlice' in globe._surface){
+      const delay=t-last;
+      globe._surface._loadQueueTimeSlice=first?(mobile?1.65:2.25):
+        delay>25?.55:delay>12?.9:1.35;
+    }
     const realDt=Math.max(0,(t-last)/1000);last=t;
+    if(adaptive&&playing&&!first&&!document.hidden){
+      const next=adaptive(t,realDt*1000);
+      if(next!==block){block=next;pixelSize()}
+    }
     const focusDt=Math.min(.1,realDt);
     const browsing=menu.open||help.open||!$('skyPanel').hidden||!$('climate').hidden||equipment.pipe.open;
     const browsingRate=Math.min(belt.focus(focusDt,browsing),equipment.pet.belt.focus(focusDt));
@@ -1176,6 +1194,7 @@ async function boot(){
     // Keep the height tiles resident without refining that invisible skin.
     const deepWater=blueWater&&state.body.depth>12;
     globe.maximumScreenSpaceError=state.deck?(mobile?6:4):deepWater?18:blueWater?(mobile?4:3):landError;
+    if(adaptive&&block>2&&!state.deck)globe.maximumScreenSpaceError*=1+.18*(block-2);
     if(t-lastPlan>(state.deck?1100:250)){
       const key=[lon,lat,earthRange,heading,delta<-.03].join('/');
       if(key!==planKey){
@@ -1398,6 +1417,11 @@ async function boot(){
         $('distance').value=Math.round(1000*ratio);
       }
       if(first&&ready&&animalsReady){
+        if(!relocating){
+          settleStart||=t;
+          settledFrames=realDt<.035?settledFrames+1:0;
+          if(t-settleStart<2200&&(t-settleStart<500||settledFrames<5))return;
+        }
         document.body.classList.remove('loading');
         $('message').hidden=true;canvas.dataset.ready='true';first=false;
         $('freeCamera').disabled=false;
@@ -1452,6 +1476,13 @@ async function boot(){
       Object.assign(state,config);goal=Math.log(config.range);
     });
   }
+  // A missing optional resource must not strand the start screen.
+  let timeout;
+  const result=await Promise.race([preflight,new Promise(resolve=>{
+    timeout=setTimeout(()=>resolve([]),18000);
+  })]);
+  clearTimeout(timeout);
+  for(const item of result)if(item.status==='rejected')console.warn('Precarga de Leviathan',item.reason);
   widget.useDefaultRenderLoop=true;
 }
 boot().catch(failure);
