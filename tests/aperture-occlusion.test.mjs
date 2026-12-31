@@ -11,6 +11,7 @@ test('only actual body coverage opens the aperture, with hysteresis',()=>{
  assert.equal(coverThreshold(9,31),true);
  assert.equal(coverThreshold(5,31,true),true);
  assert.equal(coverThreshold(2,31,true),false);
+ assert.match(coverShader,/czm_windowToEyeCoordinates\(czm_viewport.xy\+screen\/size\*czm_viewport.zw,d\)/);
  assert.match(coverShader,/subjectBody.xy\+offset\*subjectBody.zw/);
  assert.match(coverShader,/dot\(groundPlane,vec4\(p,1.\)\)<=.12/);
  assert.match(apertureSource,/dot\(hdGroundPlane,vec4\(eye,1.\)\)<=.12/);
@@ -33,5 +34,11 @@ test('moving deck projects a tight body probe inside the broad aperture and uses
    assert.ok(Math.abs(p.x*eye.x+p.y*eye.y+p.z*eye.z+p.w)<.001);
    placeWindow(C,scene,u,state,NaN,false);
    assert.equal(b.z,0);assert.equal(cut.z,0);
+ }
+});
+test('Cesium expands the actual built-in shader dependencies for both depth shaders',()=>{
+ for(const [source,required] of [[coverShader,/vec4 czm_screenToEyeCoordinates\(vec2/],[apertureSource+'void main(){if(hdForeground(vec4(1.)))discard;out_FragColor=vec4(1.);}',/uniform mat4 czm_inverseProjection;/]]){
+   const assembled=new C.ShaderSource({sources:[source],defines:['LOG_DEPTH_READ_ONLY']}).createCombinedFragmentShader({webgl2:true});
+   assert.match(assembled,required);
  }
 });

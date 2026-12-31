@@ -31,7 +31,7 @@ void main(){
     ivec2 pixel=ivec2(screen);
     float d=texelFetch(depthTexture,pixel,0).r;
     if(d<=0.||d>=.9999999)continue;
-    vec4 q=czm_screenToEyeCoordinates(screen/size,d);
+    vec4 q=czm_windowToEyeCoordinates(czm_viewport.xy+screen/size*czm_viewport.zw,d);
     vec3 p=q.xyz/q.w;
     // Ignore the visible avatar (including shield) and supporting surfaces.
     if(-p.z>=subject.w-min(1.15,.25*subject.w)||dot(groundPlane,vec4(p,1.))<=.12)continue;
