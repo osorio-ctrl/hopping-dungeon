@@ -2,7 +2,7 @@ import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {collideHull} from './collision.js';
 import {offset,point} from '../magic/coordinates.js';
 import {ghostMeshes,spiritDepth} from './ghostMesh.js';
-import {courseVector} from './footing.js';
+import {courseVector,streetFrame} from './footing.js';
 import {contact} from '../combat/injury.js';
 import {delta} from '../fauna/ecology.js';
 import {guard,hitEscort,wound,orbit} from './escort.js';
@@ -86,7 +86,9 @@ export function spiritWorld(C,scene,field){
      // to excavate rock. Orbiting escorts share the host's course.
      const mobile=group.filter(a=>a.size>=12&&a.mode==='chase'&&!a.resident&&a.hp>0);
      for(const a of mobile)a.previous={lon:a.lon,lat:a.lat,z:a.z};
-     realm.update(p,spine,animals,player,ground,dt,utc,boss.streets);
+     // During a boss fight the cast owns dispatch and its shared hit
+     // window. Do not send two extra independent hunters at the player.
+     realm.update(p,spine,animals,boss.provoked?null:player,ground,dt,utc,boss.streets);
      if(dt>0&&!boss.previewing)for(const a of mobile){
        if(a.mode!=='chase'||!a.hp)continue;
        const from=a.previous,[dx,dy]=offset(from,a),dz=a.z-from.z;
@@ -131,8 +133,11 @@ export function spiritWorld(C,scene,field){
      const stunned=a.stiffUntil>performance.now();
      if(stunned)a.staticClock??=realm.clock;else delete a.staticClock;
      const fixed=!stunned&&!boss.frozen&&spine&&toEye&&['orbit','forming'].includes(a.mode)?orbit(a,spine,realm.clock):null;
-     if(fixed){
-       M.multiplyByPoint(boss.chart,V.fromArray(courseVector(p,fixed.pos)),place);
+     if(fixed||a.ward&&spine){
+       // Render in the exact ECEF deck frame used by arrows and blades.
+       // The geographic approximation can be metres off near the poles.
+       const point=fixed?fixed.pos:streetFrame(spine,a.ward[0],a.ward[2],-a.ward[1]).pos;
+       M.multiplyByPoint(boss.chart,V.fromArray(courseVector(p,point)),place);
        const g=C.Cartographic.fromCartesian(place);
        a.lon=g.longitude*180/Math.PI;a.lat=g.latitude*180/Math.PI;a.z=g.height;
      }else V.fromDegrees(a.lon,a.lat,a.z,C.Ellipsoid.WGS84,place);

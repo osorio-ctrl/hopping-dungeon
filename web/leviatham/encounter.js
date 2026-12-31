@@ -62,9 +62,9 @@ export function battleWorld(scene,field,state,ground,data,lakes,water,flora,scre
      }
      field.blast?.(q,heavy?18:9,power*.65,dir,scene.boss);
    },
-   hunt(v,player,h){
+   hunt(v,player,h,onContact){
      hunt(v,{lon:player.lon,lat:player.lat,z:player.walkZ+(player.body?.lift||0)+1.4,
-       actor:player,player:true,hurt:field.hurtPlayer,radius:.55},h,scene.boss.utc);
+       actor:player,player:true,hurt:onContact,radius:.55},h,scene.boss.utc);
    },
    hurt(power,push){
      const h=contact(state,{...state,z:state.walkZ+(state.body?.lift||0)+1.25});

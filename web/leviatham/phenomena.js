@@ -107,6 +107,7 @@ export function illuminate(scene,boss){
  }
  for(const b of e.entities){
    if(b.age<0||scene.localLights.full)continue;
+   if(b.aboard){light(b.at,12,.65,b.kind==='rock'?[1,.32,.06]:undefined);continue}
    if(b.kind==='funnel')light(b.at,3600,b.power*1.45,[.04,.82,1]);
    if(b.kind==='wyrm'&&!scene.localLights.full)light(b.nodes[12],1100,.74);
    if(b.kind==='rock')light(b.at,1600,1.7,[1,.32,.06]);

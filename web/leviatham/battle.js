@@ -2,6 +2,8 @@ import {offset,point} from '../magic/coordinates.js';
 import {courseVector} from './footing.js';
 import {evade,guarded} from '../fauna/attacks.js';
 import {add,unit,forward} from '../mage/weapons.js';
+import {boardSummon,boardStep} from './boardBattle.js';
+import {turnSpeed,turnLimit,indirect} from './tactics.js';
 import {escort} from './escort.js';
 import {aperture,apertureX} from './jaw.js';
 
@@ -33,7 +35,7 @@ export function start(id,p,target,preview=false,arena=encounter(),random=Math.ra
  const [,name,wind,duration]=entry,dir=forward(p.heading);
  const aim=add(dir.map(v=>v*14300),[cos(p.heading)*2500,-sin(p.heading)*2500,-p.z]);
  const mark=geo(p,aim);
- return {id,name,wind,duration,baseHeading:p.heading,target:target?{...target,z:target.z??0}:mark,
+ return {id,name,wind,duration,baseHeading:arena.run?.heading??p.heading,basePitch:arena.run?.pitch??p.pitch,target:target?{...target,z:target.z??0}:mark,
    preview,time:0,age:-wind,shock:0,arena,random,heading:arena.run?.heading??p.heading,
    pitch:arena.run?.pitch??p.pitch,seed:random()*2*PI};
 }
@@ -59,7 +61,11 @@ export function steer(a,p,player,dt){
  a.time+=dt;a.age=a.time-a.wind;
  const {id,time:t,age:u,duration:d}=a;
  const prep=sat(t/a.wind),fade=1-smooth((u-d)/2.1);
- const tracking=id==='beam'?u<d:id==='ram'?u<-.31:u<-.38;
+ if(!a.preview&&player?.deck){
+   if(!indirect.includes(id))return false;
+   a.sheltered=true;
+ }
+ const tracking=a.preview?(id==='beam'?u<d:u<-.31):u<-(id==='ram'?1:id==='beam'?.85:.45);
  if(!a.preview&&player&&tracking)a.target=actor(player);
  const [dx,dy,dz]=local(geo(p,a.arena.offset),a.target),r=hypot(dx,dy);
  a.routeHeading=p.heading;a.routePitch=p.pitch;
@@ -70,16 +76,20 @@ export function steer(a,p,player,dt){
  const aiming=id==='beam'||id==='ram';
  if(aiming||id==='cry'){
    if(tracking){
-     const rate=id==='beam'&&u>=0?.33:id==='cry'?2.4:1.84;
+     const rate=a.preview?1.84:turnSpeed;
      const ease=smooth(t/.42);
      const delta=angle(atan2(dx,dy)-a.heading);
      a.heading+=clamp(delta*(1-exp(-dt*6)),rate*ease*dt);
-     a.pitch+=clamp((clamp(atan2(dz+225,r),1.32)-a.pitch)*(1-exp(-dt*5)),ease*dt);
+     a.pitch+=clamp((clamp(atan2(dz+225,r),1.32)-a.pitch)*(1-exp(-dt*5)),ease*dt*(a.preview?1:.225));
+     if(!a.preview){
+       a.heading=a.baseHeading+clamp(angle(a.heading-a.baseHeading),turnLimit);
+       a.pitch=a.basePitch+clamp(a.pitch-a.basePitch,.48);
+     }
    }
    // Keep the heading unwrapped across north and release the helm gradually.
    if(id!=='ram'&&u>d){
-     a.heading+=clamp(angle(p.heading-a.heading),dt*1.65);
-     a.pitch+=clamp(p.pitch-a.pitch,dt*.86);
+     a.heading+=clamp(angle(p.heading-a.heading),dt*(a.preview?1.65:turnSpeed));
+     a.pitch+=clamp(p.pitch-a.pitch,dt*(a.preview?.86:.26));
    }
    p.heading=a.heading;
    p.pitch=aiming?a.pitch:p.pitch+(.34-p.pitch)*turn;
@@ -93,7 +103,8 @@ export function steer(a,p,player,dt){
  const hand=sin(a.seed)>0?1:-1,k=a.charge,stroke=a.strength;
  const heave=sin(t*1.55)*k;
  a.bank=0;
- switch(id){
+ // Let the passenger keep the normal migrating spine during a summon.
+ if(!a.sheltered)switch(id){
  case 'vortex':{
    a.roll=4*PI*smooth((t-.35)/(a.wind+d-.35));
    // Lead the spiral with the nose. The tail receives this torque later.
@@ -106,12 +117,15 @@ export function steer(a,p,player,dt){
  case 'beam': p.pitch+=.09*k*(1-smooth((u+.7)/.7))-.045*stroke*exp(-max(u,0)*3);break;
  case 'cry': a.bank=.1*heave;break;
  case 'pillars': p.pitch+=.31*k-.42*stroke;a.bank=.19*hand*heave;break;
- case 'legion': p.pitch+=.21*k;p.heading+=.35*heave*hand;break;
+ case 'legion': p.pitch+=.21*k;p.heading+=.08*heave*hand;break;
  case 'veil': p.pitch-=.19*k;a.bank=.48*hand*k;break;
- case 'dragons': p.heading+=hand*.26*heave;a.bank=-hand*.42*k*cos(t*1.55);break;
+ case 'dragons': p.heading+=hand*.075*heave;a.bank=-hand*.42*k*cos(t*1.55);break;
  case 'meteors': p.pitch+=.48*k-.2*stroke;a.bank=hand*.18*k;break;
  }
  if(u>=d+2.1){
+   if(!a.preview&&!a.arena.run&&(id==='beam'||id==='cry')){
+     a.arena.recover={yaw:angle(p.heading-a.routeHeading),lift:p.pitch-a.routePitch};
+   }
    p.heading=a.routeHeading;p.pitch=a.routePitch;return false;
  }
  p.stage=a.name;
@@ -139,7 +153,7 @@ function coast(e,p,a,dt,heading,pitch,env){
  }else if(ram){
    run.elapsed=0;run.aligned=false;run.heading=p.heading;
    run.pitch+=clamp(p.pitch-run.pitch,dt*1.25);
-   v+=5250*a.strength;
+   v+=(a.preview?5250:1950)*a.strength;
  }else{
    if(run.escape&&(run.escape.hold-=dt)<=0)delete run.escape;
    run.elapsed+=dt;
@@ -204,7 +218,9 @@ export function travel(e,p,a,dt,env){
    if(!e.run)e.recoil=[0,0,0];
    coast(e,p,a,dt,heading,pitch,env);
  }
- if(a?.id==='beam'&&a.age<a.duration){
+ // Preview framing can pull back for the camera. Real combat never
+ // accelerates the whale backwards just to make room for a shot.
+ if(a?.preview&&a.id==='beam'&&a.age<a.duration){
    const gap=local(geo(p,e.offset),a.target);
    const shortage=max(0,9600-hypot(...gap));
    if(shortage>0)e.recoil=add(e.recoil,unit(gap),-min(dt*3200,shortage*(1-exp(-dt*2))));
@@ -223,24 +239,35 @@ export function travel(e,p,a,dt,env){
    a.clearance=(a.clearance||0)+clamp(lift-(a.clearance||0),dt*.8);
    p.pitch=min(1.4,p.pitch+a.clearance);
  }
+ if(e.recover){
+   const k=e.recover;
+   k.yaw-=clamp(k.yaw,dt*turnSpeed);k.lift-=clamp(k.lift,dt*.26);
+   p.heading+=k.yaw;p.pitch+=k.lift;
+   if(!k.yaw&&!k.lift)e.recover=null;
+ }
  recordHelm(e,p,a,dt,heading,pitch);
 }
 function bone(p,s,n){
  const i=n*16+12;
  return courseVector(p,[s[i],s[i+1],s[i+2]]);
 }
-function warn(player,left,wind,at,move){
+function warn(player,left,wind,at,move,bearing){
  if(!player||left<=0||player.danger&&player.danger.left<=left)return;
  const [x,y]=offset(player,at);
- player.danger={left,wind,bearing:atan2(x,y),move};
+ player.danger={left,wind,bearing:bearing??atan2(x,y),move};
 }
-function hit(e,player,at,power,env){
- if(!player||player.dead||player.deck&&!player.deck.escort||e.nextHit>e.time||evade(player))return;
- const [x,y]=offset(player,at),h=atan2(x,y);
+function hit(e,player,at,power,env,cast,bearing){
+ if(!player||player.dead||cast?.spent||e.nextHit>e.time)return;
+ if(player.deck&&!cast?.aboard)return;
+ // One damage opportunity per cast, even for overlapping heads, rocks
+ // or a sustained ray. Dodging or blocking consumes the same opportunity.
+ if(cast)cast.spent=true;
+ if(evade(player))return;
+ const [x,y]=offset(player,at),h=bearing??atan2(x,y);
  if(guarded(player,h)){player.parryForce=Math.min(1.7,.65+power*2);player.parry=.21;return true}
- e.nextHit=e.time+.53;
+ e.nextHit=e.time+3.5;
  // Only a heavy collision carries enough momentum for a knockdown.
- const impulse=power>=.55?power*22:9;
+ const impulse=power>=.3?8:3;
  env.hurt?.(power,[-sin(h)*impulse,-cos(h)*impulse,4]);
  return true;
 }
@@ -261,6 +288,8 @@ function strike(e,q,kind,power,preview,env){
 }
 export function resolve(a,p,s,player,dt=.016,env={}){
  const {id,age:u,arena:e,preview}=a,live=preview?null:player;
+ if(live?.deck&&!indirect.includes(id))return;
+ a.cast??={aboard:!!live?.deck};
  const head=bone(p,s,0);
  const opening=a.opening=aperture(p,s,a.jaw);
  const mouth=opening.center;
@@ -273,15 +302,17 @@ export function resolve(a,p,s,player,dt=.016,env={}){
    e.events.push({sound:id,at:a.mouth,power});
    if(id==='beam')cut(a,a.mouth,'beam');
    if(id==='cry')e.shake=max(e.shake,.52);
-   summon(a,p,env);
+   if(live?.deck)boardSummon(a,live,env);else summon(a,p,env);
  }
  if(id==='beam'&&a.strength>0){
    const desired=unit(local(a.mouth,a.target)),front=opening.direction;
-   // A finite steering speed gives a lateral dodge time to clear the core.
-   const aim=dot(desired,front)>.47?desired:front;
+   // Once released, only the muzzle moves. The ray cannot track a dodge.
+   const inArc=abs(angle(atan2(desired[0],desired[1])-a.baseHeading))<=turnLimit;
+   const aim=(preview?dot(desired,front)>.47:inArc&&dot(desired,front)>.97)?desired:front;
    const prev=a.direction||front;
    const diff=add(aim,prev,-1);
-   a.direction=unit(add(prev,diff,min(1,dt*.48/(hypot(...diff)||1))));
+   if(preview)a.direction=unit(add(prev,diff,min(1,dt*.48/(hypot(...diff)||1))));
+   else a.direction??=aim;
    let range=min(32000,u*27500);
    const at=d=>geo(a.mouth,a.direction.map(v=>v*d));
    const below=d=>{const q=at(d);return q.z<=bottom(surface(env,q))};
@@ -321,8 +352,10 @@ export function resolve(a,p,s,player,dt=.016,env={}){
    }
    if(live){
      const v=local(p,actor(live));
+     const arrival=(dot(add(v,mouth,-1),a.direction)-radius-range)/27500;
+     if(arrival>0&&arrival<.8&&!a.cast.spent)warn(live,arrival,.8,a.mouth,a.name);
      if(distance(v,mouth,last)<radius||a.lastBeam&&distance(v,local(p,a.lastBeam),last)<radius)
-       hit(e,live,a.mouth,.36,env);
+       hit(e,live,a.mouth,.24,env,a.cast);
    }
    a.lastBeam=q;
    if((crossing||end)&&u>=(a.nextImpact||0)){
@@ -336,10 +369,16 @@ export function resolve(a,p,s,player,dt=.016,env={}){
    const chain=Array.from({length:13},(_,i)=>bone(p,s,i*6));
    if(a.strength>.05){
      const v=live&&local(p,actor(live));
+     if(v&&!a.cast.spent){
+       const delta=add(v,chain[0],-1),axis=forward(p.heading,p.pitch);
+       const along=dot(delta,axis);
+       const arrival=(along-1250)/max(1,hypot(p.speed||0,p.vertical||0));
+       if(arrival>0&&arrival<2&&hypot(...add(delta,axis,-along))<1500)warn(live,arrival,2,a.mouth,a.name);
+     }
      for(let i=0;i<chain.length;i++){
        const b=chain[i],old=a.previous?local(p,a.previous[i]):b;
        if(v&&!a.hit&&min(distance(v,old,b),distance(v,chain[i-1]||b,b))<1250-i*72){
-         if(hit(e,live,geo(p,old),.72,env)){
+         if(hit(e,live,geo(p,old),.32,env,a.cast)){
            a.hit=true;ramContact(a,actor(live),!!live.body?.swimming);
          }
        }
@@ -365,7 +404,7 @@ export function resolve(a,p,s,player,dt=.016,env={}){
 function summon(a,p,env){
  const {arena:e,id,random:r,preview,target}=a;
  const spawn=(kind,at,life,delay=0,props={})=>e.entities.push({
-   kind,at,life,age:-delay,preview,target,seed:r()*PI*2,...props});
+   kind,at,life,cast:a.cast,age:-delay,preview,target,seed:r()*PI*2,...props});
  const around=(q,radius,t)=>geo(q,[sin(t)*radius,cos(t)*radius,0]);
  if(id==='pillars'){
    const count=8+Math.floor(r()*13);
@@ -384,10 +423,10 @@ function summon(a,p,env){
    const at=around(target,i? (preview?6000:120)*(.12+.9*r()):0,r()*PI*2);
    const bed=surface(env,at);
    at.z=bed.wet?max(bottom(bed),min(bed.z,target.z)):bed.z;
-   const fall=2.2+r()*1.45,wind=env.air||{},v=[800+r()*1400+(wind.u||0),r()*1400-700+(wind.v||0),-2800-r()*1200];
+   const fall=(preview?2.2:3.6)+r()*1.45,wind=env.air||{},v=[800+r()*1400+(wind.u||0),r()*1400-700+(wind.v||0),-2800-r()*1200];
    v[2]=min(v[2],(at.z-max(p.z,bed.z,target.z)-2200)/fall);
    const origin=geo(at,[-v[0]*fall,-v[1]*fall,-v[2]*fall+4.905*fall*fall]);
-   spawn('rock',origin,fall+.35,i*.45,{mark:at,fall,v,radius:preview?135+r()*180:8+r()*18});
+   spawn('rock',origin,fall+.35,i*.45,{mark:at,fall,v,radius:preview?135+r()*180:2.3+r()*2.2});
  }
  if(id==='vortex'){
    const bed=surface(env,p),at={lon:p.lon,lat:p.lat,z:bed.z};
@@ -426,15 +465,32 @@ function release(v){
  a.target=null;a.attack=null;a.biting=false;
  if(v.borrow&&a.hp>0){a.mode='return';a.age=0}
 }
+// Changing frames invalidates world-space projectiles and borrowed
+// escorts. Keep the actual migration/ram endpoint and ease out residual helm.
+export function changeArena(e,active,zone){
+ if(e.zone===zone)return false;
+ const entering=e.zone!==undefined;
+ e.zone=zone;
+ if(!entering)return false;
+ e.entities.forEach(release);e.entities.length=0;
+ e.flash=e.shake=0;
+ const last=e.trail.at(-1);
+ if(active&&last&&!e.run)e.recover={yaw:last.yaw,lift:last.lift};
+ return true;
+}
 export function clearArena(e){
- e.entities.forEach(release);Object.assign(e,encounter());
+ e.entities.forEach(release);Object.assign(e,encounter(),{zone:undefined,recover:null,history:[]});
 }
 function pursue(b,goal,dt){
  const [dx,dy,dz]=local(b.at,goal),r=hypot(dx,dy,dz)||1;
  const h=hypot(dx,dy)||1,wobble=sin(b.age*2.8+b.seed)*min(r*.38,1200);
  const dir=unit([dx+wobble*dy/h,dy-wobble*dx/h,dz+min(1,r/2000)*550*cos(b.age*2.3)+max(0,1.6-b.age)*3300]);
- const speed=min(3100,260+r*.68),k=1-exp(-dt*3.7);
- b.velocity=b.velocity.map((v,i)=>v+(dir[i]*speed-v)*k);
+ // The ocean-scale dragon must cross kilometres, but brakes on approach.
+ // Commit the last stretch instead of chasing through a successful dodge.
+ if(!b.preview&&r<400&&!b.line)b.line=unit([dx,dy,dz]);
+ const speed=b.preview?min(3100,260+r*.68):min(1620,115+max(0,r-400)*.68);
+ const k=1-exp(-dt*(b.line?8:3.7));
+ b.velocity=b.velocity.map((v,i)=>v+((b.line||dir)[i]*speed-v)*k);
  b.at=geo(b.at,b.velocity.map(v=>v*dt));b.nodes[0]=b.at;
  for(let i=1;i<b.nodes.length;i++){
    const prev=b.nodes[i-1],d=local(prev,b.nodes[i]);
@@ -448,7 +504,12 @@ export function advance(e,player,dt,env={}){
  for(const b of e.entities.slice()){
    b.age+=dt;
    if(b.age<0){keep.push(b);continue}
-   const h=min(dt,b.age),live=!b.preview&&player&&!player.dead&&(!player.deck||player.deck.escort)?player:null;
+   const h=min(dt,b.age),live=!b.preview&&player&&!player.dead&&!player.deck?player:null;
+   if(b.aboard){
+     if(player?.deck&&!player.dead&&boardStep(b,player,h,env,warn,(at,power,bearing)=>hit(e,player,at,power,env,b.cast,bearing)))keep.push(b);
+     else release(b);
+     continue;
+   }
    const goal=live?actor(live):b.target;
    const near=q=>live?hypot(...local(q,goal)):Infinity;
    if(b.kind==='rock'){
@@ -456,7 +517,7 @@ export function advance(e,player,dt,env={}){
      b.at=geo(old,[h*b.v[0],h*b.v[1],h*(b.v[2]+4.905*h)]);
      const left=b.fall-b.age;
      if(near(b.mark)<120)warn(live,left,b.fall,b.mark,'Lluvia del firmamento');
-     if(live&&distance(local(old,goal),[0,0,0],local(old,b.at))<b.radius)hit(e,live,old,.57,env);
+     if(live&&distance(local(old,goal),[0,0,0],local(old,b.at))<b.radius)hit(e,live,old,.2,env,b.cast);
      const bed=surface(env,b.at);
      if(bed.wet&&!b.entered&&old.z>bed.z&&b.at.z<=bed.z){
        b.entered=true;
@@ -464,7 +525,7 @@ export function advance(e,player,dt,env={}){
      }
      if(left<=0||b.at.z<=bottom(bed)){
        const at=left<=0?b.mark:b.at;
-       if(near(at)<b.radius*2.2)hit(e,live,at,.5,env);
+       if(near(at)<b.radius*2.2)hit(e,live,at,.18,env,b.cast);
        additions.push([at,'meteors',.86,b.preview]);continue;
      }
    }
@@ -474,7 +535,7 @@ export function advance(e,player,dt,env={}){
      b.top=min(b.height,max(0,t*max(11000,(b.height+b.depth)/1.55))-b.depth);
      if(live&&hypot(...offset(b.at,goal))<b.radius+18){
        warn(live,-t,1.42,b.at,'Columnas del juicio');
-       if(b.power>.1&&goal.z<b.top+b.at.z&&goal.z>=b.at.z-b.depth)hit(e,live,b.at,.38,env);
+       if(b.power>.1&&goal.z<b.top+b.at.z&&goal.z>=b.at.z-b.depth)hit(e,live,b.at,.2,env,b.cast);
      }
      if(b.top>0&&!b.open){b.open=true;additions.push([b.at,'pillars',.54,b.preview])}
      if(b.wet&&!b.preview&&b.age>=(b.next||0)){b.next=b.age+.21;env.splash?.(b.at,b.power*9+.6)}
@@ -507,10 +568,10 @@ export function advance(e,player,dt,env={}){
          }
        }
      }
-     if(near(b.at)<1400)warn(live,near(b.at)/1950,.8,b.at,'Dragón de agua');
+     if(near(b.at)<420)warn(live,min(2.7,(near(b.at)-110)/115),2.7,b.at,'Dragón de agua');
      const caught=distance(local(old,goal),[0,0,0],local(old,b.at))<110;
      if(caught||b.at.z<bottom(level)||b.age>=b.life){
-       if(caught)hit(e,live,old,.37,env);
+       if(caught)hit(e,live,old,.18,env,b.cast);
        if(b.at.z<=bottom(level)+1||level.wet&&b.at.z<=level.z+120){
          additions.push([b.at,'wyrm',.72,b.preview]);
        }else{
@@ -525,7 +586,7 @@ export function advance(e,player,dt,env={}){
      if(!v.hp){release(b);continue}
      if(b.age>b.life-1&&!b.borrow)v.size*=exp(-h*4);
      v.age+=h;v.cool=max(0,v.cool-h);
-     if(live)env.hunt?.(v,live,h);
+     if(live)env.hunt?.(v,live,h,()=>hit(e,live,v,.12,env,b.cast));
      else{
        const [x,y,z]=local(v,goal),r=hypot(x,y,z)||1;
        const angle=b.seed+e.time*.95,arc=min(1450,750+r*.1);
@@ -561,7 +622,7 @@ export function advance(e,player,dt,env={}){
        const [x,y]=offset(b.at,live),r=hypot(x,y)||1;
        const speed=h*b.power*max(0,1-r/5400)*28/r;
        Object.assign(live,point(live,(-x-y*b.hand)*speed,(-y+x*b.hand)*speed));
-       if(r<b.core)hit(e,live,b.at,.19,env);
+       if(r<b.core)hit(e,live,b.at,.14,env,b.cast);
      }
    }
    if(b.age<b.life)keep.push(b);else release(b);

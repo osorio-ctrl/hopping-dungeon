@@ -123,7 +123,9 @@ export function hunt(a,target,dt,utc){
  const reach=clamp(a.size*.2,.86,3.6)+target.radius;
  const tail=(a.attack?.index??a.nextAttack)===1&&/^(whale|fish|angler|snake)$/.test(species[a.kind].body)&&species[a.kind].id!=='walrus';
  const gap=target.player?min(reach*.82,a.size*(tail?.37:.23)):0;
- const move=min(max(0,d-gap),dt*mobility(a)*min(1250,4.2+max(0,d-7)*1.42));
+ // Cruise over ocean distances, then brake before reaching the player.
+ const speed=target.player?min(940,3.2+max(0,d-9)*.78):min(1250,4.2+max(0,d-7)*1.42);
+ const move=min(max(0,d-gap),dt*mobility(a)*speed);
  const dodge=a.cool>1.03?-min(dt*2.6,1):move;
  const k=dodge/max(.001,d);
  const side=sin(a.age*4+a.phase)*min(3,d*.16)*dt;

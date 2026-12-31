@@ -8,8 +8,14 @@ const series=(n,fn)=>Array.from({length:n},(_,i)=>fn(i/(n-1),i));
 const radial=(v,x,y,a,r)=>add(add(v,x,r*cos(a)),y,r*sin(a));
 function wyrm(b,p,t,tube,bar){
  const path=b.nodes.map(q=>local(p,q)),head=path[0];
+ const scale=b.scale||1;
+ if(scale!==1){
+   const emit=tube,block=bar;
+   tube=(points,width,...args)=>emit(points,typeof width==='number'?width*scale:width.map(x=>x*scale),...args);
+   bar=(a,z,w,d,...args)=>block(a,z,w*scale,d*scale,...args);
+ }
  const F=unit(add(head,path[1],-1)),[R,U]=axes(F);
- const at=(f,r,u)=>add(add(add(head,F,f),R,r),U,u);
+ const at=(f,r,u)=>add(add(add(head,F,f*scale),R,r*scale),U,u*scale);
  const width=series(path.length,(u,i)=>max(5,(122+11*sin(i-t*5))*(1-u**1.7)));
  tube(path,width,2,1,12,b.seed);
  tube(path,width.map(w=>w*.51),1,.87,8);
@@ -22,12 +28,12 @@ function wyrm(b,p,t,tube,bar){
    return [right,normal];
  });
  for(const side of [-1,1]){
-   const stripe=path.map((v,i)=>radial(v,...fins[i],side*1.36+.26*sin(i*.46-t*4),width[i]*1.06));
+   const stripe=path.map((v,i)=>radial(v,...fins[i],side*1.36+.26*sin(i*.46-t*4),width[i]*1.06*scale));
    tube(stripe,width.map(w=>w*.085),0,.94,5);
    for(let j=0;j<4;j++){
      const crest=path.slice(0,13).map((v,i)=>{
        const amp=1+sin(i*PI/12)*(.85+.24*j);
-       return radial(v,...fins[i],side*(.35+j*.34+.23*sin(i*.61-t*5)),width[i]*amp);
+       return radial(v,...fins[i],side*(.35+j*.34+.23*sin(i*.61-t*5)),width[i]*amp*scale);
      });
      tube(crest,series(13,u=>4+26*(1-u)),j%2?5:0,.94,5,j);
    }
@@ -55,12 +61,12 @@ function wyrm(b,p,t,tube,bar){
    tube(whisker,series(19,u=>16-13*u),0,.96,5);
  }
  for(let i=2;i<path.length-1;i++){
-   const f=unit(add(path[i-1],path[i+1],-1)),[x,z]=fins[i],w=width[i];
-   const tip=add(add(path[i],z,w*1.64),f,-85);
-   bar(add(path[i],z,w*.72),tip,w*.52,w*.52,ice,x,.04);
+   const f=unit(add(path[i-1],path[i+1],-1)),[x,z]=fins[i],w=width[i]*scale;
+   const tip=add(add(path[i],z,w*1.64),f,-85*scale);
+   bar(add(path[i],z,w*.72),tip,width[i]*.52,width[i]*.52,ice,x,.04);
    for(const side of [-1,1]){
      const q=add(path[i],x,side*w*.82);
-     bar(q,add(add(q,f,-119),x,side*w*(i%7===0?.91:.23)),w*.7,w*.51,i%3?0x299dc7:ice,z,.07);
+     bar(q,add(add(q,f,-119*scale),x,side*w*(i%7===0?.91:.23)),width[i]*.7,width[i]*.51,i%3?0x299dc7:ice,z,.07);
    }
  }
 }
@@ -188,8 +194,8 @@ export function paint(a,e,p,wave,tube,segment){
    }
    if(b.kind==='rock'){
      const dest=local(p,b.mark),r=b.radius,dir=unit(b.v),[x,y]=axes(dir);
-     ring(dest,r*2.3,Math.max(1,r*.1),up,3,1);
-     ring(dest,r*(2.3+4*sat(1-u/b.fall)),r*.085,up,3,1);
+     ring(dest,r*2.3,Math.max(b.aboard?.06:1,r*.1),b.up||up,3,1);
+     ring(dest,r*(2.3+4*sat(1-u/b.fall)),r*.085,b.up||up,3,1);
      const trail=series(11,v=>add(q,dir,-v*r*13));
      tube(trail,series(11,v=>r*(1.28-v*1.24)),3,1,10,b.seed);
      for(let i=0;i<31;i++){
@@ -241,11 +247,11 @@ export function paint(a,e,p,wave,tube,segment){
      }
    }
    if(b.kind==='blast'){
-     const g=u/b.life,r=(b.power*1140)*g;
-     ring(q,r,35,up,b.wet?2:3,1-g);
+     const g=u/b.life,k=b.aboard?.006:1,r=(b.power*1140)*g*k;
+     ring(q,r,35*k,b.up||up,b.wet?2:3,1-g);
      for(let i=0;i<43;i++){
        const v=radial(add(q,up,r*(1-g)*(1+sin(i)*.66)*2.7),X,Y,i*2.4,r*(1+cos(i)*.44));
-       bar(v,add(v,up,168*(1-g)),44*(1-g),44*(1-g),b.wet?ice:i%2?0xff9738:0x442938,up,.2);
+       bar(v,add(v,up,168*k*(1-g)),44*k*(1-g),44*k*(1-g),b.wet?ice:i%2?0xff9738:0x442938,up,.2);
      }
    }
    if(b.kind==='wake')ring(q,750+u*1640,76,b.axis,1,1-u/b.life);

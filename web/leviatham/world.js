@@ -1,7 +1,8 @@
 import {hullBatches} from './voxelHull.js';
 import {localPoint,contact as hullContact} from './traversal.js';
 import {apertureHeader,apertureMap} from '../mage/visibility.js';
-import {arsenal,ramContact,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,geo} from './battle.js';
+import {chooseAttack,sheltered} from './tactics.js';
+import {changeArena,arsenal,ramContact,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,geo} from './battle.js';
 import {phenomena} from './phenomena.js';
 import {scarShader} from './scars.js';
 import {foliageStencil} from '../mage/visibility.js';
@@ -288,7 +289,7 @@ export function followPose(p,aspect){
 }
 export function worldBoss(C,scene,water,env){
  const effects=phenomena(C,scene),glow=new C.Cartesian2();
- let active,pending,cooldown=0,sequence=0,previewing=false;
+ let active,pending,cooldown=0,previewing=false;
  const arena=encounter();
  function reset(keepCourse=false){
    const run=keepCourse&&arena.run,offset=arena.offset,trail=arena.trail,time=arena.time,lean=arena.lean;
@@ -327,7 +328,7 @@ export function worldBoss(C,scene,water,env){
    return true;
  }
  const boss={pose:null,tracking:false,arena,get previewing(){return previewing},get visible(){return visible&&!boss.pass?.inspect&&!(active?.dissolve>.97)},get utc(){return utc},
-   get battle(){return active},get frozen(){return !!active?.stun},
+   get battle(){return active},get frozen(){return !!active?.stun&&(active.preview||active.age<.55)},
    get slowdown(){return active?.shock>.05?.45:1},
    preview(id){if(arsenal.some(row=>row[0]===id)){reset();previewing=true;pending=id}},
    startPass(pass){
@@ -417,16 +418,21 @@ export function worldBoss(C,scene,water,env){
      // A spectator time skip is a different sample of the global journey.
      if(arena.run&&(elapsed<0||elapsed>2000))reset();
      stepArena(arena,dt);
+     const safe=live&&sheltered(player,boss.approach);
+     if(live&&changeArena(arena,active,player.deck?'aboard':safe?'hull':'world')){
+       active=null;cooldown=2.6;
+     }
      const position=arena.run?{...p,...geo(p,arena.offset)}:p;
      if(cmd&&pending&&watch){
        active=start(pending,p,null,true,arena);pending=null;
        const bed=env.surface(active.target);
        active.target.z=bed.wet?Math.max(bed.z-bed.depth+2,Math.min(bed.z,p.z)):bed.z+2;
      }else if(cmd&&!active&&!cooldown&&live&&(player.deck||Math.hypot(...offset(position,player),position.z-player.walkZ)<18000)){
-       const id=arsenal[sequence++%arsenal.length][0];
+       const id=chooseAttack(arena,position,player,safe);
        active=start(id,position,{lon:player.lon,lat:player.lat,z:player.walkZ},false,arena);
+       active.sheltered=safe;
      }
-     if(active&&!steer(active,p,player,dt)){active=null;cooldown=1.15}
+     if(active&&!steer(active,p,player,dt)){cooldown=active.preview?1.15:active.sheltered?4.5:3.2;active=null}
      travel(arena,p,active,dt,env);
      if(previewing&&arena.run)p.viewHeading=arena.run.viewHeading;
      if(active?.preview){
@@ -519,13 +525,18 @@ export function worldBoss(C,scene,water,env){
      beat=p.beat;
      clock=(utc%86400000)*.001;
      const wave=solve(beat,p.pitch,p);
+     // Summons, traffic and the rider share this frame even during a roll.
+     const spine=boss.spine=rider?passengerSpine(wave,rider.x,localSpine):wave;
+     env.deckChart=boss.streets.chart;
+     env.deckUp=rider&&courseVector(p,streetFrame(spine,rider.x,0,0).Y);
+     env.onDeck=rider?([x,north,y])=>geo(p,courseVector(p,streetFrame(spine,x,y,-north).pos)):null;
      env.air=player?.air;env.spirits=env.field.spirits;
      if(active)resolve(active,p,wave,player,dt,env);
      const funnel=advance(arena,previewing?null:player,dt,env);
      const storm=env.squall;
      const source=funnel?.at||p;
      const power=funnel?.power??(active?.id==='veil'?0:active?.charge||0);
-     Object.assign(storm,{lon:source.lon,lat:source.lat,strength:previewing?0:power,vortex:!!funnel,
+     Object.assign(storm,{lon:source.lon,lat:source.lat,strength:previewing||rider?0:power,vortex:!!funnel,
        column:funnel?{x:0,y:0,spin:funnel.spin,lift:18,core:funnel.core}:null});
      cmd.gardens.flow.force=funnel&&Math.hypot(...offset(p,funnel.at))<4200?
        {id:'vortex',f:power,beam:[],heading:p.heading,z:p.z,beat}:null;
@@ -544,9 +555,6 @@ export function worldBoss(C,scene,water,env){
          sheet.sync(boss.wound);
        }
      }
-     // Rebuild even when the passenger's city coordinates have not changed.
-     // The next camera, traffic, residents and draw calls share this frame.
-     const spine=boss.spine=rider?passengerSpine(wave,rider.x,localSpine):wave;
      if(range<56000||player?.deck){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
