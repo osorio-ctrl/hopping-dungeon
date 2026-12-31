@@ -1,3 +1,4 @@
+import {spanRatio} from './span.js';
 import {townEnabled} from './townSwitch.js';
 
 // Intersect the actual oriented cuboids, not the filled 120 m anatomy
@@ -44,7 +45,7 @@ export function townImpact(town,mask){
    if(Math.abs(x-cx)>8||Math.abs(z-cz)>8){
      cx=x;cz=z;local.length=0;
      for(const {district,near,roots:v} of town.layers){
-       if(district&&(!near||Math.abs(x-district.x)>64||Math.abs(z-district.z)>35))continue;
+       if(district&&(!near||Math.abs(x-district.x)>140||Math.abs(z-district.z)>150))continue;
        for(let i=0;i<v.length;i+=14){
          const lim=9+(v[i+8]+v[i+9]+v[i+10])*.5;
          if(Math.abs(x-v[i])<=lim&&Math.abs(z-v[i+2])<=lim)local.push({v,i});
@@ -55,6 +56,15 @@ export function townImpact(town,mask){
      const yaw=v[i+4],pitch=v[i+6],c=Math.cos(yaw),s=Math.sin(yaw),u=Math.cos(pitch),t=Math.sin(pitch);
      const a=x-v[i],b=y-v[i+1],d=z-v[i+2],e=a*c+d*s;
      const clamp=(n,j)=>Math.sign(n)*Math.min(Math.abs(n),v[i+j]*.5);
+     if(v[i+7]<0){
+       const mid=v[i+13],w=v[i+10]/2,k=mid+clamp(d*c-a*s-mid,10);
+       const ratio=spanRatio(e,k,-v[i+8]/2,v[i+8]/2,v[i+11],v[i+12],mid-w,mid+w);
+       if(ratio===undefined)continue;
+       const offset=pitch*(ratio-.5);
+       const X=v[i]+e*c-k*s,Y=v[i+1]+offset+clamp(b-offset,9),Z=v[i+2]+e*s+k*c;
+       if((X-x)**2+(Y-y)**2+(Z-z)**2<=r*r&&!mask.missing(X,Y,Z)&&mask.carve(X,Y,Z,sword?.61:.44))return true;
+       continue;
+     }
      const l=clamp(e*u+b*t,8),h=clamp(b*u-e*t,9),k=clamp(d*c-a*s,10);
      const X=v[i]+(l*u-h*t)*c-k*s,Y=v[i+1]+l*t+h*u,Z=v[i+2]+(l*u-h*t)*s+k*c;
      if((X-x)**2+(Y-y)**2+(Z-z)**2>r*r||mask.missing(X,Y,Z))continue;

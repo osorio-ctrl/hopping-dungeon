@@ -227,7 +227,9 @@ test('a moving outer course catches the player between frames without catching t
 });
 
 import {setTown} from '../web/leviatham/townSwitch.js';
-import {drawTown} from '../web/leviatham/londonDeck.js';
+import {errantGlb} from '../web/mage/errant.js';
+import {worldScale} from '../web/fauna/species.js';
+import {drawTown,scale} from '../web/leviatham/londonDeck.js';
 test('the London kit uses dry plots on both banks and every district joins the same road graph',()=>{
  const {towns,edges,lamps,layers}=chart.town;
  assert.equal(towns.length,22);
@@ -235,7 +237,7 @@ test('the London kit uses dry plots on both banks and every district joins the s
  for(const t of towns){
    assert.ok(t.lots.length>=8);
    for(const lot of t.lots)for(const dx of [-4.95,0,4.95])for(const dz of [6,11,15.5]){
-     const h=chart.sample(lot.x+dx,t.z+dz*lot.s);
+     const h=chart.sample(lot.x+dx*scale,lot.lane+dz*lot.s*scale);
      assert.ok(h.terrain&&h.level===undefined&&h.height<t.y);
    }
    for(const dx of [-40,-20,0,20,40])assert.equal(map.sample(t.x+dx,t.z,t.y).height,t.y);
@@ -274,7 +276,7 @@ test('the viewer switch removes all London draws, street support and wall collis
  const q={x,y,z,travel:Math.PI/2},r=ride(q);
  for(let i=0;i<55;i++)r.tick({direction:Math.PI/2,strength:1});
  assert.ok(q.onTown&&q.x>x+2&&Math.abs(q.y-y)<.3);
- const wall=lots[0],u=wall.x+4.92,v=z+wall.s*10;
+ const wall=lots[0],u=wall.x+4.92*scale,v=wall.lane+wall.s*10*scale;
  assert.ok(map.sample(u,v,y).blocked);
  const active=layers.filter(p=>drawTown(p,x,0,q));
  assert.equal(active.filter(p=>p.near).length,1);
@@ -418,6 +420,75 @@ test('terrain LOD never plugs the lake or uploads non-finite dimensions',()=>{
        assert.ok(chart.elevation(p.roots[k],p.roots[k+2]));
        assert.ok(p.roots[k+3]>0);
      }
+   }
+ }
+});
+
+test('the live streets retain the original fittings and avatar clearance in every home',()=>{
+ const bytes=Buffer.from(errantGlb(readFileSync('web/mage/maga.glb')));
+ const gltf=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+ const top=Math.max(...gltf.meshes.flatMap(m=>m.primitives.map(p=>gltf.accessors[p.attributes.POSITION].max[1])));
+ assert.ok(Math.abs(scale*1.7-top*worldScale)<1e-6);
+ const {towns,portals,layers}=chart.town;
+ assert.equal(portals.length,2);
+ assert.equal(portals[0].y,portals[1].y);
+ assert.equal(towns.filter(t=>t.wheel).length,1);
+ assert.equal(towns.filter(t=>t.icon).length,2);
+ let flats=0;
+ for(const t of towns){
+   assert.ok(t.squares.length&&t.lots.length>=12);
+   assert.ok(new Set(t.lots.map(p=>p.lane)).size>2);
+   const {roots}=layers.find(p=>p.district===t&&p.near);
+   const materials=new Set();
+   for(let i=7;i<roots.length;i+=14)materials.add(roots[i]);
+   for(const id of [1,3,5,6,7,10])assert.ok(materials.has(id));
+   for(const p of t.lots){
+     let u=0,v=-1,y=t.y+.12*scale;
+     function walk(a,b){
+       const steps=Math.ceil(Math.hypot(a-u,b-v)/.08);
+       for(let k=0;k<=steps;k++){
+         const x=p.x+(u+(a-u)*k/steps)*scale;
+         const z=p.lane+p.s*(6.07+v+(b-v)*k/steps)*scale;
+         const h=map.sample(x,z,y);
+         assert.ok(h.town&&Math.abs(y-h.height)<.55&&h.ceiling-h.height>=1.70*scale);
+         y=h.height;
+       }
+       u=a;v=b;
+     }
+     walk(0,1.2);walk(3.94,1.2);
+     for(let j=1;j<(p.show?3:3+p.id%3);j++){
+       walk(3.94,7.99);walk(2.14,7.99);walk(2.14,3.52);
+       assert.ok(Math.abs(y-t.y-(.125+3.42*j)*scale)<.03);
+       walk(-1.72,3.52);walk(-1.72,5.67);walk(-1.72,3.52);
+       walk(.36,3.52);walk(.36,7.35);walk(.36,3.52);
+       walk(2.14,3.52);walk(2.14,1.2);walk(3.94,1.2);
+       flats++;
+     }
+   }
+ }
+ assert.ok(flats>1000);
+});
+
+test('mitered road and bridge edges meet above the existing terrain, including tight turns',()=>{
+ const incoming=new Map();
+ for(const e of chart.town.edges){
+   const {a,b,left,right,dx,dz,len}=e;
+   const prev=incoming.get(a);
+   if(prev&&!a.junction){
+     assert.ok(Math.abs(prev.dx*prev.right-prev.dz-(dx*left-dz))<1e-6);
+     assert.ok(Math.abs(prev.dz*prev.right+prev.dx-(dz*left+dx))<1e-6);
+   }
+   incoming.set(b,e);
+   const start=a.junction&&Math.abs(dz)>.99?3.8:0;
+   const end=b.junction&&Math.abs(dz)>.99?len-3.8:len;
+   for(const lat of [-3.75,-3,-1.4,0,1.4,3,3.75])for(let k=0;k<=12;k++){
+     const t=k/12,d=(start+left*lat)*(1-t)+(end+right*lat)*t;
+     const x=a.x+d*dx-lat*dz,z=a.z+d*dz+lat*dx,y=a.y+(b.y-a.y)*t;
+     const bed=chart.groundAt(x,z);
+     if(bed.terrain)assert.ok(bed.height<y);
+     if(Math.abs(lat)>3.3)continue;
+     const q=map.sample(x,z,y);
+     assert.ok(q.town&&Math.abs(q.height-y)<.48);
    }
  }
 });

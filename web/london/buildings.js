@@ -11,7 +11,7 @@ export function buildings({local,beam,sign,poster,rnd,stats,addresses,road,live=
    const y=road(x,lane)+.125,b=local(x,y,lane+s*6.07,s),H=3.42,L=show?3:3+id%3;
    stats.buildings++;
    addresses.push({x,s,lane,label,y,L});
-   const scheme=(Math.floor(x/10)*7+id*3+(s<0?1:0)+Math.round(Math.abs(lane)))%5;
+   const scheme=((Math.floor(x/10)*7+id*3+(s<0?1:0)+Math.round(Math.abs(lane)))%5+5)%5;
    const glazes=[0x307277,0x934438,0xe4d4a9,0x4e6688,0x9e772f];
    function vase(u,v,d,k){
      const glaze=glazes[k%5];
@@ -27,8 +27,12 @@ export function buildings({local,beam,sign,poster,rnd,stats,addresses,road,live=
      b(0,roof/2,4.5,9.96,roof,9.05,clay,1);
      b(0,1.61,-.14,9.85,3.22,.4,front);
      for(const u of [-2.5,2.5])b(u,1.51,-.37,3.8,2.12,.12,0xffd495,6);
-     for(let j=1;j<L;j++)for(let k=0;k<4;k++)
-       b(-3.432+2.288*k,j*H+1.725,-.09,1.391,1.681,.2,k===j%4?0xffd592:0x354b57,k===j%4?6:0);
+     for(let j=0;j<L;j++){
+       if(j)for(let k=0;k<4;k++)
+         b(-3.432+2.288*k,j*H+1.725,-.09,1.391,1.681,.2,k===j%4?0xffd592:0x354b57,k===j%4?6:0);
+       for(const u of [-3.26,-.52,2.24])b(u,j*H+1.74,9.11,1.42,1.7,.19,0x384956);
+       b(0,j*H+3.34,9.13,9.98,.155,.32,stone);
+     }
      for(let j=0;j<3;j++)b(0,roof+.46+j*.92,4.5,9.97,.93,9.4-3*j,0x33434c);
      b(-3.65,roof+3.1,4,1.13,1.5,.86,clay,1);
      return;

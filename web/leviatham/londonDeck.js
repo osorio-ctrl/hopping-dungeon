@@ -1,72 +1,98 @@
+import {spanRatio} from './span.js';
 import {createLondon} from '../london/infinite.js';
 import {architecture,iron,stone} from '../london/architecture.js';
 import {buildings} from '../london/buildings.js';
 import {furniture} from '../london/furniture.js';
 import {townEnabled} from './townSwitch.js';
 
+import {civic} from '../london/civic.js';
+import {monuments} from '../london/monuments.js';
+import {materials} from '../london/materials.js';
+import {worldScale} from '../fauna/species.js';
+// Rest-pose crown measured in errantGlb. Keep the viewer's relief out of the game.
+const crown=1.633125;
+
+export const scale=worldScale*crown/1.70;
+const S=scale,extent=56*S;
 const cache=new WeakMap(),{min,max,abs,hypot,floor}=Math;
 const kit=createLondon({seed:'Leviatham',landmarks:false,paving:false});
-const cube={points:new Float32Array(Array.from({length:8},(_,i)=>[
- (i&1)-.5,((i>>1)&1)-.5,((i>>2)&1)-.5,1,1,1,34,0,0,0,0]).flat()),
- indices:new Uint32Array([0,1,3,0,3,2,4,6,7,4,7,5,0,4,5,0,5,1,2,3,7,2,7,6,0,2,6,0,6,4,1,5,7,1,7,3])};
+// Separate face vertices preserve stable material coordinates at each corner.
+function boxMesh(){
+ const points=[],indices=[];
+ for(const [a,b,c,d] of [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]]){
+   const n=points.length/11;
+   for(const k of [a,b,c,d]){
+     const x=(k&1)-.5,y=((k>>1)&1)-.5,z=((k>>2)&1)-.5;
+     const axis=(a^c)===3?2:(a^c)===5?1:0;
+     points.push(x,y,z,1,1,1,34,axis,0,0,0);
+   }
+   indices.push(n,n+1,n+2,n,n+2,n+3);
+ }
+ return {points:new Float32Array(points),indices:new Uint32Array(indices)};
+}
+const cube=boxMesh();
 
-// Read only the dry voxel courses. A site is six columns by two, with
-// the junction on its west end. Never feed a city height back to the hull.
+// Sample once per existing 16 m voxel. Score the entire neighbourhood, not
+// just the road centre. Keep distinct stations in head-to-tail order.
 function site(chart,i,s){
  let best,score=Infinity;
- for(let x=i===1?1440:i*1024-400;x<=i*1024+(i===1?688:336);x+=32)for(let z=96;z<=1824;z+=16){
+ const samples=new Map();
+ function read(x,z){
+   const k=x*4096+z;
+   if(!samples.has(k))samples.set(k,chart.sample(x,z));
+   return samples.get(k);
+ }
+ const center=i===1?1824:i===2?2432:i===11?11200:i===7&&s<0?7056:i*1024;
+ for(let x=center-(i===11?128:i<3?96:256);x<=center+(i===11?128:i<3?96:256);x+=32)for(let z=160;z<=1808;z+=16){
+   const cost=z*(i===11?.8:.083)+abs(x-center)*.1;
+   if(cost>=score)continue;
    let lo=Infinity,hi=-Infinity;
-   for(let a=-40;a<=40&&hi!==Infinity;a+=16)for(let b of [-8,8]){
-     const h=chart.sample(x+a,s*z+b);
-     if(!h.terrain||h.level!==undefined){hi=Infinity;break}
+   outer:for(let b=-88;b<=88;b+=16)for(let a=-120;a<=120;a+=16){
+     const h=read(x+a,s*z+b);
+     if(!h.terrain||h.level!==undefined){hi=Infinity;break outer}
      lo=min(lo,h.height);hi=max(hi,h.height);
+     if(cost+hi-lo>=score)break outer;
    }
-   const grade=hi-lo+z*(i>=10?.105:.032)+abs(x-i*1024)*.02+hi*.018;
-   if(!Number.isFinite(hi)||grade>=score)continue;
+   if(!Number.isFinite(hi)||cost+hi-lo>=score)continue;
    let rise=0;
    for(const dir of [-1,1]){
      if(dir<0&&i===1||dir>0&&i===11)continue;
-     for(let u=56;u<432;u+=16){
-       const h=chart.sample(x+dir*u,s*z);
-       rise=max(rise,(h.level===undefined?h.height:h.level+8)-hi-(u-48)*.35);
+     for(let u=120;u<432;u+=16){
+       const h=read(x+dir*u,s*z+8);
+       if(Number.isFinite(h.height))rise=max(rise,(h.level===undefined?h.height:h.level+8)-hi-(u-116)*.34);
      }
    }
-   if(i%2===0)for(let u=24;u<z;u+=16){
-     const h=chart.sample(x-40,s*(z-u));
-     rise=max(rise,(h.level===undefined?h.height:h.level+8)-hi-u*.35);
-   }
-   const cost=grade+rise*1.2;
-   if(cost>=score)continue;
-   // Water is continuous between voxel centres. Reject even a corner
-   // on the waterline instead of filling a wet plot with foundations.
+   const rank=cost+hi-lo+rise*1.1;
+   if(rank>=score)continue;
    let dry=true;
-   for(let a=-44;a<=44&&dry;a+=2)for(let b=-16;b<=16;b+=2){
+   for(let a=-120;a<=120&&dry;a+=4)for(let b=-88;b<=88;b+=4)
      if(chart.surface(x+a,s*z+b)!==undefined){dry=false;break}
-   }
    if(!dry)continue;
-   score=cost;best={x,z:s*z,y:hi+.15,lo,i,s};
+   score=rank;best={x,z:s*z,y:hi+.48,lo,i,s};
  }
  return best;
 }
-function builder(y,seed){
+function builder(y,seed,palette,ground){
  let n=seed;
- return architecture({tiles:[],sign:()=>8,poster:9,clock:8,rnd:()=>((n=Math.imul(n,1664525)+1013904223)>>>0)/4294967296},
-   {live:true,road:()=>y});
+ return architecture({...palette,rnd:()=>((n=Math.imul(n,1664525)+1013904223)>>>0)/4294967296},
+   {live:true,road:()=>y,ground});
 }
-function pack(batches,out){
+function pack(batches,out,t){
+ const k=t?S:1;
  for(const {data:d} of batches.values())for(let i=0;i<d.length;i+=10){
    const [x,y,z,w,h,l,c,m,yaw,pitch]=d.slice(i,i+10);
-   out.push(x,y,z,m===7?0x426176:m>=8?0xd7b579:c,yaw,-1,pitch,m===6?1:0,w,h,l,0,0,0);
+   out.push((t?.x??0)+x*k,(t?.y??0)+y*k,(t?.z??0)+z*k,c,yaw,-1,pitch,m,w*k,h*k,l*k,0,0,0);
  }
+ batches.clear();
 }
 function layer(data,x,reach,extra={}){
  return {town:true,name:'Londres',x,reach,mesh:cube,roots:new Float32Array(data),instances:data.length/14,...extra};
 }
-export function drawTown(p,station,range,q){
+export function drawTown(p,station,range,q,across){
  if(!townEnabled)return false;
  if(!p.district)return !p.until||abs((q?.x??station)-p.x)<p.until+p.reach;
  const {x,z}=p.district;
- const close=q?hypot(q.x-x,q.z-z)<285:hypot(station-x,range)<350;
+ const close=q?hypot(q.x-x,q.z-z)<300:hypot(station-x,range,(across??z)-z)<380;
  return p.near===close;
 }
 
@@ -74,7 +100,7 @@ export function drawTown(p,station,range,q){
 // each junction carries the same grade into both streets and the bridge.
 function routes(chart,towns){
  const nodes=[],edges=[];
- function connect(a,b){
+ function connect(a,b,across=false){
    const distance=hypot(a.x-b.x,a.z-b.z);
    if(distance>120){
      // Follow the valley through intervening ridges, including the bend
@@ -83,9 +109,10 @@ function routes(chart,towns){
      let winner=Infinity,mid;
      for(let j=-480;j<=480;j+=16){
        if(abs(j)>distance*.34)continue;
-       const lateral=abs(a.z-b.z)>abs(a.x-b.x);
+       const lateral=across;
        const x=mx+(lateral?j:0),z=mz+(lateral?0:j);
-       if(a.z*b.z>0&&z*a.z<=0)continue;
+       if(!across&&z*a.z<=0)continue;
+       if(abs(j)>min(186,distance*.26))continue;
        const h=chart.sample(x,z);
        if(!h.terrain&&h.level===undefined||x>9600&&abs(z)>(12500-x)*.19)continue;
        const y=max(h.level===undefined?-Infinity:h.level+8,h.height+.34);
@@ -93,28 +120,23 @@ function routes(chart,towns){
        if(cost<winner){winner=cost;mid={x,z,y}}
      }
      if(mid&&hypot(mid.x-a.x,mid.z-a.z)<distance*.88&&hypot(mid.x-b.x,mid.z-b.z)<distance*.88){
-       nodes.push(mid);connect(a,mid);connect(mid,b);return;
+       nodes.push(mid);connect(a,mid,across);connect(mid,b,across);return;
      }
    }
-   const n=Math.ceil(distance/12);
+   const n=max(1,Math.round(distance/11));
    let prev=a;
    for(let j=1;j<=n;j++){
      const t=j/n,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;
      const next=j===n?b:{x,z,y:-Infinity};
      if(next!==b)nodes.push(next);
      const dx=x-prev.x,dz=z-prev.z,len=hypot(dx,dz);
-     let top=-Infinity,wet=false;
-     for(let k=0;k<=6;k++)for(const v of [-3.8,0,3.8]){
-       const h=chart.sample(prev.x+dx*k/6-v*dz/len,prev.z+dz*k/6+v*dx/len);
-       if(h.level!==undefined){top=max(top,h.level+8);wet=true}
-       if(Number.isFinite(h.height))top=max(top,h.height+.34);
-     }
-     prev.y=max(prev.y,top);next.y=max(next.y,top);
-     edges.push({a:prev,b:next,len,wet,flat:a.x===b.x&&distance===26});prev=next;
+     edges.push({a:prev,b:next,len,dx:dx/len,dz:dz/len,left:0,right:0});
+     prev=next;
    }
  }
  for(const t of towns){
-   t.w={x:t.x-44,z:t.z,y:t.y};t.e={x:t.x+44,z:t.z,y:t.y};
+   t.w={x:t.x-extent,z:t.z,y:t.y};t.e={x:t.x+extent,z:t.z,y:t.y};
+   if(t.i%2===0)Object.assign(t.w,{junction:true,bank:t.s});
    nodes.push(t.w,t.e);
    edges.push({a:t.w,b:t.e,len:0,street:true});
  }
@@ -123,21 +145,65 @@ function routes(chart,towns){
    for(let k=1;k<bank.length;k++){
      const a=bank[k-1].e,b=bank[k].w;
      // Short straight exits keep the pavements clear of the end houses.
-     const u={...a,x:a.x+16},v={...b,x:b.x-16};
+     const u={x:a.x+32,z:a.z,y:a.y},v={x:b.x-32,z:b.z,y:b.y};
      nodes.push(u,v);connect(a,u);connect(u,v);connect(v,b);
    }
  }
  for(const t of towns)if(t.s===1&&t.i%2===0){
    const other=towns.find(b=>b.s<0&&b.i===t.i);
    if(!other)continue;
-   const u={...t.w,z:t.z-26},v={...other.w,z:other.z+26};
-   nodes.push(u,v);connect(t.w,u);connect(u,v);connect(v,other.w);
+   const u={x:t.w.x,z:t.z-104,y:t.y},v={x:other.w.x,z:other.z+104,y:other.y};
+   nodes.push(u,v);connect(t.w,u,true);connect(u,v,true);connect(v,other.w,true);
+ }
+ // Share the actual cross section of each bend (miter). The top
+ // and both kerbs use exactly these cuts, including on wet spans.
+ const paths=edges.filter(e=>!e.street);
+ for(let i=1;i<paths.length;i++){
+   const a=paths[i-1],b=paths[i];
+   if(a.b!==b.a)continue;
+   const k=(a.dx*b.dz-a.dz*b.dx)/(1+a.dx*b.dx+a.dz*b.dz);
+   a.right=-k;b.left=k;
+ }
+ for(const e of paths){
+   const {a,b,dx,dz,len,left,right}=e;
+   const x=(a.x+b.x)/2,z=(a.z+b.z)/2;
+   const half=len/2+3.9*max(abs(left),abs(right));
+   const radius=8*(abs(dx)+abs(dz));
+   let top=-Infinity;
+   // Include every coarse terrain cell touched, even a tiny corner.
+   for(let i=floor((x-half-5)/16);i<=floor((x+half+5)/16);i++)
+   for(let j=floor((z-half-5)/16);j<=floor((z+half+5)/16);j++){
+     const u=i*16+8,v=j*16+8;
+     if(abs((u-x)*dx+(v-z)*dz)>half+radius||abs((u-x)*dz-(v-z)*dx)>3.86+radius)continue;
+     const h=chart.sample(u,v);
+     if(Number.isFinite(h.height))top=max(top,h.height+.46);
+     if(h.level!==undefined){top=max(top,h.level+8);e.wet=true}
+   }
+   for(let j=0;j<=6;j++)for(const lateral of [-3.8,0,3.8]){
+     const level=chart.surface(a.x+dx*len*j/6-dz*lateral,a.z+dz*len*j/6+dx*lateral);
+     if(level!==undefined){top=max(top,level+8);e.wet=true}
+   }
+   a.y=max(a.y,top);b.y=max(b.y,top);
+ }
+ // Choose a single straight lake crossing for Tower Bridge. The crest
+ // between both portals is level and shares the approach grade solver.
+ const spans=[];
+ for(const e of paths){
+   if(!e.wet||abs(e.dx)>.00001||chart.surface(e.a.x,e.a.z)===undefined)continue;
+   if(spans.at(-1)?.at(-1)?.b!==e.a)spans.push([]);
+   spans.at(-1).push(e);
+ }
+ const span=spans.sort((a,b)=>b.length-a.length)[0];
+ if(span?.length>=14){
+   const run=span.slice(floor(span.length*.33),floor(span.length*.66));
+   for(const e of run)e.flat=true;
+   run[1].a.portal=true;run.at(-2).b.portal=true;
  }
  // Propagate high points in both directions, including across junctions.
  for(let pass=0;pass<nodes.length;pass++){
    let changed=false;
    for(const {a,b,len,flat} of edges){
-     const dy=flat?0:len*.38;
+     const dy=flat||a.junction||b.junction?0:len*.38;
      if(b.y<a.y-dy){b.y=a.y-dy;changed=true}
      if(a.y<b.y-dy){a.y=b.y-dy;changed=true}
    }
@@ -147,6 +213,162 @@ function routes(chart,towns){
  return edges.filter(e=>!e.street);
 }
 
+// The original street kit works in Errante-normalised metres. Convert only
+// at the instance and collision boundaries, including furniture and stairs.
+function district(chart,t,palette,layers,network,index,cleared){
+ const {x,y,z,i,s}=t;
+ const ground=(u,v)=>(chart.sample(x+u*S,z+v*S).height-y)/S;
+ const base=builder(0,i,palette,ground),{block,local}=base.api;
+ const {lamp,phone,signal,bin,bench}=furniture(base.api);
+ const {square}=civic(base.api);
+ const source=kit.plan(i,s).lots;
+ const plots=[],footprints=t.footprints=[],squares=t.squares=[];
+ const seed=i*7+(s<0?4:0);
+ const wing=seed%2?1:-1;
+ const gap=10*(seed%4)-15;
+ const plaza=10*((seed+1)%6)-25;
+ const names=['TRINITY SQUARE','BOROUGH MARKET','POTTERS FIELDS','HAY’S GALLERIA'];
+ function reserve(u,v,w,d){
+   footprints.push({x:x+u*S,z:z+v*S,w:w*S/2,d:d*S/2});
+ }
+ // Individual brick footings with inset piers under the lower side.
+ // Never wall off the entire neighbourhood with a rectangular plinth.
+ function support(u,v,w,d,top){
+   reserve(u,v,w,d);
+   for(const a of [-1,1])for(const b of [-1,1]){
+     const U=u+a*(w*.5-1),V=v+b*(d*.5-1),bottom=ground(U,V)-.33;
+     if(bottom>=top)continue;
+     block(U,(top+bottom)/2,V,1.72,top-bottom,1.72,0x947663,1);
+     if(top-bottom>2)block(U,top-.45,V,2.18,.92,2.18,stone,2);
+   }
+ }
+ function house(u,side,lane){
+   // Recess groups of neighbouring frontages by different amounts.
+   // Pave only the gap from each threshold to its own footway.
+   if(lane||side!==alley){
+     const bay=floor((u+50)/20);
+     const setback=lane?min(2.6,26.4-abs(lane))*(.5+.5*Math.sin(seed+bay*2.4)):
+       (icon?1.6:5.6)*(.5+.5*Math.cos(seed*.7+bay*1.83));
+     if(setback>.12){
+       const v=lane+side*(6.05+setback/2);
+       block(u,-.18,v,9.998,.6,setback,stone,2);
+       reserve(u,v,10,setback);
+       lane+=side*setback;
+     }
+   }
+   const k=plots.length,p=source[k%source.length];
+   plots.push({...p,x:u,s:side,lane,id:(p.id+13*floor(k/source.length))%120});
+ }
+ function court(u,side,lane){
+   const name=names[(seed+squares.length)%names.length];
+   const end=lane+side*37.2;
+   const stairs=ground(u,end)>-6&&ground(u,end)<-.1;
+   square(u,lane,name,side,stairs);
+   reserve(u,lane+side*15,25.6,18);
+   if(stairs)reserve(u,lane+side*30.8,3.6,13.7);
+   squares.push({x:x+u*S,z:z+(lane+side*15)*S,name,side});
+ }
+ // Keep a pedestrian passage through the main terrace to a shorter mews.
+ // The opposite frontage opens into a full square, with a second square
+ // on alternating blocks. Vary both the lane length and its end setbacks.
+ const count=6+seed%4,start=max(-50,min(50-count*10,gap-5-10*floor(count/2)));
+ const lane=wing*(23+seed%3);
+ const westminster=i===4&&s===1,cathedral=i===6&&s===1;
+ const icon=westminster?'westminster':cathedral?'cathedral':null;
+ const alley=icon?1:wing;
+ const sideLane=alley*abs(lane);
+ for(let u=-45;u<50;u+=10){
+   if(u!==gap)house(u,alley,0);
+   if(!icon&&abs(u-plaza)>10)house(u,-alley,0);
+   if(cathedral&&abs(u)>16)house(u,-1,0);
+ }
+
+ if(!icon)court(plaza,-alley,0);
+ else{
+   const dx=westminster?-200:-296;
+   const shift=([u,h,v])=>[u+dx,h,v];
+   monuments({...base.api,local:(u,...args)=>local(u+dx,...args),
+     block:(u,...args)=>block(u+dx,...args),
+     beam:(a,b,...args)=>base.api.beam(shift(a),shift(b),...args)},icon);
+   const r=westminster?42:13;
+   for(let u=-r;u<r;u+=7)support(u+3.5,westminster?-14:-28,7,westminster?16:28,westminster?-3.75:-1.76);
+   reserve(0,-16,2*r,22);
+ }
+ // A market forecourt at the head of the alley uses the same cast-iron
+ // fountain, benches, gates and lamps without cutting through the mews.
+ const second=icon||seed%2===0;
+ if(second){
+   const u=icon?gap:plaza;
+   // Place it on the outer row, substituting three addresses.
+   const center=max(start+15,min(start+count*10-15,u));
+   for(let j=0;j<count;j++){
+     const u=start+5+j*10;
+     if(abs(u-center)>10)house(u,alley,sideLane);
+   }
+   square(center,sideLane,names[(seed+1)%4],alley,false);
+   reserve(center,sideLane+alley*15,26,18);
+   squares.push({x:x+center*S,z:z+(sideLane+alley*15)*S,name:names[(seed+1)%4],side:alley});
+ }
+ if(!second)for(let j=0;j<count;j++)house(start+5+j*10,alley,sideLane);
+ if(i===3&&s===1){
+   const dx=-207;
+   monuments({...base.api,local:(u,...args)=>local(u+dx,...args),
+     block:(u,...args)=>block(u+dx,...args),
+     beam:(a,b,...args)=>base.api.beam([a[0]+dx,a[1],a[2]],[b[0]+dx,b[1],b[2]],...args),
+     ground:(u,v)=>ground(u+dx,v)},'eye');
+   reserve(0,47,114,9);
+   for(const r of [-13,13])reserve(r,63,4,4);
+   t.wheel=true;
+ }
+ for(const p of plots)support(p.x,p.lane+p.s*10.57,10,9.7,-7.98);
+ const avenue=extent/S,roadHalf=3.09;
+ reserve(0,0,2*avenue,12.1);
+ // The junction at the west end belongs to the road graph.
+ block(0,-.24,0,100,.48,roadHalf*2,0x4b5156,4);
+ for(const a of [-1,1])block(a*53,-.24,0,6,.48,7.6/S,0x475460,4);
+ for(const a of [-1,1]){
+   const mid=(roadHalf+6.05)/2;
+   block(0,-.19,a*mid,100,.62,6.05-roadHalf,0xcfc4ae,2);
+   for(let u=-40;u<=40;u+=20){
+     if(abs(u-gap)<5||icon&&a<0)continue;
+     lamp(u,a*3.39);bin(u+1,a*3.43,u===0);
+   }
+   for(let j=-49;j<50;j+=2)block(j,.007,a*(roadHalf-.11),1.99,.01,.06,0xdfb855,0,false);
+ }
+ for(let u=-51;u<52;u+=6)if(abs(u-gap)>3)block(u,.007,0,2,.01,.079,0xf5ebd7,0,false);
+ for(let j=-3;j<=3;j++)block(gap,.015,j*.78,2.77,.012,.34,0xfff8df,0,false);
+ for(let j=-50;j<=50;j+=10)support(j,0,8,3.6,-.44);
+ const len=abs(sideLane)-12.1;
+ block(gap,-.19,sideLane/2,6,.62,len,stone,2);
+ reserve(gap,sideLane/2,6,len);
+ block(start+count*5,-.19,sideLane,count*10,.62,12.1,0xbeb7a6,2);
+ reserve(start+count*5,sideLane,count*10,12.1);
+ for(let j=0;j<count;j++){
+   const u=start+j*10+5;
+   support(u,sideLane,9.9,11.9,-.46);
+   if(j%2===0&&u!==gap)lamp(u,sideLane-alley*3.9);
+ }
+ phone(start+2,sideLane-alley*3.93,alley);
+ bench(start+count*10-3,sideLane-alley*4.08);
+ signal(gap+2.4,alley*3.69);
+ pack(base.batches,network,t);
+ t.lots=plots.map(p=>({...p,x:x+p.x*S,lane:z+p.lane*S}));
+ t.icon=icon;
+ for(const near of [false,true]){
+   const b=builder(0,91*i+s,palette,ground),data=[];
+   buildings({...b.api,lots:plots,distant:!near});
+   pack(b.batches,data,t);
+   layers.push(layer(data,x,extent,{district:t,near}));
+   if(!near)continue;
+   const cut=(u,v,lo,hi,feet)=>cleared(x+u*S,z+v*S,y+lo*S,y+hi*S,y+feet*S);
+   index(x,z,extent+3,t.wheel?138:115,(U,V,h)=>{
+     const args=[(U-x)/S,(V-z)/S,(h-y)/S,.265,cut];
+     const floor=base.sample(...args),room=b.sample(...args);
+     return {height:y+max(floor.height,room.height)*S,ceiling:y+min(floor.ceiling,room.ceiling)*S};
+   });
+ }
+ return 10+floor(count/2);
+}
 export function londonDeck(chart){
  if(cache.has(chart))return cache.get(chart);
  const towns=[],layers=[],network=[],grid=new Map();
@@ -166,64 +388,91 @@ export function londonDeck(chart){
  }
  function cleared(x,z,lo,hi,feet){
    if(!deck.mask?.version)return false;
-   const start=Math.max(lo,feet-.1),end=Math.min(hi,feet+2.35);
+   const start=Math.max(lo,feet-.1),end=Math.min(hi,feet+1.70*S);
    if(hi<start)return deck.mask.missing(x,hi,z);
    for(let y=start;y<end;y+=.25)if(!deck.mask.missing(x,y,z))return false;
    return deck.mask.missing(x,end,z);
  }
+ const palette=typeof document==='undefined'?{tiles:[],sign:()=>10,poster:9,clock:8}:materials();
  let lamps=0;
- for(const t of towns){
-   const {x,y,z,i,s,lo}=t;
-   const lots=t.lots=kit.plan(i,s).lots.filter(a=>a.x>=36&&a.x<=96).map(a=>({...a,x:x+a.x-66,lane:z}));
-   const base=builder(y,i),{block}=base.api;
-   block(x,y-(y-lo+.3)/2-.12,z,88,y-lo+.06,31.8,0x75695e);
-   for(const side of [-1,1])block(x,y-.12,z+side*9.55,88,.24,12.7,0x75695e);
-   block(x,y-.12,z,88,.24,6.4,0x44505a);
-   const {lamp}=furniture(base.api);
-   for(const side of [-1,1]){
-     block(x+1,y+.06,z+side*4.63,78,.12,2.94,stone);
-     for(let j=-30;j<=30;j+=20){lamp(x+j,z+side*3.65,z);lamps++}
+ for(const t of towns)lamps+=district(chart,t,palette,layers,network,index,cleared);
+ const roads=builder(0,1,palette),{block}=roads.api;
+ for(const [j,e] of edges.entries()){
+   const {a,b,len,wet,dx,dz,left,right}=e;
+   const x=(a.x+b.x)/2,z=(a.z+b.z)/2,y=(a.y+b.y)/2,dy=b.y-a.y;
+   const yaw=Math.atan2(dz,dx);
+   // A pair of instanced trapezoids for the running surface. The vertex
+   // shader slides its corners along the local X axis at both miters.
+   const begin=a.junction&&abs(dz)>.99?3.8:0;
+   const end=b.junction&&abs(dz)>.99?len-3.8:len;
+   function span(off,width,bottom,thick,color,from=begin,to=end,mat=0){
+     const center=(from+to-len)/2;
+     network.push(x+dx*center,y+bottom+thick/2,z+dz*center,color,yaw,-1,dy,-1-mat,
+       to-from,thick,width,left,right,off);
    }
-   pack(base.batches,network);base.batches.clear();
-   for(const near of [false,true]){
-     const b=builder(y,91*i+s),data=[];
-     buildings({...b.api,lots,distant:!near});
-     pack(b.batches,data);b.batches.clear();
-     layers.push(layer(data,x,44,{district:t,near}));
-     if(near)index(x,z,45,17,(u,v,feet)=>{
-       const floor=base.sample(u,v,feet,.55,cleared),room=b.sample(u,v,feet,.55,cleared);
-       return {height:max(floor.height,room.height),ceiling:min(floor.ceiling,room.ceiling)};
-     });
-   }
- }
- const roads=builder(0,1),{block}=roads.api;
- for(const [j,{a,b,len,wet}] of edges.entries()){
-   const x=(a.x+b.x)/2,z=(a.z+b.z)/2,y=(a.y+b.y)/2,dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y;
-   const yaw=Math.atan2(dz,dx),pitch=Math.atan2(dy,len),size=hypot(len,dy);
-   const low=chart.sample(a.x,a.z);
-   block(x,y-.21,z,size+.16,.42*Math.cos(pitch),7.6,wet?0x6e655b:0x475460,0,false,yaw,pitch);
+   for(const side of [-1,1])span(side*1.9,3.8,-.46,.46,wet?0xb18969:0x475460,begin,end,wet?3:4);
    for(const side of [-1,1]){
-     const shift=side*3.57/len;
-     block(x-dz*shift,y+.065,z+dx*shift,size+.15,.13,.46,stone,0,false,yaw,pitch);
+     // Open the curb on the adjoining approach at each T junction.
+     const cut=b.junction&&dx>.99&&side===-b.bank?3.8:0;
+     span(side*3.57,.46,0,.13,stone,begin,end-cut);
      if(wet){
-       block(x-dz*shift,y+1,z+dx*shift,size+.12,.13,.13,iron,0,false,yaw,pitch);
-       block(a.x-dz*shift,a.y+.5,a.z+dx*shift,.25,1.1,.25,iron);
+       span(side*3.57,.13,1.41,.15,iron);
+       span(side*3.57,.084,.68,.11,0xb49155);
+       for(let k=0;k<4;k++){
+         const t=k/4,along=len*t+side*3.57*(left*(1-t)+right*t);
+         block(a.x+along*dx-side*3.57*dz,a.y+dy*t+.78,a.z+along*dz+side*3.57*dx,.14,1.32,.14,iron,0,false,yaw);
+       }
      }
    }
+   const low=chart.sample(a.x,a.z);
    const bottom=low.level!==undefined?low.level-2:low.height-.2;
-   if(a.y>bottom+.45&&(!wet||j%3===0)){
-     block(a.x,(a.y+bottom-.34)/2,a.z,1.4,a.y-bottom-.34,5.9,0x75695e,0,true,yaw);
+   if(a.y>bottom+.55&&abs(left)<.05&&Number.isFinite(bottom)&&(!wet||j%3===0)&&!a.junction){
+     block(a.x,(a.y+bottom-.53)/2,a.z,1.4,a.y-bottom-.53,5.9,0x75695e,1,true,yaw);
    }
-   if(j%(wet?3:8)===0){
+   if(j%(wet?3:8)===0&&!a.junction&&!b.junction){
      const side=j%2?3.55:-3.55;
-     furniture({...roads.api,road:()=>y}).lamp(x-dz*side/len,z+dx*side/len);lamps++;
+     const shift=(left+right)*side/2;
+     furniture({...roads.api,road:()=>y}).lamp(x+dx*shift-dz*side,z+dz*shift+dx*side);lamps++;
    }
-   index(x,z,13,13,(u,v,feet)=>{
-     const along=((u-a.x)*dx+(v-a.z)*dz)/len;
-     if(along<-.6||along>len+.6||abs((u-x)*dz-(v-z)*dx)>3.8*len)return;
-     const t=max(0,min(1,along/len)),h=a.y+dy*t;
-     return feet>=h-.65?{height:h,ceiling:Infinity,lateral:hypot(u-a.x-dx*t,v-a.z-dz*t)}:{height:-Infinity,ceiling:h-.42};
+   index(x,z,16,16,(u,v,feet)=>{
+     const lateral=(v-a.z)*dx-(u-a.x)*dz;
+     if(abs(lateral)>3.8)return;
+     const along=(u-a.x)*dx+(v-a.z)*dz;
+     const lo=lateral<0?-3.8:0;
+     const t=spanRatio(along,lateral,begin,end,left,right,lo,lo+3.8);
+     if(t===undefined)return;
+     const h=a.y+dy*t;
+     if(wet&&abs(lateral)>3.39&&feet>=h-.5&&feet<h+1.4&&!cleared(u,v,h,h+1.55,feet))
+       return {height:-Infinity,ceiling:h+.6};
+     return feet>=h-.65?{height:h,ceiling:Infinity,lateral:abs(lateral)}:{height:-Infinity,ceiling:h-.46};
    });
+ }
+ const portals=edges.filter(e=>e.a.portal).map(e=>e.a);
+ for(const at of portals){
+   const model=builder(0,14,palette);
+   civic(model.api).portal(model.api.local(0,0,0),1);
+   for(const side of [-1,1]){
+     const h=(chart.surface(at.x,at.z)-at.y)/S-2;
+     if(h< -12.9)model.api.block(side*5.545,(h-12.9)/2,0,5.2,-12.9-h,5.2,stone,2);
+   }
+   model.api.block(0,-.73,0,14,1,3.46,stone,2);
+   pack(model.batches,network,at);
+   index(at.x,at.z,20,10,(u,v,h)=>{
+     const q=model.sample((u-at.x)/S,(v-at.z)/S,(h-at.y)/S,.265,
+       (U,V,lo,hi)=>cleared(u,v,at.y+lo*S,at.y+hi*S,h));
+     return {height:at.y+q.height*S,ceiling:at.y+q.ceiling*S};
+   });
+ }
+ if(portals.length===2){
+   const [a,b]=portals;
+   for(const side of [-1,1]){
+     const cable=t=>[a.x+side*3.6,a.y+3+20*(2*t-1)**2,a.z+(b.z-a.z)*t];
+     for(let j=0;j<32;j++){
+       roads.api.beam(cable(j/32),cable((j+1)/32),.48,0x2a516b);
+       const v=cable(j/32);
+       roads.api.beam([v[0],a.y+1.5,v[2]],v,.13,iron);
+     }
+   }
  }
  pack(roads.batches,network);
  // Cull small street furniture by station before submitting the draw.
@@ -251,7 +500,7 @@ export function londonDeck(chart){
      if(hit){height=max(height,hit.height);ceiling=min(ceiling,hit.ceiling)}
    }
    if(lane&&(lane.height>=ground.height||ground.skin&&!Number.isFinite(ground.height)))return {height:lane.height,ceiling:Infinity,town:true,terrain:true};
-   if(ceiling<feet+2.35&&ceiling<Infinity)return {...ground,height:Infinity,blocked:true};
+   if(ceiling<feet+1.70*S&&ceiling<Infinity)return {...ground,height:Infinity,blocked:true};
    if(height>=ground.height&&height>-Infinity)return {height,ceiling,town:true,terrain:true};
    return ceiling<Infinity?{...ground,ceiling}:ground;
  }
@@ -274,7 +523,8 @@ export function londonDeck(chart){
      reserve.get(k).push(test);
    }
  }
- for(const {x,z} of towns)mark(x,z,52,24,(u,v,r)=>abs(u-x)<44+r&&abs(v-z)<16+r);
+ for(const t of towns)for(const {x,z,w,d} of t.footprints)mark(x,z,w+8,d+8,(u,v,r)=>abs(u-x)<w+r&&abs(v-z)<d+r);
+ for(const p of portals)mark(p.x,p.z,24,14,(u,v,r)=>abs(u-p.x)<17+r&&abs(v-p.z)<6+r);
  for(const {a,b,len} of edges){
    const dx=b.x-a.x,dz=b.z-a.z;
    mark(a.x,a.z,26,26,(u,v,r)=>{
@@ -286,7 +536,7 @@ export function londonDeck(chart){
    return !!reserve.get(key(x,z))?.some(test=>test(x,z,r));
  }
  const occupied=(x,z,r)=>townEnabled&&reserved(x,z,r);
- const deck={layers,towns,edges,lamps,sample,spawn,nearest,occupied,reserved};
+ const deck={portals,tiles:palette.tiles,layers,towns,edges,lamps,sample,spawn,nearest,occupied,reserved};
  cache.set(chart,deck);
  return deck;
 }

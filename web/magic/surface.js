@@ -38,6 +38,7 @@ export const groundColor=`
       color+=warmth*(.27+.42*color)*(1.-cover);
       if(water>.01){
         float light=max(dot(normal,sunWorld),0.);
+        vec3 eyeDir=normalize(eyeWorld);
         vec3 R=reflect(-eyeDir,normal);
         float sunGlint=pow(max(0.,dot(R,sunWorld)),48.)*light;
         float fresnel=.02+.98*pow(1.-clamp(dot(normal,eyeDir),0.,1.),5.);

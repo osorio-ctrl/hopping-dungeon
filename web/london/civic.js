@@ -27,7 +27,7 @@ export function civic({block:B,local,beam,sign,road,stats,ground}){
    }
    stats.fountains++;
  }
- function square(x,v,name,dir){
+ function square(x,v,name,dir,stairs=true){
    const h=road(x,v)+.12,z=v+dir*15;
    const b=local(x,h,z,dir);
    b(0,-.526,0,25.6,1.05,17.92,0xbeb3a4,2);
@@ -47,6 +47,9 @@ export function civic({block:B,local,beam,sign,road,stats,ground}){
      }
      b(4.4*s,.018,0,.241,.027,17.72,0x897665,0,false);
    }
+   if(!stairs){
+     rail(b,0,8.73,true,5.29);
+   }else{
    // Survey the landing beyond the back gate. Leave the original
    // trees and the ground under the stairs untouched.
    const landing=ground(x,v+dir*37.2);
@@ -61,6 +64,7 @@ export function civic({block:B,local,beam,sign,road,stats,ground}){
    for(const s of [-1,1]){
      const u=x+s*1.65;
      beam([u,h+.931,v+dir*start],[u,landing+.931,v+dir*(start+run)],.087,brass);
+   }
    }
    fountain(b,0,0);
    b(-3.56,1.41,-7.54,.098,2.82,.098,iron);
@@ -102,13 +106,6 @@ export function civic({block:B,local,beam,sign,road,stats,ground}){
    for(const v of half?[south*(half>0?.41:.59)]:[south*.41,south*.547]){
      const b=local(x,height(v),v);
      for(const s of [-1,1]){
-       for(const [y,w,h,c] of [[-6,5.2,13,stone],[6.24,4.56,12.5,cream],[12.71,5.22,.48,brass],[15.24,4.32,4.67,stone],[17.73,4.72,.52,cream]])
-         b(s*5.545,y,0,w,h,w,c,2);
-       for(let j=0;j<13;j++)b(s*5.545,18+j*.393,0,4.74-.35*j,.394,4.74-.35*j,style?blue:green);
-       for(let k=0;k<3;k++)for(const a of [-1,1]){
-         b(s*5.545,2.2+k*3.61,a*2.316,1.32,2.39,.13,ink);
-         b(s*5.545,2.2+k*3.61,a*2.411,.103,2.39,.08,brass);
-       }
        const l=x+s*4.431;
        for(const dir of [-1,1])for(let j=0;j<16;j++){
          const p=k=>[l,height(v)+1+15*(1-k/16)**2,v+dir*k*(dir<0&&v<south/2||dir>0&&v>south/2?(half?2.88:4.74):south*(half?.18:.137)/32)];
@@ -117,10 +114,22 @@ export function civic({block:B,local,beam,sign,road,stats,ground}){
          beam([u,height(z)+1,z],[u,y,z],.087,iron);
        }
      }
-     b(0,12.55,0,7.61,1.97,3.426,stone,2);
-     for(let k=-3;k<=3;k++)for(const s of [-1,1])b(k*.869,12.52,s*1.763,.511,1.14,.14,blue);
+     portal(b,style);
    }
    stats.bridges++;
  }
- return {lamp,rail,square,strip,bridge};
+ function portal(b,style){
+   for(const s of [-1,1]){
+       for(const [y,w,h,c] of [[-6,5.2,13,stone],[6.24,4.56,12.5,cream],[12.71,5.22,.48,brass],[15.24,4.32,4.67,stone],[17.73,4.72,.52,cream]])
+         b(s*5.545,y,0,w,h,w,c,2);
+       for(let j=0;j<13;j++)b(s*5.545,18+j*.393,0,4.74-.35*j,.394,4.74-.35*j,style?blue:green);
+       for(let k=0;k<3;k++)for(const a of [-1,1]){
+         b(s*5.545,2.2+k*3.61,a*2.316,1.32,2.39,.13,ink);
+         b(s*5.545,2.2+k*3.61,a*2.411,.103,2.39,.08,brass);
+       }
+   }
+     b(0,12.55,0,7.61,1.97,3.426,stone,2);
+     for(let k=-3;k<=3;k++)for(const s of [-1,1])b(k*.869,12.52,s*1.763,.511,1.14,.14,blue);
+ }
+ return {lamp,rail,square,strip,bridge,portal};
 }

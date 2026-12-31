@@ -193,9 +193,26 @@ async function start(){
  try{
  const model=build(await loadDorsal());
  terrain=dorsal(model);
- const {x,y,z}=londonDeck(terrain).spawn;
- london.push(x,z,94,.48,-1.39,y+9);
+ const {towns,spawn,portals}=londonDeck(terrain);
+ const {x,y,z}=spawn;
+ london.push(x,z,115,.44,-1.39,y+9);
+ const visit=(label,...coords)=>{
+   const i=landmarks.push([label,...coords])-1;
+   $('place').add(new Option(label,i));
+ };
+ const west=towns.find(t=>t.icon==='westminster');
+ if(west)visit('Westminster · Big Ben',west.x,west.z-15,334,.25,.45,west.y+107);
+ visit('Londres · a pie',x,z,13,.015,-1.51,y+3.05);
+ const plaza=spawn.squares[0];
+ if(plaza)visit('Londres · plaza',plaza.x,plaza.z,36,.19,plaza.side>0?Math.PI:0,y+6);
+ visit('Londres · vista del barrio',x,z,394,1.12,-.2,y+6);
  floor=model.floor;
+ const wheel=towns.find(t=>t.wheel);
+ if(wheel)visit('South Bank · London Eye',wheel.x,wheel.z+96,358,.18,.45,wheel.y+120);
+ if(portals.length===2){
+   const [a]=portals;
+   visit('Tower Bridge',a.x,a.z-22,49,.078,0,a.y+9);
+ }
  const draw=renderer(canvas,model);
  let last=0,active;
  function frame(t){

@@ -1,3 +1,4 @@
+import {scale as townScale} from './londonDeck.js';
 import {reach} from './hills.js';
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
 import {apertureHeader} from '../mage/visibility.js';
@@ -79,12 +80,25 @@ export function landVertex(globe){
    if(kind==34){
      // London kit instance in metres. Pitch the long axis, then turn in XZ.
      p*=carForward;
-     float c=cos(placement.z),s=sin(placement.z);
-     p.xy=mat2(c,s,-s,c)*p.xy;
+     float material=placement.w;
+     if(material<0.){
+       // Offset the shared endpoints of both lanes and the ironwork.
+       p.z+=carUp.z;
+       p.x+=mix(carUp.x,carUp.y,site.x+.5)*p.z;
+       p.y+=site.x*placement.z;
+       material=-material-1.;
+     }else{
+       float c=cos(placement.z),s=sin(placement.z);
+       p.xy=mat2(c,s,-s,c)*p.xy;
+     }
+     vec3 local=site*carForward/${townScale};
+     vec2 faceUV=spray.x==1.?local.xz:vec2(spray.x==2.?local.x:local.z,local.y);
+     vec2 label=vec2(spray.x==2.?site.x*sign(site.z):-site.z*sign(site.x),-site.y)+.5;
+     detail=vec4(material>=8.?label:faceUV,material,7.);
      p.xz=rotation*p.xz;
      p+=base.xyz;
      color=mod(floor(base.w/vec3(65536.,256.,1.)),256.)/255.;
-     detail.w=7.;kind=placement.w>0.?9:8;
+     kind=material==6.?9:8;
    }
    if(kind==33){
      if(spray.z<0.){
@@ -146,7 +160,7 @@ export function landVertex(globe){
 
 export function landFragment(globe){
  return `
- uniform sampler2D leafSheet,waterTile;
+ uniform sampler2D leafSheet,waterTile,townSheet;
  uniform bool localDeckSea;
  uniform vec2 meadowCenter;
  ${globe?'uniform sampler2D riverSlopes;uniform float rippleStrength;':''}
@@ -196,7 +210,21 @@ export function landFragment(globe){
      col*=light*(.68+.47*grain);
      col+=vec3(.04,.065,.091)*(1.-N.y);
      }else{
-       if(kind>=10)col=londonBlocks(chart,N,col,kind,detail,sun,V);
+       if(kind==8&&detail.w==7.){
+         float m=floor(detail.z+.5);
+         if(m==7.)col=londonGlass(vec3(.16,.28,.36),dot(N,V),dot(reflect(-V,N),sun),chart.y*.3).rgb;
+         else if(m>0.){
+           vec2 period=m==1.?vec2(1.84,1.04):m==2.?vec2(2.16):m==3.?vec2(2.6,1.25):m==4.?vec2(3.):vec2(1.8);
+           vec2 uv=m>=8.?detail.xy:detail.xy/period;
+           vec2 cell=vec2(mod(m,16.),floor(m/16.));
+           vec2 st=(cell+(4.+120.*(m>=8.?clamp(uv,0.,1.):fract(uv)))/128.)/16.;
+           float lod=clamp(log2(max(1.,120.*max(length(dFdx(uv)),length(dFdy(uv))))),0.,5.);
+           vec3 dye=textureLod(townSheet,st,lod).rgb;
+           col*=mix(m>=8.?dye:dye*1.11,m>=8.?vec3(.55,.44,.31):vec3(.93),smoothstep(3.,5.,lod));
+         }
+         col*=.69+.43*max(0.,dot(sun,N))+.08*max(0.,N.y);
+       }
+       else if(kind>=10)col=londonBlocks(chart,N,col,kind,detail,sun,V);
        else if(kind==9&&detail.w<0.)col*=.82+.27*N.y+.23*max(0.,dot(sun,N));
        else if(kind==9)col=col*1.35+vec3(.16,.1,.03);
        else col*=.59+.49*max(0.,dot(sun,N))+.08*max(0.,N.y);
