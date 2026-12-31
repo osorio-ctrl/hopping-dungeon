@@ -197,6 +197,11 @@ async function boot(){
     const h=heights.get(work);
     return Number.isFinite(h)?h+field.delta({lon,lat}):h;
   }
+  ground.planted=(lon,lat)=>{
+    work.longitude=lon*rad;work.latitude=lat*rad;
+    const h=heights.planted(work);
+    return Number.isFinite(h)?h+field.delta({lon,lat}):undefined;
+  };
   ground.collision=(q,r)=>{
     work.longitude=q.lon*rad;work.latitude=q.lat*rad;
     const edit=field.delta(q);
@@ -500,11 +505,11 @@ async function boot(){
     $('action').value='';setSpin(false);
     if(zone==='root'||zone==='moth'){
       const field=scene.carrots;
-      let root=[...field.roots.values()].filter(a=>!a.eaten&&!a.out)
+      let root=[...field.roots.values()].filter(a=>!a.eaten&&!a.unsupported&&!a.out)
         .sort((a,b)=>animalDistance(a,state)-animalDistance(b,state))[0];
       if(!root){
         field.survey({lon:6.911,lat:45.926},3);
-        root=[...field.roots.values()].find(a=>!a.eaten&&!a.out);
+        root=[...field.roots.values()].find(a=>!a.eaten&&!a.unsupported&&!a.out);
       }
       if(!root){equipment.pipe.toast('Busca tierra firme para esta prueba');return}
       let q=shift(root,0,-21),angle=0;

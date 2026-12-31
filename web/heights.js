@@ -115,5 +115,13 @@ export function heightSampler(C,globe){
     cache.set(key,top+.06);
     return top+.06;
   }
-  return {get,stats};
+  // Scenery has to sit on the LOD currently drawn by the globe. A finer
+  // cached child (or a temporary fill) can differ from it by many metres.
+  function planted(position){
+    const drawn=globe._surface?._tilesToRender;
+    const tile=drawn?.find(t=>C.Rectangle.contains(t.rectangle,position))??residentTile(C,globe,position);
+    if(!tile||tile.level<12||!tile.data?.mesh||tile.data.mesh!==tile.data.renderedMesh)return;
+    return terraceAt(tile,position);
+  }
+  return {get,planted,stats};
 }

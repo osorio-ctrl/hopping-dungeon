@@ -1,25 +1,55 @@
-import {seed,clamp} from '../world.js';
+import {seed} from '../world.js';
 import {point,offset} from '../magic/coordinates.js';
 import {rootMotion} from './rootMotion.js';
 import {flex,loadLeaf} from './carrotLeaves.js';
 import {basis,render,socket,surface,carve,touch} from './taproot.js';
 export {carrotBlocks} from './taproot.js';
 const {cos,hypot,floor}=Math;
-const gap=122,scale=111195;
+const gap=122,scale=111195,drawRange=260;
+// The static batch moves to a fresh frame after 23 m of player travel.
+const checkRange=drawRange+24;
+const rim=Array.from({length:8},(_,i)=>[3*cos(i*Math.PI/4),3*Math.sin(i*Math.PI/4)]);
 const distance=(a,b)=>hypot(...offset(a,b));
 export function carrots(ground,lake,field,fx,flora){
  const physics=rootMotion(ground,field,fx,flora),paths=[];
  let moving=0,settle=0;
  const roots=new Map(),delivered=new Set();
  let last,timer=0,revision=0;
+ const soil=ground.planted??ground;
+ function dry(p,h){
+   return h>1&&h<3400&&!lake(p.lon,p.lat)&&!field?.caves?.locate(p,h)?.cell?.open;
+ }
+ function supported(p,h){
+   if(!dry(p,h))return false;
+   for(const [x,y] of rim){
+     const q=point(p,x,y),z=soil(q.lon,q.lat);
+     if(!dry(q,z)||Math.abs(z-h)>2.4)return false;
+   }
+   return true;
+ }
  function survey(q,dt){
-   // Reconcile coarse streamed heights once the detailed terrain arrives.
    settle-=dt;
-   if(settle<=0){
-     settle=.32;
-     for(const a of roots.values())if(!a.out&&!a.eaten&&distance(a,q)<150){
-       const z=ground(a.lon,a.lat);
-       if(Number.isFinite(z)&&Math.abs(a.soil-z)>.05){a.soil=z;a.z=z+2.9;revision++}
+   const audit=settle<=0;
+   if(audit)settle=.32;
+   for(const a of roots.values()){
+     if(a.eaten||distance(a,q)>checkRange)continue;
+     if(a.out===1){
+       if(a.sleep&&audit){
+         const c=socket(a,[0,0,-6.4]),h=ground(c.lon,c.lat);
+         if(Number.isFinite(h)&&Math.abs(h-a.restFloor)>.05)a.sleep=false;
+       }
+       continue;
+     }
+     // Partial pulls keep their displacement relative to the original bore.
+     const bore=a.bore??a,z=soil(bore.lon,bore.lat);
+     if(!audit&&(a.unsupported||z===a.soil))continue;
+     const valid=supported(bore,z);
+     if(!valid){
+       if(!a.unsupported){a.unsupported=true;revision++;moving++}
+       continue;
+     }
+     if(a.unsupported||z!==a.soil){
+       a.unsupported=false;a.z+=z-a.soil;a.soil=z;revision++;moving++;
      }
    }
    timer-=dt;
@@ -35,13 +65,9 @@ export function carrots(ground,lake,field,fx,flora){
        if(roots.has(key)||delivered.has(key)||seed(a,b,691)>.27)continue;
        const lon=(a+.2+.6*seed(a,b,881))*360/n-180;
        const v=lat+(seed(a,b,503)-.5)*.68*gap/scale;
-       const h=ground(lon,v);
-       if(!(h>1&&h<3400)||lake(lon,v))continue;
+       const h=soil(lon,v);
+       if(!supported({lon,lat:v},h))continue;
        const root={lon,lat:v,z:h+2.9,out:0,tilt:0,angle:6.28*seed(a,b,80),key,soil:h};
-       if([[3,0],[-3,0],[0,3],[0,-3]].some(([x,y])=>{
-         const p=point(root,x,y),u=ground(p.lon,p.lat);
-         return !Number.isFinite(u)||Math.abs(u-h)>2.4||lake(p.lon,p.lat);
-       }))continue;
        roots.set(key,root);revision++;
      }
    }
@@ -49,7 +75,7 @@ export function carrots(ground,lake,field,fx,flora){
  }
  function contact(q,r=.08){
    for(const a of roots.values()){
-     if(a.eaten||Math.abs(q.z-a.z)>22+r||distance(a,q)>23+r)continue;
+     if(a.eaten||a.unsupported||Math.abs(q.z-a.z)>22+r||distance(a,q)>23+r)continue;
      const hit=touch(a,q,r);
      if(hit)return {a,hit};
    }
@@ -58,7 +84,7 @@ export function carrots(ground,lake,field,fx,flora){
  function anchor(q){
    const item=contact(q);if(!item)return;
    const {a,hit}=item;
-   return {carrot:a,stalk:hit.stalk,b:hit.b,point:()=>!a.eaten&&!a.cuts?.has(hit.id)?socket(a,hit.b,hit.stalk):undefined};
+   return {carrot:a,stalk:hit.stalk,b:hit.b,point:()=>!a.eaten&&!a.unsupported&&!a.cuts?.has(hit.id)?socket(a,hit.b,hit.stalk):undefined};
  }
  function damage(q,r,origin){
    const item=contact(q,Math.min(.24,r));
@@ -71,7 +97,7 @@ export function carrots(ground,lake,field,fx,flora){
  }
  function top(p,base){
    for(const a of roots.values()){
-     if(a.eaten||distance(a,p)>(a.out?21:4))continue;
+     if(a.eaten||a.unsupported||distance(a,p)>(a.out?21:4))continue;
      const z=surface(a,p);if(z>base)base=z;
    }
    return base;
@@ -85,7 +111,7 @@ export function carrots(ground,lake,field,fx,flora){
    paths.length=0;
    if(!Number.isFinite(state.walkZ))return;
    for(const a of roots.values()){
-     if(a.eaten)continue;
+     if(a.eaten||a.unsupported)continue;
      const d=distance(state,a);
      if(d>300)continue;
      const active=d<(a.leaves?76:65)||a.leafLoad;
@@ -112,9 +138,9 @@ export function carrots(ground,lake,field,fx,flora){
  function draw(mesh,q,dynamic){
    const list=[];
    for(const a of roots.values()){
-     if(a.eaten||dynamic&&!a.out&&!a.leaves||!dynamic&&a.out)continue;
+     if(a.eaten||a.unsupported||dynamic&&!a.out&&!a.leaves||!dynamic&&a.out)continue;
      const p=[...offset(q,a),a.z-q.z],d=hypot(...p);
-     if(d<260)list.push({d,p,a});
+     if(d<drawRange)list.push({d,p,a});
    }
    for(const {p,a} of list.sort((a,b)=>a.d-b.d))render(a,p,mesh,a.out||!a.leaves?'all':dynamic?'leaves':'root');
  }

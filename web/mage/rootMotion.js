@@ -108,7 +108,7 @@ export function rootMotion(ground,field,fx,flora){
      }
    }
    if(sweep){a.dust=0;fx.dust([...offset(q,centre),g-q.z+.24])}
-   if(speed<.03&&abs(a.pitchRate)+abs(a.yawRate)+abs(a.vz)<.02&&a.grounded&&s<.04)a.sleep=true;
+   if(speed<.03&&abs(a.pitchRate)+abs(a.yawRate)+abs(a.vz)<.02&&a.grounded&&s<.04){a.sleep=true;a.restFloor=g}
    return true;
  }
  return {pull,integrate};
