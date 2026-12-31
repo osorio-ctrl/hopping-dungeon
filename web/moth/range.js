@@ -212,6 +212,20 @@ function decide(c,a,ctx,s,v){
   if(ctx.player?.supportFrame?.id===a.id){
     a.intent='rest';enter(a,a.rabbit?'idle':a.air>.1?'fly':'walk');return;
   }
+  // A dismissed giant can occupy the entire landing area of the next
+  // companion. Leave it by the normal route solver; never teleport it.
+  if(a.yieldTo&&ctx.player){
+    const incoming=a.clock<a.yieldTo.until&&others.find(b=>b.id===a.yieldTo.id&&b.following&&!b.dead);
+    const room=incoming&&radius(a)+radius(incoming)+110+size(incoming)*(incoming.rabbit?30:24)+25;
+    const d=delta(ctx.player,a);
+    if(!a.following&&incoming&&d.d<room){
+      a.intent='yield';enter(a,walking);
+      plan(a,ctx,v,forward(ctx.player,Math.atan2(d.dx,d.dy),room+120),radius(a));
+      return;
+    }
+    if(a.intent==='yield'&&incoming&&!a.following&&restable){a.intent='rest';enter(a,'sleep')}
+    delete a.yieldTo;
+  }
   if(a.following&&ctx.player){
     const target=ctx.player,d=distance(a,target);
     // Stop before the feet sweep through the player. Hysteresis keeps
@@ -427,13 +441,24 @@ export function step(c,a,ctx,dt){
   a.speed=approach(a.speed,speed*(a.rabbit?1:flying?smooth(a.air):1-smooth(a.air*8)),1.65,dt);
   if(a.rabbit)a.speed=Math.min(58,a.speed);
   const q=forward(a,a.heading,a.speed*dt);
-  const reach=radius(a),test=forward(q,a.heading,cruise*1.8);
+  const calling=flying&&a.intent==='follow'&&a.following&&player&&!target;
+  // Do not turn away from an obstacle beyond the point where we land.
+  const look=calling?clamp(distance(q,player)-k*24-5,0,cruise*1.8):cruise*1.8;
+  const reach=radius(a),test=forward(q,a.heading,look);
   if(!a.rabbit){
     const pad=s.h+13*k;
     let ceiling=Math.max(s.canopy,s.ahead);
     // Keep a flying moth above an animal it overtakes, including when
     // fatigue would otherwise send it down to land on the other animal.
-    for(const b of others)if(b!==a&&a.z>b.z&&distance(a,b)<reach+radius(b)+110){
+    for(const b of others)if(b!==a&&a.z>b.z){
+      const separation=reach+radius(b),d=distance(a,b);
+      // The overlap test includes the wings. Gain altitude before its
+      // brake probe reaches a companion, not after turning away from it.
+      if(calling&&d<separation+look+350&&distance(test,b)<d){
+        ceiling=Math.max(ceiling,bodyBase(b)+size(b)*(b.rabbit?55:50)+reach);
+      }
+      // Once the moth slows to land, only an actual overlap blocks it.
+      if(d>=separation+(a.following&&player&&a.speed<1?0:110))continue;
       const top=bodyBase(b)+size(b)*(b.rabbit?53:48);
       ceiling=Math.max(ceiling,top);
       if(!flying)enter(a,'fly');

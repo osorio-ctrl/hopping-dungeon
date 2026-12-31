@@ -1,5 +1,5 @@
 import {approachEdge,catchEdge,traverse,seekEdge} from './ledge.js';
-import {knockdown,tumble} from './impact.js';
+import {knockdown,tumble,rememberFooting} from './impact.js';
 import {clamp} from '../world.js';
 import {destination} from '../terrain/terrain-stream.js';
 
@@ -34,12 +34,14 @@ export function locomotion(){
 export function advance(body,place,input,dt,sample){
   const gravity=input.gravity??earthGravity;
   const start=sample(place.lon,place.lat);
-  if(!Number.isFinite(start.height))return false;
+  if(!body.ragdoll&&!Number.isFinite(start.height))return false;
   body.reach=null;
   body.releaseTime=Math.max(0,(body.releaseTime||0)-dt);
   body.recoverLock=Math.max(0,(body.recoverLock||0)-dt);
   if(body.ragdoll)return tumble(body,place,dt,sample,start,input);
   if(body.ledge)return traverse(body,place,input,dt,sample,start);
+  if(!body.lift&&!body.vy&&!start.water&&!body.swimming&&!place.deck&&!place.supportFrame)
+    rememberFooting(body,place);
   let floor=start,travelled=0;
   const water=start.water&&body.lift===0;
   const factor=input.mobility??1;

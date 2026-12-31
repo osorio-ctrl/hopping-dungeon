@@ -103,3 +103,52 @@ test('mounted rabbit advances from rest during takeoff and keeps a focus order w
  assert.equal(a.intent,'focus');
  assert.ok(distance(origin,a)>240);
 });
+
+test('flute switches the active follower without losing bonds or keeping a previous route',()=>{
+ const {pets,cell,ctx,add,run}=family(),rabbit=add(true,340),moth=add(false,1700);
+ pets.adopt(rabbit);
+ run(24);
+ assert.equal(rabbit.intent,'follow');
+ const before=distance(moth,origin);
+ const call=species=>pets.request(species,origin,cell.animals,false,a=>ctx.cache.delete(a));
+ assert.equal(call(false),moth);
+ assert.equal(rabbit.following,false);
+ assert.equal(rabbit.bonded,true);
+ assert.ok(!ctx.cache.has(rabbit));
+ run(30*45);
+ assert.ok(moth.air<.05);
+ assert.equal(moth.intent,'rest');
+ assert.ok(distance(moth,origin)<before/3);
+ assert.notEqual(rabbit.intent,'follow');
+ assert.equal(call(true),rabbit);
+ assert.ok(rabbit.following&&moth.bonded&&!moth.following);
+});
+test('a missing moth cannot summon a rabbit or take away its existing order',()=>{
+ const {pets,cell,add}=family(),rabbit=add(true,390);
+ pets.adopt(rabbit);
+ assert.equal(pets.request(false,origin,cell.animals),undefined);
+ assert.ok(rabbit.following);
+ assert.equal(cell.animals.length,1);
+});
+
+test('tapping the moth icon calls the moth, even with a closer bonded rabbit',async t=>{
+ const {whistle}=await import('../web/mage/whistle.js');
+ function element(){
+   return {children:[],style:{},classList:{toggle(){}},append(n){this.children.push(n)},
+     setAttribute(){},addEventListener(){},setPointerCapture(){},closest(){return this},click(){this.onclick()}};
+ }
+ const original=globalThis.document;
+ globalThis.document={body:element(),head:element(),createElement:element};
+ t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document});
+ const {pets,cell,add}=family(),rabbit=add(true,240),moth=add(false,900);
+ pets.adopt(rabbit);
+ let called;
+ const giantPrey={request:(kind,p,free)=>called=pets.request(kind,p,cell.animals,free)};
+ whistle({}, {giantPrey},origin,{id:'flute'},{});
+ const [list]=document.body.children;
+ const target=list.children[0].children.find(el=>el.ariaLabel==='Polilla');
+ const e={pointerId:1,button:0,target,clientX:18,clientY:90,preventDefault(){},stopPropagation(){}};
+ list.onpointerdown(e);list.onpointerup(e);
+ assert.equal(called,moth);
+ assert.ok(moth.following&&!rabbit.following);
+});

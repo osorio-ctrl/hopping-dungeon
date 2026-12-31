@@ -149,8 +149,11 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     contact.update(player,next,dt);
   }
   return {orders,tick,contact,shock,wind,dust,pets,view,
-    request(rabbit,p,free){const a=pets.request(rabbit,p,all,free);
-      for(const b of pets.known.values())if(b.rabbit===rabbit){orders.delete(b.id);cache.delete(b)}
-      return a},
+    request(rabbit,p,free){
+      return pets.request(rabbit,p,all,free,a=>{
+        cache.delete(a);
+        if(a.rabbit===rabbit)orders.delete(a.id);
+      });
+    },
     demo(p,rabbit=true){demoTarget={...p,rabbit,tries:45}},get animals(){return all},get cells(){return cells}};
 }

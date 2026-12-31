@@ -38,13 +38,26 @@ export function companions(storage){
  function adopt(a){
    known.set(a.id,a);a.bonded=true;a.following=true;save();
  }
- function request(rabbit,p,all,free=false){
+ function request(rabbit,p,all,free=false,resetRoute){
+   function release(a){
+     delete a.yieldTo;
+     a.following=false;a.waitNear=a.stroking=0;a.intent='roam';
+     resetRoute?.(a);
+   }
    if(free){
-     for(const a of known.values())if(a.rabbit===rabbit){a.following=false;a.waitNear=a.stroking=0;a.intent='roam'}
+     for(const a of known.values())if(a.rabbit===rabbit)release(a);
      save();return true;
    }
    const a=nearest(rabbit,p,known.values(),true)??(!rabbit&&nearest(false,p,all));
    if(!a)return;
+   // Replace the previous call only after finding the requested species.
+   // Keep its bond, but discard any cached path towards the player.
+   for(const b of known.values())if(b!==a&&b.following){
+     release(b);
+     b.yieldTo={id:a.id,until:b.clock+45};
+   }
+   delete a.yieldTo;
+   resetRoute?.(a);
    a.waitNear=a.stroking=0;adopt(a);return a;
  }
  // Only the explicit developer shortcuts may provision a test animal.

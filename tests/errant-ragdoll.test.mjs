@@ -173,3 +173,51 @@ test('the last physical pose feeds the equipped, moving pose without a knee or w
    assert.equal(b.action,walk?'Walk':'Idle');
  }
 });
+
+test('a fall wedged between a rock and trunk finds nearby standing space and releases controls',()=>{
+ for(const fps of [15,30,60,120]){
+   const p={...origin},b={...locomotion(),lift:13,vy:-5};
+   const sample=scene((x,y)=>({height:y<1.15&&Math.abs(x)>.30?(x<0?2.8:Infinity):0}));
+   for(let i=0;i<fps*2&&!b.ragdoll;i++)advance(b,p,still,1/fps,sample);
+   assert.ok(b.ragdoll);
+   for(let i=0;i<fps*5&&b.ragdoll;i++)advance(b,p,still,1/fps,sample);
+   const [x,y]=offset(origin,p);
+   assert.ok(!b.ragdoll&&b.action==='Idle'&&y>=1.15&&y<4&&Math.abs(x)<.31);
+   advance(b,p,{...still,jump:true},1/fps,sample);
+   assert.ok(b.lift>0);
+ }
+});
+
+test('a blocked root and an unplanted foot both recover, without bypassing a solid wall',()=>{
+ for(const blocked of [true,false]){
+   const p={...origin},b=locomotion();
+   const sample=scene((x,y)=>({height:x<-.65||blocked&&Math.hypot(x,y)<.32?Infinity:0}));
+   knockdown(b,[0,16,0]);
+   for(let i=0;i<300&&b.ragdoll;i++){
+     b.ragdoll.support=0;
+     advance(b,p,still,1/60,sample);
+   }
+   assert.equal(b.action,'Idle');
+   assert.ok(!b.ragdoll&&Number.isFinite(sample(p.lon,p.lat).height));
+   assert.ok(offset(origin,p)[0]>-.65);
+ }
+});
+
+test('no forced recovery during a long fall or in water',()=>{
+ const p={...origin},b={...locomotion(),lift:170};
+ knockdown(b,[0,15,0]);
+ for(let i=0;i<180;i++)advance(b,p,still,1/60,()=>({height:0,water:true}));
+ assert.ok(b.ragdoll&&b.lift>0);
+ for(let i=0;i<240&&b.ragdoll;i++)advance(b,p,still,1/60,()=>({height:0,water:true}));
+ assert.equal(b.action,'Swim');
+});
+
+test('a closed pocket restores only a previously occupied, still clear foothold',()=>{
+ const p={...origin},b=locomotion();
+ const sample=scene((x,y)=>({height:0,ceiling:Math.hypot(x,y)<6?2.2:Infinity}));
+ p.lat=8/111195;advance(b,p,still,1/60,sample);
+ p.lat=0;knockdown(b,[0,0,14]);
+ for(let i=0;i<300&&b.ragdoll;i++)advance(b,p,still,1/60,sample);
+ assert.equal(b.action,'Idle');
+ assert.equal(p.lat,8/111195);
+});

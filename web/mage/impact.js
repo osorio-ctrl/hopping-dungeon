@@ -1,5 +1,5 @@
 import {clamp} from '../world.js';
-import {point} from '../magic/coordinates.js';
+import {point,offset} from '../magic/coordinates.js';
 
 const {sin,cos,hypot,exp,min,max,abs}=Math;
 const standingHip=1.252,headOffset=1.45,skull=.52;
@@ -108,9 +108,76 @@ function seekRoom(r,at,x,y,floor){
   }
 }
 
+// A real foothold is the last resort for a closed pocket. Key it by
+// body and place so a moving deck's per-frame chart cannot reuse it.
+const footholds=new WeakMap();
+export function rememberFooting(b,p){
+  let q=footholds.get(b);
+  if(!q){q={};footholds.set(b,q)}
+  q.place=p;q.lon=p.lon;q.lat=p.lat;
+}
+function standUp(b){
+  b.ragdoll=null;b.recoverLock=.4;b.action='Idle';b.speed=b.vy=b.lift=0;
+}
+
+// A blocked root can prevent the physics step entirely. A trapped limb
+// can also oscillate in place, repeatedly resetting the contact timer.
+// Measure net motion and the best get-up progress, not just velocity.
+const rings=[0,.25,.5,.85,1.2,1.6,2.1,2.7,3.4,4.2];
+function stalled(b,p,r,dt,at,floor,dx,dy){
+  const blocked=!Number.isFinite(floor.height);
+  if(!blocked&&(b.lift>.12||Math.abs(b.vy)>1||floor.water)){
+    r.stall=null;return false;
+  }
+  const w=r.stall??={x:0,y:0,time:0,best:0,ring:0};
+  w.x+=dx;w.y+=dy;w.time+=dt;
+  if(hypot(w.x,w.y)>.45||r.recovery>w.best+.08){
+    w.x=w.y=w.time=w.ring=0;w.best=r.recovery;
+  }
+  if(w.time<(blocked?.4:1.6))return false;
+  // Bound the extra work to one ring per frame, only as a last resort.
+  const d=rings[w.ring++],pose={...r,tucked:true};
+  for(let i=0;i<(d?16:1);i++){
+    const a=r.dir+i*Math.PI/8,u=sin(a),v=cos(a),x=dx+d*u,y=dy+d*v;
+    const q=at(x,y);
+    if(!Number.isFinite(q.height)||q.water||q.ceiling-q.height<standingHeight||
+       clearance(pose,at,x,y,q.height,0,standingHip)<0)continue;
+    // Trace back to the root. Allow leaving an existing overlap, never
+    // entering another obstacle or crossing a cliff to reach a free patch.
+    let prev=floor.height,valid=true;
+    const steps=Math.ceil(d/.07);
+    for(let j=1;j<=steps;j++){
+      const s=at(dx+d*u*j/steps,dy+d*v*j/steps);
+      if(!Number.isFinite(prev)&&!Number.isFinite(s.height))continue;
+      if(!Number.isFinite(s.height)||s.water||s.ceiling-s.height<1.4||
+         Number.isFinite(prev)&&abs(s.height-prev)>.76){valid=false;break}
+      prev=s.height;
+    }
+    if(!valid)continue;
+    Object.assign(p,point(p,x,y));p.travel=r.dir;
+    if(blocked&&b.lift>.12){r.stall=null;return true}
+    standUp(b);return true;
+  }
+  if(w.ring===rings.length){
+    w.ring=0;w.time=0;
+    const last=footholds.get(b);
+    if(last?.place===p){
+      const [x,y]=offset(p,last);
+      if(hypot(x,y)>25)return false;
+      const q=at(x,y);
+      if(Number.isFinite(q.height)&&!q.water&&clearance(pose,at,x,y,q.height,0,standingHip)>=0){
+        p.lon=last.lon;p.lat=last.lat;p.travel=r.dir;
+        standUp(b);return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function tumble(b,p,dt,sample,floor,input={}){
   const r=b.ragdoll,steps=max(1,Math.ceil(dt*max(100,hypot(r.vx,r.vy)/.075))),h=dt/steps;
   const at=environment(sample,p);
+  if(!Number.isFinite(floor.height))return stalled(b,p,r,dt,at,floor,0,0);
   let x=0,y=0;
   function slide(dx,dy){
     const next=at(x+dx,y+dy),base=floor.height+b.lift;
@@ -198,10 +265,11 @@ export function tumble(b,p,dt,sample,floor,input={}){
     }
     r.recovery=min(r.extension,clamp((r.hip-.57)/(standingHip-.57),0,1),1-r.lean/1.51);
     if(clear&&r.recovery>.992){
-      b.ragdoll=null;b.recoverLock=.4;b.action='Idle';b.speed=b.vy=0;
+      standUp(b);
       break;
     }
   }
+  if(b.ragdoll&&stalled(b,p,r,dt,at,floor,x,y))return true;
   Object.assign(p,point(p,x,y));p.travel=r.dir;
   if(b.ragdoll){
     b.speed=hypot(r.vx,r.vy);b.action='Fall';

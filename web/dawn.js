@@ -198,11 +198,12 @@ export function installDawn(env){
  const chart=installChart({...env,markers,expand:()=>open('map'),close:back});
  function display(next){
    stopDrag();
-   route=next;state.portrait=next==='start'||stack.includes('start');
-   if(next==='play'){
-     state.started=true;stack=[];route='';menu.show(false);chart.setOpen(false);return;
-   }
    panel.dataset.page=next;
+   if(next==='play'){
+     state.portrait=false;state.started=true;stack=[];route='';
+     menu.show(false);chart.setOpen(false);return;
+   }
+   route=next;state.portrait=next==='start'||stack.includes('start');
    if(!menu.open)menu.show(true);
    for(const k in pages)$('d-'+k).hidden=k!==next;
    chart.setOpen(next==='map');
