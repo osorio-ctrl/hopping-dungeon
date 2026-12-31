@@ -30,7 +30,7 @@ export function civic({block:B,local,beam,sign,road,stats,ground}){
  function square(x,v,name,dir,stairs=true){
    const h=road(x,v)+.12,z=v+dir*15;
    const b=local(x,h,z,dir);
-   b(0,-.526,0,25.6,1.05,17.92,0xbeb3a4,2);
+   b(0,-.525,0,25.6,1.05,17.90,0xbeb3a4,2);
    for(const s of [-1,1]){
      for(const a of [-1,1]){
        lamp(b,10.8*s,a*6.83);
@@ -53,7 +53,7 @@ export function civic({block:B,local,beam,sign,road,stats,ground}){
    // Survey the landing beyond the back gate. Leave the original
    // trees and the ground under the stairs untouched.
    const landing=ground(x,v+dir*37.2);
-   const start=24.02,run=13.18,n=ceil(run/.295);
+   const start=23.95,run=37.2-start,n=ceil(run/.295);
    for(let i=0;i<n;i++){
      const t=(i+.5)/n,d=start+run*t,top=lerp(h,landing,(i+1)/n);
      const base=min(top-.35,ground(x,v+dir*d)-.24);

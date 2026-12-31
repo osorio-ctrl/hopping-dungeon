@@ -217,7 +217,12 @@ function routes(chart,towns){
 // at the instance and collision boundaries, including furniture and stairs.
 function district(chart,t,palette,layers,network,index,cleared){
  const {x,y,z,i,s}=t;
- const ground=(u,v)=>(chart.sample(x+u*S,z+v*S).height-y)/S;
+ // The smoothed walking surface can be lower than the distant voxel.
+ // Sink the footings through both without changing either surface.
+ function ground(u,v){
+   const a=x+u*S,b=z+v*S;
+   return (min(chart.sample(a,b).height,chart.groundAt(a,b).height)-y)/S;
+ }
  const base=builder(0,i,palette,ground),{block,local}=base.api;
  const {lamp,phone,signal,bin,bench}=furniture(base.api);
  const {square}=civic(base.api);
@@ -251,7 +256,8 @@ function district(chart,t,palette,layers,network,index,cleared){
        (icon?1.6:5.6)*(.5+.5*Math.cos(seed*.7+bay*1.83));
      if(setback>.12){
        const v=lane+side*(6.05+setback/2);
-       block(u,-.18,v,9.998,.6,setback,stone,2);
+       const bottom=min(-.48,ground(u-4,v)-.24,ground(u+4,v)-.24);
+       block(u,(.12+bottom)/2,v,9.998,.12-bottom,setback,stone,2);
        reserve(u,v,10,setback);
        lane+=side*setback;
      }
@@ -287,12 +293,16 @@ function district(chart,t,palette,layers,network,index,cleared){
  else{
    const dx=westminster?-200:-296;
    const shift=([u,h,v])=>[u+dx,h,v];
-   monuments({...base.api,local:(u,...args)=>local(u+dx,...args),
+   monuments({...base.api,ground:(u,v)=>ground(u+dx,v),local:(u,...args)=>local(u+dx,...args),
      block:(u,...args)=>block(u+dx,...args),
      beam:(a,b,...args)=>base.api.beam(shift(a),shift(b),...args)},icon);
-   const r=westminster?42:13;
-   for(let u=-r;u<r;u+=7)support(u+3.5,westminster?-14:-28,7,westminster?16:28,westminster?-3.75:-1.76);
-   reserve(0,-16,2*r,22);
+   if(westminster){
+     support(-35,-12.39,12.16,12.17,-3.85);
+     for(let u=-24.5;u<42;u+=7)support(u,-13.89,7,15.52,-3.85);
+   }else{
+     for(const u of [-9.75,-3.25,3.25,9.75])support(u,-30.4,6.5,28,-1.83);
+     reserve(0,-11.225,9.4,10.35);
+   }
  }
  // A market forecourt at the head of the alley uses the same cast-iron
  // fountain, benches, gates and lamps without cutting through the mews.
@@ -320,7 +330,7 @@ function district(chart,t,palette,layers,network,index,cleared){
    for(const r of [-13,13])reserve(r,63,4,4);
    t.wheel=true;
  }
- for(const p of plots)support(p.x,p.lane+p.s*10.57,10,9.7,-7.98);
+ for(const p of plots)support(p.x,p.lane+p.s*10.57,10,9.7,.125-8.12);
  const avenue=extent/S,roadHalf=3.09;
  reserve(0,0,2*avenue,12.1);
  // The junction at the west end belongs to the road graph.
@@ -337,15 +347,23 @@ function district(chart,t,palette,layers,network,index,cleared){
  }
  for(let u=-51;u<52;u+=6)if(abs(u-gap)>3)block(u,.007,0,2,.01,.079,0xf5ebd7,0,false);
  for(let j=-3;j<=3;j++)block(gap,.015,j*.78,2.77,.012,.34,0xfff8df,0,false);
- for(let j=-50;j<=50;j+=10)support(j,0,8,3.6,-.44);
+ // Transverse beams carry both pavements on the same piers as the road.
+ for(let j=-50;j<=50;j+=10){
+   support(j,0,8,3.6,-.44);
+   for(const a of [-1,1]){
+     const u=j+a*3;
+     if(abs(u)>50)continue;
+     block(u,-.76,0,1.66,.58,11.84,stone,2);
+   }
+ }
  const len=abs(sideLane)-12.1;
  block(gap,-.19,sideLane/2,6,.62,len,stone,2);
- reserve(gap,sideLane/2,6,len);
+ support(gap,sideLane/2,6,len,-.50);
  block(start+count*5,-.19,sideLane,count*10,.62,12.1,0xbeb7a6,2);
  reserve(start+count*5,sideLane,count*10,12.1);
  for(let j=0;j<count;j++){
    const u=start+j*10+5;
-   support(u,sideLane,9.9,11.9,-.46);
+   support(u,sideLane,9.9,11.9,-.50);
    if(j%2===0&&u!==gap)lamp(u,sideLane-alley*3.9);
  }
  phone(start+2,sideLane-alley*3.93,alley);
@@ -425,9 +443,9 @@ export function londonDeck(chart){
      }
    }
    const low=chart.sample(a.x,a.z);
-   const bottom=low.level!==undefined?low.level-2:low.height-.2;
+   const bottom=low.level!==undefined?low.level-2:min(low.height,chart.groundAt(a.x,a.z).height)-.2;
    if(a.y>bottom+.55&&abs(left)<.05&&Number.isFinite(bottom)&&(!wet||j%3===0)&&!a.junction){
-     block(a.x,(a.y+bottom-.53)/2,a.z,1.4,a.y-bottom-.53,5.9,0x75695e,1,true,yaw);
+     block(a.x,(a.y+bottom-.44)/2,a.z,1.4,a.y-bottom-.44,5.9,0x75695e,1,true,yaw);
    }
    if(j%(wet?3:8)===0&&!a.junction&&!b.junction){
      const side=j%2?3.55:-3.55;

@@ -469,6 +469,29 @@ test('the live streets retain the original fittings and avatar clearance in ever
  assert.ok(flats>1000);
 });
 
+test('St Paul’s steps meet the pavement with solid masonry, even without the player radius',()=>{
+ const {x,y,z}=chart.town.towns.find(t=>t.icon==='cathedral');
+ const boxes=[];
+ for(const {district,roots:r} of chart.town.layers){
+   if(district)continue;
+   for(let i=0;i<r.length;i+=14){
+     if(r[i+7]!==2||Math.abs(r[i]-x)>.01||Math.abs(r[i+8]/scale-9.4)>.001)continue;
+     boxes.push({z:r[i+2],d:r[i+10]/2,lo:r[i+1]-r[i+9]/2,hi:r[i+1]+r[i+9]/2});
+   }
+ }
+ for(let i=0;i<=240;i++){
+   const v=z-(6.05+(16.4-6.05)*i/240)*scale;
+   const footing=boxes.find(b=>Math.abs(v-b.z)<=b.d+.001&&b.lo<y&&Math.abs(b.hi-y-.12*scale)<.001);
+   assert.ok(footing&&footing.lo<=chart.groundAt(x,v).height);
+ }
+ const q={x,y:y+.12*scale,z:z-5*scale,travel:0},r=ride(q);
+ for(let i=0;i<480&&q.z>z-17*scale;i++){
+   r.tick({direction:0,strength:1,run:false});
+   assert.ok(q.onTown&&r.body.lift<.01);
+ }
+ assert.ok(q.z<=z-17*scale&&Math.abs(q.y-y-6.17*scale)<.01);
+});
+
 test('mitered road and bridge edges meet above the existing terrain, including tight turns',()=>{
  const incoming=new Map();
  for(const e of chart.town.edges){

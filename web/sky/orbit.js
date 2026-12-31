@@ -62,9 +62,17 @@ vec4 orbitalCloud(vec3 o,vec3 v,float limit,float pixelAngle){
 // SpaceTime scene.frag: phase function and grazing light on the Earth,
 // exponential falloff beyond the limb. Evaluate sunlight at the tangent,
 // independently of the observer's local time or latitude.
-vec3 orbitalAir(vec3 col,vec3 o,vec3 v,float pixelAngle){
+vec3 orbitalAir(vec3 col,vec3 o,vec3 v,float pixelAngle,float limit){
   float along=-dot(o,v);
-  if(along<=0.)return col;
+  // limit is the first opaque hit in scaled kilometres. The full limb
+  // integral belongs to the globe and clear sky, never the near scene.
+  if(along<=0.||limit<=.5)return col;
+  float visibility=smoothstep(0.,.05*length(o),along);
+  if(limit<99999.){
+    float altitude=length(o+v*limit)-radius;
+    visibility*=smoothstep(.5,4.,limit)*(1.-smoothstep(9.,12.,altitude));
+    if(visibility<=0.)return col;
+  }
   vec3 tangent=o+v*along;
   float impact=length(tangent),height=max(0.,impact-radius);
   if(height>650.)return col;
@@ -85,6 +93,6 @@ vec3 orbitalAir(vec3 col,vec3 o,vec3 v,float pixelAngle){
   float twilight=exp(-abs(sun+.01)*16.);
   air=air*phase*(.047+.953*day)+vec3(.64,.23,.088)*twilight*rim*core;
   float extinction=mix(.08+.59*rim,.62,outer)*glow;
-  return col*(1.-extinction)+air;
+  return mix(col,col*(1.-extinction)+air,visibility);
 }
 `;

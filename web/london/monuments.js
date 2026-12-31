@@ -1,9 +1,19 @@
 import {iron,stone,bone,oak,brass,red,ink,moss} from './architecture.js';
-export function monuments({block:B,local,sign,beam,clock,stats,road,ground},part='all'){
+export function monuments({block:B,local,sign,beam,clock,stats,road,ground,live=false},part='all'){
  const {cos,sin,PI,abs,max,ceil}=Math,tau=PI*2;
  const sand=0xcba464,honey=0xdebb79,bronze=0x554532,slate=0x30424b;
  function approach(x,s,y,w,edge=6.14){
-   const rise=y-road(x)-.12,n=ceil(rise/.172),tread=Math.min(.277,(edge-3.1)/n);
+   const pavement=road(x)+.12,rise=y-pavement,n=ceil(rise/.172);
+   const tread=Math.min(.277,(edge-3.1)/n);
+   // Join the actual kerb and the monument footing, including the flat
+   // landing before the first riser. Keep one continuous masonry base.
+   if(live&&edge>6.05){
+     const end=edge-.02,mid=(6.05+end)/2;
+     let bottom=pavement-.6;
+     for(const u of [-.48,0,.48])for(const d of [6.05,mid,end])
+       bottom=Math.min(bottom,ground(x+u*w,s*d)-.24);
+     B(x,(pavement+bottom)/2,s*mid,w,pavement-bottom,end-6.05,stone,2);
+   }
    for(let i=0;i<n;i++){
      const h=(i+1)*rise/n;
      B(x,road(x)+.12+h/2,s*(edge-(n-i)*tread+tread/2),w,h,tread+.001,stone,2);
@@ -14,7 +24,7 @@ export function monuments({block:B,local,sign,beam,clock,stats,road,ground},part
    const X=165,Y=road(165)+2.15,Z=-12.39;
    const t=local(X,Y,Z);
    stats.buildings++;
-   approach(X,-1,Y,4.24);
+   approach(X,-1,Y,4.24,live?6.325:6.14);
    t(0,-3,0,12.16,6,12.17,sand,1);
    function finial(x,y,z,w,h){
      for(let i=0;i<10;i++)t(x,y+(i+.5)*h/10,z,w*(1-i*.097),h*.102,w*(1-i*.097),i<8?slate:brass);

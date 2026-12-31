@@ -138,7 +138,7 @@ ${divePass}
     float visibility=mix(1.-smoothstep(-.16,-.035,sun),1.,space);
     vec3 sky=atmosphere(ray,up,sun);
     float limb=length(cross(o,normalize(ray*scaleEarth)))-radius;
-    float edge=step(dot(up,ray),0.)*exp(-max(0.,limb)/22.);
+    float edge=smoothstep(0.,.05,-dot(up,normalize(ray*scaleEarth)))*exp(-max(0.,limb)/22.);
     col=mix(sky,vec3(.007,.012,.03),space*(1.-edge*(1.-space)));
     col+=visibility*nightSky(ray,px);
     float a=length(ray-solarDisk.xyz);
@@ -226,7 +226,7 @@ ${divePass}
   if(orbit>0.)cloud=mix(cloud,orbitalCloud(o,v,distanceKm*length(ray*scaleEarth),px),orbit);
   float direct;
   col=aerialLight(col,cloud,ray,distanceKm,alt,direct);
-  if(space>0.)col=mix(col,orbitalAir(col,o,v,px),space);
+  if(space>0.)col=mix(col,orbitalAir(col,o,v,px,distanceKm*length(ray*scaleEarth)),space);
   col=shafts(col,ray,distanceKm*1000.,sun,direct*(1.-caveAmbient));
   col*=mix(vec3(1.),vec3(.76,.73,.77),caveAmbient);
   float d=float((int(gl_FragCoord.x)%2)*2+(int(gl_FragCoord.y)%2)-1)*.10;

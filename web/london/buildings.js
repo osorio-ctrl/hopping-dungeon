@@ -22,6 +22,8 @@ export function buildings({local,beam,sign,poster,rnd,stats,addresses,road,live=
    // The 1.38 m gallery at the right links both ends of the stair.
    // Its footprint and the two landings stay clear on every floor.
    const roof=L*H;
+   // Keep the footing when the simplified facade replaces the interior.
+   if(!distant||live)b(0,-4.06,4.5,9.96,8.12,9.05,0x84756a,1);
    // The same address, palette and storey count at skyline distances.
    if(distant){
      b(0,roof/2,4.5,9.96,roof,9.05,clay,1);
@@ -217,8 +219,6 @@ export function buildings({local,beam,sign,poster,rnd,stats,addresses,road,live=
      }
      vase(-4.34,v+.954,4.481,style+2);
    }
-   // Below-street foundations are individually sized for each plot.
-   b(0,-4.06,4.5,9.96,8.12,9.05,0x84756a,1);
    for(let j=0;j<L;j++){
      const v=j*H;
      if(j){
