@@ -8,7 +8,7 @@ const choices=[
  ['rope','Cuerda','#f4d09f','M4 28 26 6m-9 1 10-2-2 10M9 22c-6-5-8 9 5 6s5-16-1-13-4 9 3 8 6-8 0-10']
 ];
 export const arrowColors=Object.fromEntries(choices.map(([id,,color])=>[id,parseInt(color.slice(1),16)]));
-export function quiver(tool,command){
+export function quiver(tool,command,input){
  const box=document.createElement('div'),rail=document.createElement('div'),label=document.createElement('span'),help=document.createElement('div');
  const css=document.createElement('style');
  css.textContent=`
@@ -22,6 +22,7 @@ export function quiver(tool,command){
  `;
  document.head.append(css);
  box.className='hd-quiver hd-icons side';box.role='toolbar';box.ariaLabel='Tipo de flecha';
+ help.oncontextmenu=e=>e.preventDefault();
  help.className='hd-lines';box.hidden=help.hidden=true;
  box.append(rail,label);document.body.append(box,help);
  let index=0,mode;
@@ -52,11 +53,18 @@ export function quiver(tool,command){
    const pose={balance:'Equilibrio',crawl:'A ras de cuerda',hang:'Colgado'}[mode];
    const actions=pose?[['q','Q  ‹'],[null,pose],['e','›  E'],[null,'A/D · Girar'],jump]:
      mode==='taser'?[['pin','Clic · Descarga'],jump]:
-     mode==='reel'?[['reel','Clic derecho · Frenar'],jump]:
-     [['pin','Clic · Anclar'],['reel','Clic derecho · Recoger'],jump];
+     mode==='reel'?[['cancel','Clic derecho · Cancelar'],jump]:
+     [['rope','Clic · Arrastrarte  /  Mantén · Anclar'],['cancel','Clic derecho · Cancelar'],jump];
    for(const [key,text] of actions){
      const b=document.createElement(key?'button':'span');b.textContent=text;
-     if(key)b.onclick=()=>command(key);
+     if(key==='rope'){
+       b.onpointerdown=input.down;b.onpointerup=input.up;b.onpointermove=input.move;
+       b.onlostpointercapture=b.onpointercancel=input.lost;
+       b.onclick=e=>{if(!e.detail&&next==='held')command('reel')};
+     }else if(key){
+       b.onclick=()=>command(key);
+       if(key==='cancel')b.onpointerdown=e=>{if(e.button===2)input.down(e)};
+     }
      help.append(b);
    }
  }

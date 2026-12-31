@@ -55,7 +55,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
  const fx=arrowFX(C,scene),roots=scene.carrots=carrots(ground,lakeAt,field,fx,flora);
  const line=tether(C,scene,state,boss,ground,roots,fx,fauna);
- const selector=quiver(tool,line.command),garden=weaponRenderer(C,scene,420000,300,true,true);
+ const selector=quiver(tool,line.command,line.input),garden=weaponRenderer(C,scene,420000,300,true,true);
  const cargo=weaponRenderer(C,scene,160000,300,true,true);
  const context={state,field,fauna,boss,scene,ground,lakeAt,flora,scree,fx};
  const assist=weaponAssist(C,scene,state,tool);
@@ -112,9 +112,19 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    nextDepth=now+83;
    tool.cursorDepth=cursorDepth(C,scene,cursorPixel(canvas,tool.cursor));
  });
+ canvas.addEventListener('pointercancel',line.input.lost);
+ canvas.addEventListener('lostpointercapture',line.input.lost);
  function down(e){
-   if(active&&e.button===2&&line.command('reel')){e.preventDefault();return true}
-   if(active&&e.button===0&&line.held){e.preventDefault();return line.command('pin')}
+   if(active&&line.held&&line.mode!=='taser'&&line.input.down(e))return true;
+   if(active&&e.button===2){
+     const shot=arrows.findIndex(a=>a.type==='rope'&&!a.stuck);
+     if(shot>=0||tool.fire?.type==='rope'){
+       if(shot>=0)arrows.splice(shot,1);
+       if(tool.fire?.type==='rope')tool.fire=null;
+       e.preventDefault();return true;
+     }
+   }
+   if(active&&e.button===0&&line.mode==='taser'){e.preventDefault();return line.command('pin')}
    if(line.crossing&&e.button===0)return true;
    if(active&&(tool.id==='bow'||tool.tracking)&&tool.down&&e.pointerType==='touch'&&e.pointerId!==tool.pointer){
      panTouch={id:e.pointerId,x:e.clientX,y:e.clientY};
@@ -140,6 +150,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    belt.point(e,canvas.getBoundingClientRect());e.preventDefault();return true;
  }
  function move(e){
+   if(line.input.move(e))return true;
    if(panTouch&&e.pointerId===panTouch.id){
      assist.manual();
      rotate(e.clientX-panTouch.x,e.clientY-panTouch.y);tool.cursorDepth=undefined;
@@ -162,6 +173,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    return true;
  }
  function release(e){
+   if(line.input.up(e))return true;
    if(panTouch&&e.pointerId===panTouch.id){panTouch=null;return true}
    if(e.button===2)tool.orbiting=false;
    if(belt.unguard(e))return true;
@@ -179,7 +191,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    panTouch=null;tool.down=false;tool.held=0;tool.pointer=null;
    return true;
  }
- function cancel(){panTouch=null;assist.reset();tool.orbiting=false;draw=0;belt.cancel();blade=prior=null}
+ function cancel(){line.input.clear();panTouch=null;assist.reset();tool.orbiting=false;draw=0;belt.cancel();blade=prior=null}
  function begin(dt,playing){
    pipe.tick(dt);
    active=!!playing&&!state.dead&&!state.body.ragdoll&&!state.body.ledge&&state.body.action!=='Sit';

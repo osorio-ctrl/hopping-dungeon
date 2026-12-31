@@ -17,14 +17,57 @@ export function stun(actor,seconds=4){
  actor.stiffUntil=performance.now()+1000*seconds;
  return true;
 }
+// Both the canvas and the touch hint use the same press. A late timer
+// must never act on a second arrow or turn a completed hold into a tap.
+export const anchorDelay=400;
+export function ropeInput(command){
+ let press;
+ function clear(){
+   if(!press)return;
+   clearTimeout(press.timer);
+   press=null;
+ }
+ function down(e){
+   if(e.button===2){
+     clear();command('cancel');
+   }else if(e.button===0){
+     if(!press){
+       e.currentTarget.setPointerCapture(e.pointerId);
+       const p=press={id:e.pointerId,start:e.timeStamp};
+       p.timer=setTimeout(()=>{
+         if(press!==p)return;
+         clear();command('pin');
+       },anchorDelay);
+     }
+   }else return false;
+   e.preventDefault();return true;
+ }
+ function up(e){
+   if(!press||press.id!==e.pointerId)return false;
+   const elapsed=e.timeStamp-press.start;
+   clear();
+   if(e.button===0)command(elapsed>=anchorDelay?'pin':'reel');
+   return true;
+ }
+ function move(e){
+   if(!press||press.id!==e.pointerId)return false;
+   // Pressing the second mouse button emits pointermove, not pointerdown.
+   if(e.buttons&2){clear();command('cancel')}
+   else if(e.button===0&&!(e.buttons&1))up(e);
+   return true;
+ }
+ function lost(e){if(press?.id===e.pointerId)clear()}
+ return {down,move,up,lost,clear};
+}
 export function tether(C,scene,state,boss,ground,carrots,fx,fauna){
- const contacts=crossings();
+ const contacts=crossings(),input=ropeInput(command);
  const view=weaponRenderer(C,scene,24000,900,false);
  let link,mode,time=0,charge,bridge,jumpQueued=false,motion,climb=0;
  const feet=()=>state.deck?{x:state.deck.x,y:-state.deck.z,z:state.deck.y+state.body.lift}:
    {lon:state.lon,lat:state.lat,z:state.walkZ+state.body.lift};
  const floorAt=p=>p.x==null?ground(p.lon,p.lat):boss.streets?.chart?.groundAt(p.x,-p.y)?.height;
  function detach(drop=true){
+   input.clear();
    const b=state.body;
    for(const a of [link?.target.actor,bridge?.target.actor])if(a)delete a.towed;
    if(b.cableZ!=null){
@@ -54,6 +97,7 @@ export function tether(C,scene,state,boss,ground,carrots,fx,fauna){
    mode=type==='taser'?'taser':'held';
  }
  function command(k){
+   if(k==='cancel'&&link?.type==='rope'){detach();return true}
    if(k==='jump'&&(link||motion)){jumpQueued=true;return true}
    if(k==='pin'&&link){
      if(link.type==='taser'){
@@ -75,10 +119,7 @@ export function tether(C,scene,state,boss,ground,carrots,fx,fauna){
      return true;
    }
    if(k==='reel'&&link&&link.type==='rope'){
-     link.reel=!link.reel;mode=link.reel?'reel':'held';
-     if(!link.reel&&state.body.cableZ!=null&&!link.target.whale){
-       const keep=link;detach();link=keep;mode='held';
-     }
+     link.reel=true;mode='reel';
      return true;
    }
    if(motion&&(k==='q'||k==='e')){
@@ -286,5 +327,5 @@ export function tether(C,scene,state,boss,ground,carrots,fx,fauna){
      if(Math.floor(time*12)!==charge.frame){charge.frame=Math.floor(time*12);fx.zap(p)}
    }
  }
- return {command,reset,attach,move,draw,get mode(){return mode},get held(){return !!link},get crossing(){return !!motion},get posture(){return motion?.pose},get bridge(){return bridge}};
+ return {input,command,reset,attach,move,draw,get mode(){return mode},get held(){return !!link},get crossing(){return !!motion},get posture(){return motion?.pose},get bridge(){return bridge}};
 }
