@@ -75,7 +75,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
  // The inspection shader maps local X to screen right. In the globe,
  // glTF Y-up + Z-forward becomes (z,x,y) before geographic rotation.
  const lateral=actor?-1:1;
- const swim=swimming();
+ let swim=swimming();
  function leg(i,target,pole){
    const hip=pos(world(i)),knee=pos(world(i+1)),ankle=pos(world(i+2));
    const [k,f]=solveKnee(hip,hip,target,pole,hypot(...sub(knee,hip)),hypot(...sub(ankle,knee)));
@@ -113,7 +113,10 @@ export function pose(C,actor,rig,hair=hairDynamics()){
        m[i].set(rig.data.nodes[joints[i]].translation,12);
      }
      m[1][13]=restHip;
-     if(water){swim(m,world,twist,body,dt,phase);return}
+     if(water){
+       if(prior!=='Swim')swim=swimming();
+       swim(m,world,twist,body,dt,phase);return;
+     }
      if(body?.ledge||body?.ragdoll)return;
    }
    if(gait){m[6][5]=1;m[6][13]=.15;}

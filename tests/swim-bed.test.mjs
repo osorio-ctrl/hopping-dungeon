@@ -57,3 +57,29 @@ test('A swimmer cannot plant feet in open water, on the ceiling or in a cramped 
  assert.equal(plantFeet(b,9,-7,1,.01),false);
  assert.equal(plantFeet(b,9,Infinity,-1,.01),false);
 });
+
+test('steering changes both limb chains in local space, including wrists, knees and ankles',()=>{
+ const mesh=errantGlb(readFileSync('web/mage/maga.glb'));
+ const ids=[1,3,4,7,8,9,11,12,13,19,20,21,23,24,25];
+ function sample(fps,course,depth){
+   const rig=decode(mesh),step=pose(null,null,rig);
+   const body={action:'Swim',swimming:true,speed:3.6,depth,sink:depth?1.4:0};
+   const focus={lon:0,lat:0,range:8};
+   let bearing=0;
+   for(let i=0;i<fps*1.4;i++){
+     bearing=swimBearing(bearing,i<fps?0:course,body,1/fps);
+     // Hold the root rotation fixed to measure articulation alone.
+     step('Swim',0,1/fps,focus,0,0,()=>0,{u:0,v:0},null,body);
+   }
+   return ids.map(id=>Array.from(rig.bones[id].local.slice(0,12)));
+ }
+ const delta=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+ for(const depth of [0,6]){
+   const left=sample(60,-Math.PI/2,depth),right=sample(60,Math.PI/2,depth);
+   for(const [i,id] of ids.entries())assert.ok(delta(left[i],right[i])>.025,'symmetric joint '+id);
+   for(const fps of [30,120]){
+     const again=sample(fps,Math.PI/2,depth);
+     for(const [i,id] of ids.entries())assert.ok(delta(again[i],right[i])<.25,'unstable joint '+id);
+   }
+ }
+});

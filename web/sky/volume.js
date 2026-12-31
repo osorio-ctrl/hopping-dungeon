@@ -24,6 +24,16 @@ vec3 viewingRay(){
   vec4 q=czm_inverseProjection*vec4(v_textureCoordinates*2.-1.,0.,1.);
   return normalize(czm_inverseViewRotation*q.xyz);
 }
+// Equal-area sky disk for the water pass. Refraction can point outside
+// the camera frustum, so a screen-space cloud buffer cannot cover it.
+mat3 seaSkyFrame(vec3 up){
+  vec3 east=normalize(cross(abs(up.z)<.9999?vec3(0.,0.,1.):vec3(1.,0.,0.),up));
+  return mat3(east,cross(up,east),up);
+}
+vec2 seaSkyUV(vec3 ray,vec3 up){
+  vec3 p=ray*seaSkyFrame(up);
+  return .5+.49*p.xy*inversesqrt(1.+max(0.,p.z));
+}
 float pathLimit(){
   float z=texture(depthTexture,v_textureCoordinates).r;
   if(z>=.9999999||z<=0.)return 1.e6;
@@ -160,10 +170,22 @@ vec2 hits(float height,float proj,float eye2){
 void main(){
   out_FragColor=vec4(0.);
   if(weather.x<=0.)return;
-  vec3 rd=viewingRay(),v=normalize(rd*scaleEarth),o=skyEye*scaleEarth;
-  // Only the upper hemisphere can be sampled by outsideSea.
-  if(immersionDepth>0.&&dot(o,v)<=0.)return;
-  float limit=pathLimit()*length(rd*scaleEarth);
+  vec3 rd=viewingRay(),o=skyEye*scaleEarth;
+  float limit;
+  if(immersionDepth>.001){
+    vec2 p=(v_textureCoordinates-.5)/.49;
+    float r2=dot(p,p);
+    if(r2>1.025||immersionDepth>=165.)return;
+    vec3 up=normalize(o);
+    rd=seaSkyFrame(up)*vec3(p*sqrt(2.-r2),1.-r2);
+    // Discard directions that cannot refract into the viewport. Allow
+    // extra angular room for the moving surface normal and filtering.
+    vec3 view=czm_viewRotation*refract(rd,-up,.75);
+    if(view.z>.25||any(greaterThan(abs(view.xy),-view.z/vec2(czm_projection[0][0],czm_projection[1][1])+.35)))return;
+    // Solid occlusion belongs to the *incident* ray in the composite.
+    limit=1.e6;
+  }else limit=pathLimit()*length(rd*scaleEarth);
+  vec3 v=normalize(rd*scaleEarth);
   float proj=dot(o,v),eye2=dot(o,o),alt=length(o)-radius;
   if(limit<.04||alt+limit<band.x)return;
   vec3 layerBounds=cloudBand(alt);
@@ -182,7 +204,7 @@ void main(){
   float count=floor(mix(detail,8.,farView)+.5);
   float stepKm=(end-start)/count;
   float adapt=(1.-farView)*smoothstep(.22,1.9,stepKm)*.81;
-  float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float jitter=immersionDepth>.001?.5:fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   float T=1.;
   vec3 light=vec3(0.);
   float mu=max(dot(rd,beam.xyz),0.);

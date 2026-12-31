@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MIN,MAX,cameraPitch,zoomBlend,zoomStep,orbitSubject,wrap,distanceAt,zoomAt} from '../web/world.js';
 
-test('zoom from the player to Earth and back respects the log speed cap',()=>{
+test('free orbit from close range to Earth and back respects the log speed cap',()=>{
   for(const dt of [1/144,1/60,1/24,.08]){
     let x=Math.log(11);
     for(const end of [MAX,MIN,11]){
@@ -47,4 +47,14 @@ test('whale tracking stays near the target across the date line',()=>{
   const high=orbitSubject({...eye},focus,8);
   assert.ok(Math.abs(wrap(high.lon-focus.lon))<1e-8);
   assert.equal(high.altitude,MAX);
+});
+
+test('follow zoom is independent from the free camera orbital ceiling',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const app=readFileSync('web/app.js','utf8');
+  assert.match(app,/const followLimit=20;/);
+  assert.match(app,/range:number\('range',11,MIN,followLimit\)/);
+  assert.match(app,/goal=clamp\(log,Math.log\(MIN\),Math.log\(followLimit\)\)/);
+  assert.match(app,/bossZoomLimit=Math.log\(MAX\/18000\)/);
+  assert.ok(MAX>1e7);
 });

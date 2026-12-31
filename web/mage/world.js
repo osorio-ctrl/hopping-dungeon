@@ -116,7 +116,11 @@ export function mage(C,scene,query,widget,inLake){
     if(!actor||failed)return false;
     const water=!!state.body.swimming;
     const swimmingNow=water&&!state.body.ledge&&!state.body.ragdoll&&!free;
-    const body=swimmingNow||range<=playRange&&!free&&!menu.value?state.body:null;
+    // A detached camera must not switch a stationary swimmer to the
+    // inspector's clip clock, or feed flight velocity into the stroke.
+    const detached=water&&state.free&&!menu.value;
+    const body=detached?{...state.body,speed:0,sink:0,turnRate:0,turnIntent:0}:
+      swimmingNow||range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
     const action=swimmingNow?'Swim':menu.value||motion;
     const base=surface+(body?.lift??0);
@@ -157,7 +161,8 @@ export function mage(C,scene,query,widget,inLake){
     const tool=state.tool;
     const target=tool?.focused?tool.aimBearing:state.steering??travel??bearing;
     const aim=Number.isFinite(target)?target:heading;
-    if(body&&water)bearing=swimBearing(bearing,aim,body,dt);
+    if(detached)bearing??=aim;
+    else if(body&&water)bearing=swimBearing(bearing,aim,body,dt);
     else{
       if(body)body.turnRate=0;
       bearing=body?.ledge?.dir??body?.ragdoll?.dir??swivel(bearing,aim,dt,11);

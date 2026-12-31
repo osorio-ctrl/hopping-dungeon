@@ -16,11 +16,13 @@ vec3 outsideSea(vec3 rd,vec3 up,float sun,float phase){
     sky+=vec3(.36,.58,1.)*night*phase*.55*exp(-dm*19.);
     sky=mix(sky,body(sky,rd,lunarDisk,moonAxis,solarDisk.xyz,9,px),.42+.58*night);
   }
-  vec4 projected=czm_projection*vec4(czm_viewRotation*rd,0.);
-  vec2 uv=.5+.5*projected.xy/max(.0001,projected.w);
-  vec2 edge=min(uv,1.-uv);
-  float valid=step(.001,projected.w)*smoothstep(0.,.055,min(edge.x,edge.y));
-  vec4 cloud=textureLod(vapor,clamp(uv,.001,.999),0.)*valid;
+  vec2 uv=seaSkyUV(rd,up);
+  // The reduced stage may have a nearest sampler. Interpolate explicitly.
+  vec2 pxCloud=uv*vec2(textureSize(vapor,0))-.5;
+  ivec2 base=ivec2(floor(pxCloud));
+  vec2 f=fract(pxCloud);
+  vec4 cloud=mix(mix(texelFetch(vapor,base,0),texelFetch(vapor,base+ivec2(1,0),0),f.x),
+                 mix(texelFetch(vapor,base+ivec2(0,1),0),texelFetch(vapor,base+ivec2(1),0),f.x),f.y);
   return sky*(1.-cloud.a)+cloud.rgb;
 }
 // Incoming sunlight and moonlight bend toward the surface normal. Sample
@@ -78,7 +80,7 @@ export const divePass=`  if(diveDepth>.001){
     float reach=min(metres,diveDepth/max(.001,incidence));
     if(incidence>.36&&diveDepth<incidence*distanceEye+.025&&diveDepth<165.){
       float path=diveDepth/incidence;
-      vec3 east=normalize(vec3(-up.y,up.x,0.)),north=cross(up,east);
+      vec3 east=seaSkyFrame(up)[0],north=cross(up,east);
       vec2 st=vec2(dot(ray,east),dot(ray,north))*path;
       vec2 ripple=vec2(sin(dot(st,vec2(5.,8.))+1.7*t),cos(dot(st,vec2(9.,-5.))-2.3*t));
       vec2 slope=.016*ripple+.42*clamp(waterSlope,vec2(-.4),vec2(.4))*exp(-path*.1);

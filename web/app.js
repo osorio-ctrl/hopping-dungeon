@@ -58,8 +58,9 @@ import {prepareLocal} from './terrain/local.js';
 import {gameMenu} from './menu.js';
 import {actors} from './field.js';
 import {appearance} from './render.js';
-import {clamp,wrap,MIN,MAX as followLimit,cameraPitch,zoomBlend,zoomStep,orbitSubject} from './world.js';
+import {clamp,wrap,MIN,MAX,cameraPitch,zoomBlend,zoomStep,orbitSubject} from './world.js';
 
+const followLimit=20;
 const $=id=>document.getElementById(id),C=window.Cesium,rad=Math.PI/180;
 const query=new URLSearchParams(location.search);
 const places=[
@@ -370,7 +371,7 @@ async function boot(){
     stopControls();diveStart=false;state.body=locomotion();state.travel=0;state.walkZ=undefined;rig={};followRig={};
     delete state.map;state.lon=wrap(lon);state.lat=clamp(lat,-89.99999,89.99999);walking=null;lastPlan=-Infinity;
   }
-  const bossZoomLimit=Math.log(followLimit/18000);
+  const bossZoomLimit=Math.log(MAX/18000);
   function bossZoom(delta){
     if(!watching?.boss||boss.pass)return false;
     watching.goal=clamp((watching.goal||0)+delta,0,bossZoomLimit);

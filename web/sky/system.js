@@ -138,7 +138,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     D.fromElements(t*.001,astro.spin,astro.theta,lens,light.clockInfo);
     // The refracted sky uses a lower sampling rate. Deep dives never
     // sample the sky or its cloud shadow, but the weather keeps moving.
-    cloud.immersionDepth=scene.diveDepth||0;
+    cloud.immersionDepth=scene.waterEffects?.immersion===false?0:scene.diveDepth||0;
     const reduced=scene.seaDetailReduction||0;
     cloud.detail=Math.min(p.detail,cloud.immersionDepth?(mobile||reduced?5:8):reduced===2?11:reduced?16:p.detail);
     D.fromElements(flow.bottom,flow.thickness,band.cover,band.kind,cloud.band);
