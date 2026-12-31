@@ -325,7 +325,7 @@ export function scoutWater(scene,lakeAt,lon,lat,h){
 
 export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
  const water=(lon,lat,h)=>scoutWater(scene,lakeAt,lon,lat,h);
- const render=weaponRenderer(C,scene,15000),mesh=render.mesh;
+ const render=weaponRenderer(C,scene,15000,420,true,true),mesh=render.mesh;
  const V=C.Cartesian3,M=C.Matrix4,cam=scene.camera;
  const world=(m,p)=>M.multiplyByPoint(m,new V(...p),new V());
  const project=p=>C.SceneTransforms.worldToWindowCoordinates(scene,p);

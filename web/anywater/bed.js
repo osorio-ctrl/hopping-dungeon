@@ -1,4 +1,5 @@
-import {portalMap,portalHeader} from '../caves/portal.js';
+import {apertureMap,apertureHeader} from '../mage/visibility.js';
+import {portalHeader} from '../caves/portal.js';
 import {shadeMap,shadeSource,shadeHeader} from '../mage/shadows.js';
 import {bedUniforms,bedCut,bedCuts} from '../fauna/den-view.js';
 import {sandBed,stoneReef} from './reef.js';
@@ -55,7 +56,7 @@ void main(){
   bedFromEye=mat3(czm_model)*(p-czm_inverseModelView[3].xyz);
   gl_Position=czm_modelViewProjection*vec4(p,1.);
 }`;
-const fs=`
+const fs=apertureHeader+`
 ${portalHeader}
 ${shadeHeader}
 ${shadeSource}
@@ -75,6 +76,7 @@ void main(){
   float ripple=sin(p.x*4.+p.y*2.+drift*2.)*(1.-smoothstep(.18,.78,footprint));
   vec3 n=normalize(cross(dFdx(local),dFdy(local)));
   float slope=1.-abs(n.z);
+  if((leaf.y!=0.||slope>.45)&&hdForeground(mageWindow))discard;
   vec3 sand=vec3(.91,.84,.65)*(.91+.12*grit+.065*ripple);
   vec3 col=mix(sand,vec3(.62,.61,.64),smoothstep(.18,.83,slope));
   if(leaf.y==0.)col*=1.-leaf.z;
@@ -153,7 +155,7 @@ export function seabed(C,scene,data,mobile,shore){
     cmd=new C.DrawCommand({vertexArray,modelMatrix:frame,shaderProgram:shader,pass:C.Pass.OPAQUE,cull:false,
       boundingVolume:C.BoundingSphere.transform(bounds,frame),
       renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}}),
-      uniformMap:{...portalMap(scene.globe.material.uniforms),...shadeMap(scene.globe.material.uniforms),...bedCuts(C,scene,frame),seconds:()=>clock,bedOffset:()=>offset}});
+      uniformMap:{...apertureMap(scene),...shadeMap(scene.globe.material.uniforms),...bedCuts(C,scene,frame),seconds:()=>clock,bedOffset:()=>offset}});
     coastFrame=shore.coastFrame;
   }
   scene.primitives.add({update(f){if(active&&cmd&&f.passes.render)f.commandList.push(cmd);},

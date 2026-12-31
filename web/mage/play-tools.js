@@ -53,8 +53,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  const belt=toolbelt(),{tool}=belt,arrows=[],canvas=scene.canvas;
  const fx=arrowFX(C,scene),roots=scene.carrots=carrots(ground,lakeAt,field,fx,flora);
  const line=tether(C,scene,state,boss,ground,roots,fx,fauna);
- const selector=quiver(tool,line.command),garden=weaponRenderer(C,scene,420000,300);
- const cargo=weaponRenderer(C,scene,160000,300);
+ const selector=quiver(tool,line.command),garden=weaponRenderer(C,scene,420000,300,true,true);
+ const cargo=weaponRenderer(C,scene,160000,300,true,true);
  const context={state,field,fauna,boss,scene,ground,lakeAt,flora,scree,fx};
  const assist=weaponAssist(C,scene,state,tool);
  const pet=giyerno(C,scene,state,tool,ground,airObstacles(flora,scree,boss,fauna),lakeAt);
@@ -91,6 +91,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  function track(e){
    tool.orbiting=!!(e.buttons&2)&&!(tool.id==='bow'&&tool.down);
+   tool.panTime=.09;
    tool.cursor={x:e.clientX,y:e.clientY};tool.touchCursor=e.pointerType==='touch';
    if(!sight.hidden){
      const pixel=cursorPixel(canvas,tool.cursor);
@@ -112,11 +113,11 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(active&&e.button===2&&line.command('reel')){e.preventDefault();return true}
    if(active&&e.button===0&&line.held){e.preventDefault();return line.command('pin')}
    if(line.crossing&&e.button===0)return true;
-   if(active&&tool.id==='bow'&&tool.down&&e.pointerType==='touch'&&e.pointerId!==tool.pointer){
+   if(active&&(tool.id==='bow'||tool.tracking)&&tool.down&&e.pointerType==='touch'&&e.pointerId!==tool.pointer){
      panTouch={id:e.pointerId,x:e.clientX,y:e.clientY};
      canvas.setPointerCapture(e.pointerId);e.preventDefault();return true;
    }
-   if(e.button===2){tool.orbiting=true;assist.manual()}
+   if(e.button===2){tool.orbiting=true;assist.manual();if(tool.focused)return false}
    if(active&&pipe.clicked(e))return true;
    if(pet.clicked(e))return true;
    if(state.scout)return false;
@@ -192,7 +193,9 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      tool.flip=.23;
    }
    tool.flip=max(0,(tool.flip||0)-dt);
-   const pan=edgePan(canvas,tool,dt);
+   // A stationary pointer at the edge must not keep spinning the view.
+   const pan=tool.panTime>0&&edgePan(canvas,tool,dt);
+   tool.panTime=Math.max(0,(tool.panTime||0)-dt);
    if(pan)rotate(...pan);
    belt.tick(dt);delay=max(0,delay-dt);
    const stage=drawStage(tool);

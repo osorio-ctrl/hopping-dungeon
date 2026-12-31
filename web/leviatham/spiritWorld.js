@@ -1,3 +1,4 @@
+import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {collideHull} from './collision.js';
 import {offset,point} from '../magic/coordinates.js';
 import {ghostMeshes,spiritDepth} from './ghostMesh.js';
@@ -24,7 +25,7 @@ export function spiritWorld(C,scene,field){
  const hud=document.getElementById('guardLife');
  const place=new V(),local=new V(),frame=new M(),inverse=new M();
  const sphere=new C.BoundingSphere(new V(),1);
- const light={ghostPhase:()=>Math.sin(realm.clock*1.7),ghostDive:()=>scene.diveDepth>0?1:0};
+ const light={...apertureMap(scene),ghostPhase:()=>Math.sin(realm.clock*1.7),ghostDive:()=>scene.diveDepth>0?1:0};
  const gpu=ghostMeshes(C,context,frame,light);
  const batch=spectral((...args)=>scene.fragment?.(...args),gpu,(bird,tips,front,size,fade)=>{
    scene.wingWind?.emit(bird,frame,tips,front,size,bird.z>0?fade*.72:0);
@@ -62,7 +63,7 @@ export function spiritWorld(C,scene,field){
        void main(){
          gl_Position=czm_modelViewProjection*vec4(motePosition,1.);
          eyeVector=motePosition;gl_PointSize=max(1.,moteSize);dotSize=moteSize;tint=moteColor;
-       }`,fragmentShaderSource:spectralOut+'void main(){out_FragColor=spiritColor();}'});
+       }`,fragmentShaderSource:apertureHeader+spectralOut+'void main(){if(hdForeground(mageWindow))discard;out_FragColor=spiritColor();}'});
      if(!commands[i]||commands[i].bytes<data.byteLength){
        commands[i]?.vertexArray.destroy();
        commands[i]=make(i,2**Math.ceil(Math.log2(data.byteLength)));

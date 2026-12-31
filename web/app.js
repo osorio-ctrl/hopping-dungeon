@@ -34,6 +34,7 @@ import {supportFrame} from './moth/contact.js';
 import {giantPrey} from './moth/wild.js';
 import {wingWind} from './fauna/wing-wind.js';
 import {characterShadow} from './mage/shadows.js';
+import {orbitFocus} from './mage/bow-tracking.js';
 import {placeWindow} from './mage/visibility.js';
 import {landscape} from './magic/field.js';
 import {environment} from './environment.js';
@@ -304,7 +305,12 @@ async function boot(){
     return state.walkZ+(Number.isFinite(h)&&Math.abs(h-q.y)<=.8?h-q.y:0);
   }
   function support(lon,lat,check=true,base=ground(lon,lat)){
-    const room=cavern(lon,lat);
+    let room=cavern(lon,lat);
+    if(check&&room&&Number.isFinite(room.ceiling)&&(state.body.lift>0||state.body.ledge)){
+      const head=Math.max(state.body.ledge?.top??-Infinity,state.walkZ+state.body.lift+2.32);
+      if(head>room.ceiling&&caves.locate(state,state.walkZ)?.cell.open)
+        room=caves.locate({lon,lat},state.walkZ,.23,head);
+    }
     if(room?.pool>room?.height)return {...room,...footing(room.pool,room.pool-room.height,state.body.swimming),pond:true,basin:true};
     if(room)return room;
     const pos={lon,lat},pond=terrainState.simulation.water.at(pos);
@@ -355,7 +361,11 @@ async function boot(){
     $('meadow').setAttribute('aria-pressed',String(!!mat.uniforms.meadows));
   };
   function rotate(dx,dy){
-    if(state.tool?.tracking&&!state.free&&!state.scout)return;
+    if(!dx&&!dy)return;
+    if(state.tool?.tracking&&!state.free&&!state.scout){
+      orbitFocus(state.tool.tracking,-dx*.006,dy*.14*rad);
+      return;
+    }
     if(dx||dy)setSpin(false);
     if(watching){recenter();return}
     if(state.free){
@@ -461,13 +471,18 @@ async function boot(){
         }
         return true;
       };
-      let side=aim*Math.min(1.14,view.range*.68);
-      if(!clear(side))side=clear(side*.45)?side*.45:0;
+      let side=tool.tracking||tool.id!=='bow'?0:aim*Math.min(.45,view.range*.35);
+      if(side&&!clear(side))side=clear(side*.45)?side*.45:0;
       followRig.offset=(followRig.offset||0)+(side-(followRig.offset||0))*(1-Math.exp(-dt*15));
     }else followRig.offset=0;
     // Release collision damping continuously before leaving play range.
     const k=zoomBlend(distance,20,playRange);
     const orbital=cameraPitch(distance,state.tilt)*rad;
+    if(tool?.tracking){
+      const roof=q?.inside?boss.streets.chart.interior(q.x,q.z):!q&&cavern(state.lon,state.lat);
+      view.lowRoof=roof&&roof.ceiling-floor-lift<4;
+      view.obstructed=followRig.blockTime>.2||followRig.lift>.15;
+    }
     view.offset=followRig.offset*(1-k);
     view.pitch+=(orbital-view.pitch)*k;
     view.lookPitch+=(orbital-view.lookPitch)*k;
@@ -1080,11 +1095,17 @@ async function boot(){
       const track=tool.tracking;
       const distance=view.range+(track?.distance??24);
       camera.lookRight(-Math.atan2(view.offset,distance));
-      if(track){
-        const pitch=state.deck?view.pitch:state.aimView.pitch;
-        const look=(pitch-track.pitch)*view.range/distance+.046;
-        camera.lookUp(tool.aim*clamp(look,-.24,.24));
+      // Share the frame between the player and the target. Ease the
+      // composition out during a deliberate orbit and when releasing lock.
+      let look=0;
+      if(track&&!track.hold&&track.distance!=null){
+        const p=view.pitch,d=track.distance,h=track.height;
+        const forward=view.range+d*Math.cos(p)-h*Math.sin(p);
+        look=clamp(.45*Math.atan2(d*Math.sin(p)+h*Math.cos(p),forward),-.24,.26)
+          *Math.max(0,Math.cos(view.heading-track.facing));
       }
+      followRig.look=(followRig.look||0)+(look-(followRig.look||0))*(1-Math.exp(-dt*6));
+      camera.lookUp(tool.aim*followRig.look);
     }
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck){
@@ -1184,8 +1205,7 @@ async function boot(){
     pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving,!!state.scout?.walking);
     wounds.tick(dt,observer,playing&&!first);
     shadows(state,standing,hasModel?character.caster:null,dome.info,t);
-    if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,(!!state.scout||hasModel&&!character.debug?.swimming)&&!eyeDepth);
-    flora.updateCover(state,standing,dt);
+    if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,!!state.scout||hasModel);
     if(ready&&!state.deck&&!boss.frozen&&dt>0){
       const close=range<130&&!state.map;
       const paths=pathsFor(observer,state,close&&hasModel?character.debug:null,close?fauna.visible:[],
@@ -1203,7 +1223,7 @@ async function boot(){
       const inv=C.Matrix4.inverseTransformation(state.deck.frame,new C.Matrix4());
       const p=C.Matrix4.multiplyByPoint(inv,eye,new C.Cartesian3());
       const f=C.Matrix4.multiplyByPointAsVector(inv,camera.directionWC,new C.Cartesian3());
-      deckEye=state.deck.treeEye={x:state.deck.x+p.x,y:state.deck.y+state.body.lift+.025+p.z,z:state.deck.z-p.y,heading:Math.atan2(f.x,f.y)};
+      deckEye={x:state.deck.x+p.x,y:state.deck.y+state.body.lift+.025+p.z,z:state.deck.z-p.y,heading:Math.atan2(f.x,f.y)};
     }
     battle.render(boss,observer,dt,dome.info.shared.solarDisk,fauna,{
       eye:{...sampleEye,z:geo.height,heading:camera.heading},deckEye,ground,wave:water.height,

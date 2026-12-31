@@ -1,3 +1,4 @@
+import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {growth} from './nursery.js';
 import {cutGLSL,cutSheet,bindWildlife} from '../combat/skin.js';
 import {atlas,coatIndex,coatCount} from './coats.js';
@@ -83,7 +84,8 @@ void main(){
   vec4 sampleColor=texture(coat,abs(st));
   if(textureSize(coat,0).x==16&&sampleColor.a<.5)discard;
 `;
-const fs=animalMask+`
+const fs=apertureHeader+animalMask+`
+  if(hdForeground(mageWindow))discard;
   vec3 pigment=sampleColor.rgb,col=pigment;
   vec3 n=normalize(normal);
   float sun=max(0.,dot(n,lightDir.xyz));
@@ -136,7 +138,7 @@ export function renderer(C,scene,mobile,info){
     const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,pass:C.Pass.OPAQUE,renderState:state,
       boundingVolume:new C.BoundingSphere(),cull:false,
       count:level.indices.length,primitiveType:C.PrimitiveType.TRIANGLES,
-      uniformMap:{cuts:()=>cuts.texture,coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
+      uniformMap:{...apertureMap(scene),cuts:()=>cuts.texture,coat:()=>coat,palette:()=>palette,cameraLocal:()=>cameraLocal,lightDir:()=>sun}});
     return {packed,instances,draw,count:0};
   }
   function dispose(b){for(const l of b.levels)l.draw.vertexArray.destroy();b.coat.destroy();}

@@ -1,3 +1,4 @@
+import {apertureMap} from '../mage/visibility.js';
 import {outerTread} from './rim.js';
 import {footprint} from './portal.js';
 import {sitesNear,network,fracture,profiles,stops,profileFor} from './network.js';
@@ -10,9 +11,13 @@ export function destination(kind){
   return point(stops[kind],0,(run-(kind==='gigante'?12:kind==='gruta'?4:kind==='marina'?3:6))*step);
 }
 
-export function roomAt(net,x,y,z,r=0){
+export function roomAt(net,x,y,z,r=0,exitHead=-Infinity){
   const c=net.sample(x,y);
   if(!c)return;
+  // Only a jump from open air can reach the outside of a vault.
+  // Keep the lower passage whenever the standing capsule fits under it.
+  if(!c.open&&exitHead>c.ceiling&&z<c.ceiling)
+    return {height:c.ground,ceiling:Infinity,terrain:true,water:false,cell:c,roof:true};
   if(!c.open&&(!Number.isFinite(z)||z>=c.ceiling)){
     if(c.cap)return {height:c.ground,ceiling:Infinity,terrain:true,water:false,cell:c,roof:true};
     return;
@@ -35,7 +40,7 @@ export function roomAt(net,x,y,z,r=0){
         if(c.open&&Number.isFinite(rim))floor=Math.max(floor,rim);
         return;
       }
-      if(!b.open&&z>=b.ceiling)floor=Math.max(floor,b.ground);
+      if(!b.open&&(z>=b.ceiling||c.open&&exitHead>b.ceiling))floor=Math.max(floor,b.ground);
       else {floor=Math.max(floor,b.floor);ceiling=Math.min(ceiling,b.ceiling)}
     }
     if(Math.abs(dx)>edge)side(Math.sign(dx));
@@ -83,7 +88,7 @@ export function caveWorld(C,scene,u,ground,depth){
     cmd=new C.DrawCommand({vertexArray,modelMatrix:frame,shaderProgram:shader,pass:C.Pass.OPAQUE,
       boundingVolume:C.BoundingSphere.transform(bounds,frame),
       renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}}),
-      uniformMap:{caveTime:()=>clock,caveSun:()=>sun,subsea:()=>net.marine?1:0}});
+      uniformMap:{...apertureMap(scene),floorOffset:()=>u.mageFloor.y,caveTime:()=>clock,caveSun:()=>sun,subsea:()=>net.marine?1:0}});
   }
   scene.primitives.add({update(f){if(cmd&&f.passes.render)f.commandList.push(cmd)},
     isDestroyed:()=>destroyed,destroy(){destroyed=true;release();shader?.destroy()}});
@@ -205,11 +210,11 @@ export function caveWorld(C,scene,u,ground,depth){
     dark+=(shade-dark)*.19;
     D.fromElements(eye.x,eye.y,eye.z-net.datum,net.marine?-1:net.kind==='barranco'?2:1,u.caveEye);
   }
-  function locate(p,z,r=0){
+  function locate(p,z,r=0,exitHead){
     if(!net)return;
     V.fromDegrees(p.lon,p.lat,0,undefined,probe);
     M.multiplyByPoint(inverse,probe,probe);
-    return roomAt(net,probe.x,probe.y,z,r);
+    return roomAt(net,probe.x,probe.y,z,r,exitHead);
   }
   function disturb(p,z,shock){
     if(!net||shock<7)return;

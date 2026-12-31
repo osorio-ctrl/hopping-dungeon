@@ -15,7 +15,7 @@ export function nestView(C,scene){
       }
     }
     if(!visible.length)return;
-    view??=weaponRenderer(C,scene,26000,52);
+    view??=weaponRenderer(C,scene,26000,52,true,true);
     view.setFrame(C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(observer.lon,observer.lat,h)));
     const {mesh}=view;
     for(const {x,y,n} of visible.sort((a,b)=>a.d-b.d).slice(0,20)){

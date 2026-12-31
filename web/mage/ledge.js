@@ -5,7 +5,7 @@ const ease=x=>{const a=clamp(x,0,1);return a*a*(3-2*a)};
 const dry=p=>(p.terrain||p.grippable)&&!p.water&&Number.isFinite(p.height);
 const clear=(p,h)=>dry(p)&&!(p.ceiling<h+2.32);
 const along=(p,dir,d)=>destination(p.lon,p.lat,dir,d);
-const minRise=2.1,armReach=2.61;
+const minRise=2.1,armReach=2.61,lipTolerance=.27;
 
 // Sample the lip and the platform separately. A handhold needn't be deep
 // enough for boots. All distances are metres in the local terrain frame.
@@ -14,7 +14,7 @@ function landing(g,sample){
     const [lon,lat]=along(g,g.dir,d);
     for(const side of [-.17,0,.17]){
       const p=sample(...destination(lon,lat,g.dir+Math.PI/2,side));
-      if(!clear(p,Math.max(g.top,p.height))||Math.abs(p.height-g.top)>.22)return false;
+      if(!clear(p,Math.max(g.top,p.height))||Math.abs(p.height-g.top)>lipTolerance)return false;
     }
   }
   return true;
@@ -22,7 +22,7 @@ function landing(g,sample){
 function grips(g,sample){
   for(const sign of [-1,1]){
     const p=sample(...along(g,g.dir+sign*Math.PI/2,.29));
-    if(!dry(p)||Math.abs(p.height-g.top)>.13||p.ceiling<g.top+.25)return false;
+    if(!dry(p)||Math.abs(p.height-g.top)>lipTolerance||p.ceiling<g.top+.25)return false;
   }
   return true;
 }
@@ -41,13 +41,13 @@ function edgeAt(place,next,dir,d,gap,sample){
     const mid=.5*(lo+hi),s=sample(...along(place,dir,mid));
     if(s.height>=next.height-.1)hi=mid;else lo=mid;
   }
-  function anchor(angle){
-    const reach=hi*Math.cos(angle)+.055;
+  function anchor(angle,inset=.055){
+    const reach=hi*Math.cos(angle)+inset;
     const [lon,lat]=along(place,dir+angle,reach);
     const g={lon,lat,dir:dir+angle,top:next.height,age:0,progress:0,reach,
       gap,initial:gap,offset:0};
     const lip=sample(lon,lat);
-    if(dry(lip)&&Math.abs(lip.height-g.top)<=.13&&grips(g,sample))return g;
+    if(dry(lip)&&Math.abs(lip.height-g.top)<=lipTolerance&&grips(g,sample))return g;
   }
   const straight=anchor(0);
   if(straight)return straight;
@@ -65,7 +65,13 @@ function edgeAt(place,next,dir,d,gap,sample){
     return b;
   }
   const angle=Math.atan2(edgeDistance(-.29)-edgeDistance(.29),.58);
-  if(Number.isFinite(angle)&&Math.abs(angle)>.05)return anchor(angle);
+  if(Number.isFinite(angle)&&Math.abs(angle)>.05){
+    const aligned=anchor(angle);
+    if(aligned)return aligned;
+  }
+  // A diagonal voxel seam can put one palm just outside the first tread.
+  // Move both hands inward by at most a palm, never beyond arm's reach.
+  if(hi<.36)return anchor(0,.19);
 }
 function hold(body,place,g){
   body.ledge=g;
@@ -92,7 +98,7 @@ export function catchEdge(body,place,floor,next,dir,d,sample){
   const gap=next.height-floor.height-body.lift;
   if(!dry(next)||!dry(floor)||body.releaseTime>0||body.autoJump||body.vy< -12||
      body.lift<.12||gap<1.72||gap>armReach||next.height-floor.height<minRise||
-     (body.vy>0&&gap<1.85+body.vy**2/30))return false;
+     (body.vy>0&&gap<=body.vy**2/30+.08))return false;
   const g=edgeAt(place,next,dir,d,gap,sample);
   return !!g&&hold(body,place,g);
 }
@@ -101,7 +107,7 @@ export function traverse(body,place,input,dt,sample,floor){
   const g=body.ledge;
   const lip=sample(g.lon,g.lat);
   g.age+=dt;
-  const interrupted=input.canGrip===false||!dry(lip)||Math.abs(lip.height-g.top)>.13||
+  const interrupted=input.canGrip===false||!dry(lip)||Math.abs(lip.height-g.top)>lipTolerance||
     !grips(g,sample)||input.dodge;
   if(interrupted||floor.height>=g.top-.15){
     body.ledge=null;body.releaseTime=.48;body.vy=-.45;
@@ -126,7 +132,11 @@ export function traverse(body,place,input,dt,sample,floor){
   body.lift=Math.max(0,g.top-g.gap-floor.height);
   body.direction=place.travel=g.dir;body.action='Fall';body.speed=body.vy=0;
   if(t>=1){
-    [place.lon,place.lat]=along(g,g.dir,.40);
+    const at=along(g,g.dir,.40);
+    // At a cave mouth the inflated capsule touches the lip before the
+    // hands are over the slab. Resolve the actual landing, not the grip.
+    if(sample(...at).roof)place.walkZ=g.top;
+    [place.lon,place.lat]=at;
     body.ledge=null;body.lift=0;body.action='Idle';body.stepOffset=0;
   }
   return true;

@@ -1,3 +1,4 @@
+import {probeGrid} from '../mage/cover.js';
 // Match the real view-space depth of the mage, including the moving deck.
 // The aperture uniforms are updated just before rendering, after camera collision.
 export function focusSettings(out,window,width,height,range,enabled){
@@ -12,7 +13,9 @@ export function focusSettings(out,window,width,height,range,enabled){
 // The sky, clouds and local lights have already been composed. Blur in
 // image space, with distances measured perpendicular to the focal plane.
 export const lensSource=`
+${probeGrid}
 uniform sampler2D colorTexture;
+uniform sampler2D hdCover;
 uniform sampler2D depthTexture;
 uniform vec4 focalPlane;
 uniform float lensStrength;
@@ -31,6 +34,7 @@ vec3 brightPart(vec3 c){
 }
 void main(){
   vec2 uv=v_textureCoordinates,texel=1./czm_viewport.zw;
+  if(texelFetch(hdCover,ivec2(0),0).r>0.&&hdProbe(gl_FragCoord.xy,czm_viewport.zw))uv.x+=texel.x;
   vec3 center=textureLod(colorTexture,uv,0.).rgb;
   if(lensStrength<.001){out_FragColor=vec4(center,1.);return;}
   float z=axialDepth(uv),focus=focalPlane.z;

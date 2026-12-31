@@ -20,11 +20,29 @@ function steer(r,key,goal,dt,frequency,rate,accel,zone){
  r[key]=angle;r[velocity]=v;
 }
 
-// Body faces the current target. The shoulder camera follows more slowly,
+// Body faces the current target. The camera follows more slowly,
 // with a smaller vertical bandwidth and no roll or distance feedback.
 export function trackView(r,yaw,pitch,dt){
  steer(r,'yaw',yaw,dt,13,1.56,6.5,.028);
  steer(r,'pitch',pitch,dt,9,.62,3,.042);
+}
+// The player can inspect any direction without changing the combat bearing.
+export function orbitFocus(r,dx,dy){
+ if(!dx&&!dy)return;
+ r.manualYaw=(r.manualYaw??r.yaw)+dx;
+ r.manualPitch=clamp((r.manualPitch??r.pitch)+dy,-1.2,1.14);
+ r.hold=1.65;
+}
+export function manualView(r,dt){
+ if(!(r.hold>0))return false;
+ steer(r,'yaw',r.manualYaw,dt,32,5,40,.003);
+ steer(r,'pitch',r.manualPitch,dt,26,3,24,.003);
+ r.hold-=dt;
+ if(r.hold<=0){
+   delete r.manualYaw;delete r.manualPitch;
+   r.yawRate=r.pitchRate=0;
+ }
+ return true;
 }
 export function followTarget(tool,state,row,dt){
  const r=tool.tracking;
@@ -35,8 +53,17 @@ export function followTarget(tool,state,row,dt){
  tool.aimBearing=r.facing;
  const eye=state.deck?2.06:1.86-.59*(state.body?.immersionBlend||0);
  r.distance=d;
- const pitch=clamp(atan2(eye-z,max(2.8,d))+.063,-.73,.65);
- trackView(r,yaw,pitch,dt);
+ r.height=z-eye;
+ if(manualView(r,dt))return;
+ // Don't chase azimuth through the singularity at an overhead crossing.
+ r.overhead=d<(r.overhead?2.5:1.45);
+ const near=clamp((16-d)/12,0,1);
+ const high=near*near*(3-2*near);
+ r.highTime=state.follow?.obstructed?1.25:max(0,(r.highTime||0)-dt);
+ const lift=.55*min(1,r.highTime*2);
+ const pitch=clamp(atan2(eye-z,max(4,d))+.16+max(.76*high,lift),-.73,
+   state.follow?.lowRoof ? .28 : 1.06);
+ trackView(r,r.overhead?r.yaw:yaw,pitch,dt);
 }
 
 // Predict the intercept from the actual hand, with the same drag, speed and

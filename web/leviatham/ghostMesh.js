@@ -1,3 +1,4 @@
+import {apertureHeader} from '../mage/visibility.js';
 import {bones} from '../fauna/rig.js';
 import {spectralOut} from './spectral.js';
 
@@ -55,7 +56,7 @@ export function ghostMeshes(C,context,frame,light){
  const attributes=ghostCaster.attributes;
  function prepare(m){
    shader??=C.ShaderProgram.fromCache({context,attributeLocations:attributes,vertexShaderSource:ghostVertex,
-     fragmentShaderSource:spectralOut+'void main(){out_FragColor=spiritColor();}'});
+     fragmentShaderSource:apertureHeader+spectralOut+'void main(){if(hdForeground(mageWindow))discard;out_FragColor=spiritColor();}'});
    const axes=[new V(),new V(),new V(),new V()],rows=Array.from({length:bones*3},()=>new D());
    const bounds=new C.BoundingSphere();
    function mesh(geometry,coat){

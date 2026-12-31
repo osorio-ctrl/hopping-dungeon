@@ -101,8 +101,7 @@ void main(){
 }`;
 export const fragmentShaderSource=`
 ${apertureHeader}
-uniform bool treeBatch;
-uniform float groveCover;
+
 flat in float erosion;
 in vec3 leafColor;
 in vec3 canopyUV;
@@ -125,6 +124,6 @@ void main(){
     col*=1.+contrast*(fleck-.5)*.32;
     col+=vec3(.043,.052,.009)*contrast*step(.87,fleck)*facet.x;
   }
-  if(treeBatch&&groveCover>0.&&hdForeground(vec4(mageWindow.xy,mageWindow.z*groveCover,mageWindow.w)))discard;
+  if(hdForeground(mageWindow))discard;
   out_FragColor=vec4(col,1.);
 }`;

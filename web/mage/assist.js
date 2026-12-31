@@ -1,4 +1,4 @@
-import {followTarget} from './bow-tracking.js';
+import {followTarget,manualView} from './bow-tracking.js';
 import {offset} from '../magic/coordinates.js';
 import {arrowSpeed} from './weapons.js';
 import {worldCell} from '../combat/injury.js';
@@ -104,7 +104,7 @@ export function weaponAssist(C,scene,state,tool){
      else if(!current||!current.outside&&!visible(current,false)){
        // Ignore short interruptions without firing through walls.
        lock.lost+=step;mark.hidden=true;
-       if(lock.lost<.48&&!queued)return;
+       if(lock.lost<.48&&!queued){manualView(tool.tracking,step);return}
        blocked.set(lock.actor,now+1200);unlock();
      }
    }

@@ -171,7 +171,7 @@ export function landFragment(globe){
  ${optics}
  ${foamVolume}
  ${glazing}
- ${globe?'uniform vec3 roomEye;uniform bool treeBatch,forestDeck,insideLake;'+scarShader+apertureHeader:''}
+ ${globe?'uniform vec3 roomEye;uniform bool insideLake;'+scarShader+apertureHeader:''}
  ${brickwork}
  void main(){
    ${globe?'if(((kind>=8&&kind<=9&&detail.w==7.)||(kind>=10&&kind<30))&&missingCity(chart))discard;':''}
@@ -192,7 +192,7 @@ export function landFragment(globe){
      ${globe?`
      // The near meadow, voxel cliffs and every London facade share one
      // cutaway. Leave horizontal ground at/below the rider's feet intact.
-     if(roomEye.x>0.&&(chart.y>roomEye.y+.08||abs(N.y)<.55)&&hdForeground(mageWindow))discard;`:''}
+     if((roomEye.x<=0.||chart.y>roomEye.y+.08||abs(N.y)<.55)&&hdForeground(mageWindow))discard;`:''}
      if(kind==3){
      vec3 weight=pow(abs(N),vec3(4.));
      weight/=dot(weight,vec3(1.));
@@ -283,8 +283,8 @@ export function landFragment(globe){
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    float opacity=kind==4?.92:kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
-   if(kind==33&&roomEye.x>0.&&hdForeground(mageWindow))discard;
-   if((kind<3||kind==6)&&hdBlocker(mageWindow,treeBatch&&forestDeck))discard;
+   if(kind==33&&hdForeground(mageWindow))discard;
+   if((kind<3||kind==6)&&hdForeground(mageWindow))discard;
    if(kind<30)col*=groundShadow(deckFromEye);
    out_FragColor=vec4(col,opacity);`:`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);

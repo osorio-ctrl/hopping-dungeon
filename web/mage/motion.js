@@ -154,7 +154,7 @@ export function advance(body,place,input,dt,sample){
         }
         if(!angle&&airborne&&input.canGrip!==false&&factor>=.46&&rise>body.lift+1.7&&
            catchEdge(body,place,floor,next,dir,stride,sample))return true;
-        if(!angle&&airborne&&!body.autoJump&&(next.terrain||next.grippable)&&rise>2.1&&rise<4.8&&
+        if(!angle&&airborne&&!body.autoJump&&(next.terrain||next.grippable)&&rise>body.lift+.08&&rise>2.1&&rise<4.8&&
           input.canGrip!==false&&!body.releaseTime)break;
         if(head>next.ceiling||rise>body.lift+(airborne?.08:reach))continue;
         place.lon=lon;place.lat=clamp(lat,-89.99999,89.99999);

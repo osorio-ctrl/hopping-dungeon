@@ -1,3 +1,4 @@
+import {coverStage} from '../mage/cover.js';
 import {courseVector} from '../leviatham/footing.js';
 import {geo} from '../leviatham/battle.js';
 import {lensSource,focusSettings} from './lens.js';
@@ -42,13 +43,14 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:(mobile?'#define HD_LIGHT_MOBILE\n':'')+lightSource,
     uniforms:{...receivers,...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),bubbleMap:()=>scene.bubbleMap||scene.context.defaultTexture,caveAmbient:()=>scene.caves?.dark??0,waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,deepView:()=>scene.boss?.tracking?1:0,magicLight:()=>scene.spellEmission||0,vapor:'HDClouds',cloudLight:'HDTransmission'},sampleMode:C.PostProcessStageSampleMode.LINEAR});
   scene.postProcessStages.add(new C.PostProcessStageComposite({name:'HoppingSky',
-    stages:[volume,transmission,composite],inputPreviousStageTexture:false}));
+    stages:[coverStage(C,scene,mat.uniforms,state),volume,transmission,composite],inputPreviousStageTexture:false}));
   const focalPlane=new D();
   let nightStrength=0;
   const lens=new C.PostProcessStage({name:'HDLens',
     fragmentShader:'#define HD_LENS_SAMPLES '+(mobile?5:8)+'\n'+lensSource,
     sampleMode:C.PostProcessStageSampleMode.LINEAR,
     uniforms:{
+      hdCover:()=>scene.obstacleCover,
       focalPlane:()=>focusSettings(focalPlane,mat.uniforms.mageWindow,
         scene.drawingBufferWidth,scene.drawingBufferHeight,state.range,
         !state.free&&!state.map&&!state.scout&&!scene.boss?.tracking),

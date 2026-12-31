@@ -1,6 +1,5 @@
 import {gustUniforms} from '../weather/gust-map.js';
 import {branchMotion} from './branches.js';
-import {forestCover} from './sight.js';
 import {brushMap,trunkRadius,enteringTrunk} from './contact.js';
 import {felling} from './felling.js';
 import {rockFloor} from '../rocks/dynamics.js';
@@ -41,29 +40,9 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
   const shader=C.ShaderProgram.fromCache({context,vertexShaderSource,fragmentShaderSource,
     attributeLocations:{point:0,pigment:1,root:2,traits:3,spray:4,touchPoint:5,leafTilt:6}});
   const renderState=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
-  let forest=0,covered=false,elapsed=1;
-  function updateCover(state,surface,dt){
-    const cam=scene.camera,pos=cam.positionCartographic,focus=uniforms.mageWindow;
-    elapsed+=dt;
-    if(!enabled||state.deck||focus.z<=0||!Number.isFinite(surface)){
-      covered=false;elapsed=1;forest=0;
-    }else if(elapsed>=.06){
-      elapsed=0;
-      const M=C.Matrix4,V=C.Cartesian3,proj=cam.frustum.projectionMatrix;
-      const inv=M.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(cam.positionWC),new M());
-      function axis(v,scale=1){
-        const a=M.multiplyByPointAsVector(inv,v,new V());
-        return [a.x*focus.w/scale,a.y*focus.w/scale,a.z*focus.w/scale];
-      }
-      covered=forestCover(trunks,{lon:pos.longitude/rad,lat:pos.latitude/rad,z:pos.height},
-        {forward:axis(cam.directionWC),right:axis(cam.rightWC,proj[0]),up:axis(cam.upWC,proj[5])},covered);
-    }
-    forest=covered?Math.min(1,forest+dt*7):Math.max(0,forest-dt*6);
-    info.treeCover=forest;
-  }
   const breeze=new C.Cartesian2(),branches=branchMotion();
   let bends=new Map();
-  const uniformMap={...gustUniforms(scene),groveCover:()=>forest,...apertureMap(scene),...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
+  const uniformMap={...gustUniforms(scene),...apertureMap(scene),...brushMap(scene),baseAltitude:()=>current?.floor??0,...plantUniforms(uniforms),seconds:()=>seconds,focus:()=>focus,eyeLocal:()=>eye,
     visibility:()=>visibility,airWind:()=>breeze,localMap:()=>uniforms.localMap,airShift:()=>shift,sunWorld:()=>uniforms.sunWorld};
   const batches=new Map();
   function batch(vertices,count,tree=true){
@@ -78,7 +57,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     const vertexArray=new C.VertexArray({context,indexBuffer,attributes:[
       attr(0,buf,3,44,0),attr(1,buf,4,44,12),attr(4,buf,4,44,28),attr(2,instances,4,32,0,1),attr(3,instances,4,32,16,1),
       attr(5,contacts,4,28,0,1),attr(6,contacts,3,28,16,1)]});
-    const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,uniformMap:{...uniformMap,treeBatch:()=>tree},renderState,pass:C.Pass.OPAQUE,
+    const draw=new C.DrawCommand({vertexArray,shaderProgram:shader,uniformMap,renderState,pass:C.Pass.OPAQUE,
       primitiveType:C.PrimitiveType.TRIANGLES,count:vertices.length/11});
     // Keep the largest projected lobes for moving shadows outside the
     // close contact zone. Sort once per species rather than per instance.
@@ -550,5 +529,5 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     bends=branches(enabled?paths:[],(q,r)=>nearbyPlants(q,r,leafBins),dt);
     info.bending=bends.size;
   }
-  return {ready,tick,react,knockDown,pulverize,updateCover,info,suspendLighting:()=>light.hide(),trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:(q,r)=>(r>40?plants.slice():Array.from(nearbyPlants(q,r,weaponBins)).sort((a,b)=>a.weaponOrder-b.weaponOrder)).filter(a=>Math.abs(a.lat-q.lat)*111195<=a.reach+r&&distance(a,q)<=a.reach+r),lighting:light.uniforms,get lookup(){return lookup;}};
+  return {ready,tick,react,knockDown,pulverize,info,suspendLighting:()=>light.hide(),trunks,logs:wood.logs,top:wood.top,blocked,strike,candidates:(q,r)=>(r>40?plants.slice():Array.from(nearbyPlants(q,r,weaponBins)).sort((a,b)=>a.weaponOrder-b.weaponOrder)).filter(a=>Math.abs(a.lat-q.lat)*111195<=a.reach+r&&distance(a,q)<=a.reach+r),lighting:light.uniforms,get lookup(){return lookup;}};
 }

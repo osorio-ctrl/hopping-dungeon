@@ -1,3 +1,4 @@
+import {apertureHeader,apertureMap} from '../mage/visibility.js';
 // All equipment, including the swept edge and the projectile, is specified
 // in the same right-handed east, north, up frame measured in metres.
 import {arrowColors} from './quiver.js';
@@ -206,15 +207,17 @@ export function weaponMesh(capacity=9800){
  return {clear(){used=0;revision++},get revision(){return revision},array:()=>vertices.subarray(0,used),sword,bow,arrow,shield,flute,segment,face};
 }
 const prepared=new WeakSet();
-export function weaponRenderer(C,scene,capacity=9800,radius=420,casts=true){
+export function weaponRenderer(C,scene,capacity=9800,radius=420,casts=true,occluder=false){
  const mesh=weaponMesh(capacity),context=scene.context;
  const buffer=C.Buffer.createVertexBuffer({context,sizeInBytes:capacity*24,usage:C.BufferUsage.DYNAMIC_DRAW});
  const vertexArray=new C.VertexArray({context,attributes:[0,1].map(index=>({index,vertexBuffer:buffer,
    componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:index*12}))});
  const shaderProgram=C.ShaderProgram.fromCache({context,attributeLocations:{position:0,tint:1},
    vertexShaderSource:'in vec3 position;in vec3 tint;out vec3 rgb;void main(){rgb=tint;gl_Position=czm_modelViewProjection*vec4(position,1.);}',
-   fragmentShaderSource:'in vec3 rgb;void main(){out_FragColor=vec4(rgb,1.);}'});
- const command=new C.DrawCommand({vertexArray,shaderProgram,pass:C.Pass.OPAQUE,
+   fragmentShaderSource:(occluder?apertureHeader:'')+`in vec3 rgb;void main(){
+     ${occluder?'if(hdForeground(mageWindow))discard;':''}
+     out_FragColor=vec4(rgb,1.);}`});
+ const command=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:occluder?apertureMap(scene):undefined,pass:C.Pass.OPAQUE,
    renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true}),boundingVolume:new C.BoundingSphere()});
  // Submit a zero-vertex draw under the loading screen. Cesium prepares
  // its log-depth shader once instead of blocking on the first weapon.

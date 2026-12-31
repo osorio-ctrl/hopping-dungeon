@@ -1,3 +1,4 @@
+import {apertureHeader} from '../mage/visibility.js';
 import {gustShader} from '../weather/gust-map.js';
 import {portalHeader} from '../caves/portal.js';
 import {brushingSource} from '../flora/contact.js';
@@ -139,9 +140,11 @@ void main(){
   if(distanceXZ<55.)bladeColor*=groundShadow(mat3(czm_model)*(vec3(xy,z)-viewPos));
 }`;
 export const fragmentShaderSource=`
+${apertureHeader}
 
 flat in float bladeLight;
 in vec3 bladeColor;
 void main(){
+  if(hdForeground(mageWindow))discard;
   out_FragColor=vec4(bladeColor*bladeLight,1.);
 }`;

@@ -1,3 +1,4 @@
+import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {offset,point} from '../magic/coordinates.js';
 import {bodyFrame,worldCell,lining,reconstruct} from './injury.js';
 
@@ -45,7 +46,7 @@ void main(){
   color=tint.xyz*(.59+.46*max(0.,dot(rot*face,vec3(.37,-.44,.81))));
   gl_Position=czm_modelViewProjection*vec4(p,1.);
 }`;
-const fragment=`in vec3 color;void main(){out_FragColor=vec4(color,1.);}`;
+const fragment=apertureHeader+`in vec3 color;void main(){if(hdForeground(mageWindow))discard;out_FragColor=vec4(color,1.);}`;
 export function fragments(C,scene,mobile,probe){
   const limit=mobile?160:384,live=[],data=new Float32Array((limit+(mobile?640:1792))*8),{context}=scene;
   const cube=[];
@@ -61,7 +62,7 @@ export function fragments(C,scene,mobile,probe){
   const vertexArray=new C.VertexArray({context,attributes});
   const shaderProgram=C.ShaderProgram.fromCache({context,vertexShaderSource:vertex,fragmentShaderSource:fragment,
     attributeLocations:{corner:0,face:1,place:2,tint:3}});
-  const draw=new C.DrawCommand({vertexArray,shaderProgram,pass:C.Pass.OPAQUE,count:36,
+  const draw=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:apertureMap(scene),pass:C.Pass.OPAQUE,count:36,
     renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true}),boundingVolume:new C.BoundingSphere()});
   let n=0,clock=0,destroyed=false;
   scene.primitives.add({update(fs){

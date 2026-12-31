@@ -184,7 +184,6 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    sampler:new C.Sampler({wrapS:C.TextureWrap.REPEAT,wrapT:C.TextureWrap.REPEAT,
      minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR})});
  tile.generateMipmap();
- let coverTrees=0;
  const roomEye=new C.Cartesian3(-20000,0,0);
  const meadow=meadows(dorsal(model)),center=new C.Cartesian2(-20000,0);
  const chart=dorsal(model);
@@ -194,7 +193,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  const cuts=chart&&(chart.cuts=harvest(chart,meadow));
  const layers=deckLayers(model).concat(meadow.layers),sea=globeSea(C,scene,layers);
  if(cuts)layers.push(cuts.batch);
- const uniformMap={...uniforms,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,forestDeck:()=>coverTrees>=2,roomEye:()=>roomEye,townSheet:()=>signs,leafSheet:()=>sheet,waterTile:()=>tile};
+ const uniformMap={...uniforms,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,roomEye:()=>roomEye,townSheet:()=>signs,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const plantState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false},...foliageStencil(C)});
  const waterState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:false,
@@ -217,7 +216,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor||p.town||p.fragments).map(([n,offset],index)=>({
      index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant||p.meadow||p.fragments:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor||p.town||p.fragments?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
-   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:{...uniformMap,treeBatch:()=>p.name==='trees'},modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
+   const cmd=new C.DrawCommand({vertexArray,shaderProgram,uniformMap,modelMatrix,boundingVolume,renderState:isWater(p)?waterState:plant?plantState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:p.town?p.instances:roots.length/6});
    return {p,cmd,tiles,runs:[],meadow:p.meadow?meadowView(p):null,plants:plant?instances:null,x:Infinity,y:Infinity,z:Infinity};
  };
@@ -229,7 +228,6 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    flow,cars,sea,fade:deckFade(layers),
    draw(list,station,distance,q,visible,exterior,dt=0){
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
-     coverTrees=0;
      if(distance>52000)return;
      const focus=q??exterior;
      meadow.update(focus?.x??station,focus?.z??0,!!focus&&!focus.inside&&!focus.flank,
@@ -270,16 +268,6 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
            if(cmd.instanceCount)buffers.get(plants).copyFromArrayView(plants.subarray(0,cmd.instanceCount*6));
          }
          if(!cmd.instanceCount)continue;
-         if(p.name==='trees'&&!p.from&&q.treeEye&&coverTrees<2){
-           const eye=q.treeEye,dx=eye.x-q.x,dz=eye.z-q.z,len=Math.max(.01,dx*dx+dz*dz);
-           for(let k=0;k<cmd.instanceCount*6&&coverTrees<2;k+=6){
-             const x=plants[k]-q.x,z=plants[k+2]-q.z,size=plants[k+3];
-             const t=Math.max(0,Math.min(1,(x*dx+z*dz)/len));
-             const h=(q.y+1.46)*(1-t)+eye.y*t-plants[k+1];
-             const radius=.14+size*(h>size*.46?.26:.04);
-             if(h>=0&&h<=size*1.1&&(x-t*dx)**2+(z-t*dz)**2<radius*radius)coverTrees++;
-           }
-         }
        }else{
          if(!(q&&p.motor)&&!withinPatch(p,station,distance))continue;
          if(plants&&Number.isFinite(batch.x)){

@@ -1,30 +1,27 @@
+import {probeGrid} from './cover.js';
 import {portalMap} from '../caves/portal.js';
 // Opaque voxel materials share a stable screen-door fade. Reject only
 // foreground fragments, keeping the normal depth buffer behind the opening.
 export const apertureSource=`
-uniform float mageLens;
-bool hdBlocker(vec4 focus,bool structure){
-  // Both paths use the same drawing-buffer circle. Small objects only
-  // fade when they reach the lens; their normal silhouette is preserved.
-  float reach=structure?focus.w:min(focus.w,mageLens);
-  float depthRatio=gl_FragCoord.w*reach;
-  if(focus.z<=0.||depthRatio<=1.)return false;
+${probeGrid}
+uniform sampler2D hdCover;
+bool hdForeground(vec4 focus){
+  if(focus.z<=0.||gl_FragCoord.w*focus.w<=1.)return false;
+  float opacity=texelFetch(hdCover,ivec2(0),0).r;
+  if(opacity<=0.)return false;
   vec2 delta=(gl_FragCoord.xy-focus.xy)/focus.z;
   float r2=dot(delta,delta);
   if(r2>=1.)return false;
-  float opacity=structure?1.:smoothstep(1.,1.38,depthRatio);
+  if(hdProbe(gl_FragCoord.xy,czm_viewport.zw))return false;
   if(r2<=.49&&opacity>=1.)return true;
   float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
   return threshold<opacity*(1.-smoothstep(.49,1.,r2));
-}
-bool hdForeground(vec4 focus){
-  return hdBlocker(focus,true);
 }`;
 export const apertureHeader='uniform vec4 mageWindow;\n'+apertureSource;
 export const apertureMap=scene=>({
   ...portalMap(scene.globe.material.uniforms),
   mageWindow:()=>scene.globe.material.uniforms.mageWindow,
-  mageLens:()=>scene.mageLens??0
+  hdCover:()=>scene.obstacleCover??scene.context.defaultTexture
 });
 export const lensDepth=depth=>Math.min(1.25,depth*.48);
 export const apertureRadius=(w,h,deck=false)=>(deck?.54:.50)*Math.min(w,h);

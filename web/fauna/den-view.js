@@ -54,7 +54,7 @@ export function denView(C,scene,dens){
     for(const d of dens.active.values()){
       if(!d.layers)continue;
       const k=slots[i],cut=uniforms[k];
-      const r=renderers[i]??=weaponRenderer(C,scene,4200,9);
+      const r=renderers[i]??=weaponRenderer(C,scene,4200,9,true,true);
       d.center??=C.Cartesian3.fromDegrees(d.lon,d.lat,d.base);
       if(r.den!==d||r.version!==d.version){
         r.den=d;r.version=d.version;

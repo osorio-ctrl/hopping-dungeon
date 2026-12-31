@@ -72,7 +72,8 @@ export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false,depth=0)
  // Keep the view direction independent from the collision-corrected arm.
  // On land an upward drag puts the eye near the ground, then tilts the
  // lens. In water the arm can follow the full requested angle.
- const wanted=clamp(tilt,minPitch,.76);
+ const limitPitch=aiming?1.17:.83;
+ const wanted=clamp(tilt,minPitch,aiming?1.14:.76);
  const gaze=follow(rig,'gaze',wanted,dt,19);
  const floorAngle=aiming?-.56:-.06;
  const pitch=Math.max(wanted,floorAngle+(minPitch-floorAngle)*clamp(depth/2,0,1));
@@ -107,8 +108,8 @@ export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false,depth=0)
    rig.wait=.055;rig.aiming=aiming;
    const hit=trace(heading,pitch,.26);
    if(hit.lift>(rig.liftGoal||0)-.035){
-     rig.liftGoal=Math.min(.83-pitch,hit.lift);rig.levelDelay=.52;
-   }else if(rig.levelDelay<=0)rig.liftGoal=Math.min(.83-pitch,hit.lift);
+     rig.liftGoal=Math.min(limitPitch-pitch,hit.lift);rig.levelDelay=.52;
+   }else if(rig.levelDelay<=0)rig.liftGoal=Math.min(limitPitch-pitch,hit.lift);
    const obstacle=Number.isFinite(hit.limit)&&!(hit.trunk&&rig.manual);
    rig.trunk=hit.trunk;
    if(!obstacle){
@@ -140,7 +141,7 @@ export function chase(rig,dt,heading,tilt,distance,blocked,aiming=false,depth=0)
  if(Math.abs(rig.side)<.001&&!rig.detour){rig.side=rig.sideVelocity=0}
  follow(rig,'lift',rig.liftGoal||0,dt,rig.liftGoal>rig.lift?10:5);
  if(!rig.liftGoal&&rig.lift<.0002)rig.lift=rig.liftVelocity=0;
- const angle=clamp(follow(rig,'pitch',pitch,dt,19)+rig.lift,minPitch,.83);
+ const angle=clamp(follow(rig,'pitch',pitch,dt,19)+rig.lift,minPitch,limitPitch);
  // A short traversal through a tree uses the existing silhouette. Walls
  // at the actual eye still take priority over damping.
  const direct=rig.contact;

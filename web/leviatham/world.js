@@ -139,7 +139,7 @@ void main(){
  }
  bool cityLayer=deckLayer==6||(deckLayer>=14&&deckLayer<=20);
  if(cityLayer&&missingCity(cityPoint))discard;
- if(visitor.x>0.&&deckHeight>visitor.y+.08&&hdBlocker(mageWindow,!furniture))discard;
+ if((visitor.x<=0.||deckHeight>visitor.y+.08)&&hdForeground(mageWindow))discard;
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
  out_FragColor=vec4(paint.rgb*groundShadow(deckFromEye)*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
