@@ -215,6 +215,15 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    panTouch=null;tool.down=false;tool.held=0;tool.pointer=null;
    return true;
  }
+ function cameraGesture(ids){
+   for(const pointerId of ids)line.input.lost({pointerId});
+   if(ids.includes(tool.pointer)||ids.includes(tool.guardPointer)){
+     tool.down=false;tool.pointer=null;tool.held=tool.pull=draw=0;
+     tool.guardPointer=null;tool.block=false;blade=prior=null;
+   }
+   if(panTouch&&ids.includes(panTouch.id))panTouch=null;
+   tool.cursorDepth=undefined;
+ }
  function cancel(){ropeClick=null;line.input.clear();panTouch=null;assist.reset();tool.orbiting=false;draw=0;belt.cancel();blade=prior=null}
  function begin(dt,playing){
    pipe.tick(dt);
@@ -501,5 +510,5 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(tool.focused&&state.scout?.giant)scene.giantPrey?.orders?.delete(state.scout.giant.id);
    assist.focus(!tool.focused);
  }
- return {mountedPointer:track,pet,pipe,line,loot,selector,begin,finish,belt,down,move,release,cancel,arrows,toggleFocus,cycle:assist.cycle};
+ return {cameraGesture,mountedPointer:track,pet,pipe,line,loot,selector,begin,finish,belt,down,move,release,cancel,arrows,toggleFocus,cycle:assist.cycle};
 }

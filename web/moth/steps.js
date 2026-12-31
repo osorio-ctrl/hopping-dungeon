@@ -65,10 +65,17 @@ export function legs(){
    feet.push({s,i,group:(i===0)^(s>0),hip:[4.4*s,-3,1+5*i],toe:[s*(i?15:19),-13,1+13*i]});
  }
  let turn=0;
- return (dt,body,angle,cast,time,sleep=0)=>{
+ return (dt,body,angle,cast,time,sleep=0,rebase)=>{
    const local=v=>rotate(v,angle),up=local([0,1,0]),forward=local([0,0,1]);
    let moving=false;
    for(const f of feet){
+     if(rebase&&f.p){
+       f.p=rebase(f.p);
+       if(f.n)f.n=rebase(f.n,true);
+       if(f.step){
+         for(const key of ['from','to','lift','n'])f.step[key]=rebase(f.step[key],key==='lift'||key==='n');
+       }
+     }
      f.a=plus(body,local(f.hip));
      const goal=plus(body,local(mix(f.toe,[f.s*11,-9,2+f.i*10],sleep)));
      f.hit=cast&&foothold(f.a,goal,up,forward,cast);

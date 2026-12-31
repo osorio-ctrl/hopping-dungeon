@@ -25,6 +25,9 @@ export function contactPatch(v,a,player,survey,riding=false){
   const patch=new Map(),margin=9/k,feet=player.walkZ+player.body.lift;
   const state={...u,rabbit:a.rabbit,frames:v.frames,habit:[u.habit.x,u.habit.y,u.habit.z]};
   const sb=sin(u.bank),cb=cos(u.bank);
+  const saddle=riding&&u.piloted&&!a.rabbit;
+  const cp=cos(u.pitch||0),sp=sin(u.pitch||0);
+  let spineTop=-Infinity;
   const scratch=new Float32Array(16),[ox,oy]=offset(survey,a);
   const height=(x,y)=>surveyHeight(survey,x+ox,y+oy);
   function scan(p,old,base){
@@ -32,6 +35,7 @@ export function contactPatch(v,a,player,survey,riding=false){
     const b=p.data,t=u.tween,l=old?.data??b;
     const limit=u.coverage?.y>0?b.length:p.core*16;
     for(let j=0;j<limit;j+=16){
+      if(saddle&&(b[j+15]===1||b[j+15]===2||b[j+15]===8))continue;
       const rigid=a.rabbit||b[j+15]===8;
       if(rigid&&!u.bank){
         const r=margin+.5*(abs(b[j+3])+abs(b[j+6])+abs(b[j+9]));
@@ -42,22 +46,29 @@ export function contactPatch(v,a,player,survey,riding=false){
         // Reject distant, already deformed boxes before evaluating corners.
         const [cx,cy,cz]=vertex(b,j,0,state);
         const span=margin+2*(hypot(b[j+3],b[j+4],b[j+5])+hypot(b[j+6],b[j+7],b[j+8])+hypot(b[j+9],b[j+10],b[j+11]));
-        if(abs(px-cb*cx+sb*cy)>span||abs(pz-cz)>span)continue;
+        if(saddle){
+          if(abs(cx)>span||abs(cz*cp+cy*sp)>span)continue;
+        }else if(abs(px-cb*cx+sb*cy)>span||abs(pz-cz)>span)continue;
       }
       for(let n=0;n<12;n++)scratch[n]=l[j+n]+(b[j+n]-l[j+n])*t;
       scratch[15]=b[j+15];
-      const vertices=[];
+      const vertices=[],backFrame=saddle?[]:null;
       let left=Infinity,right=-Infinity,back=Infinity,front=-Infinity,lo=Infinity,hi=-Infinity;
       for(let i=0;i<8;i++){
         const [rx,ry,Z]=vertex(scratch,0,i,state),X=rx*cb-ry*sb,Y=ry*cb+rx*sb;
+        if(saddle)backFrame.push([rx,ry*cp-Z*sp,ry*sp+Z*cp]);
         const dx=(X*C+Z*S)*k,dy=(Z*C-X*S)*k;
         const ground=height(dx,dy),foot=a.rabbit?0:-13;
         const f=clamp((Y-foot)/13,0,1),w=(1-f*f*(3-2*f))*(1-u.flight);
         const tilt=(a.east||0)*dx+(a.north||0)*dy;
-        const z=max(ground,a.z+Y*k+(1-w)*tilt+w*(ground-a.z-foot*k));
+        const z=u.piloted&&!a.rabbit?a.z+Y*k:max(ground,a.z+Y*k+(1-w)*tilt+w*(ground-a.z-foot*k));
         vertices.push([X*k,z,Z*k]);
         left=min(left,X*k);right=max(right,X*k);back=min(back,Z*k);front=max(front,Z*k);
         lo=min(lo,z);hi=max(hi,z);
+      }
+      if(saddle){
+        const seat=column({vertices:backFrame,id:j+base,left:-1,right:1,back:-1,front:1},0,0);
+        if(seat&&seat.hi>spineTop)spineTop=seat.hi;
       }
       if(px*k<left-9||px*k>right+9||pz*k<back-9||pz*k>front+9||hi-lo<.01)continue;
       if(!riding&&(hi<feet-23||lo>feet+27))continue;
@@ -65,7 +76,8 @@ export function contactPatch(v,a,player,survey,riding=false){
     }
   }
   scan(v.pose,v.prev,0);scan(v.shell,null,1e7);
-  return {patch,mesh:{facets:patch,keys:[...patch.keys()]},rabbit:a.rabbit,seat:[px*k,pz*k],lon:a.lon,lat:a.lat,id:a.id,S,C,bonded:a.bonded,
+  const perch=Number.isFinite(spineTop)?{x:-sb*cp*spineTop*k,y:-sp*spineTop*k,z:a.z+cb*cp*spineTop*k}:null;
+  return {patch,perch,mesh:{facets:patch,keys:[...patch.keys()]},rabbit:a.rabbit,seat:[px*k,pz*k],lon:a.lon,lat:a.lat,id:a.id,S,C,bonded:a.bonded,
     east:(a.east||0)+u.bank*C-Math.sin(u.pitch||0)*S,
     north:(a.north||0)-u.bank*S-Math.sin(u.pitch||0)*C};
 }
@@ -103,12 +115,16 @@ export function giantContact(terrain){
     h.north+=(clamp(p.north||0,-.68,.68)-h.north)*k;
   }
   function mount(s,next,dt){
-    const [x,y]=next.seat;
+    let [x,y]=next.seat;
     let best;
     for(const box of next.patch.values()){
       if(!next.rabbit&&[1,2,8].includes(box.part))continue;
       const hit=column(box,x,y);
       if(hit&&(!best||hit.hi>best.hi))best=hit;
+    }
+    if(s.scout&&next.perch){
+      ({x,y}=next.perch);best={hi:next.perch.z};
+      s.scout.seatYaw=Math.atan2(next.S,next.C);
     }
     if(!best)return false;
     patch=next;standing=best.id;

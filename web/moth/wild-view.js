@@ -10,7 +10,7 @@ import {clamp} from '../world.js';
 const vs=`
 in vec3 corner, face, startPos, startA, startB, startC, endPos, endA, endB, endC;
 in vec4 pigment;
-uniform float tween,scaleMetres,bank;
+uniform float tween,scaleMetres,bank,piloted;
 uniform vec2 bearing,grade;
 uniform vec3 detailOrigin,detailHeights[17];
 float detailAt(int i){return detailHeights[i/3][i%3];}
@@ -45,7 +45,7 @@ float sampleFloor(vec2 q){
   float contactHeight=mix(-13.,0.,isRabbit);
   float weight=(1.-smoothstep(contactHeight,contactHeight+13.,p.y))*(1.-flight);
   float support=sampleFloor(local.xy);
-  local.z=max(support,local.z+mix(dot(grade,local.xy),support-contactHeight*scaleMetres,weight));
+  if(piloted<.5||isRabbit>.5)local.z=max(support,local.z+mix(dot(grade,local.xy),support-contactHeight*scaleMetres,weight));
   surfaceNormal=mat3(czm_model)*vec3(yaw*n.xz-grade*n.y,n.y);
   color=ao*pigment.rgb;
   fine=(id==3||id==7)?1.:0.;
@@ -199,8 +199,8 @@ export function wildView(C,scene,mobile){
       if(!a.rabbit){
         const {idle,habit,breath}=poseState(a);
         u.flight=a.air;u.fold=1-a.air;u.sleep=idle.sleep;u.perched=u.fold*(1-u.sleep);
-        u.bank=-a.turn*.62*a.air;u.breath=breath;
-        u.pitch=Math.atan2(a.vz||0,170)*a.air;
+        u.bank=piloted?a.mountedBank||0:-a.turn*.62*a.air;u.breath=breath;
+        u.pitch=piloted?a.mountedPitch||0:base?a.pitch||0:Math.atan2(a.vz||0,170)*a.air;
         V.fromArray(habit,0,u.habit);
         const frames=v.frames=back.step(dt,a.clock,{spine,air:a.air,pitch:u.pitch,lean:u.bank},a.mode==='walk'&&a.air<.05,u.sleep);
         for(let i=0;i<28;i++)V.fromArray(frames,3*i,u.frames[i]);
@@ -236,6 +236,9 @@ export function wildView(C,scene,mobile){
       v.interval=(mobile?1.5:1)*(d<1500?.055:d<4500?.105:.21);
       v.next=a.clock+v.interval;v.pending=true;
       const task={...a,body:!a.rabbit&&!v.body,links:v.spine.links};
+      if(v.u.piloted&&!a.rabbit){
+        task.gait={survey:v.survey,scale:v.u.scaleMetres,yaw:v.spine.yaw};
+      }
       if(worker)worker.postMessage(task);
       else receive({data:{id:a.id,...poseJob(task,v.rig)}});
     }

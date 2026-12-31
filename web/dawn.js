@@ -235,6 +235,7 @@ export function installDawn(env){
    if(!menu.open){
      if(e.repeat||!$('skyPanel').hidden||!$('climate').hidden||e.target.matches?.('input,select,textarea'))return;
      if(key==='escape'&& (!$('skyPanel').hidden||!$('climate').hidden||document.querySelector('.hd-pet:not([hidden])')))return;
+     if(key==='i'&&state.scout?.giant&&!state.scout.giant.rabbit)return;
      const shortcut={escape:'pause',p:'pause',i:'bag',m:'map'}[key];
      if(shortcut){e.preventDefault();e.stopImmediatePropagation();open(shortcut)}
      return;

@@ -44,4 +44,22 @@ test('Independent touch IDs for steering, focus, sideways aim, arrow rail and ca
    bow.onpointerup(pointer(10,720,300));assert.equal(events.length,0);assert.equal(tool.down,false);
    stick.onpointerup(pointer(7,50,5));assert.equal(pad.read().y,0);
  }
+ pad.display(true,{},true,false,false,true,false,true);
+ const {jump,sink}=controlsById;
+ assert.equal(jump.lastElementChild.textContent,'Despegar');
+ jump.onpointerdown(pointer(11,30,30));jump.onpointerup(pointer(11,30,30));
+ assert.ok(pad.read().jump);
+ pad.display(true,{},true,false,true,false,false,true);
+ assert.equal(jump.lastElementChild.textContent,'Posarse');
+ stick.onpointerdown(pointer(7,50,5));
+ bow.onpointerdown(pointer(8,720,300));
+ for(const [x,y,name] of [[0,0,'level'],[40,0,'right'],[-40,0,'left'],[0,-40,'loop'],
+   [0,40,'dive'],[-40,-40,'invert'],[40,-40,'roll'],[-40,40,'bankL'],[40,40,'bankR']]){
+   sink.onpointerdown(pointer(9,100,100));sink.onpointermove(pointer(9,100+x,100+y));
+   sink.onpointerup(pointer(9,100+x,100+y));
+   assert.equal(pad.read().trick,name);assert.equal(pad.read().trick,undefined);
+   assert.ok(pad.read().y>.9&&tool.down&&tool.pointer===8);
+ }
+ assert.equal(events.length,0);
+ bow.onpointerup(pointer(8,720,300));assert.equal(events.length,1);
 });

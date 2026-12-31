@@ -1,7 +1,8 @@
+import {footSpace} from './footing.js';
 import {makeRabbit} from './rabbit.js';
 import {behavior} from './bounds.js';
 import {buildMoth,boxes,dressLeg,varieties} from './model.js';
-import {legs,plus,minus} from './steps.js';
+import {legs,plus,minus,rotate} from './steps.js';
 import {habits,clean,idleUniforms} from './habits.js';
 
 const modes={sleep:7,groom:6,graze:4,scratch:3};
@@ -43,10 +44,15 @@ export function animate(a,rig){
     const d=-p[1]/v[1];
     if(d>=0&&d<=max)return {point:plus(p,v,d),n:[0,1,0]};
   };
+  const space=a.gait?footSpace(a,rig):null;
+  if(!space&&rig.anchor){rig.legs=null;rig.anchor=null}
   rig.legs??=legs();
   const dt=Math.min(.35,a.clock-(rig.last??a.clock-.033));
   rig.last=a.clock;
-  const feet=rig.legs(dt,plus(body,[0,breath,0]),0,a.air<.07?cast:null,a.clock,idle.sleep);
+  const pitch=space?a.mountedPitch||0:0;
+  if(space)body.fill(0);
+  const feet=rig.legs(dt,plus(body,rotate([0,breath,0],pitch)),pitch,
+    a.air<.07?(space?.cast??cast):null,a.clock,idle.sleep,space?.rebase);
   clean(feet,body,idle);
   const g=boxes();
   for(const f of feet) dressLeg(g,minus(f.hip,body),minus(f.knee,body),minus(f.foot,body),f.n,varieties[a.variant].palette);

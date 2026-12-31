@@ -161,6 +161,17 @@ export function mage(C,scene,query,widget,inLake){
     }
     else if(state.supportFrame&&!seated)C.Matrix4.clone(supportFrame(C,origin,state.supportFrame),frame);
     else C.Transforms.eastNorthUpToFixedFrame(origin,undefined,frame);
+    if(state.scout?.seated&&!state.scout.giant.rabbit){
+      const a=state.scout,yaw=a.seatYaw??a.heading;
+      const R=C.Matrix3;
+      const basis=R.fromRotationZ(-yaw);
+      R.multiply(basis,R.fromRotationY(-a.bank),basis);
+      R.multiply(basis,R.fromRotationX(a.pitch),basis);
+      R.multiply(basis,R.fromRotationZ(yaw),basis);
+      C.Matrix4.multiplyByMatrix3(frame,basis,frame);
+      const up=C.Cartesian3.fromDegrees(lon,lat,surface+.025);
+      for(let i=0;i<3;i++)frame[12+i]=up[['x','y','z'][i]]-.79*frame[8+i];
+    }
     // Cesium maps glTF +Z to local east after its axis correction.
     const tool=state.tool;
     const target=tool?.focused?tool.aimBearing:seated&&tool?.id==='bow'?(state.scout?.viewHeading??heading):state.steering??travel??bearing;

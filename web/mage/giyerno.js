@@ -1,3 +1,4 @@
+import {rideMoth} from '../moth/travel.js';
 import {locomotion} from './motion.js';
 import {size,bodyBase} from '../moth/range.js';
 import {scoutCruise} from '../moth/locomotion.js';
@@ -378,6 +379,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
  function leave(){
    if(state.scout?.giant){
      const a=state.scout.giant;
+     if(!a.rabbit){delete a.mountedPitch;delete a.mountedBank;delete a.cliff}
      if(state.scout.seated){
        state.perch=a.id;state.travel=a.heading;state.heading=state.scout.viewHeading??a.heading;
      }
@@ -441,7 +443,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
          speed:b.speed,moving:b.speed>.01});
        a.zoom+=((a.zoomGoal??1)-a.zoom)*(1-exp(-dt*9));
      }else if(dt&&!(b.stiffUntil>performance.now())){
-       flightStep(a,dt,{...input,aim:tool.down},(lon,lat)=>max(0,ground(lon,lat)||0)+13*k,undefined,undefined);
+       rideMoth(a,dt,{...input,aim:tool.down},k,ground);
      }
      const framing=tool.focused||tool.down;
      a.aimHold=framing?1.35:max(0,(a.aimHold||0)-dt);

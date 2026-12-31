@@ -1,3 +1,4 @@
+import {touchCamera} from './mage/touch-camera.js';
 import {gameStore,resumePoint} from './saves.js';
 import {heartBearing} from './leviatham/appearance.js';
 import {visit,flyBeside} from './moth/expedition.js';
@@ -202,6 +203,7 @@ async function boot(){
     }
     return false;
   }
+  let resetTouches;
   const keys=new Set(),pointers=new Map(),help=document.querySelector('dialog');
   const work=new C.Cartographic();
   function ground(lon,lat){
@@ -354,7 +356,7 @@ async function boot(){
   }
   const footProbe=(x,y)=>support(x,y,false).height;
   function stopControls(){
-    equipment?.cancel();keys.clear();pointers.clear();tap=walking=null;setSpin(false);pad.reset();
+    equipment?.cancel();keys.clear();pointers.clear();resetTouches?.();tap=walking=null;setSpin(false);pad.reset();
     state.body.swimFrame=undefined;
   }
   const terrainState=environment(C,scene,mat,state,field,ground,lakes.contains,(lon,lat)=>{
@@ -721,6 +723,19 @@ async function boot(){
   };
   const riding=()=>!!(state.scout?.giant&&state.scout.seated);
   const inGame=()=>!state.scout&&!state.free&&!state.map&&state.range<=playRange;
+  resetTouches=touchCamera(canvas,ids=>{
+    tap=null;
+    for(const id of ids)pointers.delete(id);
+    equipment.cameraGesture(ids);
+  },(dx,dy)=>{
+    if(state.scout?.giant&&belt.tool.tracking)orbitFocus(belt.tool.tracking,-dx*.006,dy*.14*rad);
+    else if(state.scout)equipment.pet.steer(dx,dy);
+    else rotate(dx,dy);
+  },delta=>{
+    if(state.scout)equipment.pet.zoom(delta*1.45);
+    else if(state.free){if(!bossZoom(delta*1.45))flight.dolly(-delta*1.6)}
+    else zoom(goal+delta*1.45);
+  });
   canvas.onpointerdown=e=>{
     if(boss.frozen&&(inGame()||riding()))return;
     if(state.scout&&!riding()&&equipment.pet.clicked(e)){tap=walking=null;e.preventDefault();return}
@@ -802,6 +817,11 @@ async function boot(){
       return;
     }
     if(e.ctrlKey)return;
+    if(state.scout?.giant&&!state.scout.giant.rabbit&&['KeyI','KeyL'].includes(e.code)){
+      e.preventDefault();
+      if(!e.repeat)state.scout.trick=e.code==='KeyI'?'invert':'loop';
+      return;
+    }
     if(state.scout&&e.code==='Space'){
       e.preventDefault();
       if(!boss.frozen&&!e.repeat)pad.request('jump');
@@ -970,8 +990,10 @@ async function boot(){
         x:clamp(input.x+axis('d','a')+axis('arrowright','arrowleft'),-1,1),
         y:clamp(input.y+axis('w','s')+axis('arrowup','arrowdown'),-1,1),
         toggle:input.jump,rise:input.rise||keys.has('e'),dive:input.dive||keys.has('q'),
+        bank:axis('e','q'),trick:input.trick||state.scout.trick,
         land:keys.has('c'),boost:keys.has('shift')
       });
+      if(state.scout)state.scout.trick=null;
     }
     if(playing&&!state.deck&&!state.scout&&!boss.frozen&&!menu.open&&!help.open)scene.carrots?.step(state,dt);
     const moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);
@@ -1240,7 +1262,8 @@ async function boot(){
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,boss.frozen?0:dt,state.deck?deckStep:footProbe,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
-    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout||!!state.deck?.escort,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving,!!state.scout?.walking,!!state.scout?.giant?.rabbit);
+    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout||!!state.deck?.escort,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving,!!state.scout?.walking,!!state.scout?.giant?.rabbit,
+      !!state.scout?.giant&&!state.scout.giant.rabbit,!!state.scout?.landing);
     wounds.tick(dt,observer,fighting&&!first);
     shadows(state,standing,hasModel?character.caster:null,dome.info,t);
     if(!state.deck)placeWindow(C,scene,mat.uniforms,state,standing,!!state.scout||hasModel);

@@ -43,8 +43,12 @@ export function visit(q,chart,body){
 export function flyBeside(q,chart,input,dt){
  const a=q.escort,k=1-Math.exp(-dt*6);
  a.turn+=(clamp(input.x,-1,1)-a.turn)*k;a.heading+=a.turn*dt*(input.aim?1.1:input.boost?1.42:2.23);
- a.speed+=((input.y<0?14:input.boost?155:35)*input.y-a.speed)*k;
- a.vz=((+input.rise)-(+input.dive))*(input.boost?68:18);
+ // In the moving whale frame the joystick controls pitch as in open air.
+ const pitch=clamp((input.y||0)+Number(!!input.rise)-Number(!!input.dive),-1,1)*.89;
+ a.pitch=(a.pitch||0)+(pitch-(a.pitch||0))*k;
+ const cruise=input.boost?155:input.aim?35:74;
+ a.speed+=(cruise*Math.cos(a.pitch)-a.speed)*k;
+ a.vz=Math.sin(a.pitch)*cruise;
  // Sweep along the moving hull. Reject blocked components instead of
  // teleporting the mount out to the next ledge.
  const n=Math.max(1,Math.ceil(Math.hypot(a.vz,a.speed)*dt/1.5)),h=dt/n;
