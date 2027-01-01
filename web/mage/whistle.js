@@ -35,7 +35,7 @@ export function whistle(C,scene,state,tool,pet){
    const name=animals[selected][0];
    if(free)return toast(name+' · Ruta libre');
    if(!a)return toast(selected===1?'Primero ofrece una zanahoria a un conejo':'No hay una polilla en esta región');
-   scene.foley?.('flute');toast(name+' · En camino · '+Math.round(distance(state,a))+' m');
+   scene.foley?.('flute');toast(name+(a.rabbit?' · En camino · ':' · Turbo · ')+Math.round(distance(state,a))+' m');
  }
  animals.forEach(([name,path],i)=>{
    const b=ui('','button',rail);b.title=name+' · Doble clic para liberar';b.ariaLabel=name;

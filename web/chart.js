@@ -1,3 +1,4 @@
+import {beltIcon} from './mage/toolbelt.js';
 import {whaleAtlas} from './leviatham/atlas.js';
 import {gameStore} from './saves.js';
 import {sampleBase} from './terrain/local.js';
@@ -52,7 +53,9 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
  exit.onclick=close;root.append(exit);
  const steps=document.createElement('button');
  steps.type='button';steps.className='a-steps';steps.hidden=true;
- steps.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate(-13 9 18)"><path d="M6 21C0 7 13 6 12 15l-1 6zM6 25h5v2q-2 4-5 0z"/></g><g transform="translate(32 -6) scale(-1 1) rotate(-13 9 18)"><path d="M6 21C0 7 13 6 12 15l-1 6zM6 25h5v2q-2 4-5 0z"/></g></svg>';
+ steps.innerHTML=beltIcon(
+   '<g transform="rotate(-12 9 19)"><path d="M6 21c0-3-2-5-2-8a4.5 4.5 0 0 1 9 0v8zM6 25h7v1a3.5 3.5 0 0 1-7 0z"/></g>'+
+   '<g transform="translate(32 -6) scale(-1 1) rotate(-12 9 19)"><path d="M6 21c0-3-2-5-2-8a4.5 4.5 0 0 1 9 0v8zM6 25h7v1a3.5 3.5 0 0 1-7 0z"/></g>');
  root.append(steps);
  let selected;
  function placeSteps(at,mark){
@@ -62,8 +65,8 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
    if(active)state.routePin=mark;
    steps.title=active?'Detener marcha':'Seguir · '+mark.name;
    steps.setAttribute('aria-label',steps.title);steps.setAttribute('aria-pressed',String(active));
-   steps.style.left=clamp(at.x,20,w-20)+'px';
-   steps.style.top=clamp(at.y-41,open?23:0,h-22)+'px';
+   steps.style.left=clamp(at.x,27,w-27)+'px';
+   steps.style.top=clamp(at.y<45?at.y+40:at.y-43,open?27:0,h-(open?27:0))+'px';
  }
  steps.onpointerdown=e=>e.stopPropagation();
  steps.onclick=e=>{

@@ -58,7 +58,7 @@ import {vegetation} from './flora/system.js';
 import {freeCamera} from './free-camera.js';
 import {installSky} from './sky/system.js';
 import {advance,locomotion,playRange} from './mage/motion.js';
-import {controls,movementBearing} from './mage/controls.js';
+import {controls,movementBearing,boosted,stickDoubleTap} from './mage/controls.js';
 import {mage} from './mage/world.js';
 import {surfaceHeight} from './grass/horizon.js';
 import {installJoins} from './joins.js';
@@ -311,11 +311,7 @@ async function boot(){
   const urgent=()=>!state.scout&&state.danger?.left>0&&state.danger.left<=.245;
   const pad=controls(()=>{
     walking=null;tap=null;setSpin(false);dome.ui.reset();$('action').value='';
-  },()=>{
-    if(state.deck?.escort)return;
-    if(state.scout)state.scout.turbo=!state.scout.turbo;
-    else equipment.belt.doubleTap();
-  },urgent);
+  },()=>stickDoubleTap(state,equipment.belt),urgent);
   let rig={},equipment,followRig={};
   const cameraPath=cameraTravel(C,camera);
   const frame=new C.Matrix4(),eyeOffset=new C.Cartesian3(),eyeWorld=new C.Cartesian3(),eyeGeo=new C.Cartographic();
@@ -1114,7 +1110,7 @@ async function boot(){
         y:clamp(input.y+axis('w','s')+axis('arrowup','arrowdown'),-1,1),
         toggle:input.jump,rise:input.rise||keys.has('e'),dive:input.dive||keys.has('q'),
         bank:axis('e','q'),trick:input.trick||state.scout.trick,
-        land:keys.has('c'),boost:keys.has('shift')||state.scout.turbo
+        land:keys.has('c'),boost:boosted(state.scout,keys)
       };
       const running=!boss.frozen&&!menu.open&&!help.open&&!first;
       if(running)pilotPin(state,controls,boss);
@@ -1396,7 +1392,7 @@ async function boot(){
     if(!ready||state.deck){field.dens.clear();fauna.hideNests()}
     if(rider)fauna.deckTick(localObserver(rider),rider.y+state.body.lift+.025,rider.wildlife,t,view.utc,dome.info.shared.beam,rider.frame);
     const animalsReady=!!interior||ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
-    if((ready||state.scout?.giant||state.deck?.mount)&&!interior)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk);
+    if((ready||state.scout?.giant||state.deck?.mount)&&!interior)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk,realDt);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],fighting&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // Keep the player's floor if the scout or DEV camera evicts the local tile.
@@ -1404,7 +1400,7 @@ async function boot(){
     const standing=state.walkZ??surface;
     const hasModel=character.tick(state,standing,moving,boss.frozen?0:dt,state.deck?deckStep:footProbe,state.air,field.cell(state).heat<-.1,fauna.actors);
     equipment.finish(dt,hasModel);
-    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout||!!state.deck?.escort,belt.tool.block||!!state.scout?.turbo,!!state.scout?.moving,!!state.scout?.walking,!!state.scout?.giant?.rabbit,
+    pad.display((playing||!!state.scout)&&!first,state.body,!!state.scout||!!state.deck?.escort,belt.tool.block||boosted(state.scout,keys),!!state.scout?.moving,!!state.scout?.walking,!!state.scout?.giant?.rabbit,
       !!state.scout?.giant&&!state.scout.giant.rabbit,!!state.scout?.landing);
     wounds.tick(dt,observer,fighting&&!first);
     shadows(state,standing,hasModel?character.caster:null,dome.info,t);

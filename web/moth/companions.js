@@ -1,3 +1,4 @@
+import {recall,cancelRecall} from './recall.js';
 import {distance,shift} from '../fauna/ecology.js';
 import {create,territory,size,survey} from './range.js';
 
@@ -40,6 +41,7 @@ export function companions(storage){
  }
  function request(rabbit,p,all,free=false,resetRoute){
    function release(a){
+     cancelRecall(a);
      delete a.yieldTo;
      a.following=false;a.waitNear=a.stroking=0;a.intent='roam';
      resetRoute?.(a);
@@ -58,7 +60,9 @@ export function companions(storage){
    }
    delete a.yieldTo;
    resetRoute?.(a);
-   a.waitNear=a.stroking=0;adopt(a);return a;
+   a.waitNear=a.stroking=0;
+   if(!rabbit)recall(a,p,size(a));
+   adopt(a);return a;
  }
  // Only the explicit developer shortcuts may provision a test animal.
  function demo(cells,land,p,rabbit){

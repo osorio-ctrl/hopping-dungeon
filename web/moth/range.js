@@ -1,3 +1,4 @@
+import {recallStep} from './recall.js';
 import {plan,followRoute} from './routes.js';
 import {immersionStep} from './habitat.js';
 import {jumpFraction,jumpRise,jumpDuration} from './locomotion.js';
@@ -359,6 +360,7 @@ export function step(c,a,ctx,dt){
   ctx.cache.set(a,v);
   const k=size(a),wasAir=a.air;
   const pilot=ctx.pilot,manual=pilot?.giant===a,manualMoth=manual&&!a.rabbit;
+  if(!a.rabbit&&recallStep(a,ctx,v,k,dt,survey,mountSurvey))return;
   if(manualMoth)syncPilotedMoth(a,pilot,dt);
   a.refuge??={lon:a.lon,lat:a.lat};
   v.next-=dt;v.think-=dt;

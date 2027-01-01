@@ -20,7 +20,7 @@ const map=streetMap(build(await loadDorsal(path=>new Response(readFileSync('web/
 const {chart}=map,solve=migratingSpine();
 function fly(hz,utc){
  const a={giant:{age:2400,genes:1},lon:6.911,lat:45.926,altitude:2500,heading:0};
- const state={scout:a,body:locomotion()},boss={prepare:async()=>{},streets:map};
+ const state={scout:a,routePin:{kind:"whale"},body:locomotion()},boss={prepare:async()=>{},streets:map};
  for(let i=1;i<=30*hz;i++){
    boss.pose=migration(utc+i*1000/hz);
    const input={boost:true,x:0,y:0};

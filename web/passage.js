@@ -3,23 +3,10 @@ import {streetFrame,courseVector} from './leviatham/footing.js';
 import {size} from './moth/range.js';
 import {followMothSeat} from './moth/contact.js';
 import {bearingTo} from './leviatham/atlas.js';
-const {sin,cos,atan2,asin,min,max,hypot,PI}=Math,rad=PI/180;
+import {along,arc,course} from './moth/course.js';
+export {course};
+const {sin,cos,min,max,hypot}=Math,rad=Math.PI/180;
 const clamp=v=>max(-1,min(1,v));
-const arc=a=>atan2(sin(a),cos(a));
-export function course(a,p){
- if(p.x!=null){
-   const dx=p.x-a.x,dz=a.z-p.z;
-   return {yaw:atan2(dx,dz),d:hypot(dx,dz)};
- }
- const u=a.lat*rad,v=p.lat*rad,l=(p.lon-a.lon)*rad;
- const x=sin(l)*cos(v),y=cos(u)*sin(v)-sin(u)*cos(v)*cos(l);
- return {yaw:atan2(x,y),d:6371000*atan2(hypot(x,y),sin(u)*sin(v)+cos(u)*cos(v)*cos(l))};
-}
-function along(p,yaw,d){
- const a=p.lat*rad,b=d/6371000;
- const lat=asin(clamp(sin(a)*cos(b)+cos(a)*sin(b)*cos(yaw)));
- return {lat:lat/rad,lon:arc(p.lon*rad+atan2(sin(yaw)*sin(b)*cos(a),cos(b)-sin(a)*sin(lat)))/rad};
-}
 export function walkPin(state,input,manual){
  const q=state.deck,p=state.routePin;
  if(!p)return;
@@ -41,7 +28,7 @@ export function pilotPin(state,input,boss){
  const cancel=hypot(input.x,input.y)>.08||input.toggle||input.rise||input.dive||input.land||input.trick;
  if(cancel){delete state.routePin;delete a.approach;return}
  const p=state.routePin;
- if(b&&!b.rabbit&&!boss.dead&&input.boost&&(!p||p.kind==='whale')){
+ if(b&&!b.rabbit&&!boss.dead&&input.boost&&p?.kind==='whale'){
    if(!a.approach){
      a.approach={lon:a.lon,lat:a.lat,z:a.altitude,time:0};
      boss.prepare().catch(e=>{delete a.approach;console.warn(e)});

@@ -71,7 +71,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     }
     return false;
   }
-  function tick(p,dt,utc,beam,player,sun){
+  function tick(p,dt,utc,beam,player,sun,frameSeconds=dt){
     // Terrain can be ready before the habitat maps finish decompressing.
     // Wait before seeding or moving herds so food() has a valid lookup.
     const scout=player.scout,owned=scout?.giant;
@@ -137,6 +137,9 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     const nearby=cells.filter(c=>distance(c,p)<18000||c.animals.some(a=>a.bonded));
     if(travel.animals.length)nearby.push(travel);
     const steps=Math.ceil(dt/.04);
+    // The tool belt slows the world while choosing a companion. Use active
+    // frame time for the flute deadline without accelerating the whole herd.
+    if(steps)ctx.recallDt=Math.min(.25,frameSeconds)/steps;
     for(let i=0;i<steps;i++)advance(nearby,ctx,dt/steps);
     const list=[];
     const eye=scene.camera.positionCartographic;

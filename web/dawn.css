@@ -290,11 +290,16 @@ body :is(#moves,#flightLift) button:is(:active,.held,[aria-pressed=true],#jump){
  #atlas.whale:not(.large){width:98px}
  #atlas.whale:not(.large) .a-status{font-size:10px;max-width:136px}
 }
+/* The icon carries the highlight. Keep the transparent touch area fixed. */
 #atlas button.a-steps{
  position:absolute;z-index:3;transform:translate(-50%,-50%);justify-content:center;
- width:44px;height:44px;padding:0;border-radius:50%;background:var(--belt-bg,#0c202de8);
- border:1px solid var(--edge);box-shadow:0 3px 10px #0006;backdrop-filter:blur(9px);opacity:1
+ width:54px;height:54px;padding:0;color:white;opacity:.69;
+ -webkit-tap-highlight-color:transparent
 }
-#atlas .a-steps svg{fill:currentColor;stroke-width:1}
-#atlas .a-steps[aria-pressed=true]{border-color:var(--gold)}
+#atlas button.a-steps svg{width:30px;height:30px;filter:var(--belt-shadow);transition:transform .23s,color .2s}
+#atlas button.a-steps:hover{color:#fff4d6;opacity:1}
+#atlas button.a-steps:focus-visible{outline:1px solid currentColor;outline-offset:-5px;border-radius:50%;opacity:1}
+#atlas button.a-steps[aria-pressed=true]{color:var(--gold);opacity:1}
+#atlas button.a-steps[aria-pressed=true] svg{transform:scale(1.27)}
 #atlas button.a-steps[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){#atlas button.a-steps svg{transition:none}}

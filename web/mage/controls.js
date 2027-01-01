@@ -1,3 +1,11 @@
+// Keyboard boost is momentary. A touch double tap latches the same control.
+export const boosted=(scout,keys)=>!!scout&&(keys.has('shift')||!!scout.turbo);
+export function stickDoubleTap(state,belt){
+ if(state.deck?.escort)return;
+ if(state.scout)state.scout.turbo=!state.scout.turbo;
+ else belt.doubleTap();
+}
+
 // Stick velocity is measured in radii per second, independent of screen DPI.
 export function steering(dx,dy,r,elapsed,wasFast){
  const length=Math.hypot(dx,dy),reach=Math.min(1,length/r);
