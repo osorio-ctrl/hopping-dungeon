@@ -48,7 +48,7 @@ aside{display:none}#sheet{display:flex;justify-content:space-between;background:
 aside.open{display:flex;position:absolute;bottom:51px;left:0;right:0;height:68dvh;box-shadow:0 -12px 38px #152b2d36;border-radius:14px 14px 0 0}#help{display:none}#list{min-height:118px}
 }
 #headline{filter:drop-shadow(0 0 4px #f4eddc);background:radial-gradient(ellipse at 40% 40%, #f8f3e5ca, transparent 74%)}#headline[style*="color: rgb(255"]{filter:drop-shadow(0 1px 2px #121b1c);background:none}</style><body>
-<header><div class="brand"><svg viewBox="0 0 52 40"><path d="M2 20q6-12 23-8 8 3 16 1Q37 5 32 5q10-4 14 5 2-6 5-6-1 11-9 16Q33 34 13 30 4 28 2 20ZM3 21q20 5 32-3M12 23q7 8 16 5M17 24q6 4 12 3M31 21q-2 9-7 13 10-4 14-12M12 8q-1-5-4-5m7 4 2-5"/><circle cx="10" cy="18" r="1" fill="currentColor"/></svg>Leviathan</div><div class="tag">V7</div><small>Gabinete de arquitectura</small><div class="push"></div><button id="atlas" data-i="map">Atlas V7</button><button id="download" data-i="save"><span>Exportar OBJ</span></button></header>
+<header><div class="brand"><svg viewBox="0 0 52 40"><path d="M2 20q6-12 23-8 8 3 16 1Q37 5 32 5q10-4 14 5 2-6 5-6-1 11-9 16Q33 34 13 30 4 28 2 20ZM3 21q20 5 32-3M12 23q7 8 16 5M17 24q6 4 12 3M31 21q-2 9-7 13 10-4 14-12M12 8q-1-5-4-5m7 4 2-5"/><circle cx="10" cy="18" r="1" fill="currentColor"/></svg>Leviathan</div><div class="tag">V7</div><small>Gabinete de arquitectura</small><div class="push"></div><button id="browse" disabled><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" width="17" height="17"><path d="M2 2h6v6H2zM12 2h6v6h-6zM2 12h6v6H2zM12 12h6v6h-6z"/></svg> Catálogo</button><button id="atlas" data-i="map">Atlas V7</button><button id="download" data-i="save"><span>Exportar OBJ</span></button></header>
 <main><div id="stage"><canvas id="view"></canvas>
 <div id="headline"><div id="caption" class="tag">LONDRES</div><h1 id="title">Gabinete de arquitectura</h1><p id="subtitle"></p></div>
 <div id="tabs"><button class="on" data-i="house">Exterior</button><button data-i="cube">Interior</button><button data-i="chair">Objetos</button></div>
@@ -68,9 +68,10 @@ aside.open{display:flex;position:absolute;bottom:51px;left:0;right:0;height:68dv
 <div id="list"></div><div id="help">Arrastra para girar · Rueda para ampliar<br>Botón derecho para desplazar · Doble clic para centrar</div></aside></main>
 <div id="atlasWrap" hidden><div class="line"><b id="atlasName">Leviathan · Atlas integral</b><button id="linkModel" hidden style="background:#dcead7"></button><button id="back" data-i="cube">Volver a los modelos</button></div><iframe id="atlasFrame" title="Atlas V7 original"></iframe></div>
 <script>
-window.onerror=(m,s,l,c,e)=>{if(typeof window.LIB==='undefined'&&String(m).includes('INDEX'))return;document.getElementById('load').hidden=false;document.getElementById('load').textContent='No se pudo abrir el visor. '+m+' · '+l}
+window.onerror=(m,s,l,c,e)=>{document.getElementById('load').hidden=false;document.getElementById('load').textContent='No se pudo abrir el visor. '+m+' · '+l}
 window.onunhandledrejection=e=>window.onerror(e.reason.message)
 </script>
+<script src="catalogue.js"></script>
 <script src="native.js"></script>
 <script src="food.js"></script>
 <script src="kitchen.js"></script>
@@ -79,6 +80,7 @@ window.onunhandledrejection=e=>window.onerror(e.reason.message)
 <script src="crown/catalogo.js"></script>
 <script src="datos/catalogo.js" onerror="document.getElementById('load').textContent='Extrae el ZIP completo y abre Abrir.html junto a la carpeta datos.'"></script>
 <script>
+if(typeof INDEX==='undefined'||!window.V7Gallery||!window.CROWN||!window.V7Food)throw Error('Abre el catálogo completo junto a sus datos o usa la edición sin conexión.')
 const baseCount=INDEX.length,crownZones=[]
 if(window.CROWN)INDEX.push(...CROWN.index)
 const zonas=[],cargas=new Map()
@@ -104,9 +106,9 @@ async function modelo(i){
  return unpack(zonas[zona][i%32])
 }
 
-const $=id=>document.getElementById(id), canvas=$('view'),gl=canvas.getContext('webgl2',{antialias:true,alpha:true,preserveDrawingBuffer:true});
+const $=id=>document.getElementById(id);let canvas=$('view'),gl=canvas.getContext('webgl2',{antialias:true,alpha:true,preserveDrawingBuffer:true});
 let instances,drawGPU
-if(gl){
+if(gl)try{
 const VS=`#version 300 es
 precision highp float;
 layout(location=0)in vec3 vert;
@@ -290,7 +292,7 @@ drawGPU=function(){
  }
  shadowDirty=false;dirty=false
 }
-}
+}catch(error){console.warn('Canvas 2D',error);const next=canvas.cloneNode(false);canvas.replaceWith(next);canvas=next;gl=null}
 const rad=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const add=(a,b,f=1)=>a.map((v,i)=>v+b[i]*f)
 function axes(a,e){let c=Math.cos(a),s=Math.sin(a),u=Math.cos(e),v=Math.sin(e);return [[c,0,-s],[-s*v,u,-c*v],[s*u,v,c*u]]}
@@ -367,11 +369,15 @@ if(!gl){
 }
 function software(){
  if(lighting()||!softRuns)softRuns=V7Light.ordered(litBatch.slice(0,-16))
- const batch=softRuns
- const W=canvas.width,H=canvas.height,K=H/(size*2),[r,t,e]=axes(yaw,pitch),L=light[2]
+ const W=canvas.width,H=canvas.height
  if(!frame||frame.width!==W||frame.height!==H){frame=soft.createImageData(W,H);depths=new Float32Array(W*H)}
+ projectVoxels(softRuns,frame,depths,mode,orbit,yaw,pitch,size,light[2],cut,bulbs,night,edge,field)
+ soft.putImageData(frame,0,0);dirty=shadowDirty=false
+}
+function projectVoxels(batch,frame,depths,mode,orbit,yaw,pitch,size,L,cut,bulbs,night,edge,field){
+ const {width:W,height:H}=frame,K=H/(size*2),[r,t,e]=axes(yaw,pitch)
  const rgba=frame.data
- new Uint32Array(rgba.buffer).fill(night?0xff32251a:0xffdce6e9);depths.fill(-1e10)
+ new Uint32Array(rgba.buffer).fill(!field?0:night?0xff32251a:0xffdce6e9);depths.fill(-1e10)
  const d=(a,x,y,z)=>a[0]*x+a[1]*y+a[2]*z
  function axis(x,y,z){return [K*d(r,x,y,z),-K*d(t,x,y,z),d(e,x,y,z)]}
  for(let i=0;i<batch.length;i+=16){
@@ -411,7 +417,8 @@ function software(){
      if(edge&&(U-I<.057||V-J<.057))M*=.7
      let R=batch[i+6],G=batch[i+7],B0=batch[i+8]
      if(mat===11&&(Math.max(Math.abs(u),Math.abs(v))>.44||(Math.abs(I%9)+Math.abs(J%9))%8===0)){R=.96;G=.69;B0=.31}
-     if(mode===1&&!(mat===6&&bulbs))M*=.59
+     if(field&&mode===1&&!(mat===6&&bulbs))M*=.59
+      if(!field)rgba[4*p+3]=255
      const alpha=mat===5?.52:1
      rgba[p*4]=255*R*M*alpha+rgba[p*4]*(1-alpha)
      rgba[p*4+1]=255*G*M*alpha+rgba[p*4+1]*(1-alpha)
@@ -421,6 +428,7 @@ function software(){
   }
  }
  // One lighting pass per visible pixel in Canvas compatibility mode.
+ if(!field)return
  const pixels=field.bytes
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
   const p=y*W+x,q=depths[p]
@@ -441,7 +449,6 @@ function software(){
    rgba[p*4+c]+=tone*beam+gain*(.12+.003*rgba[p*4+c])
   }
  }
- soft.putImageData(frame,0,0);dirty=shadowDirty=false
 }
 
 function draw(){if(gl)drawGPU();else software()}
@@ -456,6 +463,7 @@ function tick(t){const dt=Math.min(.1,(t-ts)/1000);ts=t;if(rotating){yaw+=.28*dt
   const t=assembly.grip?'Soltar':'Usar'
   if($('operate').textContent!==t)$('operate').textContent=t
  }
+ if($('catalogue')?.open){requestAnimationFrame(tick);return}
  if(assembly?.tick(dt))uploadKit();
  if(count&&dirty)draw();requestAnimationFrame(tick)}
 function resize(){
@@ -573,14 +581,21 @@ function addRef(x,y,z,a){
  box(x+ca*i-sa*k,y+2.57,z+sa*i+ca*k,.08,.095,.027,ca,sa,0x3d281e,0,0)
  }
 }
-function objectSize(k){return instance?.slice(4,7)||inv[k]?.slice(1,4)||(k==='rug'?[3.7,.043,2.7]:lib[k].slice(0,3).map(n=>n*unit))}
+function objectSize(k){return instance?.slice(4,7)||globalThis.V7Gallery?.food(k)?.dims||inv[k]?.slice(1,4)||(k==='rug'?[3.7,.043,2.7]:lib[k].slice(0,3).map(n=>n*unit))}
 function inspectModel(){
+ composeScene()
+ if(gl){gl.bindBuffer(gl.ARRAY_BUFFER,instances);gl.bufferData(gl.ARRAY_BUFFER,globalThis.V7Light?.ordered(batch)??new Float32Array(batch),gl.STATIC_DRAW)}
+ if(globalThis.V7Kit)setupKit()
+ update(true);refreshPanel()
+}
+function composeScene(){
  batch=[];pins=[];items=[];pickTargets=[];room=-1;let lower=0;const p=selected
  colors={'@':p[5][0],'+':p[5][1],'#':p[5][2],'%':p[5][3]}
  if(mode===2){
  let a=objectSize(piece)
  let [w,h,d]=a;center=[0,h/2,0];radius=Math.hypot(...a)*.72
- paste(instance?.[0]||assets[piece]||piece,0,0,0,w,h,d,0,['curtains','awning0'].includes(piece)?3:0,instance?.[7]||'8c4d40')
+ if(globalThis.V7Gallery?.food(piece))batch.push(...V7Gallery.food(piece).runs)
+ else paste(instance?.[0]||assets[piece]||piece,0,0,0,w,h,d,0,['curtains','awning0'].includes(piece)?3:0,instance?.[7]||'8c4d40')
  front=0;lower=-.015
  if(refOn){addRef(-w/2-1.16,0,0,0);radius=Math.max(radius,4)}
  }else{
@@ -619,9 +634,7 @@ function inspectModel(){
  }
  count=batch.length/16+1
  box(center[0],lower-.14,center[2],Math.max(800,radius*34),.22,Math.max(800,radius*34),1,0,0xfff1db,12,0)
- if(gl)gl.bindBuffer(gl.ARRAY_BUFFER,instances);if(gl)gl.bufferData(gl.ARRAY_BUFFER,globalThis.V7Light?.ordered(batch)??new Float32Array(batch),gl.STATIC_DRAW)
- if(globalThis.V7Kit)setupKit()
- update(true);refreshPanel()
+
 }
 function home(){
  focus=null;room=-1
@@ -630,6 +643,9 @@ function home(){
  fit(ratio);update(true)
 }
 function fit(ratio=canvas.clientWidth/canvas.clientHeight){
+ ;[orbit,size]=frameScene(batch,center,yaw,pitch,ratio,canvas.clientWidth<660?1.33:1.18)
+}
+function frameScene(batch,center,yaw,pitch,ratio,margin){
  let [u,v]=axes(yaw,pitch),bounds=[-Infinity,-Infinity,Infinity,Infinity]
  for(let k=0;k<batch.length-16;k+=16){
  let x=batch[k]-center[0],y=batch[k+1]-center[1],z=batch[k+2]-center[2],c=batch[k+9],s=batch[k+10]
@@ -637,8 +653,8 @@ function fit(ratio=canvas.clientWidth/canvas.clientHeight){
  let a=i?v:u,g=x*a[0]+y*a[1]+z*a[2],w=(Math.abs(c*a[0]+s*a[2])*batch[k+3]+Math.abs(a[1])*batch[k+4]+Math.abs(-s*a[0]+c*a[2])*batch[k+5])*.5
  bounds[i]=Math.max(bounds[i],g+w);bounds[2+i]=Math.min(bounds[2+i],g-w)
  }}
- orbit=add(add(center,u,(bounds[0]+bounds[2])*.5),v,(bounds[1]+bounds[3])*.5)
- size=(canvas.clientWidth<660?1.33:1.18)*Math.max((bounds[0]-bounds[2])/ratio,bounds[1]-bounds[3])*.5
+ const origin=add(add(center,u,(bounds[0]+bounds[2])*.5),v,(bounds[1]+bounds[3])*.5)
+ return [origin,margin*Math.max((bounds[0]-bounds[2])/ratio,bounds[1]-bounds[3])*.5]
 }
 function entrance(){
  let [x,z,a,w,l]=selected[10];yaw=-a+.22;pitch=.177
@@ -698,21 +714,23 @@ let list=[],limit=65,refMap={},seen=new Set()
 const plain=s=>String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,'')
 const opt=(arr,sel)=>arr.map(([v,t])=>'<option value="'+v+'" '+(String(v)===String(sel)?'selected':'')+'>'+t+'</option>').join('')
 function choices(){
- $('category').innerHTML=opt(mode===2?[['','Todas las piezas'],['here','En este edificio'],['sign','Rótulos de comercios'],['landmarks','Hitos de Londres'],['decor','Fachadas y calle'],...[...new Set(Object.values(inv).map(t=>t[4]))].sort().map(t=>[t,t])]:[['','Todos los edificios'],...['Comercio','Residencial','Neogótico','Industrial','Cívico'].map(t=>[t,t]),...Array.from(new Set(INDEX.map(t=>t[2]))).sort().map(t=>[t,t])],'')
+ $('category').innerHTML=opt(mode===2?[['','Todas las piezas'],['here','En este edificio'],['sign','Rótulos de comercios'],['dishes','Platos'],['raw','Ingredientes'],['landmarks','Hitos de Londres'],['decor','Fachadas y calle'],...[...new Set(Object.values(inv).map(t=>t[4]))].sort().map(t=>[t,t])]:[['','Todos los edificios'],...['Comercio','Residencial','Neogótico','Industrial','Cívico'].map(t=>[t,t]),...Array.from(new Set(INDEX.map(t=>t[2]))).sort().map(t=>[t,t])],'')
  $('search').value=''
 }
 function filter(){
  let type=$('category').value,s=plain($('search').value).trim()
- list=mode===2?[...Object.keys(deco),...Object.keys(inv)].filter(t=>(!type||(type==='here'?seen.has(assets[t]||t):type==='sign'?vendors.has(t):type==='landmarks'?['bridge','wheel'].includes(t):type==='decor'?t in deco&&!vendors.has(t):inv[t]?.[4]===type))&&plain((deco[t]||t)+' '+(inv[t]?.[4]||'')).includes(s)):order.filter(i=>{let a=INDEX[i];return(!type||type===a[3]||type===a[2])&&plain(a.slice(0,5).join(' ')).includes(s)})
+ list=mode===2?[...Object.keys(deco),...Object.keys(inv)].filter(t=>(!type||(type==='dishes'?t.startsWith('meal:'):type==='raw'?t.startsWith('ingredient:'):type==='here'?seen.has(assets[t]||t):type==='sign'?vendors.has(t):type==='landmarks'?['bridge','wheel'].includes(t):type==='decor'?t in deco&&!vendors.has(t):inv[t]?.[4]===type))&&plain((deco[t]||t)+' '+(inv[t]?.[4]||'')+' '+V7Gallery.searchTerm(t)).includes(s)):order.filter(i=>{let a=INDEX[i];return(!type||type===a[3]||type===a[2])&&plain(a.slice(0,5).join(' ')).includes(s)})
  limit=60;$('list').scrollTop=0;showList()
 }
 function showList(){
  $('counter').textContent=list.length.toLocaleString('es-ES')+' / '+(mode===2?Object.keys(inv).length+Object.keys(deco).length:INDEX.length)
  $('list').innerHTML=list.slice(0,limit).map((v,i)=>{
  const o=mode===2,a=o?null:INDEX[v],c=o?'#8c5631':'#'+a[5][0],ic=o?'cube':a[1]==='Torre del reloj'?'clock':a[3]==='Neogótico'?'tower':a[14]?a[14].replace(/\d/g,''):'house'
- const t=o?deco[v]||v:a[1],sub=o?inv[v]?.[4]||'Ornamento':a[0]+' · '+(a[4]||a[2])
- return '<button data-n="'+i+'" class="row '+(v===(o?piece:idx)?'active':'')+'"><span class="thumb" style="color:'+c+'">'+icon(icons[ic]?ic:'shop')+'</span><span><b>'+t+'</b><small>'+sub+'</small></span></button>'
+ const t=o?deco[v]||v:a[1],sub=o?V7Gallery.sub(v)||'Ornamento':a[0]+' · '+(a[4]||a[2])
+ const key=o?v:(mode===1?'in:':'ex:')+a[0]
+ return '<button data-n="'+i+'" class="row '+(v===(o?piece:idx)?'active':'')+'"><span data-preview="'+key.replaceAll('"','&quot;')+'" class="thumb" style="color:'+c+'">'+icon(icons[ic]?ic:'shop')+'</span><span><b>'+t+'</b><small>'+sub+'</small></span></button>'
  }).join('')||'<p>Sin coincidencias</p>'
+ V7Gallery.sidebar()
 }
 function refreshPanel(){
  const p=selected,interior=mode===1,obj=mode===2
@@ -742,6 +760,7 @@ function refreshPanel(){
  $('floor').innerHTML=opt(Array.from({length:p[8]},(_,i)=>[i,i?'Piso '+(i+1):'Planta baja']),floor)
  $('room').innerHTML=opt([[-1,'Ambientes'],...items.map(([v],i)=>[i,v+' · '+(i+1)])],-1)
  }
+ V7Gallery.describe(obj?piece:null)
  $('toggle').textContent=obj?'Ver piezas':interior?'Plantas y catálogo':'Ver edificios'
  showList()
 }
@@ -759,7 +778,7 @@ async function select(i,tab=mode,obj=piece,target=null){
   let place=rec
   if(n!==request)return
   let sign=place[1].flatMap(g=>g[5]).find(r=>r[0]===piece)
-  instance=[piece,0,0,0,...sign.slice(4,7).map(i=>i*unit)]
+  if(sign)instance=[piece,0,0,0,...sign.slice(4,7).map(i=>i*unit)]
  }
  $('help').innerHTML='Arrastra para girar · Rueda para ampliar<br>Botón derecho para desplazar · '+(mode===1?'Doble clic sobre una pieza para aislarla':'Doble clic para centrar')
  if(mode===2&&(obj==='bridge'||obj==='wheel'))$('help').innerHTML+=' · Hito independiente del atlas'
@@ -796,7 +815,7 @@ $('random').onclick=()=>choose(list[Math.floor(Math.random()*list.length)])
 $('toggle').onclick=()=>document.querySelector('aside').classList.toggle('open')
 function offsetList(delta){let i=list.indexOf(mode===2?piece:idx);choose(list[(i+delta+list.length)%list.length])}
 $('prev').onclick=()=>offsetList(-1);$('next').onclick=()=>offsetList(1)
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){$('back').click();document.querySelector('aside').classList.remove('open')}if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key==='ArrowRight')offsetList(1);if(e.key==='ArrowLeft')offsetList(-1)})
+window.addEventListener('keydown',e=>{if($('catalogue')?.open)return;if(e.key==='Escape'){$('back').click();document.querySelector('aside').classList.remove('open')}if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key==='ArrowRight')offsetList(1);if(e.key==='ArrowLeft')offsetList(-1)})
 const idLookup=new Map(INDEX.map((p,i)=>[p[0],i]))
 let frameId=''
 setInterval(()=>{
@@ -831,10 +850,12 @@ async function init(){
  ;[lib,inv,assets]=await unpack(LIB);
  if(window.CROWN)Object.assign(lib,(await unpack(CROWN.lib))[0])
  errante=await unpack(REF);window.LIB=null
- const id=location.hash.slice(1)
+ V7Gallery.start()
+ const id=decodeURIComponent(location.hash.slice(1))
  await select(Math.max(0,INDEX.findIndex(p=>p[0]===(id||'C0004'))),0)
  if(Object.hasOwn(deco,id)||Object.hasOwn(inv,id))await select(idx,2,id)
  if(id==='atlas')$('atlas').click()
+ if(!id||id==='catalogo')V7Gallery.open()
 }
 init().catch(e=>{$('load').textContent='No se pudo abrir la colección. '+e.message})
 

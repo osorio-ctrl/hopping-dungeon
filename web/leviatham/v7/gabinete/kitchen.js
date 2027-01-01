@@ -23,6 +23,12 @@ function result(recipe,mix,quality){
  }
  return {country,dish,quality,method,keys:keys+mix,effects};
 }
+function serving(recipe,voxel){
+ const keys=recipe[3];
+ const tones=[0xe5e5db,...[0,1,2].map(j=>parseInt(pantry[keys[j%keys.length]][1],16)),0xc07e3c,0xf7bf69];
+ for(const [a,b,c,n,tone] of V7Food.plates[recipe[8]])
+  voxel((a+(n-1)*.5)*.039,.04+b*.039,c*.039,n*.039,.039,.039,tones[tone]);
+}
 function make(kit){
  const find=re=>kit.parts.find(o=>re.test(o.k)&&!o.body?.dead);
  const board=find(/Encimera|Mesa de amasado/)||find(/Tabla de corte/);
@@ -136,9 +142,7 @@ function make(kit){
   const wash=s.phase==='fregar';
   const food=keys(),heat=min(1,s.elapsed/target());
   if(s.phase==='servir'||s.phase==='cocción'&&heat>.72){
-   const tones=[0xe5e5db,...[0,1,2].map(j=>parseInt(pantry[food[j%food.length]][1],16)),0xc07e3c,0xf7bf69];
-   for(const [a,b,c,n,tone] of V7Food.plates[recipe()[8]])
-    voxel((a+(n-1)*.5)*.039,.04+b*.039,c*.039,n*.039,.039,.039,tones[tone]);
+   serving(recipe(),voxel);
    return i;
   }
   voxel(0,0,0,1.48,.07,.74,wash?0x856143:0xeee0be);
@@ -252,5 +256,5 @@ function interfaceFor(preview=false){
   if(!panel.hidden&&performance.now()-stamp>80){stamp=performance.now();refresh()}
  }};
 }
-globalThis.V7Kitchen={make,interfaceFor,result,bonus};
+globalThis.V7Kitchen={make,interfaceFor,result,bonus,serving};
 })();
