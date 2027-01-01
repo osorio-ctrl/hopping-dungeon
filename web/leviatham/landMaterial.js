@@ -27,7 +27,7 @@ export function landVertex(globe,fixed=null){
  uniform vec3 centres[${count}],tangents[${count}],dorsals[${count}];
  uniform vec3 roomEye;
  uniform vec2 deckWind;
- uniform float clock,deckAltitude;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
+ uniform float clock,deckAltitude,deckDamp;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
  uniform bool localDeckSea;
  uniform sampler2D waterTile;
  out vec3 tint,chart,surfaceView;
@@ -158,6 +158,19 @@ export function landVertex(globe,fixed=null){
    mat3 frame=mat3(dir,cross(lateral,dir),lateral);
    vec3 origin=bone[3].xyz,cam=eye;`}
    vec3 world=kind>=30?p:origin+frame*vec3(p.x-x,p.yz);
+   ${globe?`
+   if(roomEye.x>0.&&(kind==0||kind==3||kind==9)){
+     float altitude=deckAltitude+(basis*world).z;
+     float flood=1.-smoothstep(-1.,.12,altitude);
+     if(kind==3){
+       color*=mix(vec3(1.),vec3(.68,.8,.86),max(flood,deckDamp));
+       if(flood>0.&&altitude>-45.)
+         color+=vec3(.035,.09,.085)*flood*max(0.,sin(p.x*.81+p.z*1.26+clock*1.82));
+     }else if(flood>0.){
+       float root=max(0.,p.y-base.y);
+       world+=frame[0]*min(1.4,.12*root)*sin(clock*1.32+base.x*.33+base.z*.25)*flood;
+     }
+   }`:''}
    if(kind==4){
      // Clip per fragment so a pitching whale can be partly submerged.
      detail.z=${globe?'deckAltitude+(basis*world).z':'world.y'};

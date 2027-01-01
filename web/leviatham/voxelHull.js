@@ -60,18 +60,14 @@ export function lakeSheet(mesh,wet){
  }
  return {points:new Float32Array(vertices),indices:new Uint32Array(ids)};
 }
-export function dorsal(model){
+export function dorsal(model,bake=false){
  if(!model.wild)return null;
  if(cache.has(model))return cache.get(model);
- const top=new Float32Array(n*m),base=new Float32Array(n*m),rgb=new Float32Array(n*m*3);
- const holes=new Uint16Array(n*m),sheets=[],skin=mantle(model);
- for(const {name,mesh,roots} of model.landscape){
+ const skin=mantle(model),sheets=[];
+ for(const {mesh,roots} of model.landscape)
    if(mesh.points[6]===4&&roots[5]<0)sheets.push(ground(mesh));
-   if(mesh.points[6]!==3)continue;
-   if(/^(Valle|Islote)/.test(name))projectSurvey(mesh,top,grid,rgb);
-   else projectSurvey(mesh,base,grid,null,true);
- }
  let lake;
+ const lakeBand=i=>abs(datum[i]-948)<12;
  function surface(x,z){
    if(lake&&x>=6620&&x<8470&&z>=-992&&z<784){
      if(lake[(floor(z/2)+496)*925+floor(x/2)-3310])return 948;
@@ -81,80 +77,95 @@ export function dorsal(model){
      if(y!==undefined&&!(lake&&y===948&&x>=6620&&x<8470))return y;
    }
  }
- // Reserve clearance through the old mantle where the surveyed lake
- // sits. A continuous mineral bed now seals the water above the city.
- const sites=[],quant=terraceStep(15);
- for(let i=0;i<top.length;i++){
-   if(!top[i])continue;
-   const x=x0+(i%n+.5)*step,z=z0+(floor(i/n)+.5)*step;
-   const rows=skin(x),cap=rows.at(-1);
-   top[i]=terraceHeight(top[i],quant);
-   base[i]=terraceHeight(min(base[i]||cap.lo,cap.lo,top[i]-step),quant);
-   const water=surface(x,z);
-   const lake=water===948&&x>6500&&x<8500;
-   if(lake)sites.push(i);
-   // The last (narrowest) course is a shoulder, not the water boundary.
-   // Only the lower, sealed hull must span the entire flooded footprint.
-   const flooded=lake&&water>top[i];
-   if((flooded||x>6500&&x<8300&&water-top[i]>=20)&&
-      [-9.5,0,9.5].every(dx=>{
-        const section=skin(x+dx),r=abs(z)+step/2+1;
-        return flooded?section?.some(row=>row.lo>0&&row.inner>r):section?.at(-1).inner>r;
-      })){
-     holes[i]=water;
+ function compileSurvey(){
+   const top=new Float32Array(n*m),base=new Float32Array(n*m),rgb=new Float32Array(n*m*3);
+   const holes=new Uint16Array(n*m);
+   for(const {name,mesh,roots} of model.landscape){
+     if(mesh.points[6]!==3)continue;
+     if(/^(Valle|Islote)/.test(name))projectSurvey(mesh,top,grid,rgb);
+     else projectSurvey(mesh,base,grid,null,true);
    }
- }
- // Distance to an actual water cell, shared by the foot probe and the
- // renderer. Keep the surveyed rock and hydraulic openings unchanged.
- const shore=new Float32Array(n*m).fill(192),datum=new Float32Array(n*m);
- for(let i=0;i<top.length;i++){
-   if(!top[i]&&!holes[i])continue;
-   const y=holes[i]||surface(x0+(i%n+.5)*step,z0+(floor(i/n)+.5)*step);
-   if(holes[i]||y>top[i]){shore[i]=0;datum[i]=y}
- }
- for(const d of [1,-1])for(let i=d===1?0:top.length-1;i>=0&&i<top.length;i+=d){
-   if(!top[i]||!shore[i])continue;
-   for(const k of [d,d*n,d*(n+1),d*(n-1)]){
-     if(abs(i%n-(i-k)%n)>1)continue;
-     const r=shore[i-k]+(abs(k)===1||abs(k)===n?step:step*Math.SQRT2);
-     if(r<shore[i]){shore[i]=r;datum[i]=datum[i-k]}
+   // Reserve clearance through the old mantle where the surveyed lake
+   // sits. A continuous mineral bed now seals the water above the city.
+   const sites=[],quant=terraceStep(15);
+   for(let i=0;i<top.length;i++){
+     if(!top[i])continue;
+     const x=x0+(i%n+.5)*step,z=z0+(floor(i/n)+.5)*step;
+     const rows=skin(x),cap=rows.at(-1);
+     top[i]=terraceHeight(top[i],quant);
+     base[i]=terraceHeight(min(base[i]||cap.lo,cap.lo,top[i]-step),quant);
+     const water=surface(x,z);
+     const lake=water===948&&x>6500&&x<8500;
+     if(lake)sites.push(i);
+     // The last (narrowest) course is a shoulder, not the water boundary.
+     // Only the lower, sealed hull must span the entire flooded footprint.
+     const flooded=lake&&water>top[i];
+     if((flooded||x>6500&&x<8300&&water-top[i]>=20)&&
+        [-9.5,0,9.5].every(dx=>{
+          const section=skin(x+dx),r=abs(z)+step/2+1;
+          return flooded?section?.some(row=>row.lo>0&&row.inner>r):section?.at(-1).inner>r;
+        })){
+       holes[i]=water;
+     }
    }
+   // Distance to an actual water cell, shared by the foot probe and the
+   // renderer. Keep the surveyed rock and hydraulic openings unchanged.
+   const shore=new Float32Array(n*m).fill(192),datum=new Float32Array(n*m);
+   for(let i=0;i<top.length;i++){
+     if(!top[i]&&!holes[i])continue;
+     const y=holes[i]||surface(x0+(i%n+.5)*step,z0+(floor(i/n)+.5)*step);
+     if(holes[i]||y>top[i]){shore[i]=0;datum[i]=y}
+   }
+   for(const d of [1,-1])for(let i=d===1?0:top.length-1;i>=0&&i<top.length;i+=d){
+     if(!top[i]||!shore[i])continue;
+     for(const k of [d,d*n,d*(n+1),d*(n-1)]){
+       if(abs(i%n-(i-k)%n)>1)continue;
+       const r=shore[i-k]+(abs(k)===1||abs(k)===n?step:step*Math.SQRT2);
+       if(r<shore[i]){shore[i]=r;datum[i]=datum[i-k]}
+     }
+   }
+   // Opposite distance field inside the lake. Interpolate the signed
+   // distance at each small tread, across the original 16 m survey seams.
+   const depth=new Float32Array(n*m);
+   const lakeBand=i=>abs(datum[i]-948)<12;
+   // At either river mouth the water rises or falls continuously. Include
+   // both transitions in the distance field instead of truncating at 948.
+   for(let i=0;i<depth.length;i++)if(lakeBand(i)&&!shore[i])depth[i]=320;
+   for(const d of [1,-1])for(let i=d===1?0:depth.length-1;i>=0&&i<depth.length;i+=d){
+     if(!depth[i])continue;
+     for(const k of [d,d*n,d*(n+1),d*(n-1)])depth[i]=min(depth[i],depth[i-k]+(abs(k)===1||abs(k)===n?step:step*Math.SQRT2));
+   }
+   for(let i=0;i<depth.length;i++){
+     if(!depth[i]||datum[i]!==948)continue;
+     const x=x0+(i%n+.5)*step,z=z0+(floor(i/n)+.5)*step;
+     const d=depth[i]-8;
+     const ripples=(Math.sin(x*.034+z*.021)+Math.cos(z*.041-x*.014))*min(1,d/84);
+     top[i]=terraceHeight(948-min(48,d*.18)+ripples*1.35,.25);
+     base[i]=min(base[i],top[i]-16);
+     rgb.set([.69,.61,.42],3*i);
+   }
+   const sheetsByMesh=new Map();
+   for(const p of model.landscape){
+     if(p.mesh.points[6]!==4||p.roots[5]>=0)continue;
+     const cells=new Uint8Array(925*888);
+     const result=lakeSheet(p.mesh,(x,z)=>{
+       const i=cell(x,z);
+       if(holes[i]!==948&&surface(x,z)!==948&&!(datum[i]===948&&shore[i]<=16&&top[i]&&top[i]<=948))return false;
+       cells[(floor(z/2)+496)*925+floor(x/2)-3310]=1;
+       return true;
+     });
+     if(result!==p.mesh){sheetsByMesh.set(p.mesh,result);lake=cells}
+   }
+   const mesh=localTerraces(grid,top,rgb,base);
+   // Keep the underside of the island visible below the near detail patch.
+   for(let i=mesh.points.length/2+10;i<mesh.points.length;i+=11)mesh.points[i]=1;
+   return {top,base,rgb,holes,shore,datum,depth,lake,mesh,sheetsByMesh,sites};
  }
- // Opposite distance field inside the lake. Interpolate the signed
- // distance at each small tread, across the original 16 m survey seams.
- const depth=new Float32Array(n*m);
- // At either river mouth the water rises or falls continuously. Include
- // both transitions in the distance field instead of truncating at 948.
- const lakeBand=i=>abs(datum[i]-948)<12;
- for(let i=0;i<depth.length;i++)if(lakeBand(i)&&!shore[i])depth[i]=320;
- for(const d of [1,-1])for(let i=d===1?0:depth.length-1;i>=0&&i<depth.length;i+=d){
-   if(!depth[i])continue;
-   for(const k of [d,d*n,d*(n+1),d*(n-1)])depth[i]=min(depth[i],depth[i-k]+(abs(k)===1||abs(k)===n?step:step*Math.SQRT2));
- }
- for(let i=0;i<depth.length;i++){
-   if(!depth[i]||datum[i]!==948)continue;
-   const x=x0+(i%n+.5)*step,z=z0+(floor(i/n)+.5)*step;
-   const d=depth[i]-8;
-   const ripples=(Math.sin(x*.034+z*.021)+Math.cos(z*.041-x*.014))*min(1,d/84);
-   top[i]=terraceHeight(948-min(48,d*.18)+ripples*1.35,.25);
-   base[i]=min(base[i],top[i]-16);
-   rgb.set([.69,.61,.42],3*i);
- }
- const sheetsByMesh=new Map();
- for(const p of model.landscape){
-   if(p.mesh.points[6]!==4||p.roots[5]>=0)continue;
-   const cells=new Uint8Array(925*888);
-   const result=lakeSheet(p.mesh,(x,z)=>{
-     const i=cell(x,z);
-     if(holes[i]!==948&&surface(x,z)!==948&&!(datum[i]===948&&shore[i]<=16&&top[i]&&top[i]<=948))return false;
-     cells[(floor(z/2)+496)*925+floor(x/2)-3310]=1;
-     return true;
-   });
-   if(result!==p.mesh){sheetsByMesh.set(p.mesh,result);lake=cells}
- }
- const mesh=localTerraces(grid,top,rgb,base);
- // Keep the underside of the island visible below the near detail patch.
- for(let i=mesh.points.length/2+10;i<mesh.points.length;i+=11)mesh.points[i]=1;
+ const baked=model.survey??compileSurvey();
+ if(bake)return baked;
+ const {top,base,rgb,holes,shore,datum,depth,mesh,sheetsByMesh,sites}=baked;
+ lake=baked.lake;
+ delete model.survey;
  function sample(x,z){
    const i=cell(x,z);
 

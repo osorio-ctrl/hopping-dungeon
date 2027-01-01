@@ -1,3 +1,5 @@
+import {ground as groundProbe} from './chart.js';
+import {clearance,altitude} from './levels.js';
 import {hullBatches} from './voxelHull.js';
 import {localPoint,contact as hullContact} from './traversal.js';
 import {obstacleHeader,apertureMap} from '../mage/visibility.js';
@@ -333,7 +335,7 @@ export function worldBoss(C,scene,water,env){
  }
  function initialise(){
      if(!cmd){
-       const model=build(populate);
+       const model=typeof populate==='function'?build(populate):populate;
        boss.streets=streetMap(model,crown);grid=leviathamGrid({...model,batches:hullBatches(model)});
        model.damage=boss.streets.damage;
        hull=hullIndex(model,grid);
@@ -356,9 +358,28 @@ export function worldBoss(C,scene,water,env){
      }
  }
  let warm=false;
+ async function prepareDorsal(){
+   if(typeof Worker==='undefined'||globalThis.HD_FILES)return loadDorsal();
+   let worker,timer;
+   try{
+     const model=await new Promise((resolve,reject)=>{
+       worker=new Worker(new URL('../leviathan-worker.js?v=171',import.meta.url),{type:'module'});
+       timer=setTimeout(()=>reject(Error('Tiempo de carga del lomo agotado')),18000);
+       worker.onmessage=({data})=>data.model?resolve(data.model):reject(Error(data.error));
+       worker.onerror=e=>reject(Error(e.message));
+       worker.onmessageerror=()=>reject(Error('Datos del lomo no válidos'));
+     });
+     const valley=model.landscape.find(s=>s.name.startsWith('Valle'));
+     model.floor=model.city.pavement=groundProbe(valley.mesh);
+     return model;
+   }catch(e){
+     console.warn('Preparando el lomo en el hilo principal',e);
+     return loadDorsal();
+   }finally{clearTimeout(timer);worker?.terminate()}
+ }
  async function prepare(){
    if(cmd||disposed)return;
-   loading??=loadDorsal().then(make=>{populate=make});
+   loading??=prepareDorsal().then(make=>{populate=make});
    try{
      await loading;
      if(disposed||!populate)return;
@@ -448,7 +469,14 @@ export function worldBoss(C,scene,water,env){
      const [x,,z]=toWhaleFrame(target,course);
      return cmd.gardens.flow.receive(x,z,m,-u*course.x-v*course.y,v*course.x-u*course.y);
    },
+   followJourney(point){
+     // The visual anchor of the underground atlas stays fixed. Its actual
+     // position on Earth advances independently until the lift opens.
+     boss.journey=point;lastMs=point.utc+lag;utc=point.utc;
+   },
+   get journeyLag(){return lag},
    locate(ms,player,dt=0,watch=false){
+     boss.journey=null;
      effects.clear();
      if(boss.pass&&!watch)boss.cancelPreview();
      if(boss.dead){reset();return}
@@ -529,7 +557,7 @@ export function worldBoss(C,scene,water,env){
    draw(player,dt){
      if(boss.stiffUntil>performance.now())dt=0;
      rider=player?.deck;boss.touch=null;
-     if(rider?.v7?.hub||rider?.hubReturn&&rider.v7&&!rider.v7.dorsal){
+     if(rider?.v7&&scene.level==='inside'&&cmd&&boss.spine){
        // The atlas uses the last stationary transform as a coordinate system.
        // Only its own local terrain and rooms advance between connections.
        station=rider.x;distance=player.range;delta=dt;
@@ -557,7 +585,7 @@ export function worldBoss(C,scene,water,env){
        }
      }
      if(!cmd&&!populate){
-       if(!loading)loading=loadDorsal().then(make=>{populate=make}).catch(error=>{
+       if(!loading)loading=prepareDorsal().then(make=>{populate=make}).catch(error=>{
          console.error('Leviatham · No se pudo cargar el valle',error);
          setTimeout(()=>{loading=null},10000);
        });
@@ -586,7 +614,7 @@ export function worldBoss(C,scene,water,env){
        {id:'vortex',f:power,beam:[],heading:p.heading,z:p.z,beat}:null;
      attach(wave,p);
      const ramming=active?.id==='ram'&&active.strength>.05&&!active.collided;
-     if((!previewing||ramming)&&wasVisible&&dt>0&&(!boss.pass||boss.pass.age>2)){
+     if((scene.level!=='back'||ramming||active)&&(!previewing||ramming)&&wasVisible&&dt>0&&(!boss.pass||boss.pass.age>2)){
        const hit=collideHull(boss,p,env,dt,ramming,previewing);
        if(hit&&ramming){
          const at={...hit.q,z:hit.z??hit.q.z};
@@ -602,7 +630,7 @@ export function worldBoss(C,scene,water,env){
      if(range<56000||player?.deck){
        const air=player?.air;
        const [u,v]=air?[air.u,air.v]:water.info?.wind||[0,0];
-       cmd.gardens.flow.update(dt,spine,p,[-u*course.x-v*course.y,v*course.x-u*course.y]);
+       if(scene.level!=='back'||active||Math.abs(p.z)<2600)cmd.gardens.flow.update(dt,spine,p,[-u*course.x-v*course.y,v*course.x-u*course.y]);
        cmd.gardens.cars?.update(dt,spine,p,rider&&streetFrame(spine,rider.x,rider.y,rider.z).pos);
        boss.traffic=cmd.gardens.cars?.stats;
        boss.cars=cmd.gardens.cars?.cars;
@@ -623,12 +651,12 @@ export function worldBoss(C,scene,water,env){
      C.Matrix4.multiplyByPoint(inverse,scene.camera.positionWC,target);
      const [along,up,side]=toWhaleFrame(target,course);
      if(range<56000||player?.deck){
-       const level=cmd.gardens.flow.seaAt(along,side)[0];
+       const level=scene.level==='back'?0:cmd.gardens.flow.seaAt(along,side)[0];
        if(Math.abs(level)>=.2)boss.crest=level;
        if(rider){
          const [a,b,d]=streetFrame(spine,rider.x,rider.y,rider.z).pos;
          // A simulated trough cannot remove the underlying globe ocean.
-         rider.seaLevel=Math.max(0,cmd.gardens.flow.seaAt(a*course.w+b*course.z,d)[0]);
+         rider.seaLevel=scene.level==='back'?0:Math.max(0,cmd.gardens.flow.seaAt(a*course.w+b*course.z,d)[0]);
        }
      }
      // A low fly-by should see the same hills as a passenger. Resolve
@@ -666,6 +694,21 @@ export function worldBoss(C,scene,water,env){
          // Use the feet of the ridden animal, not the rider's head.
          if(!player.scout?.approach||player.scout.approach.time>=30)
            boss.touch=hullContact(boss.streets.chart,local,player.scout?.approach?null:previous);
+         const height=altitude(p,spine,local);
+         if(mount&&!mount.rabbit&&boss.touch){
+           const dry=clearance(height,boss.lastFlightHeight,dt);
+           if(dry<2||boss.touch.flank){
+             boss.touch=null;
+             if(dry<2&&player.scout)player.scout.landing=false;
+           }
+         }
+         if(!mount&&player.body?.swimming&&height<0){
+           const bed=boss.streets.chart.groundAt(local.x,local.z);
+           const gap=local.y-bed.height;
+           if(gap>=0&&gap<6&&bed.terrain&&!bed.opening)
+             boss.touch={...local,swimOffset:gap,submerged:true};
+         }
+         boss.lastFlightHeight=mount?height:undefined;
          boss.approach=local;
        }
      }
@@ -679,6 +722,7 @@ export function worldBoss(C,scene,water,env){
      else for(let i=0;i<4;i++)offsets[i]*=Math.exp(-dt*3.3);
      // Boarding holds the fade even when zoomed out. Also check the actual
      // camera and player against the moving water when nobody is aboard.
+     if(!boss.approach)boss.lastFlightHeight=undefined;
      if(rider)boardingPoint=rider;
      else if(boardingPoint){
        const {x,y,z}=boardingPoint;
@@ -701,7 +745,7 @@ export function worldBoss(C,scene,water,env){
        void (variant||draw).shaderProgram.vertexAttributes;
      }
    }
-   if(rider?.hubReturn&&rider.v7&&!rider.v7.dorsal&&cmd&&frame.passes.render){
+   if(rider?.v7&&!rider.v7.hub&&scene.level==='inside'&&cmd&&frame.passes.render){
      const v=rider.v7;
      if(!v.room&&!v.cave&&(!v.route||v.route.kind==='Puente')&&(!v.ride||!v.cut))
        cmd.gardens.draw(frame.commandList,station,distance,rider,streetView(C,boss,frame),null,delta);
@@ -727,9 +771,10 @@ export function worldBoss(C,scene,water,env){
          return;
        }
        for(const p of cmd.nearby)p.submit(rider,list);
-       list.push(inside);
+       const exteriorVisible=scene.level!=='back'||distance>450||!!active;
+       if(exteriorVisible)list.push(inside);
        cmd.gardens.draw(list,station,distance,rider,streetView(C,boss,frame),null,delta);
-       list.push(depth,skin);
+       if(exteriorVisible)list.push(depth,skin);
        if(cmd.props[2])list.push(cmd.props[2]);
        cmd.drawRooms(rider,boss.streets.homes,list);
        cmd.drawDebris(list);

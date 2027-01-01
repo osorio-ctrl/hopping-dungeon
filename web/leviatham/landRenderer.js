@@ -198,7 +198,8 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  const cuts=chart&&(chart.cuts=harvest(chart,meadow));
  const layers=deckLayers(model).concat(meadow.layers),sea=globeSea(C,scene,layers);
  if(cuts)layers.push(cuts.batch);
- const uniformMap={...uniforms,deckWind:()=>scene.globe.material.uniforms.airWind,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,roomEye:()=>roomEye,townSheet:()=>signs,leafSheet:()=>sheet,waterTile:()=>tile};
+ let wet=0;
+ const uniformMap={...uniforms,deckDamp:()=>wet,deckWind:()=>scene.globe.material.uniforms.airWind,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,roomEye:()=>roomEye,townSheet:()=>signs,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  // Meadow solids use site.xzy, so their outward winding is reversed.
  const terrainState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:true}});
@@ -240,6 +241,9 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  const batches=layers.map(p=>p.town&&p.near?{p}:upload(p));
  // Submit the original island underside inside the hull, without any
  // exterior foliage, water, props or crowd batches.
+ // Fill near depth first to avoid shading the buried survey and distant hills.
+ const onBack=[...batches.filter(b=>b.p.meadow&&b.p.mesh.points[6]===35),
+   ...batches.filter(b=>!b.p.meadow||b.p.mesh.points[6]!==35)];
  const rock=batches.find(b=>b.p.mesh===chart?.mesh);
  let local=null,localView=[],localZone,localDatum;
  return {
@@ -250,6 +254,14 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      C.Cartesian3.fromElements(q?.x??-20000,q?.y??0,q?.z??0,roomEye);
      if(distance>52000)return;
      const focus=q??exterior;
+     if(q&&scene.level==='back'){
+       wet=q.waterColumn>1?1:Math.max(0,wet-dt/20);
+       if(visible&&scene.diveDepth>10&&distance<100){
+         // The underwater pass already attenuates beyond this envelope.
+         const frustum=visible,limit=150+distance;
+         visible=(x,y,z,r)=>Math.abs(x-q.x)<=limit+r&&Math.abs(z-q.z)<=limit+r&&frustum(x,y,z,r);
+       }
+     }else wet=0;
      if(q?.v7&&!local){local=meadows(q.v7.chart);localView=local.layers.map(upload)}
      const active=q?.v7?local:meadow;
      if(q?.v7&&(localZone!==q.v7.chart.zone||Math.abs(localDatum-q.v7.chart.datum)>4)){
@@ -260,8 +272,8 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        q?.v7?.column?Math.max(distance,Math.abs(q.y-q.v7.datum)):q?distance:exterior?.clearance??distance);
      if(!q?.v7)cuts?.update(dt,focus);
      center.x=active.center[0];center.y=active.center[1];
-     if(q?.v7&&!q.hubReturn&&rock?.cmd)list.push(rock.cmd);
-     for(const batch of q?.v7?localView:batches){
+     if(q?.v7&&scene.level!=='inside'&&rock?.cmd)list.push(rock.cmd);
+     for(const batch of q?.v7?localView:q&&scene.level==='back'?onBack:batches){
        if(batch.p.town&&!drawTown(batch.p,station,distance,q))continue;
        const district=batch.p.district;
        if(visible&&district&&!visible(district.x,district.y,district.z,Math.max(180,batch.p.reach*2.5)))continue;

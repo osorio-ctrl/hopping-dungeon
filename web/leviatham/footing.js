@@ -128,7 +128,7 @@ export function passenger(offset=0){
 // The passenger remains bound to the local street frame during a dive.
 // Immersion changes gait, stroke and trim, never the longitude of support.
 export function deckImmersion(q,body,level,altitude,dt){
- const column=q.v7?Math.max(0,(q.lake??-Infinity)-q.y):q.inside&&Number.isFinite(q.lake)?q.lake-q.y:max(0,level-altitude,q.flood||0,(q.lake??-Infinity)-q.y);
+ const column=q.v7&&(!q.v7.dorsal||q.v7.room)?Math.max(0,(q.lake??-Infinity)-q.y):q.inside&&Number.isFinite(q.lake)?q.lake-q.y:max(0,level-altitude,q.flood||0,(q.lake??-Infinity)-q.y);
  q.waterColumn=column;
  // Subtracting two kilometre-scale chart heights can round a surface
  // swimmer a fraction below the chest threshold.
@@ -208,7 +208,18 @@ export function strideOnDeck(map,q,body,input,dt){
  q.x+=place.lon*metre;q.z-=place.lat*metre;q.travel=place.travel;
  const next=chart?pad(chart,q,q.x,q.z):map.sample(q.x,q.z,q.y+body.lift);
  if(Number.isFinite(next.height))q.y=next.height;
- if(chart){q.onTown=!!next.town;trim(chart,q,body,input,dt)}
+ if(chart){
+   q.onTown=!!next.town;
+   trim(chart,q,body,input,dt);
+   // Flood water is independent of the inland lake. Keep a swimmer's
+   // local clearance, including on the frame of a travelling contact.
+   if(q.submerged&&!q.inside&&Number.isFinite(next.height)){
+     const axis=Number(!!input.rise)-Number(!!input.dive);
+     const old=q.swimOffset||0;
+     const lift=max(0,min(old+(q.waterColumn||0)-chest,old+axis*dt*(input.run?12:4)));
+     q.swimOffset=lift;q.y+=lift;
+   }else q.swimOffset=0;
+ }
  return moved;
 }
 export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
@@ -226,7 +237,12 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  const world=isolated?M.multiplyByTranslation(q.v7.anchor,new V(q.x-landing.x,landing.z-q.z,0),new M()):M.multiply(boss.chart,local,new M());
  const foot=M.getTranslation(world,new V()),g=C.Cartographic.fromCartesian(foot);
  state.lon=g.longitude*180/Math.PI;state.lat=g.latitude*180/Math.PI;state.walkZ=g.height;
- if(!q.escort)deckImmersion(q,state.body,q.seaLevel??0,g.height,dt);
+ if(!q.escort){
+   deckImmersion(q,state.body,q.seaLevel??0,g.height,dt);
+   if(!q.submerged&&q.swimOffset){
+     state.body.lift+=q.swimOffset;q.y-=q.swimOffset;q.swimOffset=0;
+   }
+ }
  const enu=M.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(foot),new M());
  q.axes=M.multiply(enu,world,new M());
  q.rotate=(x,y,z)=>{const v=M.multiplyByPointAsVector(q.axes,new V(x,y,z),new V());return [v.x,v.y,v.z]};

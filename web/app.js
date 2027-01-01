@@ -1,3 +1,5 @@
+import {tideView} from './leviatham/tide.js';
+import {levelOf,tideClock,atmosphere} from './leviatham/levels.js';
 import {meals} from './leviatham/v7/meals.js';
 import {pilotPin,walkPin,approach,globePoint} from './passage.js';
 import {size as preySize} from './moth/range.js';
@@ -293,6 +295,8 @@ async function boot(){
   field.waveHeight=water.height;
   const battle=battleWorld(scene,field,state,ground,data,lakes,water,flora,scree);
   const boss=scene.boss=worldBoss(C,scene,water,battle);
+  const mist=atmosphere(),journey=tideClock();
+  tideView(C,scene,state);
   const atlasTick=atlasControls(C,scene,state,query);
   // Prepare the exterior now. The interior atlas loads on the first connection.
   const preflight=Promise.allSettled([boss.prepare()]);
@@ -420,13 +424,44 @@ async function boot(){
     if((dx||dy)&&dome.ui.rotate(dy))return;
     state.tilt=state.map||state.range>playRange?clamp(state.tilt+dy*.23,-89.95,89.95):clamp(state.tilt+dy*.14,minTilt,63);
   }
-  function unboard(){
+  function unboard(here=false){
     if(!state.deck)return;
-    const old=state.deck.home;
+    const q=state.deck,local=here&&scene.level==='back'&&q.placed&&q.frame&&Number.isFinite(state.walkZ);
+    const old=local?{lon:state.lon,lat:state.lat,walkZ:state.walkZ,range:state.range,tilt:state.tilt,
+      heading:state.heading+boss.pose.heading+Math.PI/2,travel:q.travel+boss.pose.heading+Math.PI/2}:q.home;
+    const previous=state.body;
+    if(local){
+      // The explicit return command departs beyond the nearest flank.
+      // Releasing above the central valley would put the falling player
+      // inside the ghost mesh as soon as exterior collisions resume.
+      const edge=(q.z<0?-1:1)*Math.max(2580,Math.abs(q.z)+80);
+      const exit=C.Matrix4.multiplyByPoint(q.frame,new C.Cartesian3(0,q.z-edge,0),new C.Cartesian3());
+      const dest=C.Cartographic.fromCartesian(exit);
+      old.lon=dest.longitude/rad;old.lat=dest.latitude/rad;
+    }
     delete state.routePin;
     if(state.deck.restoreTown)setTown(false);
     delete state.deck;Object.assign(state,old);
     state.body=locomotion();rig={};walking=null;goal=Math.log(state.range);
+    if(local){
+      mist.cross(q.submerged);
+      state.noBoardUntil=performance.now()+2600;boss.approach=null;
+      const h=support(old.lon,old.lat,false);
+      const plane=h.water?Math.max(-chest,h.height):h.height;
+      const wet=!!q.submerged&&old.walkZ<0;
+      Object.assign(state.body,{speed:previous.speed,vy:wet?0:previous.vy+boss.pose.vertical,swimming:wet,
+        depth:wet?Math.max(0,-old.walkZ-chest):0,holdDepth:wet,
+        lift:wet?0:Math.max(0,old.walkZ-(Number.isFinite(plane)?plane:0)+previous.lift)});
+      if(!wet)state.body.departure={z:old.walkZ+previous.lift,lift:state.body.lift,
+        velocity:boss.pose.speed,heading:boss.pose.heading};
+      if(q.mount?.riding){
+        const m=q.mount,a=m.a;
+        Object.assign(a,{lon:old.lon,lat:old.lat,z:Math.max(a.rabbit?old.walkZ:2,old.walkZ)+13*preySize(a),heading:old.travel,air:a.rabbit?0:1});
+        equipment.pet.pilot(a);
+        if(state.scout)Object.assign(state.scout,{seated:true,walking:!!a.rabbit,range:m.range,speed:previous.speed});
+      }
+      lastPlan=-Infinity;planKey='';
+    }
     $('boardCity').textContent='Caminar sobre Leviatham';
     camera.lookAtTransform(C.Matrix4.IDENTITY);
   }
@@ -527,10 +562,12 @@ async function boot(){
     return view;
   }
   function boardCity(action,touch,zone){
-    if(state.deck){unboard();if(menu.open)menu.toggle();return}
+    if(state.deck){unboard(true);if(menu.open)menu.toggle();return}
     if(boss.dead)return;
     const offset=action?nextPassage(Date.now(),action):watching?.offset||0;
     const pilot=touch&&state.scout?.seated&&state.scout.giant?state.scout:null;
+    const incoming=state.body,look={heading:state.heading,range:state.range,tilt:state.tilt};
+    if(touch)mist.cross(incoming.swimming||state.walkZ<0);
     endScout();watching=null;flight.toggle(false);stopControls();dome.ui.reset();delete state.map;
     delete state.routePin;walking=null;
     const {lon,lat,range,heading,tilt,walkZ,travel}=state;
@@ -557,6 +594,12 @@ async function boot(){
     else if(query.get('zona')==='piel')Object.assign(q,{x:7310,z:0,flank:1});
     state.travel=state.heading=q.flank?(q.flank>0?0:Math.PI):q.travel;state.tilt=37;state.range=14;zoom(Math.log(14));
     state.body=locomotion();diveStart=false;$('action').value='';
+    if(touch&&!q.flank&&!pilot){
+      q.travel=travel-boss.pose.heading-Math.PI/2;
+      state.travel=q.travel;state.heading=look.heading-boss.pose.heading-Math.PI/2;
+      state.tilt=look.tilt;state.range=look.range;zoom(Math.log(look.range));
+      Object.assign(state.body,{speed:incoming.speed,action:incoming.action,stroke:incoming.stroke,swimming:incoming.swimming});
+    }
     $('boardCity').textContent='Volver a tierra';
     if(menu.open)menu.toggle();
   }
@@ -1093,6 +1136,9 @@ async function boot(){
     const dt=Math.min(.08,realDt)*rate;
 
     if(state.deck&&(boss.dead||state.free||state.map))unboard();
+    if(state.deck?.mount?.riding&&!state.deck.mount.a.rabbit&&state.deck.waterColumn>0&&levelOf(state.deck)==='back'){
+      unboard(true);
+    }
     if(state.returnFromMount){
       const exit=state.returnFromMount;delete state.returnFromMount;
       if(!state.scout&&!state.free&&!state.map&&!state.deck){
@@ -1144,8 +1190,19 @@ async function boot(){
       if(state.scout)state.scout.trick=null;
     }
     if(playing&&!state.deck&&!state.scout&&!boss.frozen&&!menu.open&&!help.open)scene.carrots?.step(state,dt);
+    const leave=state.body.departure;
+    if(leave&&!state.deck&&playing&&!menu.open&&!boss.frozen){
+      // Inherit the carrier's course, then let aerodynamic drag take over.
+      const ds=leave.velocity*(1-Math.exp(-dt*1.7))/1.7;
+      state.lon=wrap(state.lon+ds*Math.sin(leave.heading)/(111195*Math.max(.01,Math.cos(state.lat*rad))));
+      state.lat=clamp(state.lat+ds*Math.cos(leave.heading)/111195,-89.999,89.999);
+      leave.velocity*=Math.exp(-dt*1.7);
+    }
     let moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);
     interior?.tick(dt);
+    const routeTime=Date.now()-clockLag+(state.deck?.offset||watching?.offset||0);
+    if(state.deck?.v7?.hub)scene.journey=journey(routeTime-boss.journeyLag);
+    else scene.journey=null;
     scene.v7Lake=boss.streets?.chart?.surface;
     atlasTick(dt);
     if(state.deck?.v7?.ride)moving=state.body.speed>.05;
@@ -1156,8 +1213,16 @@ async function boot(){
       const entry=state.boardFromLine;delete state.boardFromLine;
       if(!state.deck)boardCity(null,entry);
     }
-    const separateLevel=state.deck?.v7?.hub||!!(state.deck?.hubReturn&&state.deck.v7&&!state.deck.v7.dorsal);
-    if(!separateLevel)boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0),fighting&&!first?state:null,dt,!!watching?.boss);
+    const level=scene.level=levelOf(state.deck);
+    const separateLevel=level==='inside',onEarth=level==='earth';
+    if(separateLevel&&boss.spine){
+      scene.journey=journey(routeTime-boss.journeyLag);
+      boss.followJourney(scene.journey);
+    }else boss.locate(routeTime,fighting&&!first?state:null,dt,!!watching?.boss);
+    const deckView=state.deck;
+    const horizon=!onEarth&&!separateLevel&&(state.range>95||Math.abs(deckView.z)>1260||deckView.x<1300||deckView.x>11300);
+    globe.show=(onEarth||horizon)&&!scene.v7Hidden;
+    mist.tick(dt,state,boss);
     boss.tracking=false;
     if(state.scout?.approach&&!boss.frozen&&!menu.open&&!help.open&&!first){
       approach(state,boss,dt,(p,enu)=>globePoint(C,p,enu),ground);
@@ -1224,7 +1289,7 @@ async function boot(){
     const view=dome.start(t);
     const {lon,lat}=observer,heading=state.follow?.heading??observer.heading;
     const h=ground(lon,lat);
-    if(!interior)caves.tick(state,t,!first||Number.isFinite(h)&&readyAt(lon,lat,observer.range,t),dome.info.shared.beam);
+    if(onEarth&&!interior)caves.tick(state,t,!first||Number.isFinite(h)&&readyAt(lon,lat,observer.range,t),dome.info.shared.beam);
     if(state.scout)equipment.pet.camera();
     else if(state.free){
       const lake=lakes.contains(lon,lat);
@@ -1250,9 +1315,9 @@ async function boot(){
     // Below the waves the globe shader discards the entire ocean surface.
     // Keep the height tiles resident without refining that invisible skin.
     const deepWater=blueWater&&state.body.depth>12;
-    globe.maximumScreenSpaceError=state.deck?(mobile?6:4):deepWater?18:blueWater?(mobile?4:3):landError;
+    globe.maximumScreenSpaceError=state.deck?(mobile?38:26):deepWater?18:blueWater?(mobile?4:3):landError;
     if(adaptive&&block>2&&!state.deck)globe.maximumScreenSpaceError*=1+.18*(block-2);
-    if(t-lastPlan>(state.deck?1100:250)){
+    if((onEarth||horizon)&&t-lastPlan>(state.deck?1500:250)){
       const key=[lon,lat,earthRange,heading,delta<-.03].join('/');
       if(key!==planKey){
         terrain.plan(lon,lat,earthRange,heading,!state.deck&&delta<-.03);
@@ -1260,7 +1325,7 @@ async function boot(){
       }
       lastPlan=t;
     }
-    terrain.stream.tick();
+    if(onEarth||horizon)terrain.stream.tick();
     if(state.free||rig.map!==state.map||range>3000||first)rig={map:state.map};
     camera.frustum.near=range<3000?.10:Math.max(1,range*.0002);
     if(!state.scout&&!state.free&&!state.deck){
@@ -1273,12 +1338,20 @@ async function boot(){
           state.body.holdDepth=true;diveStart=false;rig={};$('action').value='';
         }
         const nextZ=state.body.cableZ??swimOrigin(supportHere,state.body)+(state.body.swimming&&(!supportHere.pond||supportHere.basin)?(water.height?.(state)||0)*Math.exp(-(state.body.depth||0)):0)+(state.body.swimming&&water.height?0:state.body.bob||0);
+        // Terrain can change LOD on the first Earth frames. Rebase the
+        // remaining fall instead of adding a newly loaded mountain twice.
+        const d=state.body.departure;
+        if(d&&Number.isFinite(nextZ)){
+          d.z+=state.body.lift-d.lift;
+          state.body.lift=d.lift=Math.max(0,d.z-nextZ);
+          if(d.lift===0||d.velocity<1)delete state.body.departure;
+        }
         if(Number.isFinite(nextZ))state.walkZ=nextZ;
         else if(!Number.isFinite(state.walkZ))state.walkZ=Number.isFinite(surface)?surface:0;
       }
       const submerged=clamp((state.body.depth||0)*.65,0,1);
       const trim=(state.body.immersionBlend||0)*(.59*(state.tool?.aim||0)+1.18*submerged*(1-.42*(state.tool?.aim||0)));
-      const target=(state.map?supportHeight:state.walkZ+(state.body.stepOffset||0))+clamp((playRange-range)/(playRange-followLimit),0,1)*(1.86+.68*state.body.lift-trim);
+      const target=(state.map?supportHeight:state.walkZ+(state.body.stepOffset||0))+clamp((playRange-range)/(playRange-followLimit),0,1)*(1.86+Math.max(.68*state.body.lift,state.body.lift-.75)-trim);
       // Resolve the elevated orbit before the final ground clearance pass.
       const pitch=state.follow?.pitch??cameraPitch(range,state.tilt)*rad;
       let viewPitch=pitch;
@@ -1291,6 +1364,9 @@ async function boot(){
         const lookPitch=Math.min(divePitch,state.follow?.lookPitch??divePitch);
         // A terrain tile can replace a provisional height by hundreds of metres.
         if(Math.abs(target-rig.pivot)>7)rig={map:state.map};
+        if(!state.map&&state.body.lift>4&&Math.abs(state.body.vy)>14){
+          rig.pivot=target;rig.pivotVelocity=0;
+        }
         const ride=state.supportFrame;
         if(ride){if(Number.isFinite(rig.pivot))rig.pivot+=ride.carry;ride.carry=0}
         const shot=orbitCamera(rig,dt,target,zoomRange,divePitch,eyeProbe,!!inside,depth,lookPitch);
@@ -1330,7 +1406,7 @@ async function boot(){
     cameraPath(!!state.scout,dt,first||mountingMoth||(!playing&&!state.scout));
     if(!state.deck){
       boss.draw(fighting?state:null,dt);
-      if(boss.touch&&(playing||riding()&&!boss.touch.flank)&&!first&&!menu.open)boardCity(null,boss.touch);
+      if(boss.touch&&!(state.noBoardUntil>performance.now())&&(playing||riding()&&!boss.touch.flank)&&!first&&!menu.open)boardCity(null,boss.touch);
     }
     battle.camera(boss,camera);
     if(playing&&!state.deck&&!state.free&&!state.scout&&!boss.frozen)giants.shock.apply(camera);
@@ -1350,7 +1426,7 @@ async function boot(){
     const sampleEye={lon:geo.longitude/rad,lat:geo.latitude/rad};
     if(state.deck){
       const q=state.deck;
-      eyeDepth=q.inside||q.v7?0:immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
+      eyeDepth=separateLevel||q.v7?.room?0:immersion(geo.height,Math.max(0,boss.crest),scene.diveDepth);
       if(q.lake!==undefined)eyeDepth=Math.max(eyeDepth,immersion(q.y+q.cameraHeight,q.lake,scene.diveDepth));
     }
     else if(state.free&&boss.tracking)eyeDepth=immersion(geo.height,boss.crest,scene.diveDepth);
@@ -1374,13 +1450,13 @@ async function boot(){
     const combatWater=state.deck?.inside||state.deck?.escort||boss.visible&&(boss.provoked||scene.bowFocus===boss);
     scene.combatWater=(scene.combatWater||0)+(+!!combatWater-(scene.combatWater||0))*(1-Math.exp(-dt*3));
     profile?.mark('movement, camera and Leviathan simulation');
-    if(!separateLevel)terrainState.step(dt,observer);
-    lakes.update(state.deck?{lon,lat,range:earthRange}:observer);
+    if(onEarth)terrainState.step(dt,observer);
+    if(onEarth)lakes.update(state.deck?{lon,lat,range:earthRange}:observer);
     observer.lake=lakes.contains(lon,lat);
     climate.tick(observer,floor,t);
     const earth=state.deck?{...observer,range:earthRange}:observer;
-    if(!separateLevel)shore.tick(earth,h,t);
-    if(!separateLevel&&Number.isFinite(h)){
+    if(onEarth)shore.tick(earth,h,t);
+    if(onEarth&&Number.isFinite(h)){
       const basin=interior?interior.basin:caves.basin&&!state.deck&&!state.map&&(probe?.basin||caves.basin.near()&&
         (caves.locate(earth,state.walkZ)||caves.locate(sampleEye,geo.height)))?caves.basin:null;
       if(basin)water.tick({...earth,lake:true,basin},basin.level,t,probe?.basin?probe:null);
@@ -1452,7 +1528,7 @@ async function boot(){
       flora.react(paths,dt);
     }
     sand(state,observer,hasModel?character.debug:null,fauna.visible,dt,first||menu.open||help.open||boss.frozen);
-    terrainState.render(observer,floor);
+    if(onEarth||horizon)terrainState.render(observer,floor);
     let deckEye;
     if(state.deck?.frame){
       const inv=C.Matrix4.inverseTransformation(state.deck.frame,new C.Matrix4());

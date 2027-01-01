@@ -1,3 +1,4 @@
+import {lockDepth} from './levels.js';
 import {landing} from './station.js';
 import {locomotion} from '../mage/motion.js';
 import {stock,trade} from '../items/world.js';
@@ -125,11 +126,11 @@ function renderer(C,scene,model){
    // A sightline crossing the cabin should not turn into a tiny peephole.
    const ax=-x,az=z,dx=local.x-ax,dz=-local.y-az;
    const u=clamp(-(ax*dx+az*dz)/(dx*dx+dz*dz||1));
-   const behind=v?.bottom&&!cut&&u>0&&abs(ax+u*dx)<7&&abs(az+u*dz)<6;
+   const behind=(!v||v.bottom)&&!cut&&u>0&&u*local.z<10&&abs(ax+u*dx)<7&&abs(az+u*dz)<6;
    if(!behind&&hypot(x,z)<135){
      add('cabin');
      if(!cut)add('roof');
-     const open=motion?.doors??1;
+     const open=(v?.sealed||!v&&q.waterColumn>1)?0:(motion?.doors??1);
      add('left',-2.45*open);add('right',2.45*open);
    }
  }
@@ -144,6 +145,14 @@ export function concourse(C,scene,state,boot){
  bar.innerHTML='<div style="border-radius:8px;padding:5px 10px;background:#081d29d9"></div><button type="button" style="cursor:pointer;color:#ffecbc;border:1px solid #d5ad68;background:#092938f5;border-radius:8px;padding:10px 14px;font:inherit;margin-top:5px;pointer-events:auto"></button>';
  bar.hidden=true;document.body.append(bar);
  const [label,btn]=bar.children;
+ const swim=btn.cloneNode();
+ swim.hidden=true;swim.textContent='N · Salir nadando';swim.style.marginLeft='6px';bar.append(swim);
+ function leaveWet(){
+   const v=state.deck?.v7;
+   if(!v?.hub||!v.sealed||v.bottom||v.motion||!visible||bar.hidden)return;
+   v.goto();show('');swim.hidden=true;
+ }
+ swim.onclick=leaveWet;
  function note(text){until=elapsed+3;msg=text}
  let hotkey;
  function show(title,text,fn,key="F"){
@@ -157,6 +166,9 @@ export function concourse(C,scene,state,boot){
  function operate(){if(action&&!pending&&!bar.hidden&&!btn.hidden)action()}
  btn.onclick=operate;
  function press(e){
+   if(!swim.hidden&&e.code==='KeyN'&&!e.repeat&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){
+     e.stopImmediatePropagation();e.preventDefault();leaveWet();return;
+   }
    if(e.code!=='Key'+hotkey||!action||bar.hidden||btn.hidden||e.repeat||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
    e.stopImmediatePropagation();e.preventDefault();operate()
  }
@@ -166,7 +178,7 @@ export function concourse(C,scene,state,boot){
    return request;
  }
  function place(q,x,z,h){
-   Object.assign(q,{x:landing.x+x,y:landing.y,z:landing.z+z,travel:h,wall:null,inside:false,lake:undefined,submerged:false,dive:0,sink:0,onTown:false,seaLevel:0});
+   Object.assign(q,{x:landing.x+x,y:landing.y,z:landing.z+z,travel:h,wall:null,inside:false,lake:undefined,submerged:false,swimOffset:0,waterColumn:0,dive:0,sink:0,onTown:false,seaLevel:0});
    if(q.crown)q.crown.vista=null;
    delete state.routePin;delete state.sectionRig;
    state.travel=state.heading=h;state.tilt=13;state.body=locomotion();
@@ -182,7 +194,7 @@ export function concourse(C,scene,state,boot){
    const v={hub:true,bottom,cut:!bottom,anchor,actions:[],revision:0,eye:[0,1],
      cancelTravel(){},hit(x,y,z){return !Number.isFinite(v.sample(x,z).height)},
      sample(x,z){
-       const height=floorAt(x-landing.x,z-landing.z,v.bottom,!!v.motion,model.walls);
+       const height=floorAt(x-landing.x,z-landing.z,v.bottom,!!v.motion||v.sealed,model.walls);
        return {height,ceiling:landing.y+(v.cut?7.2:27),terrain:true};
      },
      goto(){delete q.v7;delete q.hubReturn;delete q.hubAnchor;place(q,0,-10,0)}
@@ -223,6 +235,7 @@ export function concourse(C,scene,state,boot){
  function tick(dt,active){
    const q=state.deck;elapsed+=dt;
    visible=active&&boarded(q)&&!state.dead&&!state.map&&!state.free;
+   swim.hidden=true;
    if(!q||!q.placed){show('');return false}
    const x=q.x-landing.x,z=q.z-landing.z,v=q.v7;
    if(pending){show('Preparando la conexión…');return !!v?.hub}
@@ -236,19 +249,31 @@ export function concourse(C,scene,state,boot){
          if(!model)show('Preparando ascensor…');
          else if(q.mount?.riding)show('Desmonta para entrar');
          else if(z> -5.2&&z<4&&abs(x)<2&&visible)enter(q);
-         else show('Lago de los Ecos','Entrar al ascensor',()=>enter(q));
+         else show(q.submerged?'Esclusa · '+Math.round(q.waterColumn)+' m de profundidad':'Lago de los Ecos','Entrar al ascensor',()=>enter(q));
        }else show('');
      }else show('');
      return !!q.v7?.hub;
    }
    if(!visible){show('');return true}
    if(abs(x)<10||z< -73)until=0;
+   const port=scene.journey?.port;
+   // Keep the top door shut even during the final opening phase of a
+   // submerged ascent. The cabin remains dry until the player opts in.
+   v.sealed=(!v.bottom||v.motion?.progress<.01)&&lockDepth(port,v.sealed);
    if(v.motion){
       v.time+=dt;v.motion=rideFrame(v.time,!v.bottom);
       const amount=Math.round(100*(v.bottom?1-v.motion.progress:v.motion.progress));
       show((v.bottom?'Subiendo al lago':'Bajando a la plaza')+' · '+amount+' %');
       if(v.motion.complete){v.bottom=!v.bottom;v.motion=null;v.ride=false;v.revision++}
       return true;
+   }
+   if(v.sealed){
+     v.cut=true;
+     if(z< -3.9)q.z=landing.z-3.9;
+     const depth=Math.max(0,Math.round(-port));
+     show(Number.isFinite(depth)?'Esclusa cerrada · '+depth+' m de profundidad · Puedes esperar a que emerja':'Comprobando profundidad…','Bajar a la plaza',()=>ride(q,v));
+     swim.hidden=!Number.isFinite(depth);
+     return true;
    }
    v.cut=z> -5.1&&abs(x)<6;
    if(!v.bottom&&!v.cut){v.goto();show('');return false}
