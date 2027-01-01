@@ -1,3 +1,4 @@
+import {drawStairs} from './stairs.js';
 import {gabineteView} from './gabineteView.js';
 import {vertex,fragment} from '../../caves/mesh.js';
 import {apertureMap} from '../../mage/visibility.js';
@@ -54,7 +55,7 @@ export function roomView(C,scene){
  const front=dx*eye[0]+dz*eye[1],edge=abs(b.c*eye[1]-b.s*eye[0]);
  const cross=abs(dx*eye[1]-dz*eye[0]);
  let key=m.plotId+'/'+f.k+'/'+b.id,last=cut.get(key)??{hide:false,t:1};
- const hide=front>(last.hide?-.1:.1)&&((b.skin&&edge>.07)||cross<b.w*.5*edge+3);
+ const hide=!b.leaf&&front>(last.hide?-.1:.1)&&((b.skin&&edge>.07)||cross<b.w*.5*edge+3);
  k=last.t+((hide?0:1)-last.t)*(1-Math.exp(-dt*21));
  if(Math.abs(k-Number(!hide))>.001)fading=true;else k=Number(!hide);
  cut.set(key,{hide,t:k});H*=k;by=Y+b.y*k;
@@ -112,6 +113,7 @@ export function roomView(C,scene){
  }
  if(inside){
  const f=inside.m.floors[v.level];if(!details.has(inside.m.plotId))drawFloor(inside,f,q,true,dt);
+ drawStairs(inside.m,v.level,box);
  if(v.level>0)for(let t of inside.tris){
  const m=inside.m,[x,h,z]=m.originXYZ,a=t.map(i=>[x+m.footprint[i][0],h+m.floors[v.level-1].base,z+m.footprint[i][1]]);
  quad(...a,a[2],0x413935)

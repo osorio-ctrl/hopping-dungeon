@@ -54,7 +54,10 @@ export function courseVector(p,[x,y,z]){
 // Keep overhead spans separate so the player can pass through an arch.
 export function streetMap(model,makeTown=londonDeck){
  const chart=dorsal(model);
- if(chart)chart.town=makeTown(chart);
+ if(chart){
+  chart.town=makeTown(chart);
+  chart.atlasBatches=model.batches.filter(b=>[1,2,3,4,5,10,12].includes(b.layer));
+ }
  const cells=new Map(),{city}=model;
  const damage=cityDamage(model);
  const homes=city.blocks&&interiors(city.blocks,damage);

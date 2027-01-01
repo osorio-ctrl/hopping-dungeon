@@ -192,7 +192,7 @@ export function gabineteView(C,scene,source=liveCabinet){
    (rec.p.station!=null?crownCabinet:source).model(rec.m.plotId).then(model=>{
      if(dead||states.get(key)!==slot)return;
      if(!model||!compatible(rec.m,model))throw Error('V7 cabinet footprint mismatch '+rec.m.plotId);
-     const pins=[],data=voxelRuns(model,{interior:level!=null,level:level??0,contents:true,pins});
+     const pins=[],data=voxelRuns(model,{interior:level!=null,level:level??0,contents:true,pins,stair:level!=null&&rec.m.floors[level].stair});
      const floor=rec.m.floors[level??0];
      const kit=slot.kit=V7Kit.create(data,pins,floor.usage??={},level==null?{doors:floor.scene.doors,solids:floor.scene.solids,blocks:floor.scene.blocks,things:[],exterior:true}:floor.scene,native);
      kit.tick(0);prepare(slot,kit.lighting(),level!=null)

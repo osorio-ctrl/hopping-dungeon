@@ -55,7 +55,7 @@ export function compatible(m,{p,record}){
 }
 // Placement, palette, object spans and row-merged slabs taken
 // from the original cabinet scene. Emit the original instance stride.
-export function voxelRuns(model,{interior=false,level=0,storage=false,contents=false,pins=[]}={}){
+export function voxelRuns(model,{interior=false,level=0,storage=false,contents=false,pins=[],stair=null}={}){
  const {p,record,lib}=model;
  const [P,fronts,extra,layers,rooms]=record,colors={'@':p[5][0],'+':p[5][1],'#':p[5][2],'%':p[5][3]};
  let batch=[];
@@ -125,7 +125,8 @@ export function voxelRuns(model,{interior=false,level=0,storage=false,contents=f
    for(const [k,i,j,r,w,h,d,c] of objects){
     const y=interior?j:j+base;
     if(!interior&&k==='curtains')continue;
-    if(interior&&tag===1&&(r*unit>.29||k.startsWith('flor')||k.startsWith('awning')))continue;
+    if(interior&&tag===1&&k!=='door'&&(r*unit>.29||k.startsWith('flor')||k.startsWith('awning')))continue;
+    if(stair&&k==='obj:Ascensor')continue;
     paste(k,(x+i*ca-r*sa)*unit,y*unit,(z+i*sa+r*ca)*unit,w*unit,h*unit,d*unit,a,tag,c);
    }
   }
@@ -141,6 +142,12 @@ export function voxelRuns(model,{interior=false,level=0,storage=false,contents=f
     if((a>z)!==(b>z))xs.push(round(x+(u-x)*(z-a)/(b-a)));
    }
    xs.sort((a,b)=>a-b);const next=new Map();
+   if(stair&&level>0&&Math.abs(z*unit-stair.z)<stair.r){
+    const dx=Math.sqrt(stair.r**2-(z*unit-stair.z)**2);
+    const left=round((stair.x-dx)/unit),right=round((stair.x+dx)/unit);
+    const i=xs.findIndex((v,i)=>!(i%2)&&v<=left&&xs[i+1]>=right);
+    if(i>=0)xs.splice(i+1,0,left,right);
+   }
    for(let j=0;j<xs.length;j+=2){
     const x=xs[j],w=xs[j+1]-x;if(w<=0)continue;
     const k=x+':'+w;let l=prev.get(k);

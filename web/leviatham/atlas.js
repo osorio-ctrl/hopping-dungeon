@@ -40,63 +40,92 @@ export function bodyView(w,h,open,scale=1,center={x:7150,z:0}){
  return {angle,portrait,factor,pixel,point};
 }
 
-// Same stations, fluke and pectoral spans as the articulated model.
-// Sample the existing deck once per layer. Never ask the planet for tiles.
-function relief(chart,inside){
+// Orthographic projection of the game's voxel batches, including the fins,
+// flukes, skeleton and organs. Cache the static layer, never the player.
+export function relief(chart,inside){
  const raster=document.createElement('canvas');
- raster.width=548;raster.height=132;
+ raster.width=1500;raster.height=1000;
  const c=raster.getContext('2d');
- for(let i=0;i<544;i++){
-   const x=i*25+12.5,half=section(x)[0];
-   for(let j=0;j<132;j++){
-     const z=(j-65.5)*25;
-     if(abs(z)>half)continue;
-     const s=chart.sample(x,z);
-     const lit=1-abs(z)/half;
-     let color=lit>.55?'#418694':lit>.25?'#347787':'#256074';
-     if(s.opening)color='#5ad6e3';
-     else if(inside){
-       const room=chart.interior(x,z);
-       color=Number.isFinite(room.height)?(room.height< -890?'#286279':'#397d8b'):'#1a3e54';
-     }else if(s.terrain){
-       const level=s.height;
-       color=s.level>level?'#379abc':level>1250?'#c6c891':level>1120?'#98b886':level>935?'#74a484':'#518c80';
-     }
-     c.fillStyle=color;c.fillRect(i,j,1,1);
+ c.translate(25,500);c.scale(.1,.1);
+ const layers=inside?[1,10,12,5,3,2,4]:[1,10,12];
+ for(const layer of layers){
+  const blocks=[];
+  for(const b of chart.atlasBatches||[])if(b.layer===layer){
+   const v=b.values;
+   for(let i=0;i<v.length;i+=18)blocks.push(v.subarray(i,i+18));
+  }
+  blocks.sort((a,b)=>a[1]-b[1]);
+  for(const v of blocks){
+   const light=inside&&layer===1?.56:.93+clamp(v[1]/4000,-.2,.35);
+   const col=j=>Math.round(min(255,v[j]*255*light+12));
+   c.fillStyle='rgb('+col(12)+','+col(13)+','+col(14)+')';
+   // The projection of a box is the sum of its three projected axes.
+   const axes=[];
+   for(let j=3;j<=9;j+=3){
+    let x=v[j],z=v[j+2];
+    if(!x&&!z)continue;
+    if(z<0||z===0&&x<0){x=-x;z=-z}
+    axes.push([x,z,Math.atan2(z,x)]);
    }
+   axes.sort((a,b)=>a[2]-b[2]);
+   let x=v[0],z=v[2];
+   for(const [u,w] of axes){x-=u/2;z-=w/2}
+   c.beginPath();c.moveTo(x,z);
+   for(const sign of [1,-1])for(const [u,w] of axes){x+=sign*u;z+=sign*w;c.lineTo(x,z)}
+   c.closePath();c.fill();
+  }
  }
- if(!inside&&townEnabled){
-   c.fillStyle='#e7ca8b';
-   for(const t of chart.town?.towns??[])c.fillRect(round(t.x/25),round(66+t.z/25),2,2);
+ if(!inside){
+  for(let x=0;x<13600;x+=25)for(let z=-section(x)[0];z<section(x)[0];z+=25){
+   const s=chart.sample(x,z);
+   if(!s.terrain&&!s.opening)continue;
+   c.fillStyle=s.opening?'#5ad6e3':s.level>s.height?'#379abc':s.height>1250?'#c6c891':s.height>1120?'#98b886':s.height>935?'#74a484':'#518c80';
+   c.fillRect(x,z,26,26);
+  }
  }
  return raster;
 }
-function outline(c,view,chart,raster){
+// A projected overview is reused while the passenger moves. At street
+// scale query the same spatial indices as collision and render local plots.
+const plans=new WeakMap();
+function overview(atlas){
+ if(plans.has(atlas))return plans.get(atlas);
+ const canvas=document.createElement('canvas');canvas.width=3000;canvas.height=2000;
+ const ctx=canvas.getContext('2d');ctx.translate(50,1000);ctx.scale(.2,.2);
+ if(atlas.roads){
+  ctx.beginPath();ctx.lineWidth=6;ctx.strokeStyle='#a4ede5ae';
+  for(const r of atlas.roads){ctx.moveTo(r.x,r.z);ctx.lineTo(r.x+r.dx,r.z+r.dz)}
+  ctx.stroke();
+ }
+ for(const p of atlas.plots||[])lot(ctx,p,false);
+ plans.set(atlas,canvas);return canvas;
+}
+function lot(c,p,stroke){
+ c.beginPath();for(const [x,z] of p.foot)c.lineTo(x,z);
+ c.closePath();c.fillStyle=p.kind==='shop'||p.group===1?'#ff9267':p.kind==='temple'?'#fff6ad':'#edd5b3';
+ c.fill();if(stroke)c.stroke();
+}
+function outline(c,view,raster,q,chart,inside,w,h){
+ if(!raster)return;
  const [x,y]=view.pixel({x:0,z:0});
  c.save();c.translate(x,y);c.rotate(view.angle);c.scale(view.factor,view.factor);
- c.lineWidth=1/view.factor;c.strokeStyle='#93dada';c.fillStyle='#296178';
- function shape(left,right){
-   c.beginPath();for(const [i,p] of left.concat(right.reverse()).entries())i?c.lineTo(...p):c.moveTo(...p);
-   c.closePath();c.fill();c.stroke();
- }
- for(const sign of [-1,1]){
-   for(const tail of [false,true]){
-     const l=[],r=[];
-     for(let i=0;i<=48;i++){
-       const t=i/48;
-       const a=tail?12860+1445*t**1.45:3720+2660*t**1.55;
-       const b=sign*(tail?24+t*2100:1190+t*3520);
-       const chord=tail?126+(1-t)**.67*(1100+650*Math.sin(t*PI)):134+1070*(1-t)**.66+120*Math.sin(t*PI);
-       l.push([a-chord*.48,b]);r.push([a+chord*.52,b]);
-     }
-     shape(l,r);
+ c.drawImage(raster,-250,-5000,15000,10000);
+ const atlas=inside?q.v7?.atlas:chart?.town;
+ if(atlas&&(inside||townEnabled)){
+  const a=view.point(0,0),b=view.point(w,h);
+  const radius=max(abs(a.x-b.x),abs(a.z-b.z))*.5+24;
+  if(radius>610||view.factor<.2)c.drawImage(overview(atlas),-250,-5000,15000,10000);
+  else{
+   const X=(a.x+b.x)*.5,Z=(a.z+b.z)*.5;
+   if(inside){
+    c.beginPath();c.lineWidth=max(4,1/view.factor);c.strokeStyle='#9ae8e1a6';
+    for(const r of atlas.links(X,Z,radius)){c.moveTo(r.x,r.z);c.lineTo(r.x+r.dx,r.z+r.dz)}
+    c.stroke();
    }
+   c.strokeStyle='#1e393e';c.lineWidth=.7/view.factor;
+   for(const p of inside?atlas.nearby(X,Z,radius):atlas.plots)lot(c,p,true);
+  }
  }
- const l=[],r=[];
- for(let x=0;x<=13600;x+=100){const half=section(x)[0];l.push([x,-half]);r.push([x,half])}
- shape(l,r);c.clip();
- if(chart&&raster)c.drawImage(raster,0,-1650,13700,3300);
- c.strokeStyle='#b1eddf';c.stroke();
  c.restore();
 }
 function icon(c,p,x,y,r,selected){
@@ -121,9 +150,9 @@ export function whaleAtlas(){
    center={x:clamp(center.x+a.x-b.x,0,14400),z:clamp(center.z+a.z-b.z,-4800,4800)};
  }
  function magnify(f,x,y,open,w,h){
-   if(!open){miniZoom=clamp(miniZoom/f,1,12);return}
+   if(!open){miniZoom=clamp(miniZoom/f,1,180);return}
    const a=view.point(x,y);
-   zoom=clamp(zoom/f,1,24);
+   zoom=clamp(zoom/f,1,320);
    if(zoom===1)return reset();
    const b=bodyView(w,h,true,zoom,center).pixel(a);
    view=bodyView(w,h,true,zoom,center);pan(x-b[0],y-b[1]);
@@ -157,16 +186,7 @@ export function whaleAtlas(){
      for(let i=ox%step;i<w;i+=step)c.fillRect(i,0,1,h);
      for(let j=oy%step;j<h;j+=step)c.fillRect(0,j,w,1);
    }
-   outline(c,view,chart,image);
-   if(open&&!inside&&townEnabled&&chart?.town?.destinations&&factor>.12){
-     for(const p of chart.town.plots){
-       c.beginPath();
-       for(const [x,z] of p.foot)c.lineTo(...pixel({x,z}));
-       c.closePath();
-       c.fillStyle=p.kind==='shop'?'#ff9267':p.kind==='house'?'#edd5b3':p.kind==='temple'?'#fff6ad':'#90d4ef';
-       c.fill();c.strokeStyle='#1e393e';c.lineWidth=.7;c.stroke()
-     }
-   }
+   outline(c,view,image,q,chart,inside,w,h);
    const [x,y]=pixel(q),[tx,ty]=pixel(next);
    c.strokeStyle='#ffe0a2';c.lineWidth=open?2:1;c.setLineDash(open?[5,5]:[2,2]);
    c.beginPath();c.moveTo(x,y);c.lineTo(tx,ty);c.stroke();c.setLineDash([]);
@@ -207,7 +227,7 @@ export function whaleAtlas(){
    }
    c.restore();
    const label=via?goal.name+' vía '+next.name:next.name;
-   if(!open)return label+'\n'+metres(distance)+(cue?(cue.length>12?'\n':'  ·  ')+cue:'');
+   if(!open)return '';
    return [label,metres(distance),cue].filter(Boolean).join('  ·  ');
  }
  return {draw,magnify,pan,choose,reset,selection(){

@@ -14,11 +14,14 @@ function save(bag){
  try{gameStore().setItem(slot,JSON.stringify(bag));return true}catch{return false}
 }
 // Both purchases and cooking commit to the same per-save inventory.
-export function trade(cook=false){
+export function trade(cook=false){return debit(cook,!cook)}
+// The actual displayed item is handed over instead of a batch of provisions.
+export function buyItem(){return debit(false,false)}
+function debit(cook,grantProvisions){
  const bag=stock(),key=cook&&bag.provisions?'provisions':'coin';
  if(!Number.isSafeInteger(bag[key])||bag[key]<1)return false;
  if(!--bag[key])delete bag[key];
- if(!cook)bag.provisions=(bag.provisions||0)+1;
+ if(grantProvisions)bag.provisions=(bag.provisions||0)+1;
  return save(bag);
 }
 function position(q){return q.x==null?q:{...point(zero,q.x,q.y),z:q.z}}

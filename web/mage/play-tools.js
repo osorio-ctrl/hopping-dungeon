@@ -107,7 +107,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  // Avoid synchronous GPU readback on every pointer movement. Depth
  // affects only convergence, never the pixel under the reticle.
- let nextDepth=0,panTouch;
+ let nextDepth=0;
  scene.postRender.addEventListener(()=>{
    if(active)assist.update(frame);
    if(state.scout?.giant&&tool.focused){
@@ -185,10 +185,6 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      e.preventDefault();return line.command('pin');
    }
    if(line.crossing&&e.button===0)return true;
-   if(active&&(tool.id==='bow'||tool.tracking)&&tool.down&&e.pointerType==='touch'&&e.pointerId!==tool.pointer){
-     panTouch={id:e.pointerId,x:e.clientX,y:e.clientY};
-     canvas.setPointerCapture(e.pointerId);e.preventDefault();return true;
-   }
    if(e.button===2){tool.orbiting=true;assist.manual();if(tool.focused||tool.id==='bow')return false}
    // A tap-only interaction must not consume the first finger down on
    // Android: it may be the beginning of a camera drag or pinch.
@@ -210,11 +206,6 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(tool.air&&e.pointerType==='touch')return false;
    if(ropeClick?.id===e.pointerId&&Math.hypot(e.clientX-ropeClick.x,e.clientY-ropeClick.y)>5)ropeClick=null;
    if(line.input.move(e))return true;
-   if(panTouch&&e.pointerId===panTouch.id){
-     assist.manual();
-     rotate(e.clientX-panTouch.x,e.clientY-panTouch.y);tool.cursorDepth=undefined;
-     panTouch.x=e.clientX;panTouch.y=e.clientY;return true;
-   }
    if(e.pointerType==='mouse'&&tool.id==='bow'&&tool.down&&e.pointerId===tool.pointer){
      // Chorded mouse buttons produce a pointermove instead of pointerup
      // when the left button is released while the right is still held.
@@ -237,7 +228,6 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  }
  function release(e){
    if(line.input.up(e))return true;
-   if(panTouch&&e.pointerId===panTouch.id){panTouch=null;return true}
    if(e.button===2){
      tool.orbiting=false;
      if(ropeClick?.id===e.pointerId&&ropeClick.link===line.link&&Math.hypot(e.clientX-ropeClick.x,e.clientY-ropeClick.y)<=5)line.command('cancel');
@@ -255,7 +245,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      tool.fire={type:tool.ammo,lock:scene.bowFocus,draw:max(.24,tool.pull),target,grip,origin,assist:assist.release(pixel)};
      tool.cursorDepth=undefined;
    }
-   panTouch=null;tool.down=false;tool.held=0;tool.pointer=null;
+   tool.down=false;tool.held=0;tool.pointer=null;
    return true;
  }
  function cameraGesture(ids){
@@ -266,10 +256,9 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    }
    if(ids.includes(tool.guardPointer)){tool.guardPointer=null;tool.block=false}
    assist.manual();
-   if(panTouch&&ids.includes(panTouch.id))panTouch=null;
    tool.cursorDepth=undefined;
  }
- function cancel(){ropeClick=null;line.input.clear();panTouch=null;assist.reset();tool.orbiting=false;draw=0;belt.cancel();blade=prior=null}
+ function cancel(){ropeClick=null;line.input.clear();assist.reset();tool.orbiting=false;draw=0;belt.cancel();blade=prior=null}
  function begin(dt,playing){
    pipe.tick(dt);
    tool.air=!!(state.scout?.seated||state.deck?.escort);
@@ -296,7 +285,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    else if(tool.riderAim&&tool.id!=='bow')belt.select(2);
    if(tool.riderAim){tool.cursor=null;tool.touchCursor=true}
    if(!hasArm(state,'L'))tool.block=false;
-   if(serial!==tool.serial){panTouch=null;serial=tool.serial;blade=prior=null;delay=0}
+   if(serial!==tool.serial){serial=tool.serial;blade=prior=null;delay=0}
    // The same lateral motion projects in opposite directions from the front and back.
    const facing=Math.cos((state.bearing??state.heading)-(state.follow?.heading??state.heading));
    const sign=-Math.sign(facing);
@@ -477,6 +466,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    pipe.show(pt?.x??innerWidth/2,pt&&feet?(pt.y+feet.y)*.5:innerHeight/2);
    selector.show(true,pt?.x??innerWidth/2,pt&&feet?(pt.y+feet.y)*.5:innerHeight/2,line.mode,line.posture);
    const hands=character.debug.joints;
+   tool.offHandBusy=!!body.houseLeft?.hold;
    if(!state.scout&&pet.phase!=='released')pet.draw(dt,frame,hands);
    const heading=state.bearing??state.heading;
    if(tool.shield&&hasArm(state,'L'))mesh.shield(hands,heading,tool.guardMix,tool.guardAngle,-1,tool.id==='bow'||tool.id==='flute'&&!tool.perch);

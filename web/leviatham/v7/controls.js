@@ -1,4 +1,6 @@
-import {stock,trade} from '../../items/world.js';
+import {objectActions} from './objectActions.js';
+import {beltIcon} from '../../mage/toolbelt.js';
+import {stock,trade,buyItem} from '../../items/world.js';
 import {chest} from '../../mage/wading.js';
 import './gabinete/tracks.js';
 import './gabinete/replays.js';
@@ -9,35 +11,24 @@ import {roomView} from './view.js';
 import {streetTap} from '../footing.js';
 export function atlasControls(C,scene,state,query){
  const root=document.createElement('div');
- root.id='v7Control';root.hidden=true;
+ root.id='v7Control';root.className='hd-icons';root.hidden=true;
  root.style.cssText='position:fixed;z-index:90;left:12px;bottom:min(23vh,150px);display:flex;flex-direction:column-reverse;align-items:start;color:#f9edce;font:14px system-ui;max-width:90vw;pointer-events:auto';
- root.innerHTML='<style>#v7Control :is(button,select,input,a){display:inline-block;box-sizing:border-box;position:static;background:#0d252bdc;color:inherit;font:inherit;border:1px solid #ebc47e66;border-radius:9px;margin:2px;padding:9px;text-decoration:none;max-width:240px}#v7Control [hidden]{display:none!important}#v7Control section{border-radius:12px;padding:7px;background:#081a20ee;max-width:270px;max-height:59vh;overflow:auto}</style><button id="v7toggle">Leviathan · V7</button><section hidden><div></div><input placeholder="Código o destino"><select aria-label="Destino"></select><br><button>Ir</button><button>Volver al lomo</button><br><button>Planta inferior</button><button>Subir</button><button>Salir del edificio</button><br><button>Probar derrumbe</button><br><a href="./leviatham/v7/atlas.html" target="_blank" rel="noopener">Consultar atlas V7</a><br><a href="./leviatham/v7/gabinete/Abrir.html" target="_blank" rel="noopener">Gabinete de arquitectura V7</a></section>';
+ root.innerHTML='<style>#v7Control section :is(button,select,input,a),#v7toggle{display:inline-block;box-sizing:border-box;position:static;background:#0d252bdc;color:inherit;font:inherit;border:1px solid #ebc47e66;border-radius:9px;margin:2px;padding:9px;text-decoration:none;max-width:240px}#v7Control [hidden]{display:none!important}#v7Control section{border-radius:12px;padding:7px;background:#081a20ee;max-width:270px;max-height:59vh;overflow:auto}</style><button id="v7toggle">Leviathan · V7</button><section hidden><div></div><input placeholder="Código o destino"><select aria-label="Destino"></select><br><button>Ir</button><button>Volver al lomo</button><br><button>Salir del edificio</button><br><button>Probar derrumbe</button><br><a href="./leviatham/v7/atlas.html" target="_blank" rel="noopener">Consultar atlas V7</a><br><a href="./leviatham/v7/gabinete/Abrir.html" target="_blank" rel="noopener">Gabinete de arquitectura V7</a></section>';
  document.body.append(root);
- const [toggle,go,back,down,up,out,fall]=root.querySelectorAll('button'),panel=root.querySelector('section'),label=root.querySelector('div'),sel=root.querySelector('select'),filter=root.querySelector('input');
+ const [toggle,go,back,out,fall]=root.querySelectorAll('button'),panel=root.querySelector('section'),label=root.querySelector('div'),sel=root.querySelector('select'),filter=root.querySelector('input');
  let load,sim,dest=[],drawer,mouse,attempted,opening=false,last;
  const kitchen=V7Kitchen.interfaceFor();
- const market={stock,pay:()=>trade(true)};
+ const market={stock,buyItem,pay:()=>trade(true)};
+ const markers=objectActions(C,scene,state,kitchen);
+ toggle.hidden=!query.has('debugV7');
  const mountButton=document.createElement('button');
+ mountButton.innerHTML=beltIcon('<path d="M4 26h24M7 21l1-11 8 4 8-4 1 11M16 16V3m-5 5 5-5 5 5"/>');
+ mountButton.className='v7-mount';
  mountButton.hidden=true;root.append(mountButton);
  mountButton.onclick=()=>{
    const m=state.deck?.mount;
    if(m&&!mountButton.hidden){m.riding=!m.riding;delete state.routePin}
  };
- const buy=document.createElement('button');
- buy.hidden=true;root.append(buy);
- buy.onclick=()=>{if(!buy.hidden&&trade())balance()};
- function balance(){
-   const bag=stock();
-   buy.disabled=!bag.coin;
-   buy.textContent='Ingredientes · 1 corona  ('+(bag.coin||0)+' disponibles · '+(bag.provisions||0)+' lotes)';
- }
- const hands=document.createElement('div');
- hands.innerHTML='<button type="button"></button><button type="button">›</button><button type="button">Lanzar</button>';
- root.append(hands);
- const [use,more,toss]=hands.children;
- const eat=document.createElement('button');
- hands.append(eat);
- eat.onclick=()=>active()?.carry?.kit.consume(state);
  let choice=0,pendingKitchen='',busy=0;
  const shortcuts=document.createElement('div');panel.insertBefore(shortcuts,filter);
  const shortcut=(name,fn)=>{const b=document.createElement('button');b.textContent=name;b.onclick=fn;shortcuts.append(b)};
@@ -46,18 +37,14 @@ export function atlasControls(C,scene,state,query){
  shortcut('Cuevas · Candil',()=>boot('barrio-17'));
  for(const [id,name] of V7Replay.places)shortcut(name,()=>boot('cocina-'+id));
  shortcut('▶ Efectos de comidas',()=>V7Replay.open(0));
- const mapButton=document.createElement('button');
- mapButton.textContent='Mapa interior · Londres';
- mapButton.onclick=()=>boot('barrio-5');root.append(mapButton);
  const active=()=>state.deck?.v7||state.deck?.crown;
- use.onclick=()=>active()?.operate(choice);
- toss.onclick=()=>active()?.operate(0,true);
- more.onclick=()=>{choice=(choice+1)%Math.max(1,active()?.actions?.length||0)};
  window.addEventListener('keydown',e=>{
-  if(root.hidden||hands.hidden||!panel.hidden||e.repeat||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
-  if(!['KeyF','KeyG','KeyR'].includes(e.code))return;
+  const host=active();
+  if(root.hidden||!host||host.ride||!panel.hidden||!kitchen.panel.hidden||e.repeat||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+  if(!['KeyF','KeyG','KeyR'].includes(e.code)||!host.actions.length&&!host.carry)return;
   e.stopImmediatePropagation();e.preventDefault();
-  if(e.code==='KeyF')use.click();else if(e.code==='KeyR')more.click();else if(!toss.hidden)toss.click();
+  if(e.code==='KeyR')choice=(choice+1)%Math.max(1,host.actions.length);
+  else if(e.code==='KeyF'||host.carry)host.operate(choice,e.code==='KeyG');
  },true);
  function options(){
  const q=filter.value.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -104,8 +91,6 @@ export function atlasControls(C,scene,state,query){
  toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden&&!sel.options.length)boot()};
  filter.oninput=options;filter.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')boot(sel.value)};
  go.onclick=()=>boot(sel.value);back.onclick=()=>boot('lomo');out.onclick=()=>state.deck?.v7?.leave();
- const floor=i=>{let v=state.deck?.v7;if(v?.room)v.lift(v.level+i)};
- down.onclick=()=>floor(-1);up.onclick=()=>floor(1);
  fall.onclick=()=>{const v=state.deck?.v7;if(v?.room){v.fall();panel.hidden=true}};
  const journey=document.createElement('section');
  journey.hidden=true;root.append(journey);
@@ -178,17 +163,14 @@ export function atlasControls(C,scene,state,query){
  const q=state.deck,v=q?.v7;
  root.hidden=!boarded(q)||!state.started||state.dead||!!state.map||!!state.free;
  root.style.display=root.hidden?'none':'flex';
- const roomKit=v?.room&&v.kits?.find(e=>e.rec===v.room&&e.level===v.level)?.kit;
+ const host=active(),roomKit=host?.room&&host.kits?.find(e=>e.rec===host.room&&e.level===host.level)?.kit;
  if(roomKit)roomKit.market=market;
  const station=roomKit?.kitchen;
  const mount=q?.mount;
  mountButton.hidden=!mount||!!v?.room||(!mount.riding&&Math.hypot(q.x-mount.x,q.z-mount.z,q.y-mount.y)>14);
- if(!mountButton.hidden)mountButton.textContent=mount.riding?'Desmontar':mount.a.rabbit?'Montar conejo':'Montar polilla';
- const shop=v?.room?.p;
- buy.hidden=!shop||!panel.hidden||!(shop.group===1||/tienda|mercado|panader|pescader|fruter|comercio|almacén/i.test(shop.use));
- if(!buy.hidden&&(!buy.textContent||performance.now()>(buy.next||0))){balance();buy.next=performance.now()+400}
- const canCook=station&&[station.board,station.hob,station.oven,station.sink].some(o=>o&&Math.hypot(q.x-v.room.m.originXYZ[0]-o.x,q.z-v.room.m.originXYZ[2]-o.z)<7);
- mapButton.hidden=!q?.inside||!!v||!panel.hidden;
+ if(!mountButton.hidden)mountButton.title=mountButton.ariaLabel=mount.riding?'Desmontar':mount.a.rabbit?'Montar conejo':'Montar polilla';
+ const canCook=station&&[station.board,station.hob,station.oven,station.sink].some(o=>o&&Math.hypot(q.x-host.room.m.originXYZ[0]-o.x,q.z-host.room.m.originXYZ[2]-o.z)<7);
+ markers.update(host,!root.hidden&&panel.hidden,canCook);
  kitchen.tick(canCook?roomKit:null,state,state.started&&!state.dead&&!state.free&&!state.map&&panel.hidden);
  if(root.hidden){panel.hidden=true;return}
  if(canCook&&pendingKitchen===v.room.p.id&&panel.hidden){pendingKitchen='';kitchen.show()}
@@ -221,7 +203,7 @@ export function atlasControls(C,scene,state,query){
    }
  }
  travelPanel(v);
- if(v?.ride)hands.hidden=true;
+
  const inside=v?.room,status=inside?inside.p.id+' · '+inside.m.floors[v.level].name:v?.cave?'Cueva':v?.route?.name||'Leviathan · V7';
  const key=status+' / '+v?.place+'/'+!!v?.ride+'/'+v?.level;
  const title=q.crown?.vista&&!v?'Vista del lomo · Toca para caminar':status;
@@ -251,25 +233,15 @@ export function atlasControls(C,scene,state,query){
    }
   }
  }
- for(let b of [up,down,fall,out])b.hidden=!inside;
- up.disabled=!!v?.ride||!inside||v.level>=inside.m.floors.length-1;down.disabled=!!v?.ride||!inside||!v.level;
+ for(let b of [fall,out])b.hidden=!inside;
+
  back.hidden=!v||v.dorsal;
  }
- const host=active(),actions=host?.actions||[],held=host?.carry;
- hands.hidden=!!v?.ride||!panel.hidden||!actions.length&&!held;
- if(!hands.hidden){
-  choice%=Math.max(1,actions.length);
-  const o=actions[choice]?.o;
-  const label=held?'Soltar '+held.o.name:(o.type==='item'?'Tomar ':o.type==='switch'?'Alternar ':['stove','oven','fan'].includes(o.type)?o.state.on?'Apagar ':'Encender ':o.state.on?'Cerrar ':'Abrir ')+o.name;
-  const snack=held?.kit.snack();
-  eat.hidden=!snack;
-  if(snack)eat.textContent=snack[0];
-  use.textContent='F · '+label;more.hidden=!!held||actions.length<2;more.textContent='R · '+(choice+1)+'/'+actions.length;
-  toss.hidden=!held;
- }
+ choice%=Math.max(1,host?.actions?.length||0);
  if(!v||v.dorsal)return;
  v.step(dt,v.input);v.input=null;
  }
+ tick.pick=markers.pick;
  tick.prepare=prepare;
  return tick;
 }

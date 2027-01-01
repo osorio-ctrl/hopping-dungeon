@@ -103,10 +103,31 @@
   let used=raw.length;
   out.set(raw);
   const physics=dynamics(native);
-  let dirty=true,settled=false,changed=false,grip=null,reach=0,last=null,release=null,blend=0;
+  let dirty=true,settled=false,changed=false,grip=null,reach=0,last=null;
+  const hands={R:null,L:null},releases=[],weights={R:0,L:0};
+  let available;
+  function freeHand(p){
+   const free=p?.available??available??['R'];
+   return free.find(side=>!hands[side]);
+  }
+  function selectHeld(o){
+   if(o&&hands[o.side]===o){grip=o;return true}
+   return false;
+  }
+  function releaseHand(o){
+   if(!o)return;
+   hands[o.side]=null;
+   if(o.body)o.body.held=false;
+   delete o.state.pos;o.state.on=false;dirty=true;
+   grip=hands.R||hands.L;
+  }
   store.lit??=true;
   const matched=new Set();
   for(const o of parts){
+   // Only the playable cutaway exempts the entrance leaf from wall clipping.
+   if(scene&&!scene.exterior&&o.tag===1&&o.type==='door'){
+    for(let i=o.start;i<o.end;i+=16)raw[i+12]=out[i+12]=0;
+   }
    const id=o.k+'@'+[o.x,o.y,o.z].map(x=>Math.round(x/.043)).join(',');
    const s=o.state=states.get(id)||{id,t:0,velocity:0,on:false};
    states.set(id,s);
@@ -117,9 +138,10 @@
    o.body=b;
    if(b){
     matched.add(b);moves.push(o);
-    if(!o.type&&b.meta?.pickup&&b.mobile)o.type='item';
+    if(b.displayOnly)o.type=b.forSale?'sale':null;
+    else if(b.purchased||!o.type&&b.meta?.pickup&&b.mobile)o.type='item';
     if(o.type==='item'&&!b.mobile)o.type=null;
-    if(o.type==='item')o.name=b.name;
+    if(o.type==='item'||o.type==='sale')o.name=b.name;
    }
    if(!o.type)continue;
    if(o.type==='door'||o.type==='slide'||o.type==='window'){
@@ -143,7 +165,7 @@
   function nearby(p){
    const result=[];
    for(const o of choices){
-    if(o.body?.dead||o.body?.stored||o.bar?.dead||o.state.consumed||o===grip)continue;
+    if(o.body?.dead||o.body?.stored||o.bar?.dead||o.state.consumed||o.side&&hands[o.side]===o)continue;
     const q=o.body||(o.bar?.leaf?o:o.bar)||o;
     o.distance=hypot(q.x-p.x,q.z-p.z);
     // A sink can be behind a full-width counter. The valve is reachable
@@ -159,9 +181,19 @@
    if(!o||o.body?.dead||o.body?.stored||o.bar?.dead||o.state.consumed||!choices.includes(o))return false;
    if(p&&!nearby(p).includes(o))return false;
    const s=o.state;
+   const side=freeHand(p);
+   if(o.type==='sale'||o.type==='item'){
+    if(!side||o.body?.held||o.side&&hands[o.side]===o)return false;
+   }
+   if(o.type==='sale'){
+    const b=o.body;
+    if(!p||!b.forSale||!api.market?.buyItem?.())return false;
+    Object.assign(b,{displayOnly:false,forSale:false,purchased:true,mobile:true,parent:null,rel:'libre'});
+    if(b.meta.collision&&b.h>.18)scene.solids.push(b);
+    o.type='item';
+   }
    if(o.type==='item'){
-    if(grip)return false;
-    grip=o;s.on=true;
+    grip=hands[side]=o;o.side=side;s.on=true;
     if(o.body)o.body.held=true;
    }else if(o.type==='switch'){store.lit=!store.lit;s.on=!store.lit}
    else{
@@ -169,7 +201,7 @@
     if(o.type==='door'&&s.on&&abs(s.t)<.04)s.sign=p&&((p.z-o.z)*cos(o.a)-(p.x-o.x)*sin(o.a))<0?1:-1;
    }
    if(o.type==='stove'||o.type==='oven')changed=true;
-   last=o;reach=.55;dirty=true;return true;
+   last=o;if(side)o.side=side;reach=side ? .55 : 0;dirty=true;return true;
   }
   function drop(p,launch=false){
    if(!grip)return false;
@@ -181,22 +213,22 @@
     if(h==null)return false;
     const x=p.x+sin(h)*1.46,z=p.z-cos(h)*1.46;
     Object.assign(b,{x,z,y:2.02,held:false});
-    release={b,dx:sin(h),dz:-cos(h),power:launch?8:.14};
+    releases.push({b,dx:sin(h),dz:-cos(h),power:launch?8:.14});
    }
-   o.state.on=false;grip=null;dirty=true;return true
+   releaseHand(o);return true
   }
   function snack(){
    if(!grip)return null;
    const n=grip.name;
    if(/^(Botella de leche|Tarro de yogur|Vaso de agua|Café)$/.test(n))return ['Beber',/Café/.test(n)?2:1];
-   if(/^(Tomate|Manzana|Fruta|Queso|Pan|Zanahoria|Pera|fruit|loaf|carrot|pie)$/i.test(n))return ['Comer',/Queso|Pan|loaf/i.test(n)?9:0];
+   if(/^(Tomate|Manzana|Fruta|Queso|Pan|Bollo|Hogaza|Zanahoria|Pera|fruit|loaf|carrot|pie)$/i.test(n))return ['Comer',/Queso|Pan|Bollo|Hogaza|loaf/i.test(n)?9:0];
    return null;
   }
   function consume(player){
    const info=snack();
    if(!info||player&&!player.serveMeal?.({dish:grip.name,effects:[[info[1],.25,12]]}))return false;
    const o=grip;
-   api.releaseGrip();
+   releaseHand(o);
    o.state.consumed=true;
    if(o.body)o.body.dead=true;
    return true;
@@ -204,14 +236,23 @@
   function tick(dt,p){
    let next=dirty||physics.count>0,anim=false;
    dt=clamp(dt,0,.1);
-   if(grip?.body?.dead){grip.body.held=false;grip=null}
+   available=p?.available;
    reach=max(0,reach-dt);
-   blend=clamp(blend+(grip?1:-1)*dt*3.2,0,1);
-   if(p?.body&&(grip||reach||blend||p.body.houseHand?.source===store)){
-    const o=grip||last;
-    const h=p.heading;
-    p.body.houseHand=o&&(grip||reach||blend)?{source:store,hold:!!grip,weight:grip||blend?blend*blend*(3-2*blend):sin(PI*reach/.55),height:grip||blend?2.05:clamp(o.y+o.h*.5,1.4,2.72),
-     bearing:grip||blend?h:Math.atan2(o.x-p.x,p.z-o.z)}:null;
+   for(const side of ['R','L']){
+    const o=hands[side];
+    if(o?.body?.dead)releaseHand(o);
+    else if(o&&p?.available&&!p.available.includes(side)){
+     const free=freeHand(p);
+     if(free){hands[side]=null;hands[free]=o;o.side=free}
+     else{selectHeld(o);if(!drop(p))releaseHand(o)}
+    }
+    const held=hands[side],key=side==='R'?'houseHand':'houseLeft';
+    const w=weights[side]=clamp(weights[side]+(held?1:-1)*dt*3.2,0,1);
+    if(!p?.body)continue;
+    const touch=last?.side===side&&reach>0;
+    if(held||touch||w)p.body[key]={source:store,hold:!!held,weight:held||w?w*w*(3-2*w):sin(PI*reach/.55),
+      height:held||w?2.05:clamp(last.y+last.h*.5,1.4,2.72),bearing:held||w?p.heading:Math.atan2(last.x-p.x,p.z-last.z)};
+    else if(p.body[key]?.source===store)p.body[key]=null;
    }
    for(const o of choices){
     const s=o.state;
@@ -220,8 +261,8 @@
       continue;
     }
     if(o.type==='item'){
-     if(o===grip){
-      const d=p?.body?.housePalm;
+     if(hands[o.side]===o){
+      const d=o.side==='L'?p?.body?.houseLeftPalm:p?.body?.housePalm;
       const dest=p?(d?[p.x+d[0],d[2]-o.h*.5,p.z-d[1]]:[p.x+sin(p.heading)*1.1,2,p.z-cos(p.heading)*1.1]):[o.x,o.y+.84,o.z];
       const weight=1-exp(-dt*19);
       s.pos??=[o.x,o.y,o.z];dest.forEach((n,j)=>s.pos[j]+=(n-s.pos[j])*weight);
@@ -324,8 +365,10 @@
    const data=new Float32Array(a.length+virtual.length);data.set(a);data.set(virtual,a.length);return data;
   }
   const api={get live(){return out.subarray(0,used)},parts,choices,nearby,store,physics,out,raw,tick,use,drop,lighting,get grip(){return grip},
-   releaseGrip(){if(grip){if(grip.body)grip.body.held=false;delete grip.state.pos;grip.state.on=false;grip=null;dirty=true}blend=reach=0},
-   snack,consume,takeRelease(){const r=release;release=null;return r},
+   hands,selectHeld,freeHand,
+   releaseGrip(){releaseHand(grip);reach=0},
+   clearHands(){releaseHand(hands.R);releaseHand(hands.L);reach=weights.R=weights.L=0},
+   snack,consume,takeRelease(){return releases.shift()},
    relight(){const r=changed;changed=false;return r}};
   if(hasBoard)api.kitchen=globalThis.V7Kitchen?.make(api);
   return api;

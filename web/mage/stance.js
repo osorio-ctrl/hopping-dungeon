@@ -154,7 +154,7 @@ export function hold(m,world,tool,swimming=false){
  }
  const pitch=.39+y*1.25+(tool.vy||0)*.12;
  let blade=direction(x*1.33+(tool.vx||0)*.17,clamp(pitch,-1.22,1.43));
- if(tool.shield){
+ if(tool.shield||tool.offHandBusy){
    // A free sword arm keeps the shield elbow outside the crossguard.
    limb(m,world,23,add(center,[.254,-.191,.183]),[1,-.48,-.23],up);
    const hand=add(center,[-.169+.132*x,-.115+.203*y,.293+.065*force]);

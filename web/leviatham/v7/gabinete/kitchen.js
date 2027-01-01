@@ -81,9 +81,10 @@ function make(kit){
    if(sink&&!sink.state.on)kit.use(sink);
   }else if(cmd==='cut'&&s.phase==='tabla'){
    if(knife?.body?.dead||!knife||kit.grip&&kit.grip!==knife)return false;
+   if(knife&&!kit.grip&&kit.use(knife)===false)return false;
    s.cuts++;s.stroke=.25;
    if(s.cuts>=strokes())s.phase='listo';
-   if(knife&&!kit.grip)kit.use(knife);
+
   }else if(cmd==='heat'&&s.phase==='listo'){
    if(recipe()[2]!=='C'&&!stove)return false;
    putBack();
@@ -273,6 +274,7 @@ function interfaceFor(preview=false){
   const active=p?.mealEffects?.map(e=>powers[e[0]]+' '+Math.ceil(e[2])+'s').join(' · ');
   tray.hidden=!allowed||(!k&&!bag.length&&!active);
   if(tray.hidden)panel.hidden=true;
+  if(!preview&&p?.deck?.v7?.room)tray.hidden=true;
   const t=(k?'Cocina':'Alforja')+' · '+bag.length+(active?' · '+active:'');
   if(tray.textContent!==t)tray.textContent=t;
   if(!panel.hidden&&performance.now()-stamp>80){stamp=performance.now();refresh()}

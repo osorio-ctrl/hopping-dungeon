@@ -25,7 +25,7 @@ function wall(f,fn){
  }else section(0,L,0,w.height,'muro')
  }}
 function hit(b,x,z,r){
- if(b.retracted)return false
+ if(b.retracted||b.displayOnly)return false
  let dx=x-b.x,dz=z-b.z
  if(abs(dx)>b.bound+r||abs(dz)>b.bound+r)return false
  let u=max(0,abs(dx*b.c+dz*b.s)-b.w/2),v=max(0,abs(dz*b.c-dx*b.s)-b.d/2)
@@ -46,12 +46,23 @@ function scene(m,f,station=0){
   const bar=o.bar=coll({x,z,a:atan2(v,u),w:o.width,d:o.kind==='entrada'?.645:.24,h:o.height,y:0,id:o.id,leaf:true,material:'madera'})
   solids.push(bar);blocks.push(bar)
  }
+ // Resolve the fixture relation before building bodies. The same food on
+ // an ordinary kitchen table is still a normal physical prop.
+ const displays=new Map()
+ for(const o of f.objects){
+  if(o.name==='Expositor'||o.name==='Perchero')displays.set(o.id,'stock')
+  if(o.name==='Caja de venta'||o.name==='Vitrina')displays.set(o.id,'checkout')
+ }
  for(let o of f.objects){
  const stored=o.rel==='dentro'
  let b=coll({...o,stored,home:[o.x,o.y,o.z],a:0,mobile:o.meta.movable||o.meta.body==='dinámico',isObject:true,color:o.meta.color,material:o.meta.material})
+ if(displays.has(o.id)||displays.has(o.parent)){
+  b.displayOnly=true;b.mobile=false
+  b.forSale=displays.get(o.parent)==='stock'&&o.rel==='sobre'
+ }
  // Keep a clear landing strip around the elevator by making the landing walkable.
  if(o.name==='Ascensor'&&doors.some(d=>hit(b,...d.center,2.55)))b.landing=true
- blocks.push(b);things.push(b);if(!stored&&!b.landing&&o.meta.collision&&o.y<3.55&&o.h>.18)solids.push(b)
+ blocks.push(b);things.push(b);if(!b.displayOnly&&!stored&&!b.landing&&o.meta.collision&&o.y<3.55&&o.h>.18)solids.push(b)
  }
  }else{
  for(let o of m.parts)if(o.role!=='planta alta'&&o.role!=='enlace'&&abs(o.s-station)<95){
@@ -110,7 +121,7 @@ function camera(s,q,rig,yaw,pitch,zoom,dt,overview=false){
  let r=out.range,dy=sin(out.angle),dx=sin(yaw)*cos(out.angle),dz=cos(yaw)*cos(out.angle)
  let start=[q.x,out.pivot,q.z],eye=[q.x+dx*r,out.pivot+dy*r,q.z+dz*r],first=r
  for(let b of s.blocks){
- if(b.dead||b.h<.18||b.role==='piso')continue
+ if(b.displayOnly||b.dead||b.h<.18||b.role==='piso')continue
  let u=q.x-b.x,v=q.z-b.z
  if(abs(u)>r+b.bound||abs(v)>r+b.bound)continue
  let lo=.01,hi=first
@@ -174,7 +185,7 @@ function physical(s){
  }
  function strike(b,radius=2.35,px=b?.x,py=b?.y+min(2,b?.h*.5),pz=b?.z){
  if(!b||b.dead)return false
- if(b.stored||b.held)return false
+ if(b.displayOnly||b.stored||b.held)return false
  radius=min(12,max(.62,radius))
  // Small contacts shove the prop. A repeated blow or a heavy impact
  // goes through the city's existing fracture and fragment pipeline.
@@ -209,7 +220,7 @@ function physical(s){
  o.dead=true
  s.onBreak?.(o)
  }
- for(const o of s.things)if(o.parent&&!o.dead&&!o.freed&&s.things.some(t=>t.id===o.parent&&t.dead)){
+ for(const o of s.things)if(!o.displayOnly&&o.parent&&!o.dead&&!o.freed&&s.things.some(t=>t.id===o.parent&&t.dead)){
   o.stored=false;o.mobile=true;push(o,.4,.1,1)
  }
  // Only count the missing cross section, never the entire original wall.

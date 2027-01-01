@@ -12,7 +12,7 @@ function harness(){
  outsideMenus(root,()=>s.menu?[menu]:[],()=>true);
  const reset=touchCamera(world,ids=>{
    tap.reset();mount.reset();s.starts++;s.ids=ids;
- },(x,y)=>{s.dx+=x;s.dy+=y},z=>s.zoom+=z,()=>s.ends++,root);
+ },(x,y)=>{s.dx+=x;s.dy+=y},z=>s.zoom+=z,()=>s.ends++,root,()=>s.armed);
  function send(type,x,y,id=1,target=world,pointerType='touch'){
    let stop=false;
    const e={type,pointerType,pointerId:id,clientX:x,clientY:y,button:0,timeStamp:10,
@@ -64,4 +64,35 @@ test('independent joystick, cancelled touches and desktop input do not leak into
  send('pointerdown',10,10,7,undefined,'mouse');
  assert.equal(send('pointermove',100,90,7,undefined,'mouse'),false);
  assert.equal(s.starts,2);assert.equal(s.ends,2);
+});
+
+test('combat keeps one finger for aiming, even with a joystick or after a pinch',()=>{
+ const {s,send}=harness();s.armed=true;
+ send('pointerdown',4,4,9,{});
+ send('pointerdown',10,20);
+ assert.equal(send('pointermove',110,20),false);
+ assert.equal(s.starts,0);
+ send('pointerdown',210,20,2);
+ assert.deepEqual(s.ids,[1,2]);
+ send('pointermove',160,20);
+ assert.equal(s.dx,25);
+ assert.ok(Math.abs(s.zoom-Math.log(2))<1e-8);
+ send('pointerup',210,20,2);
+ assert.equal(send('pointermove',100,92),true);
+ send('pointerup',30,43);
+ assert.deepEqual([s.dx,s.dy,s.starts,s.ends,s.reveals],[25,0,1,1,0]);
+ send('pointerdown',0,0);assert.equal(send('pointerup',77,58),false);
+ assert.equal(s.starts,1);
+ s.armed=false;
+ send('pointerdown',0,0);send('pointermove',14,12);send('pointerup',14,12);
+ assert.deepEqual([s.dx,s.dy,s.starts,s.ends],[39,12,2,2]);
+});
+test('second world finger cancels a mounted charge without firing on lift',()=>{
+ const {s,send,mount}=harness();s.riding=s.armed=true;
+ send('pointerdown',10,10);mount.tick(250);
+ assert.ok(s.drawing);
+ send('pointerdown',80,10,2);assert.equal(s.drawing,false);
+ send('pointermove',90,14,2);send('pointercancel',90,14,2);
+ send('pointerup',60,10);
+ assert.deepEqual([s.dx,s.dy,s.shots,s.ends],[5,2,0,1]);
 });

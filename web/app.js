@@ -780,8 +780,10 @@ async function boot(){
     return true;
   });
   const inGame=()=>!state.scout&&!state.free&&!state.map&&state.range<=playRange;
+  let objectPress;
+  const weaponTouch=()=>riding()||state.tool?.id==='sword'||state.tool?.id==='bow';
   resetTouches=touchCamera(canvas,ids=>{
-    tap=null;worldTap.reset();mountPress.reset();mountDrag=null;
+    objectPress=null;tap=null;worldTap.reset();mountPress.reset();mountDrag=null;
     for(const id of ids){pointers.delete(id);dismissDrags.delete(id)}
     equipment.cameraGesture(ids);
     scoutTouchOrbit(state.scout,true,performance.now());
@@ -792,7 +794,7 @@ async function boot(){
     if(state.scout)equipment.pet.zoom(delta*1.45);
     else if(state.free){if(!bossZoom(delta*1.45))flight.dolly(-delta*1.6)}
     else zoom(goal+delta*1.45);
-  },()=>scoutTouchOrbit(state.scout,false,performance.now()),document);
+  },()=>scoutTouchOrbit(state.scout,false,performance.now()),document,weaponTouch);
   canvas.onpointerdown=e=>{
     if(dismissal.pending(e.pointerId)){
       dismissDrags.add(e.pointerId);canvas.setPointerCapture(e.pointerId);
@@ -809,6 +811,11 @@ async function boot(){
       }
       return;
     }
+    const target=inGame()&&atlasTick.pick(e);
+    if(target){
+      objectPress={id:e.pointerId,x:e.clientX,y:e.clientY,target,start:e};
+      canvas.setPointerCapture(e.pointerId);tap=walking=null;return;
+    }
     if((inGame()||riding())&&equipment.down(e)){tap=walking=null;return}
     canvas.setPointerCapture(e.pointerId);
     if(!pointers.size&&e.button===0)worldTap.down(e);
@@ -816,6 +823,11 @@ async function boot(){
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   };
   canvas.onpointermove=e=>{
+    if(objectPress?.id===e.pointerId){
+      if(Math.hypot(e.clientX-objectPress.x,e.clientY-objectPress.y)<=8)return;
+      const {start}=objectPress;objectPress=null;
+      if(weaponTouch())equipment.down(start);
+    }
     const direct=e.pointerId===mountDrag,menuDrag=dismissDrags.has(e.pointerId),worldPointer=pointers.has(e.pointerId);
     if(direct&&mountPress.move(e))return;
     if(!direct&&!menuDrag&&!worldPointer&&!directRiding()&&(inGame()||riding())&&!boss.frozen&&equipment.move(e))return;
@@ -826,6 +838,8 @@ async function boot(){
     const [u,v,l]=gesture(),dx=u-x,dy=v-y;
     if(!direct&&!menuDrag&&worldTap.move(e))return;
     if(e.pointerType==='touch'||e.buttons&1)tap=null;
+    // Touch rotation belongs exclusively to the capture-phase recognizer.
+    if(e.pointerType==='touch')return;
     if(state.scout){
       if(d>1&&l>1)equipment.pet.zoom(Math.log(d/l)*1.45);
       else equipment.pet.steer(dx,dy);
@@ -841,6 +855,11 @@ async function boot(){
     else if((e.buttons&2)||e.shiftKey||(!tap&&!state.map))rotate(dx,dy);
   };
   canvas.onpointerup=e=>{
+    if(objectPress?.id===e.pointerId){
+      const {target,x,y}=objectPress;objectPress=null;
+      if(inGame()&&Math.hypot(e.clientX-x,e.clientY-y)<=8)target.run();
+      return;
+    }
     if(dismissDrags.delete(e.pointerId)){pointers.delete(e.pointerId);tap=null;return}
     if(e.pointerId===mountDrag){
       if(directRiding()&&!boss.frozen)mountPress.up(e);else mountPress.reset();
@@ -872,6 +891,7 @@ async function boot(){
     pointers.delete(e.pointerId);tap=null;
   };
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+    if(objectPress?.id===e.pointerId)objectPress=null;
     if(belt.tool.pointer===e.pointerId||belt.tool.guardPointer===e.pointerId)equipment.cancel();
     if(e.pointerId===mountDrag){mountPress.reset();mountDrag=null}
     pointers.delete(e.pointerId);dismissDrags.delete(e.pointerId);worldTap.reset();tap=null;

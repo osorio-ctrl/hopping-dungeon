@@ -1,3 +1,13 @@
+import {fitStairs,reachable} from './stairs.js';
+import {hasArm} from '../../combat/injury.js';
+export function freeArms(state){
+ const t=state.tool;
+ if(state.body?.ragdoll||state.body?.ledge||state.body?.linePose||t?.id==='bow'||t?.id==='flute')return [];
+ const arms=[];
+ if(hasArm(state,'R')&&t?.id!=='sword')arms.push('R');
+ if(hasArm(state,'L')&&!t?.shield&&!t?.block)arms.push('L');
+ return arms;
+}
 import {drop} from '../../items/yields.js';
 import {rideAlong,stopId} from './connections.js';
 import {building} from './survey.js';
@@ -215,6 +225,7 @@ export function session(data){
  if(!loaded.has(p.id)){
  const m=plan||building(p),a={p,m,seen:new Set(),tris:triangles(m.footprint)};
  for(let f of m.floors)f.scene=Trial.scene(m,f);
+ fitStairs(m);
  loaded.set(p.id,a)
  }
  return loaded.get(p.id)
@@ -250,9 +261,9 @@ export function session(data){
  updateNear()
  }
  function resetUse(){
-  for(const {kit} of v.kits||[])kit.releaseGrip();
+  for(const {kit} of v.kits||[])kit.clearHands();
   v.kits=[];v.actions=[];v.carry=null;
-  if(state.body){state.body.houseHand=null;state.body.housePalm=null}
+  if(state.body){state.body.houseHand=state.body.houseLeft=null;state.body.housePalm=state.body.houseLeftPalm=null}
  }
  function teleport(x,y,z){
  resetUse();
@@ -440,14 +451,13 @@ export function session(data){
   for(const {kit,rec,level} of v.kits||[]){
    if(rec.fall||(v.room?rec!==v.room||level!==v.level:level!=null))continue;
    const m=rec.m,f=m.floors[level??0];
-   const p={x:q.x-m.originXYZ[0],z:q.z-m.originXYZ[2],heading:state.bearing??state.heading,body:state.body};
+   const p={x:q.x-m.originXYZ[0],z:q.z-m.originXYZ[2],heading:state.bearing??state.heading,body:state.body,available:freeArms(state)};
    if(kit.tick(dt,p))kit.redraw=true;
-   const r=kit.takeRelease();
-   if(r)f.phy?.push(r.b,r.dx,r.dz,r.power);
+   for(let r;r=kit.takeRelease();)f.phy?.push(r.b,r.dx,r.dz,r.power);
    if(kit.grip)v.carry={kit,o:kit.grip,p,f};
    for(const o of kit.nearby(p)){
     if(level==null&&(o.type!=='door'||abs(o.y)>1||abs(q.y-rec.p.floor)>3))continue;
-    v.actions.push({o,kit,p,f});
+    v.actions.push({o,kit,p,f,rec});
     if(o.type==='slide'&&!o.state.on&&!o.manual&&o.distance<3.2&&v.input?.strength){
      const a=v.input.direction;
      if((o.x-p.x)*sin(a)-(o.z-p.z)*cos(a)>o.distance*.64)kit.use(o,p);
@@ -542,6 +552,20 @@ export function session(data){
    if(g.level>q.y+chest)q.dive=g.level-q.y-chest;
   }
  }
+ function climb(port){
+  const m=v.room?.m,f=m?.floors[v.level];
+  if(!f?.stair?.ports.includes(port)||v.ride||state.body.ragdoll||state.body.lift>.48)return false;
+  const [x,y,z]=m.originXYZ;
+  if(!reachable(f,port,q.x-x,q.z-z))return false;
+  const path=port.path.map(([a,h,b])=>[x+a,y+h,z+b]);
+  const level=v.level+port.dir;
+  resetUse();
+  const edge={id:'stairs',type:'Escalera',path};
+  v.ride=rideAlong(q,{edge,to:{p:path.at(-1),name:m.floors[level].name}});
+  Object.assign(v.ride,{level,speed:.4,stairs:true});
+  state.body.lift=state.body.vy=0;
+  return true;
+ }
  function lift(k){
   const rec=v.room,f=rec?.m.floors[k];
   if(!f||rec.fall||v.ride||k===v.level)return false;
@@ -566,6 +590,11 @@ export function session(data){
  function step(dt,input={}){
  if(v.ride){
   const t=v.ride,complete=t.step(dt);
+  if(t.stairs){
+   state.body.speed=complete?0:3.6;
+   state.body.action=complete?'Idle':'Walk';
+   if(complete)v.onLanding=true;
+  }
   if(t.cavern){
    const [x,y,z]=t.anchor;
    const on=t.cavern.contains(q.x,q.z)&&hypot(x-q.x,z-q.z)>1.1;
@@ -581,7 +610,7 @@ export function session(data){
   v.revision++;
   input={};v.input=null
  }
- interactions(dt);
+ if(!v.ride)interactions(dt);
  input??={};
  if(v.route&&!v.ride)v.surface.step(q,dt,input);
  if(!v.room&&!v.ride)for(const [r,s] of v.lines||[])if(r!==v.route&&s.project&&(s.physics||r.kind==='Puente'&&s.contains(q.x,q.z))){
@@ -620,7 +649,14 @@ export function session(data){
  if(v.room&&!v.ride){
  const m=v.room.m,a=q.x-m.originXYZ[0],b=q.z-m.originXYZ[2];
  if(!Trial.inside(a,b,m.footprint)){resetUse();v.room=null;v.cut=false}
- else if(input.strength)Trial.contact(m.floors[v.level].scene,{x:a,z:b},m.floors[v.level].phy,input.direction)
+ else{
+  const f=m.floors[v.level],core=f.stair;
+  if(!core||hypot(a-core.x,b-core.z)>core.r+.5)v.onLanding=false;
+  if(input.strength){
+   const port=!v.onLanding&&core?.ports.find(t=>hypot(a-t.x,b-t.z)<.59);
+   if(!port||!climb(port))Trial.contact(f.scene,{x:a,z:b},f.phy,input.direction);
+  }
+ }
  }
  for(let rec of loaded.values()){
  if(rec.fall)for(const f of rec.m.floors)if(f.phy?.engine.bits.length){f.phy.step(dt);v.revision++}
@@ -643,7 +679,7 @@ export function session(data){
  function start(player,id){
  state=player;q=state.deck;if(!boarded(q))return;
  gate={x:q.x,y:q.y,z:q.z,inside:q.inside,dive:q.dive,lake:q.lake};
- v={revision:0,options,depart,lift,passage,approach,actions:[],operate(i=0,launch=false){
+ v={atlas:data,revision:0,options,depart,lift,climb,passage,approach,actions:[],operate(i=0,launch=false){
   if(v.carry)return v.carry.kit.drop(v.carry.p,launch);
   const a=v.actions[i];if(!a)return false;
   if(a.o.type==='slide')a.o.manual=true;

@@ -62,7 +62,7 @@ export function touchTap(slop=8,limit=500,mouse=false){
 // Listen before the tool handlers. Taps stay with the original target until
 // a drag wins, even if the target captured the pointer or the bow is drawn.
 // HUD controls (stick, action buttons and scrollable rails) own their touches.
-export function touchCamera(canvas,begin,orbit,dolly,end=()=>{},root=canvas){
+export function touchCamera(canvas,begin,orbit,dolly,end=()=>{},root=canvas,requiresTwo=()=>false){
  const fingers=new Map();
  let dragging=false;
  const take=e=>{e.preventDefault();e.stopImmediatePropagation()};
@@ -82,6 +82,13 @@ export function touchCamera(canvas,begin,orbit,dolly,end=()=>{},root=canvas){
    const old=fingers.get(e.pointerId);
    if(!old)return;
    const now=[e.clientX,e.clientY];
+   if(fingers.size===1&&requiresTwo()){
+     // Aim stays with the weapon. Track the actual finger position for a
+     // subsequent pinch. After a pinch, swallow the remaining finger.
+     fingers.set(e.pointerId,now);
+     if(dragging)take(e);
+     return;
+   }
    if(!dragging){
      // Keep the initial coordinates until the threshold is crossed, so
      // slow drags and a single fast swipe both retain their full motion.

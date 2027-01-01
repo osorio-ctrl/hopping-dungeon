@@ -72,7 +72,7 @@ export function perchPoint(joints){
 export function heldSword(joints,yaw,guard,tool){
  const sign=tool?.preview?1:-1;
  const grip=swordGrip(joints);
- if(tool?.shield){
+ if(tool?.shield||tool?.offHandBusy){
    const pitch=max(-1.22,min(1.43,.39+tool.y*1.25+tool.vy*.12));
    grip.axis=forward(yaw+sign*(tool.x*1.33+tool.vx*.17),pitch);
    if(tool.assist)grip.axis=assistAxis(grip.axis,unit(add(tool.assist.point,grip.hand,-1)),tool.assist.weight,1.08);

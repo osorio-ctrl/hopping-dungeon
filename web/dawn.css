@@ -283,7 +283,7 @@ body :is(#moves,#flightLift) button:is(:active,.held,[aria-pressed=true],#jump){
  text-shadow:0 1px 3px #05101c;background:#071626dc;border-radius:8px;padding:5px 9px;
  text-align:center;max-width:none;box-sizing:border-box
 }
-#atlas.whale:not(.large) .a-status{left:0;top:96%;bottom:auto;width:100%;white-space:pre-line;text-wrap:balance;padding:4px 2px;max-width:164px;font-size:11px}
+#atlas.whale:not(.large) .a-status{display:none}
 #atlas.whale.large .a-status{left:50%;bottom:3%;transform:translateX(-50%);width:max-content;max-width:96%}
 #atlas.whale.large .a-exit{position:absolute;right:4px;top:2px;width:44px;height:44px;justify-content:center;padding:0;color:#ffe4ac;font:28px/1 system-ui}
 @media(max-height:500px){
