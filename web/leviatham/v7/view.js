@@ -1,3 +1,4 @@
+import {gabineteView} from './gabineteView.js';
 import {vertex,fragment} from '../../caves/mesh.js';
 import {apertureMap} from '../../mage/visibility.js';
 import {Trial} from './sim.js';
@@ -11,6 +12,7 @@ function rgb(c){return typeof c==='string'?parseInt(c.slice(1),16):c}
 export function roomView(C,scene){
  const ctx=scene.context,M=C.Matrix4,V=C.Cartesian3;
  let buffer,vao,cmd,shade,caveCmd,caveShader,caveBuffer,oldMesh,clock=0;
+ const gabinete=gabineteView(C,scene);
  // Reuse staging memory. Cesium consumes the active prefix only.
  let xyz=new Float32Array(65536),used=0,stable=null,fading=false;
  const quad=(a,b,c,d,col,k=1)=>{
@@ -76,10 +78,11 @@ export function roomView(C,scene){
  clock+=dt;used=0;fading=false;
  const matrix=M.multiplyByTranslation(q.frame,new V(-q.x,q.z,-q.y-s.body.lift-.025),new M());
  const v=q.v7,inside=v.room;
+ const details=gabinete.render(q,list,matrix);
  // Geometry is in deck coordinates. Updating the model matrix alone
  // preserves the movement of the whale for stationary observers.
  const key=!v.cave&&!v.route?[v,v.near,v.revision,inside,v.level,
-   (inside||v.cut)&&q.x,(inside||v.cut)&&q.y,(inside||v.cut)&&q.z,inside&&v.eye[0],inside&&v.eye[1],v.cut]:null;
+   (inside||v.cut)&&q.x,(inside||v.cut)&&q.y,(inside||v.cut)&&q.z,inside&&v.eye[0],inside&&v.eye[1],v.cut,[...details].join(',')]:null;
  if(key&&stable&&cmd&&key.every((x,i)=>x===stable[i])){
    cmd.modelMatrix=matrix;list.push(cmd);return;
  }
@@ -106,7 +109,7 @@ export function roomView(C,scene){
  list.push(caveCmd);return;
  }
  if(inside){
- const f=inside.m.floors[v.level];drawFloor(inside,f,q,true,dt);
+ const f=inside.m.floors[v.level];if(!details.has(inside.m.plotId))drawFloor(inside,f,q,true,dt);
  if(v.level>0)for(let t of inside.tris){
  const m=inside.m,[x,h,z]=m.originXYZ,a=t.map(i=>[x+m.footprint[i][0],h+m.floors[v.level-1].base,z+m.footprint[i][1]]);
  quad(...a,a[2],0x413935)
@@ -124,7 +127,7 @@ export function roomView(C,scene){
  box((a+x)/2+f.roll*h,p.floor+y,(z+b)/2,hypot(a-x,b-z),r?.52:h,r?1.24:.44,0xa25c43,atan2(b-z,a-x),r?0:f.roll*(a-x))
  }
  }
- }else for(let f of rec.m.floors)drawFloor(rec,f,q,false,dt)
+ }else if(!details.has(rec.m.plotId))for(let f of rec.m.floors)drawFloor(rec,f,q,false,dt)
  }
  for(let t of v.links){
  if(v.route&&v.route.id!==t.id)continue;
@@ -158,5 +161,5 @@ export function roomView(C,scene){
  }
  function makeVA(vertexBuffer,indexBuffer){return new C.VertexArray({context:ctx,indexBuffer,attributes:[0,1].map(index=>({index,vertexBuffer,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:index*12}))})}
  const section=new C.Cartesian4(),rs=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
- return {render,destroy(){vao?.destroy();shade?.destroy();caveCmd?.vertexArray.destroy();caveShader?.destroy()}}
+ return {render,destroy(){gabinete.destroy();vao?.destroy();shade?.destroy();caveCmd?.vertexArray.destroy();caveShader?.destroy()}}
 }

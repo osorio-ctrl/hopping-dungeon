@@ -1,0 +1,76 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Leviathan · Gabinete de arquitectura</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e8e6da;color:#163136;font:14px 'Segoe UI',Arial,sans-serif;overflow:hidden}button,input,select{font:inherit;color:inherit;border:1px solid transparent;cursor:pointer}button{background:none;display:inline-flex;justify-content:center;align-items:center;gap:7px;line-height:1.1;padding:9px 11px;border-radius:7px;transition:background .18s}button:hover{background:#41767119}button:focus-visible,select:focus,input:focus{outline:2px solid #c48242}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}strong{font-weight:600}[hidden]{display:none!important}
+header{height:66px;background:#102d32;display:flex;align-items:center;color:#f3eddc;padding:0 23px;gap:21px;border-bottom:1px solid #010c13}
+.brand{display:flex;align-items:center;gap:10px;font:26px Georgia,serif;letter-spacing:-1px}.brand svg{width:45px;height:41px;stroke:#e5b772;stroke-width:1.5}
+.tag{font-size:10px;text-transform:uppercase;letter-spacing:1.75px;font-weight:700;color:#b27434}
+header .tag{color:#e7bb7a;margin-left:-9px;line-height:20px}header small{padding-left:20px;border-left:1px solid #557273;color:#d6ded8;letter-spacing:.3px}
+.push{flex:1}header button{border-color:#537074;font-size:13px;padding:9px 14px}header button:hover{background:#234950}#download{background:#eed19b;color:#142e31;border:0}
+main{height:calc(100dvh - 66px);display:grid;grid-template-columns:minmax(0,1fr) 316px}#stage{position:relative;min-height:0;overflow:hidden}#view{width:100%;height:100%;display:block;touch-action:none;cursor:grab}#view:active{cursor:grabbing}
+aside{background:#faf8ef;border-left:1px solid #253c392f;padding:22px 19px 12px;display:flex;flex-direction:column;gap:13px;overflow:auto;z-index:2}
+#headline{pointer-events:none;position:absolute;left:23px;top:24px;max-width:42%;text-shadow:0 2px 10px #eae6daa6}
+h1{font:normal clamp(24px,2.32vw,40px)/1.05 Georgia,serif;margin:8px 0;letter-spacing:-1.2px}#headline p{margin:0;font-size:13px}#headline .tag{color:#476360}
+#tabs,.panel{background:#fffdf3eb;border:1px solid #24393426;box-shadow:0 3px 9px #3043400d;padding:4px;border-radius:11px;display:flex;gap:1px}
+#tabs{position:absolute;right:21px;top:22px}#tabs button{font-size:13px;font-weight:600;padding:10px 13px}
+button.on,#tabs button.on{background:#1a4547;color:#fff4d7}
+#orbit{position:absolute;bottom:27px;left:50%;transform:translateX(-50%)}#orbit button{padding:10px 12px}#orbit .rule{margin:5px 2px;border-left:1px solid #30434026}
+#rail{position:absolute;right:20px;top:50%;transform:translateY(-50%);flex-flow:column}#rail button{padding:10px}
+#key{position:absolute;left:21px;bottom:28px;font-size:11px;line-height:1.55;text-align:center;pointer-events:none}#bar{height:6px;border:2px solid;border-top:none}
+#mapno{position:absolute;right:20px;bottom:21px;color:#37524d;font:11px monospace}
+#load{position:absolute;inset:0;background:#e8e6da;display:grid;place-items:center;color:#7c6542;font:19px Georgia;z-index:5}
+#summary{border-bottom:1px solid #c6cec5;padding-bottom:14px}
+.line{display:flex;align-items:center;justify-content:space-between}#counter{font:11px monospace;color:#65807a}
+#name{font:normal 23px/1.05 Georgia;margin:7px 0;letter-spacing:-.48px}#usage{font-size:12px;color:#5a6862}
+#stats{display:flex;margin-top:17px}#stats div{flex:1;display:grid;gap:3px;border-left:1px solid #d5d7ce;padding-left:13px}#stats div:first-child{padding:0;border:0}#stats b{font-weight:600;font-variant-numeric:tabular-nums;font-size:15px}#stats small{font-size:11px;color:#697c77}
+#swatch{display:flex;gap:3px}#swatch i{width:17px;height:17px;border:1px solid #0002;border-radius:4px}
+.search{display:flex;gap:8px;align-items:center;padding:0 11px;background:white;border:1px solid #c7cfc5;border-radius:8px}
+input{min-width:0;width:100%;height:37px;border:0;outline:0!important;cursor:text;background:none}select{max-width:100%;border:1px solid #ccd1c7;background:#f8f7f0;border-radius:7px;padding:8px;flex:1;min-width:56px;font-size:13px}
+#list{flex:1;min-height:130px;overflow:auto;scrollbar-width:thin;scrollbar-color:#b0bfb6 transparent;margin:0 -6px}
+.row{width:100%;text-align:left;justify-content:flex-start;gap:11px;padding:8px 9px;border-radius:7px;margin-bottom:1px;font-size:13px}
+.row span{display:flex;flex-direction:column;gap:4px;min-width:0}
+.row b,.row small{text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-weight:600}
+.row small{font-weight:400;font-size:11px;color:#637672}
+.row.active{background:#e2e9db;border-color:#c9d6c3}
+.row .thumb{width:34px;height:35px;flex-shrink:0;border-radius:7px;background:#eeeae0;align-items:center;justify-content:center}.thumb svg{width:24px;height:24px;stroke-width:1.35}
+#details{display:flex;gap:6px}#help{color:#647572;font-size:11px;border-top:1px solid #ccd1c7;padding-top:11px;line-height:1.6}
+#tools{display:flex;gap:6px;flex-wrap:wrap}#tools button{font-size:12px;border-color:#bfcaca;padding:7px 11px}
+#atlasWrap{position:fixed;inset:0;background:#10272b;z-index:10}iframe{border:none;width:100%;height:calc(100% - 46px);display:block}#atlasWrap .line{height:46px;color:#f0ddb5;padding:0 14px}#back{background:#f1d092;color:#123134;font-size:13px}
+#sheet{display:none}
+@media(max-width:1070px){main{grid-template-columns:minmax(0,1fr) 270px}header small,#mapno{display:none}#tabs button{padding:9px 8px}#tabs svg{display:none}#orbit button{padding:9px}#orbit span{display:none}#headline{max-width:45%}h1{font-size:23px}}
+@media(max-width:800px){
+header{height:53px;gap:9px;padding:0 11px}.brand{font-size:22px;gap:5px}.brand svg{width:31px}.brand+.tag{display:none}header button{padding:7px}header #download span{display:none}
+main{height:calc(100dvh - 53px);display:flex;flex-direction:column}#stage{flex:1}
+#tabs{right:auto;left:50%;transform:translateX(-50%);top:10px}
+#headline{top:64px;left:13px;max-width:80%}#headline .tag{font-size:9px}#headline h1{margin:3px 0;font-size:20px}#headline p,#key{display:none}
+#rail{right:6px;padding:2px}#rail button{padding:7px}#orbit{bottom:8px}#orbit button{padding:8px}
+aside{display:none}#sheet{display:flex;justify-content:space-between;background:#faf9ef;align-items:center;padding:6px 10px;z-index:3}
+#sheet button{font-size:13px}#sheet #toggle{background:#204747;color:white}
+aside.open{display:flex;position:absolute;bottom:51px;left:0;right:0;height:68dvh;box-shadow:0 -12px 38px #152b2d36;border-radius:14px 14px 0 0}#help{display:none}#list{min-height:118px}
+}
+#headline{filter:drop-shadow(0 0 4px #f4eddc);background:radial-gradient(ellipse at 40% 40%, #f8f3e5ca, transparent 74%)}#headline[style*="color: rgb(255"]{filter:drop-shadow(0 1px 2px #121b1c);background:none}</style><body>
+<header><div class="brand"><svg viewBox="0 0 52 40"><path d="M2 20q6-12 23-8 8 3 16 1Q37 5 32 5q10-4 14 5 2-6 5-6-1 11-9 16Q33 34 13 30 4 28 2 20ZM3 21q20 5 32-3M12 23q7 8 16 5M17 24q6 4 12 3M31 21q-2 9-7 13 10-4 14-12M12 8q-1-5-4-5m7 4 2-5"/><circle cx="10" cy="18" r="1" fill="currentColor"/></svg>Leviathan</div><div class="tag">V7</div><small>Gabinete de arquitectura</small><div class="push"></div><button id="atlas" data-i="map">Atlas V7</button><button id="download" data-i="save"><span>Exportar OBJ</span></button></header>
+<main><div id="stage"><canvas id="view"></canvas>
+<div id="headline"><div id="caption" class="tag">LONDRES</div><h1 id="title">Gabinete de arquitectura</h1><p id="subtitle"></p></div>
+<div id="tabs"><button class="on" data-i="house">Exterior</button><button data-i="cube">Interior</button><button data-i="chair">Objetos</button></div>
+<div id="rail" class="panel"><button id="ref" data-i="person" title="Comparar con el Errante"></button><button id="rotate" title="Giro automático" data-i="rotate"></button><button id="sun" data-i="moon" title="Iluminación nocturna"></button><button id="cloth" data-i="wind" title="Brisa en los toldos y cortinas"></button><button id="mesh" data-i="mesh" title="Resaltar la cuadrícula del vóxel"></button></div>
+<div id="orbit" class="panel"><button id="less" data-i="minus" title="Alejar"></button><button id="more" data-i="plus" title="Acercar"></button><div class="rule"></div><button id="reset" data-i="fit" title="Centrar"><span>Centrar</span></button><button id="face" data-i="door" title="Ver fachada"><span>Fachada</span></button><button id="top" data-i="top" title="Ver desde arriba"><span>Planta</span></button></div>
+<div id="key"><span id="meters"></span><div id="bar"></div></div><div id="mapno">1 vóxel · 4,3 cm</div>
+<div id="load">Preparando los modelos…</div>
+</div>
+<div id="sheet"><button id="prev" data-i="left"></button><button id="toggle">Ver catálogo</button><button id="next" data-i="right"></button></div>
+<aside><div id="summary"><div class="line"><span class="tag" id="stamp"></span><div id="swatch"></div></div><h2 id="name"></h2><button id="sign" hidden style="float:right;font-size:12px;background:#e9e5d5;padding:6px 8px"></button><div id="usage"></div><div id="stats"></div></div>
+<div id="details" hidden><select id="floor" aria-label="Nivel"></select><select id="room" aria-label="Habitación"></select></div>
+<div id="tools" hidden><button id="wall">Muros en corte</button><button id="furn">Ver mobiliario</button><button id="stored">Contenido guardado</button></div>
+<div class="line"><strong id="heading">Catálogo</strong><span id="counter"></span></div>
+<label class="search"><span data-i="search"></span><input id="search" placeholder="Nombre, código o producto" autocomplete="off"></label>
+<div class="line" style="gap:7px"><select id="category" aria-label="Tipo"></select><button id="random" title="Descubrir otro modelo" data-i="dice"></button></div>
+<div id="list"></div><div id="help">Arrastra para girar · Rueda para ampliar<br>Botón derecho para desplazar · Doble clic para centrar</div></aside></main>
+<div id="atlasWrap" hidden><div class="line"><b id="atlasName">Leviathan · Atlas integral</b><button id="linkModel" hidden style="background:#dcead7"></button><button id="back" data-i="cube">Volver a los modelos</button></div><iframe id="atlasFrame" title="Atlas V7 original"></iframe></div>
+<script>
+window.onerror=(m,s,l,c,e)=>{document.getElementById('load').hidden=false;document.getElementById('load').textContent='No se pudo abrir el visor. '+m+' · '+l}
+window.onunhandledrejection=e=>window.onerror(e.reason.message)
+</script>
+<!--DATA-->
+<script>
+/*MAIN*/
+</script></body></html>
