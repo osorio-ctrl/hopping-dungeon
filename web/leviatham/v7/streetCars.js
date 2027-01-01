@@ -27,7 +27,7 @@ export function shuttle(type,path){
 export function marketCars(){
  // Clear of the lift entrance and stall footprints. Both sides connect
  // the south pavement to the station forecourt.
- return [-1,1].map((side,i)=>shuttle(i?1:0,[[14,38],[46,38],[46,7],[27.5,7]].map(([x,z])=>[square.x+side*x,square.y,square.z+z])));
+ return [-1,1].map((side,i)=>shuttle(i?1:0,[[14,39],[42.5,39],[42.5,7],[24,7]].map(([x,z])=>[square.x+side*x,square.y,square.z+z])));
 }
 export function stepCar(q,state,car,dt){
  const d=car.forward?car.curve.length-car.s:car.s;

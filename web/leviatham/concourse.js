@@ -1,4 +1,4 @@
-import {coach,marketCars} from './v7/streetCars.js';
+import {coach,marketCars,nearCar} from './v7/streetCars.js';
 import {lockDepth} from './levels.js';
 import {landing} from './station.js';
 import {locomotion} from '../mage/motion.js';
@@ -312,7 +312,8 @@ export function concourse(C,scene,state,boot){
           v.shuttles??=marketCars();
           v.obstacle=obstacle;
           const u=q.x-square.x,w=q.z-square.z;
-          if(hypot(u,w-square.lift)<11)show('Mercado','Subir al lago',()=>{enter(q,true);if(q.v7?.hub)ride(q,q.v7)});
+          if(q.vehicle||nearCar(q))show('');
+          else if(hypot(u,w-square.lift)<11)show('Mercado','Subir al lago',()=>{enter(q,true);if(q.v7?.hub)ride(q,q.v7)});
           else if(abs(abs(u)-20)<7&&min(abs(w-14),abs(w-31))<6)
              show('Puesto','Comprar provisiones · 1 moneda',()=>note(trade()?'Provisiones guardadas':'Necesitas una moneda'));
           else show('');

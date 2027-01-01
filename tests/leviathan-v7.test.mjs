@@ -129,3 +129,25 @@ test('Street vehicles use the existing fleet and release beside the stop',()=>{
    assert.ok(Math.hypot(q.x-car.x,q.z-car.z)>car.spec.w*.5);
  }
 });
+
+import {Trial} from '../web/leviatham/v7/sim.js';
+import {gunzipSync} from 'node:zlib';
+test('Market cars clear the real V7 buildings and plaza furniture around both bends',()=>{
+ const src=readFileSync(new URL('../web/leviatham/abyss.b64',import.meta.url),'utf8');
+ const {walls}=JSON.parse(gunzipSync(Buffer.from(src,'base64')));
+ const plots=data.nearby(square.x,square.z,100).filter(p=>Math.abs(p.floor-square.y)<4);
+ assert.ok(plots.length&&walls.length);
+ for(const {curve,spec} of marketCars()){
+   const l=spec.l/2+.35,w=spec.w/2+.35;
+   const nx=Math.ceil(8*l),nz=Math.ceil(8*w);
+   for(let i=0;i<=Math.ceil(curve.length*4);i++){
+     const s=Math.min(i/4,curve.length),[x,,z]=curve.at(s),a=curve.at(s-2),b=curve.at(s+2);
+     const angle=Math.atan2(b[2]-a[2],b[0]-a[0]),c=Math.cos(angle),d=Math.sin(angle);
+     for(let j=0;j<=nx;j++)for(let k=0;k<=nz;k++){
+       const u=l*(2*j/nx-1),v=w*(2*k/nz-1),X=x+u*c-v*d,Z=z+v*c+u*d;
+       for(const p of plots)assert.ok(!Trial.inside(X,Z,p.foot),p.id);
+       for(const [px,pz,hw,hd] of walls)assert.ok(Math.abs(X-square.x-px)>=hw||Math.abs(Z-square.z-pz)>=hd);
+     }
+   }
+ }
+});
