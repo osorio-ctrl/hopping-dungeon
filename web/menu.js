@@ -35,7 +35,7 @@ export function gameMenu(pause){
     if(!choices.hidden)choices.scrollIntoView({block:'nearest'});
   };
   $('closeClimate').onclick=()=>$('weather').click();
-  for(const id of ['weather','cloud','inspect','seaView','birdView','whaleEntry','mothEntry','pickWhale','pickMoth','pickRabbit','rabbitEntry','leaves','freeCamera','help','near','far','travelHere'])
+  for(const id of ['weather','cloud','inspect','seaView','birdView','citizenView','whaleEntry','mothEntry','pickWhale','pickMoth','pickRabbit','rabbitEntry','leaves','freeCamera','help','near','far','travelHere'])
     $(id).addEventListener('click',()=>show(false));
   return {
     get open(){return !panel.hidden},

@@ -1,3 +1,4 @@
+import {cityView} from '../../citizens/world.js';
 import {isRail} from './rail.js';
 import {skyline} from './skyline.js';
 import {drawStairs} from './stairs.js';
@@ -23,6 +24,7 @@ export function roomView(C,scene){
  const ctx=scene.context,M=C.Matrix4,V=C.Cartesian3;
  let buffer,vao,cmd,shade,caveCmd,caveShader,caveBuffer,oldMesh,clock=0;
  const gabinete=gabineteView(C,scene);
+ const citizens=cityView(C,scene);
  // Reuse staging memory. Cesium consumes the active prefix only.
  let exterior=false,xyz=new Float32Array(65536),used=0,stable=null,fading=false;
  const quad=(a,b,c,d,col,k=1)=>{
@@ -114,6 +116,7 @@ export function roomView(C,scene){
  const matrix=M.multiplyByTranslation(q.frame,new V(-q.x,q.z,-q.y-s.body.lift-.025),new M());
  const v=q.v7||q.crown,inside=v.room;
  if(isRail(v.route)||v.ride?.stationLift){stable=null;return}
+ citizens.render(v,q,list,matrix,s,dt);
  const details=gabinete.render(q,list,matrix);
  // Geometry is in deck coordinates. Updating the model matrix alone
  // preserves the movement of the whale for stationary observers.
@@ -301,5 +304,5 @@ export function roomView(C,scene){
  }
  function makeVA(vertexBuffer,indexBuffer){return new C.VertexArray({context:ctx,indexBuffer,attributes:[0,1].map(index=>({index,vertexBuffer,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:index*12}))})}
  const section=new C.Cartesian4(),rs=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
- return {render,destroy(){gabinete.destroy();vao?.destroy();shade?.destroy();caveCmd?.vertexArray.destroy();caveShader?.destroy()}}
+ return {render,destroy(){citizens.destroy();gabinete.destroy();vao?.destroy();shade?.destroy();caveCmd?.vertexArray.destroy();caveShader?.destroy()}}
 }

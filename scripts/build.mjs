@@ -51,6 +51,12 @@ if(!whale.includes(whaleEntry))throw Error('Missing Leviathan entry point');
 await writeFile(site+'/leviatham.html',whale.replace(whaleEntry,
   '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
   '<script type="module" src="'+imports['./leviatham/viewer.js']+'"></script>'));
+const citizens=await readFile(site+'/ciudadanos.html','utf8');
+const citizenEntry='<script type="module" src="./citizens/viewer.js"></script>';
+if(!citizens.includes(citizenEntry))throw Error('Missing citizens entry point');
+await writeFile(site+'/ciudadanos.html',citizens.replace(citizenEntry,
+  '<script type="importmap">'+JSON.stringify({imports})+'</script>\n'+
+  '<script type="module" src="'+imports['./citizens/viewer.js']+'"></script>'));
 // The prey viewer is opened as its own document from the boss picker.
 const prey=await readFile(site+'/polilla.html','utf8');
 const preyEntry='<script type="module" src="./moth/viewer.js"></script>';

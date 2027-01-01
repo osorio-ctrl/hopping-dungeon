@@ -36,6 +36,13 @@ export function mage(C,scene,query,widget,inLake){
   const sea=document.getElementById('seaView');
   sea.onclick=()=>openFauna('mar');
   document.getElementById('birdView').onclick=()=>openFauna('aves');
+  document.getElementById('citizenView').onclick=()=>{
+    widget.useDefaultRenderLoop=false;
+    flyout.hidden=false;close.hidden=true;
+    child.title='Bestiario · Ciudadanos';
+    child.removeAttribute('srcdoc');
+    child.src='./ciudadanos.html';child.focus();
+  };
   function openFauna(group){
     widget.useDefaultRenderLoop=false;
     flyout.hidden=false;close.hidden=true;

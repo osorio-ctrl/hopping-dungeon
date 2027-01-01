@@ -1,4 +1,4 @@
-export async function atlasData(raw){const blobs=JSON.parse(raw.split('const blobs=')[1].split(';')[0]);const layout=[[0,0,-1],[22,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[24,1,-1],[4,1,-1],[0,0,-1],[68,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,12],[0,0,13],[0,0,14],[0,0,15],[0,0,2],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[12,0,-1],[0,0,-1]];
+export async function atlasData(raw,registryOnly=false){const blobs=JSON.parse(raw.split('const blobs=')[1].split(';')[0]);const layout=[[0,0,-1],[22,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[24,1,-1],[4,1,-1],[0,0,-1],[68,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,12],[0,0,13],[0,0,14],[0,0,15],[0,0,2],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1],[12,0,-1],[0,0,-1]];
 async function data(i,t){
  let s=atob(blobs[i]),b=new Uint8Array(s.length)
  for(let j=0;j<s.length;j++)b[j]=s.charCodeAt(j)
@@ -39,5 +39,10 @@ async function data(i,t){
  u=new TextEncoder().encode(JSON.stringify(d))
  }
  return t?new t(u.buffer):JSON.parse(new TextDecoder().decode(u))
+}
+if(registryOnly){
+ const [city,spec]=await Promise.all([data(0),data(25)]);
+ const extra=JSON.parse(raw.split('const extra6=')[1].split('\n')[0]);
+ return [...city.plots,...extra.towns.flatMap(t=>t.plots)].filter(p=>p.spec||spec[p.id]);
 }
 return Promise.all([data(0),data(1,Float32Array),data(5,Int16Array),data(9),data(24),data(25),data(2,Uint8Array),data(3,Uint8Array),...[12,13,14,15].map(i=>data(i,Uint8Array))])}

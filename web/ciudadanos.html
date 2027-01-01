@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ciudadanos · Hopping Dungeon</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#fbf0d7;--gold:#f4c27d;--line:#dcd5ad36;--mist:#b3cec9}
+body{margin:0;background:#102429;color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{display:grid;grid-template-columns:1fr clamp(350px,33vw,500px);height:100dvh}
+section{min-width:0;min-height:0;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 46%,#517074,#223e48 58%,#0b1e29)}
+canvas{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+aside{padding:22px 24px 48px;overflow:auto;border-left:1px solid var(--line);background:linear-gradient(150deg,#192f34,#0c1e25)}
+header,footer,.row,.pager{display:flex;align-items:center;gap:8px}
+header,footer{position:absolute;left:18px;right:18px;justify-content:space-between;pointer-events:none}
+header{top:16px}footer{bottom:max(14px,env(safe-area-inset-bottom));justify-content:center;flex-wrap:wrap}
+header *,footer *{pointer-events:auto}
+small,.tag{color:var(--gold);letter-spacing:1.8px;font-size:11px;font-weight:700;text-transform:uppercase}
+h1,h2{font-family:Georgia,serif;font-weight:400;margin:0}h1{font-size:clamp(26px,2.4vw,38px);line-height:1.18}h2{font-size:21px;margin:20px 0 9px}
+p{margin:5px 0 14px;color:var(--mist)}button,select,input{min-height:40px;border:1px solid var(--line);border-radius:8px;background:#0b222ada;padding:7px 11px;color:inherit;font:inherit;min-width:0}
+select,input{width:100%}button,select{cursor:pointer}button:hover,button[aria-pressed=true],:focus-visible{border-color:var(--gold);color:var(--gold)}
+button:disabled{opacity:.4}hr{border:none;border-top:1px solid var(--line);margin:19px 0}
+.row>*{flex:1}.row,.pager{margin:8px 0}.pager button{font-size:21px;line-height:1}
+#status{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#0c2028ed;padding:10px 18px;border-radius:7px}
+#kin{display:flex;flex-wrap:wrap;gap:5px}#kin button{font-size:13px;min-height:34px}
+#plan button{display:grid;grid-template-columns:50px 1fr auto;gap:4px;text-align:left;width:100%;font-size:14px;background:transparent;border:none;border-top:1px solid var(--line);border-radius:0}
+#plan span:first-child,#count{color:var(--gold);font-variant-numeric:tabular-nums}#plan span:last-child{color:var(--mist)}
+#shadow{position:absolute;bottom:10%;left:36%;width:28%;height:5%;border-radius:50%;background:#08172255;filter:blur(8px)}
+#facts{color:var(--mist)}#job{margin:8px 0 5px;color:var(--gold)}#activity{max-width:180px}
+@media(max-width:760px) and (orientation:portrait){
+ main{grid-template-columns:1fr;grid-template-rows:51dvh 1fr}aside{padding:14px 16px 40px;border-left:0;border-top:1px solid var(--line)}
+ header,footer{left:9px;right:9px;gap:5px}header{top:8px}footer{bottom:7px}footer>*{padding:5px 8px;font-size:13px}#activity{flex:1}
+}
+@media(orientation:landscape) and (max-height:540px){main{grid-template-columns:1fr 310px}aside{padding:10px 14px}header,footer{left:5px;right:5px}footer{bottom:4px;gap:4px}footer>*{font-size:12px;padding:5px}#activity{flex:1}}
+</style>
+<main>
+<section>
+<div id="shadow"></div><canvas aria-label="Vista 3D. Arrastra para girar y usa dos dedos para acercar."></canvas>
+<header><button id="back">‹ Volver</button><small>Bestiario · Ciudadanos</small></header>
+<div id="status" role="status">Leyendo el atlas…</div>
+<footer><select id="activity" aria-label="Actividad"></select><button id="face">Rostro</button><button id="turn">Girar</button><button id="pause">Pausa</button></footer>
+</section>
+<aside>
+<div class="row"><select id="area" aria-label="Ciudad"><option>Interior V7</option><option>Lomo</option></select><select id="group" aria-label="Tipo"></select></div>
+<input id="find" type="search" placeholder="Nombre, oficio, edificio o código" aria-label="Buscar">
+<div class="pager"><button id="prev" aria-label="Anterior">‹</button><select id="pick" aria-label="Ciudadano"></select><button id="next" aria-label="Siguiente">›</button></div>
+<small id="count"></small><hr>
+<h1 id="name"></h1><div id="job"></div><div id="facts"></div>
+<h2>Familia</h2><div id="kin"></div>
+<h2>Rutina semanal</h2><select id="day" aria-label="Día"></select>
+<p>Elige una actividad para verla en movimiento.</p><div id="plan"></div>
+</aside>
+</main>
+<script type="module" src="./citizens/viewer.js"></script>
+</html>

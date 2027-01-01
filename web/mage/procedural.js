@@ -432,6 +432,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
      else{previousMode='grip';stanceJoints.forEach((i,j)=>solved[j].set(m[i]))}
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
        swimming:action==='Swim',vy:action==='Fall'?-8:0};
+     body?.citizenPose?.(m,twist);
      hairTips(m,head,dt,local,preview,facing);
      cloth(dt,lateral*(s*u-c*v),c*u+s*v,preview,facing);
    }

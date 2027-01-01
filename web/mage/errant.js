@@ -16,6 +16,7 @@ const linear=v=>(v<.04045?v/12.92:((v+.055)/1.055)**2.4);
 const colors=Object.fromEntries(Object.entries(tones).map(([k,c])=>[k,[16,8,0].map(b=>linear(((c>>b)&255)/255))]));
 const layers=()=>({p:[],n:[],c:[],j:[],w:[],ix:[],min:[9,9,9],max:[-9,-9,-9]});
 function sculpture(mesh,step){
+ const palette=mesh.style?.colors??colors;
  const cells=new Map(),key=(x,y,z)=>x+256*y+65536*z;
  function shape(cx,cy,cz,rx,ry,rz,power,tone,joint){
    for(let i=Math.ceil((cx-rx)/step);i<=(cx+rx)/step;i++)
@@ -49,7 +50,7 @@ function sculpture(mesh,step){
          for(let h=0;h<3;h++){
            const value=p[h]*step/40;
            mesh.min[h]=min(mesh.min[h],value);mesh.max[h]=max(mesh.max[h],value);
-           mesh.p.push(value);mesh.n.push(n[h]);mesh.c.push(round(65535*min(1,colors[color][h]*shade*ambient)));
+           mesh.p.push(value);mesh.n.push(n[h]);mesh.c.push(round(65535*min(1,palette[color][h]*shade*ambient)));
          }
          mesh.c.push(65535);
        }
@@ -77,6 +78,7 @@ function portrait(mesh){
  }
 }
 function head(mesh){
+ const style=mesh.style;
  portrait(mesh);
  // Stepped jaw, full cheeks and temples, with the front recessed below the print.
  const begin=mesh.p.length;
@@ -93,7 +95,7 @@ function head(mesh){
  for(let i=begin+2;i<mesh.p.length;i+=3)if(mesh.p[i]>0)mesh.p[i]*=(plane-.018)/6.8;
  const {shape:q,finish}=sculpture(mesh,.65);
  // A tapered cup below each horn, with a rolled rim and recessed concha.
- for(const s of [-1,1]){
+ if(!style||style.kind==="Ciervo")for(const s of [-1,1]){
    for(let i=0;i<12;i++){
      const t=i/11,r=.87+1.07*sin(PI*t)-.66*t;
      const y=48.1-2.45*t-.4*sin(PI*t),z=2.85-2.35*t;
@@ -127,17 +129,19 @@ function head(mesh){
      q(s*(1+2.25*j+1.8*t),53.2-8*t+.4*j,-7.4+.23*j*j-1.85*t,
        2.9-2.45*t,2.5-2*t,1.84-t,3,t>.86?'flax':j===1?'snow':'ivory',strand((s<0?5:8)+j,.36+.64*t));
    }
-   for(let j=0;j<3;j++)for(let h=0;h<8;h++)
+   if(!style||style.cut===4)for(let j=0;j<3;j++)for(let h=0;h<8;h++)
      q(s*(6.3+.72*h),53-2.7*j-.42*h+.07*max(0,h-4)**2,-1.8-j*.65,
        2.1-h*.17,3-h*.35,4.1-h*.47,2.5,h>5?'flax':j===0?'snow':'ivory',strand((s<0?11:14)+j,.32+.68*h/7));
-   for(let h=0;h<9;h++)q(s*(6.5+.18*h),54-h*.98,4.2,2.2-h*.18,2.6-h*.23,2.45-h*.16,3,h>6?'flax':'ivory',strand(s<0?11:14,.28+.72*h/8));
+   for(let h=0;h<(style&&style.cut<2?4:9);h++)q(s*(6.5+.18*h),54-h*.98,4.2,2.2-h*.18,2.6-h*.23,2.45-h*.16,3,h>6?'flax':'ivory',strand(s<0?11:14,.28+.72*h/8));
  }
  for(let j=-2;j<=2;j++)for(let k=0;k<=10;k++){
    const t=k/10;
    q(3.2*j+1-2.3*t,55.4-(j===0?7.7:j===1?4.25:3.9)*t,6.25+2.15*t-.38*abs(j),
      2.8-2.38*t,2.6-2.15*t,1.53-.82*t,3,k===10?'flax':j%2?'ivory':'snow',strand(j+2,.34+.66*t));
  }
- for(const s of [-1,1])for(let i=0;i<=16;i++){
+ if(style){
+   for(const args of style.pieces)q(...args);
+ }else for(const s of [-1,1])for(let i=0;i<=16;i++){
    const t=i/16,r=2.2-1.83*t,band=i<3||i===8||i===9;
    const color=i===3||i===7||i===10||i===14?'trim':band?(i===8&&s<0?'teal':i===1?'light':'gold'):i%3===0?'ring':'horn';
    q(s*(4.6+3.6*t+3.3*t*t),56.8+11.8*t-3.6*t*t,-1-4*t,r,r+.4,r,2.5,color,4);
@@ -169,7 +173,10 @@ function body(mesh){
    q(s*10.4,29.4,0,2.36,4.1,2.06,3,'trim',base+5);
    finish();
    // A closed wrist seam, four offset fingertips and an opposing thumb.
-   const glove=sculpture(mesh,.4),g=glove.shape;
+   const glove=sculpture(mesh,.4),g=mesh.style?(...args)=>{
+     if(args[1]<26.9&&args[7]!=='gold')args[7]='face';
+     glove.shape(...args);
+   }:glove.shape;
    const link=(x,y)=>{
      const t=limit((26.32-y)/1.78);
      return [[base+6,1-t],[base+7,t]];
@@ -214,6 +221,7 @@ function garments(mesh,parts){
  for(const {s,point,count,first,parent} of parts){
    const {shape:q,finish}=sculpture(mesh,count===1?.55:.72);
    if(count===1){
+     if(mesh.style&&![1,5].includes(mesh.style.cut))continue;
      for(let k=0;k<=15;k++){
        const t=k/15,[x,y,z]=point(0,t),r=k===11?.98:k>11?1.43-(k-12)*.28:1;
        q(x+.36*sin(k*2.1),y,z,r,1.13,r,2.5,k===11?'gold':k%3===0?'flax':k%2?'snow':'ivory',(_,y)=>{
@@ -235,7 +243,8 @@ function garments(mesh,parts){
      q(s*9.6,s?32.85:33.8,0,s?9:10,s?5.78:7.39,s?5:7.2,64,(x,y,z)=>{
        const [t,a,r]=coords(x,y,z),phase=a*(s?6:10),edge=1+.033*cos(phase);
        if(r>edge||r<edge-(s?.26:.175))return;
-       return hem(phase,t)||(t<.1?'trim':cos(phase)>.76?'bark':cos(phase)<-.8?'fold':'umber');
+       const tone=hem(phase,t)||(t<.1?'trim':cos(phase)>.76?'bark':cos(phase)<-.8?'fold':'umber');
+       return mesh.style?mesh.style.textile(mesh.style.suit,s,x,y,z,t,a,tone):tone;
      },weights);
      if(!s){
        // High folded hood, dark V binding and enamel clasp.
@@ -244,6 +253,7 @@ function garments(mesh,parts){
        q(0,36.6,5.76,1.83,1.82,.78,1.45,'ink',3);
        q(0,36.6,6.48,1.36,1.36,.48,1.5,'light',3);
        q(0,36.6,6.48,.55,.62,.48,2,'teal',3);
+       if(mesh.style)q(0,36.6,7.2,.93,.93,.55,2,'accent',3);
      }
    }
    finish();
@@ -251,7 +261,7 @@ function garments(mesh,parts){
 }
 export const actions={Idle:'Reposo',Walk:'Caminar',Run:'Correr',Jump:'Saltar',Fall:'Caer',Dodge:'Esquivar',Sit:'Sentarse',Swim:'Nadar'};
 export const duration=(rig,name)=>({Walk:.88,Jump:16/15,Fall:.8,Swim:1.18})[name]??rig.clips[name].duration;
-export function errantGlb(source,compact=false){
+export function errantGlb(source,compact=false,style=null){
  const length=new DataView(source.buffer,source.byteOffset).getUint32(12,true),offset=28+length;
  const d=JSON.parse(new TextDecoder().decode(source.subarray(20,20+length)));
  const parts=patterns(),skin=d.skins[0],base=skin.joints.length;
@@ -276,7 +286,13 @@ export function errantGlb(source,compact=false){
  matrices.count=skin.joints.length;add.set(matrices.bufferView,new Float32Array(newBind));
  for(const scene of d.scenes)scene.nodes=scene.nodes.map(n=>n<base?n:n+skin.joints.length-base);
  d.nodes.push(...old);
- const core=layers(),cloth=layers();body(core);garments(cloth,parts);
+ const core=layers(),cloth=layers();
+ if(style){
+   const palette={...colors};
+   for(const [k,c] of Object.entries(style.palette))palette[k]=[16,8,0].map(b=>linear(((c>>b)&255)/255));
+   core.style=cloth.style={...style,colors:palette};
+ }
+ body(core);garments(cloth,parts);
  // The small animal comparison renderers accept only the original 41 joints.
  if(compact){
    core.j=core.j.map(i=>locks.includes(i)?4:i);
