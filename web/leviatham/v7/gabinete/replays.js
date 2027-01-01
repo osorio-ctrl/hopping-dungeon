@@ -3,7 +3,7 @@
  const {sin,cos,min,max,round,PI}=Math;
  let archive,dialog,raf,active=0,time=0,speed=1,playing=true,previous;
  const places=[['V0030','Panadería de los muelles'],['V0036','Obrador de Londres alto'],['V0064','Panadería de la Ribera']];
- function open(index=0){
+ function open(index=0,trial=null){
   if(!dialog)setup();
   active=Number(index);time=0;playing=true;
   if(!dialog.open)dialog.showModal();
@@ -11,7 +11,7 @@
   const $=k=>dialog.querySelector('[data-'+k+']');
   $('mode').value=row[4]>=11?'throw':'eat';
   $('effect').value='';$('query').value='';
-  dialog.filterRows(active);
+  dialog.filterRows(active);dialog.trial=trial;dialog.last=null;
   archive??=new Response(new Blob([Uint8Array.from(atob(V7Tracks),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
   archive.then(data=>{
    if(!dialog.open)return;
@@ -39,7 +39,7 @@
   <canvas width="920" height="350"></canvas>
   <div><button data-play>Pausa</button><button data-restart>Reiniciar</button><input data-time aria-label="Tiempo" type="range" min="0" max="4.5" step=".01" value="0"><small data-clock></small><select aria-label="Velocidad" data-speed><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
   <div data-status>Abriendo grabaciones…</div><div data-effects></div>
-  <small>Simulación grabada a 60 Hz · Receta óptima sin extras · Vista lateral ilustrada. No consume tu inventario.</small>`;
+  <small>Simulación grabada a 60 Hz · <span data-quality>Receta óptima sin extras</span> · Vista lateral ilustrada. No consume tu inventario.</small>`;
   document.body.append(dialog);
   const $=k=>dialog.querySelector('[data-'+k+']');
   for(const [i,name] of V7Food.powers.entries())$('effect').add(new Option(name,i));
@@ -55,7 +55,7 @@
    $('count').textContent=list.length+' / '+V7Food.recipes.length;
    list.onchange();
   };
-  $('list').onchange=()=>{active=$('list').length?+$('list').value:-1;time=0;playing=true;dialog.last=null};
+  $('list').onchange=()=>{active=$('list').length?+$('list').value:-1;time=0;playing=true;dialog.last=null;dialog.trial=null};
   $('query').oninput=$('mode').onchange=()=>dialog.filterRows();
   $('effect').onchange=()=>{if($('effect').value)$('mode').value=+$('effect').value>=11?'throw':'eat';dialog.filterRows()};
   $('mode').onchange=()=>{$('effect').value='';dialog.filterRows()};
@@ -80,7 +80,7 @@
   dialog.last=key;
   $('time').value=time;$('clock').textContent=time.toFixed(1)+' / 4,5 s';$('play').textContent=playing?'Pausa':'Reproducir';
   if(active<0){g.clearRect(0,0,920,350);$('status').textContent='Sin coincidencias';$('effects').textContent='';return}
-  const r=V7Food.recipes[active],id=r[4],track=data.captures[active],n=time*12|0,a=track[n],b=track[n+1]||a;
+  const r=V7Food.recipes[active],id=r[4],track=dialog.trial?.frames||data.captures[active],n=time*12|0,a=track[n],b=track[n+1]||a;
   if(data.names[active]!==r[1])throw Error('Grabación desactualizada');
   const v=i=>a[i]+(b[i]-a[i])*(time*12-n);
   const text=(str,x,y,c='#ffedc8',font='bold 20px system-ui')=>{g.font=font;g.fillStyle=c;g.fillText(str,x,y)};
@@ -146,7 +146,9 @@
   const metric=[a[4]+' vóxeles heridos',(v(0)/100).toFixed(1)+' m',(v(0)/100).toFixed(1)+' m',...Array(2).fill((v(1)/100).toFixed(2)+' m de altura'),'Espada ×'+(v(2)/100).toFixed(2),'Flecha ×'+(v(3)/100).toFixed(2),'Espada ×'+(v(2)/100).toFixed(2)+' · Flecha ×'+(v(3)/100).toFixed(2),(v(1)/100).toFixed(2)+' m de altura','Reducción '+a[11]+' %',(v(0)/100).toFixed(2)+' m','Impacto · '+a[8]+' vóxeles','Movimiento suspendido','Daño al rival · '+a[9]+' vóxeles','Pierde el objetivo','Rayo · '+a[8]+' vóxeles','Fuego · '+a[8]+' vóxeles'][id];
   text(!t?'Antes del efecto':id>=11&&a[5]>=0?'En vuelo':metric,24,332);
   $('status').textContent=r[0]+' · '+r[1]+' · '+V7Food.tech[r[2]];
-  $('effects').textContent=V7Kitchen.result(r,'',1).effects.map(V7Kitchen.effectText).join('   /   ');
+  const plate=dialog.trial?.plate;
+  $('quality').textContent=plate?'Tu preparación · '+round(100*plate.quality)+' % · '+[...plate.keys].map(k=>V7Food.pantry[k][0]).join(', '):'Receta óptima sin extras';
+  $('effects').textContent=(plate||V7Kitchen.result(r,'',1)).effects.map(V7Kitchen.effectText).join('   /   ');
  }
  globalThis.V7Replay={open,places};
 })();

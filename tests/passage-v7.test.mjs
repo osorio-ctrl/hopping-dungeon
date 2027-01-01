@@ -100,3 +100,51 @@ test('Local wall strike keeps upper material and removes the same region on both
  }
 });
 
+
+import {prepareTrial,capture} from '../web/leviatham/v7/trialMeal.js';
+test('Serving an actual dish reuses the game simulator and isolates the bag, preparation and random stream',()=>{
+ const grid=prepareTrial(readFileSync('web/mage/maga.glb'));
+ const archive=JSON.parse(gunzipSync(Buffer.from(V7Tracks,'base64')));
+ const random=Math.random;
+ let varied=0;
+ for(const [i,r] of V7Food.recipes.entries()){
+  const standard=V7Kitchen.result(r,'',1);
+  assert.deepEqual(capture(grid,standard),archive.captures[i],r[1]);
+  const custom=V7Kitchen.result(r,'f',.48),saved=structuredClone(custom);
+  const trial=capture(grid,custom);
+  assert.equal(Math.random,random);
+  assert.deepEqual(custom,saved);
+  assert.ok(trial.flat().every(Number.isFinite));
+  if(r[4]===5&&trial.some((f,t)=>f[2]!==archive.captures[i][t][2]))varied++;
+ }
+ assert.ok(varied>0);
+});
+test('All 585 recipes can start in each kitchen, with a complete serving and wash cycle per technique',async()=>{
+ const {v}=start('barrio-5');
+ for(const [id] of V7Replay.places){
+  v.goto('cocina-'+id);
+  const k=await kit(v.room),K=k.kitchen,methods=new Set();
+  for(const [i,r] of V7Food.recipes.entries()){
+   assert.ok(K.action('select',i));
+   assert.ok(K.action('start'),id+' '+r[1]);
+   if(methods.has(r[2])){
+    assert.ok(K.action('clear'));
+   }else{
+    methods.add(r[2]);
+    for(let j=0;j<95;j++)k.tick(.02);
+    while(K.state.phase==='tabla')assert.ok(K.action('cut'));
+    assert.ok(K.action('heat'));
+    for(let j=0;j<Math.round(K.target()*30);j++)k.tick(1/30);
+    assert.ok(K.action('plate').quality>.98);
+   }
+   for(let j=0;j<3&&K.state.dirty;j++){
+    K.action('clean');
+    if(k.physics.liquid===0)k.tick(.08);
+    for(let t=0;t<13;t++)K.tick(.1);
+   }
+   assert.equal(K.state.phase,'libre',id+' '+r[1]);
+  }
+  assert.equal(methods.size,5);
+ }
+});
+

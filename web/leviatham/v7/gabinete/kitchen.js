@@ -231,13 +231,28 @@ function interfaceFor(preview=false){
    for(const [i,food] of bag.entries()){
     line(food.dish+' · '+round(food.quality*100)+' %');
     line(food.effects.map(effectText).join(' / '),'small');
-    button(food.effects[0][0]>=11?'Lanzar':'Consumir',()=>{
-     if(preview){
-      V7Replay.open(recipes.findIndex(r=>r[0]===food.country&&r[1]===food.dish));
-      msg='Repetición de referencia sin extras.';return
-     }
-     if(player?.serveMeal?.(food))bag.splice(i,1);else msg='Busca un objetivo al frente o un lugar libre.'
-    });
+    const offensive=food.effects[0][0]>=11;
+    const index=recipes.findIndex(r=>r[0]===food.country&&r[1]===food.dish);
+    if(location.protocol!=='file:'){
+     const test=button(offensive?'Probar lanzamiento':'Probar consumo',async()=>{
+      test.disabled=true;msg='Preparando prueba…';refresh();
+      try{
+       const {tryMeal}=await import('../trialMeal.js');
+       const frames=await tryMeal(food);
+       if(!panel.hidden&&bag.includes(food))V7Replay.open(index,{plate:food,frames});
+       msg='';
+      }catch(e){msg='No se pudo preparar esta prueba. '+e.message}
+      finally{test.disabled=false;refresh()}
+     });
+    }
+    button('Ver receta de referencia',()=>V7Replay.open(index));
+    if(!preview){
+     if(player?.deck&&offensive)line('Para lanzar en combate, baja de Leviathan y apunta a un depredador. Aquí puedes probarlo sin gastar el plato.','small');
+     button(offensive?'Lanzar':'Consumir',()=>{
+      if(player?.serveMeal?.(food))bag.splice(i,1);else msg=player?.deck&&offensive?'Elige Probar lanzamiento.':'Busca un objetivo al frente o un lugar libre.'
+     });
+    }else button('Retirar plato',()=>bag.splice(i,1));
+
    }
    line('','small').id='mealNotice';
   }
