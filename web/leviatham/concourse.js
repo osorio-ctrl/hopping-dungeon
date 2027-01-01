@@ -1,7 +1,10 @@
+import {coach,marketCars} from './v7/streetCars.js';
 import {lockDepth} from './levels.js';
 import {landing} from './station.js';
 import {locomotion} from '../mage/motion.js';
-import {stock,trade} from '../items/world.js';
+import {beltIcon} from '../mage/toolbelt.js';
+import {square,atSquare,railCurve,railExit,isRail} from './v7/rail.js';
+import {viaduct} from './v7/viaduct.js';
 import {faces,corners} from '../blocks.js';
 import {apertureMap,obstacleHeader} from '../mage/visibility.js';
 import {boarded} from './v7/runtime.js';
@@ -19,10 +22,8 @@ export function floorAt(x,z,bottom,travel,walls){
  if(z>-5&&abs(x)<6.45){
    if(z>4||abs(x)>4.96||z< -3.56&&abs(x)>1.95)return Infinity;
  }else if(!bottom)return z<=-5&&z>=-9&&abs(x)<2?landing.y:Infinity;
- if(bottom){
-   if(z>5.22||z< -86.1||abs(x)>48.3||hypot(x,z+46)<8.75)return Infinity;
-   for(const [u,v,w,d] of walls)if(abs(x-u)<w+.48&&abs(z-v)<d+.48)return Infinity;
- }
+ if(bottom&&abs(z+39)<3&&abs(x)<22)return Infinity;
+ if(bottom)for(const [u,v,w,d] of walls)if(abs(x-u)<w+.48&&abs(z+39-v)<d+.48)return Infinity;
  return landing.y;
 }
 
@@ -47,7 +48,7 @@ void main(){
  vec3 n=normalize(cross(dFdx(local),dFdy(local)));
  // Same cutaway as a house: remove only the near walls and lintel.
  if((mode==3.||(mode==1.&&local.y>.1))&&dot(local.xz,cameraSide.xz)>1.75)discard;
- if(mode==2.&&local.z>5.05&&cameraSide.z>0.)discard;
+ 
  if(mode==0.&&local.y>.1&&hdForeground(mageWindow))discard;
  if(mode==2.&&hdForeground(mageWindow))discard;
  float pattern=fract(sin(dot(floor(local*17.7778),vec3(12.99,4.15,71.7)))*4278.6);
@@ -67,7 +68,7 @@ void main(){
 }`;
 
 async function blueprint(){
- const r=await fetch(new URL('./abyss.b64?v=905474b925a84172',import.meta.url));
+ const r=await fetch(new URL('./abyss.b64?v=329807f39be6daca',import.meta.url));
  if(!r.ok)throw Error('Ascensor '+r.status);
  const bytes=Uint8Array.from(atob(await r.text()),c=>c.charCodeAt(0));
  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
@@ -98,7 +99,7 @@ function renderer(C,scene,model){
      index:i,vertexBuffer:i?root:corner,instanceDivisor:i?1:0,componentsPerAttribute:i===3?4:3,
      componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:i?40:12,offsetInBytes:i?12*(i-1):0}))});
    const cmd=new C.DrawCommand({vertexArray,shaderProgram:program,renderState:state,pass:C.Pass.OPAQUE,
-     uniformMap:{...apertureMap(scene),phase:()=>time,cameraSide:()=>side,mode:()=>name==='hall'||name==='train'?2:cut?(name==='shaft'||name==='gate'?3:1):0},
+     uniformMap:{...apertureMap(scene),phase:()=>time,cameraSide:()=>side,mode:()=>name==='train'||name.startsWith('coach')?4:name==='hall'||name==='platform'||name==='entrance'?2:cut?(name==='shaft'||name==='gate'?3:1):0},
      count:36,instanceCount:a.length/8,cull:false});
    commands.set(name,cmd);return cmd;
  }
@@ -117,10 +118,7 @@ function renderer(C,scene,model){
    }
    const motion=v?.motion;
    const depth=motion?.progress??(v?.bottom?1:0);
-   if(depth===1){
-     const stop=(time%28);
-     add('hall');add('train',97*(smooth((stop-11)/6)-smooth((stop-21)/6)));
-   }else if(depth>0)add('shaft',0,((depth*168)%8)-4);
+   if(depth>0)add('shaft',0,((depth*168)%8)-4);
    else if(v)add('gate');
    // Keep the entire opening clear while the follow camera trails outside.
    // A sightline crossing the cabin should not turn into a tiny peephole.
@@ -134,19 +132,97 @@ function renderer(C,scene,model){
      add('left',-2.45*open);add('right',2.45*open);
    }
  }
- return {render,destroy(){for(const c of commands.values())c.vertexArray.destroy();program.destroy()}};
+ 
+ let track,streetCurve=railCurve([[0,0,0],[150,0,0]]);
+ const copies=[];
+ function city(q,list,clock){
+   const v=q.v7,M=C.Matrix4,V=C.Cartesian3,move=(m,x,y,z)=>M.multiplyByTranslation(m,new V(x,-z,y),new M());
+   const world=move(q.frame,-q.x,-q.y-q.treeLift,-q.z);
+   const ride=v.ride?.vehicle?v.ride:null,station=v.route?.kind==='Estación';
+   const plaza=!v.route&&atSquare(q.x,q.y,q.z);
+   if(!ride&&!station&&!plaza&&!v.ride?.stationLift){
+     if(!v.cave&&!v.ride&&!v.route){
+       cut=false;time=clock;let slot=5;
+       for(const n of v.nodes||[]){
+         if(n.access==null||n.access===42)continue;
+         const [a,y,b]=n.p,h=v.chart.sample(a,b).height;
+         if(abs(y-q.y)<18&&Number.isFinite(h))part('entrance',move(world,a,h,b),slot++);
+       }
+     }
+     return;
+   }
+   cut=false;time=clock;
+   const base=plaza?move(world,square.x,square.y,square.z):world;
+   function part(name,matrix,slot){
+     const source=commands.get(name)||upload(name);
+     const cmd=slot==null?source:(copies[slot]??=C.DrawCommand.shallowClone(source));
+     cmd.modelMatrix=matrix;list.push(cmd);
+   }
+   if(v.ride?.stationLift){
+     cut=true;
+     const cam=M.multiplyByPoint(M.inverseTransformation(q.frame,new M()),scene.camera.positionWC,new V());
+     const r=hypot(cam.x,cam.y)||1;V.fromElements(cam.x/r,0,-cam.y/r,side);
+     part('cabin',q.frame);part('left',q.frame);part('right',q.frame);
+     part('shaft',move(q.frame,0,(-q.y%8)-4,0));return;
+   }
+   let curve=streetCurve,d=0;
+   if(plaza){
+     part('hall',base);
+     for(const car of v.shuttles||[]){
+       const name='coach'+car.type;
+       groups[name]??=coach(car.type,unit);
+       const m=move(world,car.x,car.y,car.z);
+       const r=C.Matrix3.fromRotationZ(-car.angle+(car.forward?0:Math.PI));
+       part(name,M.multiplyByMatrix3(m,r,new M()));
+     }
+     const lift=move(base,0,0,square.lift);
+     const camera=M.multiplyByPoint(M.inverseTransformation(lift,new M()),scene.camera.positionWC,new V());
+     const u=square.x-q.x,w=q.z-square.z-square.lift;
+     const dx=camera.x+u,dz=-camera.y-w,t=clamp((u*dx-w*dz)/(dx*dx+dz*dz||1));
+     if(!(t>0&&abs(t*dx-u)<7&&abs(w+t*dz)<5.9&&t*camera.z<10)){
+       part('cabin',lift);part('roof',lift);part('left',move(lift,-2.45,0,0));part('right',move(lift,2.45,0,0));
+     }
+     part('platform',base);
+   }else if(ride){
+     curve=ride.curve;d=ride.position;
+   }else{
+     const exit=v.arrival?{edge:v.arrival,reverse:v.arrival.b.id===v.place}:railExit(v,q,q.travel);
+     if(!exit)return;
+     curve=railCurve(exit.edge.path);d=exit.reverse?curve.length:0;
+   }
+   track??=viaduct(C,scene);
+   track.draw(curve,d,base,list,plaza);
+   function frame(s,span=3.8){
+     const a=curve.at(s-span),b=curve.at(s+span),along=V.normalize(new V(b[0]-a[0],a[2]-b[2],b[1]-a[1]),new V());
+     const lateral=V.normalize(V.cross(V.UNIT_Z,along,new V()),new V());
+     const up=V.cross(along,lateral,new V()),r=new C.Matrix3();
+     [along,lateral,up].forEach((t,i)=>C.Matrix3.setColumn(r,i,t,r));
+     const p=new V((a[0]+b[0])/2,-(a[2]+b[2])/2,(a[1]+b[1])/2);
+     return M.multiply(base,M.fromRotationTranslation(r,p),new M());
+   }
+   if(!plaza){
+     if(d<140)part('platform',frame(0),3);
+     if(d>curve.length-140)part('platform',frame(curve.length),4);
+   }
+   for(let i=-1;i<=1;i++)part('train',frame(d+12.94*i),i+1);
+ }
+ return {render,city,destroy(){track?.destroy();for(const c of commands.values())c.vertexArray.destroy();program.destroy()}};
 }
 
 export function concourse(C,scene,state,boot){
  let request,model,gpu,elapsed=0,pending=false,until=0,msg='',action,visible;
  const bar=document.createElement('div');
  bar.id='abyssTransit';
- bar.style.cssText='position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:87;text-align:center;color:#fff3cd;max-width:56vw;font:600 14px system-ui;pointer-events:none;text-shadow:1px 1px 3px #031522';
- bar.innerHTML='<div style="border-radius:8px;padding:5px 10px;background:#081d29d9"></div><button type="button" style="cursor:pointer;color:#ffecbc;border:1px solid #d5ad68;background:#092938f5;border-radius:8px;padding:10px 14px;font:inherit;margin-top:5px;pointer-events:auto"></button>';
+ bar.className='hd-icons';
+ bar.style.cssText='position:fixed;z-index:90;left:var(--pad,14px);bottom:calc(max(91px,71px + env(safe-area-inset-bottom)) + clamp(94px,28vw,126px) + 16px);pointer-events:auto';
+ bar.innerHTML='<button type="button"></button>';
  bar.hidden=true;document.body.append(bar);
- const [label,btn]=bar.children;
- const swim=btn.cloneNode();
- swim.hidden=true;swim.textContent='N · Salir nadando';swim.style.marginLeft='6px';bar.append(swim);
+ const btn=bar.firstElementChild;
+ const liftIcon=beltIcon('<rect x="4" y="3" width="24" height="26" rx="4"/><path d="M11 23V9m-4 5 4-5 4 5m6-5v14m-4-5 4 5 4-5"/>');
+ const foodIcon=beltIcon('<path d="M4 13h24l-4 13H8zM9 13l6-9m8 9-6-9M13 18v4m6-4v4"/>');
+ const swim=document.createElement('button');
+ swim.innerHTML=beltIcon('<path d="M3 23q4 4 8 0t8 0t9 0M6 18l10-7-6-5m6 5 7 7"/><circle cx="23" cy="8" r="3"/>');
+ swim.title=swim.ariaLabel='Salir nadando · N';swim.hidden=true;bar.append(swim);
  function leaveWet(){
    const v=state.deck?.v7;
    if(!v?.hub||!v.sealed||v.bottom||v.motion||!visible||bar.hidden)return;
@@ -157,11 +233,12 @@ export function concourse(C,scene,state,boot){
  let hotkey;
  function show(title,text,fn,key="F"){
    hotkey=key;
-   bar.hidden=!visible||!title;
-   const line=elapsed<until?msg:title;
-   if(label.textContent!==line)label.textContent=line;
+   bar.hidden=!visible||!text;
    btn.hidden=!text;action=fn;
-   if(text&&btn.textContent!==key+' · '+text)btn.textContent=key+' · '+text;
+   if(text){
+     const name=(elapsed<until?msg:text)+' · '+key;
+     if(btn.title!==name){btn.title=btn.ariaLabel=name;btn.innerHTML=text.includes('Comprar')?foodIcon:liftIcon}
+   }
  }
  function operate(){if(action&&!pending&&!bar.hidden&&!btn.hidden)action()}
  btn.onclick=operate;
@@ -190,7 +267,7 @@ export function concourse(C,scene,state,boot){
    // The concourse uses a frozen tangent frame and its own colliders.
    // It neither advances the whale nor samples an atlas floor.
    const anchor=C.Matrix4.clone(q.hubAnchor||q.frame);
-   place(q,0,bottom?-62:1.8,bottom?Math.PI:0);
+   place(q,0,1.8,0);
    const v={hub:true,bottom,cut:!bottom,anchor,actions:[],revision:0,eye:[0,1],
      cancelTravel(){},hit(x,y,z){return !Number.isFinite(v.sample(x,z).height)},
      sample(x,z){
@@ -202,34 +279,23 @@ export function concourse(C,scene,state,boot){
    delete q.hubReturn;
    Object.defineProperty(q,'v7',{value:v,configurable:true});
  }
- // Pick a clear camera arm once, when arriving outside an atlas door.
- function faceStreet(q){
-   let best=-1;
-   for(let i=0;i<16;i++){
-     const h=i*Math.PI/8,dx=-Math.sin(h),dz=Math.cos(h);
-     let d=1;
-     for(;d<=20;d++){
-       const x=q.x+d*dx,z=q.z+d*dz;
-       if(q.v7.sample(x,z).height>q.y+1.5||q.v7.hit(x,q.y+2+d*.3,z,.58,true))break;
-     }
-     if(d>best){best=d;state.heading=state.travel=q.travel=h}
-   }
-   state.tilt=21;
- }
- async function travel(q,id){
-   pending=true;show('Preparando la conexión…');
+ async function street(q){
+   pending=true;show('');
    try{
-     const anchor=q.v7.anchor;
-     await boot(id);
-     if(state.deck===q&&q.v7&&!q.v7.hub){
-       if(id.startsWith('barrio-'))faceStreet(q);
-       q.hubReturn=true;Object.defineProperty(q,'hubAnchor',{value:anchor,configurable:true});
-     }
+     await boot('plaza');
+     if(q.v7?.hub){q.v7.bottom=false;q.v7.cut=true}
    }finally{pending=false}
+ }
+ function obstacle(x,z){
+   if(abs(x)<6.6&&abs(z-square.lift)<5.45)return true;
+   if(abs(x)<20&&abs(z)<3.46)return true;
+   for(const [u,v,w,d] of model.walls)if(abs(x-u)<w+.52&&abs(z-v)<d+.52)return true;
+   return false;
  }
  function ride(q,v){
    if(v.motion)return;
    place(q,0,1.55,0);
+    if(!v.bottom){scene.preloadMarket?.();boot(null,true)}
    v.motion=rideFrame(0,!v.bottom);v.ride=true;v.time=0;v.cut=true;
  }
  function tick(dt,active){
@@ -240,10 +306,18 @@ export function concourse(C,scene,state,boot){
    const x=q.x-landing.x,z=q.z-landing.z,v=q.v7;
    if(pending){show('Preparando la conexión…');return !!v?.hub}
    if(!v?.hub){
-     if(!v){delete q.hubReturn;delete q.hubAnchor}
-     if(q.hubReturn){
-       show('Conexión · Plaza Abisal','Volver a la plaza',()=>enter(q,true),'J');
-     }else if(!v&&!q.inside&&hypot(x,z)<175){
+     if(v&&!v.dorsal){
+        if(isRail(v.route)||v.ride?.stationLift||v.nodes?.some(n=>n.access!=null)||atSquare(q.x,q.y,q.z))load();
+        if(model&&!v.room&&!v.ride&&!v.route&&atSquare(q.x,q.y,q.z)){
+          v.shuttles??=marketCars();
+          v.obstacle=obstacle;
+          const u=q.x-square.x,w=q.z-square.z;
+          if(hypot(u,w-square.lift)<11)show('Mercado','Subir al lago',()=>{enter(q,true);if(q.v7?.hub)ride(q,q.v7)});
+          else if(abs(abs(u)-20)<7&&min(abs(w-14),abs(w-31))<6)
+             show('Puesto','Comprar provisiones · 1 moneda',()=>note(trade()?'Provisiones guardadas':'Necesitas una moneda'));
+          else show('');
+        }else show('');
+      }else if(!v&&!q.inside&&hypot(x,z)<175){
        load();
        if(hypot(x,z)<20){
          if(!model)show('Preparando ascensor…');
@@ -264,7 +338,7 @@ export function concourse(C,scene,state,boot){
       v.time+=dt;v.motion=rideFrame(v.time,!v.bottom);
       const amount=Math.round(100*(v.bottom?1-v.motion.progress:v.motion.progress));
       show((v.bottom?'Subiendo al lago':'Bajando a la plaza')+' · '+amount+' %');
-      if(v.motion.complete){v.bottom=!v.bottom;v.motion=null;v.ride=false;v.revision++}
+      if(v.motion.complete){v.bottom=!v.bottom;v.motion=null;v.ride=false;v.revision++;if(v.bottom)street(q)}
       return true;
    }
    if(v.sealed){
@@ -279,24 +353,19 @@ export function concourse(C,scene,state,boot){
    if(!v.bottom&&!v.cut){v.goto();show('');return false}
    if(v.cut){
      show('Ascensor · '+(v.bottom?'Plaza Abisal':'Lago de los Ecos'),v.bottom?'Subir al lago':'Bajar a la plaza',()=>ride(q,v));
-   }else if(z> -11&&abs(x)<8){
-     show('Plaza Abisal · Mercados a los lados · Metro al fondo','Subir al lago',()=>ride(q,v));
-   }else if(z< -73){
-     const target=x< -14?['Londres','barrio-5']:x>14?['Puerto Abisal','barrio-37']:['Metro · Andén central','EST-06'];
-     show('Intercambiador · Plaza Abisal',target[0],()=>travel(q,target[1]));
-   }else if(abs(abs(x)-21)<10&&Math.min(...[-26,-48,-70].map(d=>abs(z-d)))<8){
-     const product=x<0?'Frutería':'Panadería';
-     show(product+' · '+(stock().coin||0)+' monedas','Comprar provisiones · 1 moneda',()=>note(trade()?'Provisiones guardadas':'Necesitas una moneda'));
-   }else if(abs(x)<11&&z< -33&&z> -59){
-     show('Fuente de las mareas','Ir al Corazón',()=>travel(q,'corazon'));
-   }else show('Plaza Abisal · Mercado a los lados · Metro al fondo');
+   }else show('');
    return true;
  }
  scene.primitives.add({update(frame){
    const q=state.deck;
    if(!gpu||!frame.passes.render||!q?.frame||!boarded(q)||state.free||state.map||q.inside)return;
-   if(q.v7?!q.v7.hub:hypot(q.x-landing.x,q.z-landing.z)>135)return;
+   if(q.v7&&!q.v7.hub){
+      if(!q.v7.room&&!q.v7.dorsal)gpu.city(q,frame.commandList,elapsed);
+      return;
+    }
+    if(!q.v7&&hypot(q.x-landing.x,q.z-landing.z)>135)return;
    gpu.render(q,frame.commandList,elapsed);
  },isDestroyed:()=>false,destroy(){gpu?.destroy();bar.remove();window.removeEventListener('keydown',press,true)}});
+ tick.active=()=>!bar.hidden;
  return tick;
 }

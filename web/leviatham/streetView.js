@@ -120,18 +120,27 @@ export function meadowView(p,caps=null){
  // sides by coincident columns needs only its top and bottom.
  const width=caps?Math.round(16/(2*Math.abs(mesh.points[0]))):0;
  let capCount=0;
+ // Worker tiles have already sealed every boundary. If all four
+ // neighbouring treads meet this one, only the top can be visible.
+ let topOnly=false;
  function enclosed(k){
    const n=k/6,i=n%width,j=Math.floor(n/width)%width;
+   if(topOnly&&roots[k+3]<=.26001&&Number.isInteger(roots[k+1]*4)){
+     // Quarter metre steps have at least .33 m of side wall, except
+     // at foundations. Keep all non-quantized joins and tile edges.
+     if(i&&j&&i!==width-1&&j!==width-1&&
+       [k-5,k+7,k+1-6*width,k+1+6*width].every(t=>roots[t]>=roots[k+1]))return true;
+   }
    if(!i||!j||i===width-1||j===width-1)return false;
    const y=roots[k+1],h=roots[k+3],row=width*6;
    return roots[k-5]===y&&roots[k+7]===y&&roots[k-row+1]===y&&roots[k+row+1]===y&&
      roots[k-3]>=h&&roots[k+9]>=h&&roots[k-row+3]>=h&&roots[k+row+3]>=h;
  }
- const data=new Float32Array(roots.length),parts=[];
+ const data=new Float32Array(roots.length);let parts=[];
  // Reorder the render copy only. Keep the encounter, harvest and
  // collision arrays in generation order. Cap along X/Z to avoid a
  // single row spanning the entire field of view.
- const packed=new Float32Array(roots.length);
+ let packed=new Float32Array(roots.length);
  const blades=!rock&&!mesh.solids;
  let lastX=Infinity,lastZ=Infinity;
  let revision=-1,count=0;
@@ -164,6 +173,13 @@ export function meadowView(p,caps=null){
    }
  }
  return {
+   snapshot(){
+     topOnly=true;rebuild();const size=parts.at(-1)?.end||0;
+     return {packed:packed.slice(0,size),parts};
+   },
+   restore(snapshot){
+     packed=snapshot.packed;parts=snapshot.parts;revision=p.revision;lastX=Infinity;
+   },
    data,get count(){return count},get capCount(){return capCount},
    update(visible,q){
      let changed=revision!==p.revision;

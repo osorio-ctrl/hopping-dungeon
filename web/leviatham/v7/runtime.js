@@ -1,3 +1,4 @@
+import {railCurve,square,atSquare,railExit,vehicleRide,isRail} from './rail.js';
 import {fitStairs,reachable} from './stairs.js';
 import {hasArm} from '../../combat/injury.js';
 export function freeArms(state){
@@ -188,7 +189,7 @@ export function session(data){
   const ids=new Set();
   if(v.route)ids.add(v.route.id);
   for(const t of v.links){
-   if(!byId.has(t.id)||ids.has(t.id))continue;
+   if(!byId.has(t.id)||ids.has(t.id)||isRail(byId.get(t.id)))continue;
    const d=t.vertical?0:min(1,max(0,((q.x-t.x)*t.dx+(q.z-t.z)*t.dz)/t.len**2));
    if(abs(q.y-t.y-d*t.dy)<(t.kind==='Puente'?70:14)&&hypot(q.x-t.x-d*t.dx,q.z-t.z-d*t.dz)<116)ids.add(t.id);
   }
@@ -232,7 +233,10 @@ export function session(data){
  }
  function updateNear(){
  const level=v.column?v.datum:q.y;
- v.near=[...data.nearby(q.x,q.z,620)].filter(p=>v.column?p.floor<=q.y+55&&p.floor>=level-230:abs(p.floor-q.y)<(data.dorsal?(q.mount?.riding?760:340):155));
+ if(isRail(v.route)||v.ride?.stationLift){
+   v.near=[];v.lines=[];v.links=[];v.nodes=[];v.plazas=[];pending=[];return;
+ }
+ v.near=[...data.nearby(q.x,q.z,data.dorsal?620:1120)].filter(p=>v.column?p.floor<=q.y+55&&p.floor>=level-230:abs(p.floor-q.y)<(data.dorsal?(q.mount?.riding?760:340):data.chart.outdoor?7:58));
  v.plazas=data.plazas?[...data.plazas(q.x,q.z,320)].filter(p=>abs(p.floor-level)<70):[];
  v.links=[...data.links(q.x,q.z,395)].filter(t=>{
   const d=t.vertical?0:min(1,max(0,((q.x-t.x)*t.dx+(q.z-t.z)*t.dz)/(t.len*t.len)));
@@ -312,7 +316,7 @@ export function session(data){
  }
  function goto(id){
  if(!boarded(q))return;
- v.hold=v.falling=v.ride=null;v.prev=null;
+ v.hold=v.falling=v.ride=v.arrival=null;v.terrainReady=false;v.prev=null;delete q.vehicle;
  if(id==='lomo'||id==='sitio-0'){
  delete q.v7;Object.assign(q,gate);if(v.natural)q.reentry=true;state.body=locomotion();
  if(id==='sitio-0'){
@@ -321,6 +325,11 @@ export function session(data){
  }
  return}
  v.room=v.route=v.surface=v.cave=null;v.cut=false;v.place=id;v.level=0;
+ if(id==='plaza'||id==='acceso-42'){
+   teleport(square.x,square.y,square.z+square.lift-7);
+   state.travel=q.travel=state.heading=0;state.tilt=20;state.range=17;
+   return;
+ }
  const plot=data.plots.find(p=>p.id===id),route=data.routes.find(r=>r.id===id);
  if(plot){let b=load(plot);if(!enter(b))teleport(...b.m.originXYZ)}
  else if(id.startsWith('cocina-')){
@@ -328,12 +337,23 @@ export function session(data){
   if(!enter(b,0,true))teleport(...b.m.originXYZ);
  }
  else if(id.startsWith('acceso-')){
-  teleport(...data.infra.stations[Number(id.slice(7))].entry);
+  const i=Number(id.slice(7)),[x,y,z]=data.infra.stations[i].entry;
+  teleport(x,i>=41?square.y:y,z);
  }
  else if(id.startsWith('org-')){
   const [,j,i]=id.split('-');
   const [x,y,z]=data.atlas.org[j].rooms[i].p;
   teleport(x,y,z)
+ }
+ else if(route?.kind==='Metro'){
+   const e=data.transit.edges.find(e=>e.id===id);
+   return board({edge:e,to:e.b,reverse:false});
+ }
+ else if(route?.kind==='Estación'){
+   const station=Number(id.slice(4))-1;
+   const n=data.transit.stops[station].platform;
+   teleport(...n.p);
+   return arrive({edge:{type:'Ascensor'},to:n});
  }
  else if(route){
  [v.route,v.surface]=line(id);
@@ -358,6 +378,16 @@ export function session(data){
  }
  function sample(x,z,y=q.y){
  if(v.ride)return {height:q.y,ceiling:Infinity};
+ if(v.route?.kind==='Estación'){
+   const [a,h,b]=v.route.ref.platform;
+   if(v.arrival){
+     const c=railCurve(v.arrival.path),d=v.arrival.b.id===v.place?c.length:0;
+     const l=c.at(d-1),r=c.at(d+1);
+     if(abs((x-a)*(r[2]-l[2])-(z-b)*(r[0]-l[0]))<6.8)return {height:Infinity};
+   }
+   return {height:hypot(x-a,z-b)<19?h:Infinity,ceiling:Infinity};
+ }
+ if(!v.room&&!v.route&&abs(y-q.y)<.6&&atSquare(x,y,z)&&v.obstacle?.(x-square.x,z-square.z))return {height:Infinity};
  if(v.route&&v.surface.contains(x,z)){
   const g=v.surface.sample(x,z,y);
   if(v.route.kind!=='Puente'||Number.isFinite(g.height)&&abs(g.height-y)<5)return g
@@ -471,12 +501,14 @@ export function session(data){
  }
  function setRoute(id){
   v.cave=null;
-  [v.route,v.surface]=id?line(id):[null,null];
-  v.cut=!!v.route&&v.route.kind!=='Puente';
+  [v.route,v.surface]=id?(byId.get(id)?.kind==='Estación'?[byId.get(id),null]:line(id)):[null,null];
+  v.cut=!!v.route&&!isRail(v.route)&&v.route.kind!=='Puente';
  }
  function options(){
   if(v.ride||v.room||v.cave||!data.transit)return [];
   const result=[],outbound=[];
+ if(!v.route&&atSquare(q.x,q.y,q.z)&&hypot(q.x-square.x,q.z-square.z)<19)
+   return data.transit.stops[square.station].platform.exits.filter(e=>e.edge.type==='Metro');
   if(v.route?.kind==='Estación'){
    const n=data.transit.stops[Number(v.route.id.slice(4))-1].platform;
    return n.exits
@@ -502,8 +534,14 @@ export function session(data){
   return result.concat(outbound)
  }
  function suggest(yaw=q.travel){
-  let best=Infinity,choice;
-  for(const e of options()){
+  const train=railExit(v,q,yaw);
+   if(train&&!(v.route?.kind==='Estación'&&Math.cos(yaw)<-.82))return train;
+   if(train)return options().find(e=>e.edge.type==='Ascensor')||train;
+   const choices=options();
+   const access=choices.find(e=>e.edge.type==='Ascensor'&&e.edge.id.startsWith('A-'));
+   if(access)return access;
+   let best=Infinity,choice;
+   for(const e of choices){
    const path=e.edge.path,i=e.reverse?path.length-1:0;
    const a=path[i],b=path[i+(e.reverse?-1:1)];
    if(!b)continue;
@@ -516,7 +554,7 @@ export function session(data){
  }
  function cancelTravel(){
    const t=v.ride;
-   if(!t||t.level!=null)return false;
+   if(!t||t.level!=null||t.vehicle||t.stationLift)return false;
    v.ride=null;v.input=null;v.prev=null;
    // Keep the tunnel/bridge underfoot. A manual stop is not arrival.
    if(!v.route&&!v.cave){v.place='calle';v.cut=false}
@@ -542,9 +580,16 @@ export function session(data){
     exit={...exit,edge:{...exit.edge,path}}
    }
   }
-  v.ride=rideAlong(q,exit);
-  v.place=exit.edge.id;
-  setRoute(exit.edge.route?.id);
+  if(exit.edge.type==='Metro'){
+    if(q.mount?.riding)q.mount.riding=false;
+    v.ride=vehicleRide(q,exit);
+    state.heading=q.travel;state.tilt=18;
+ }else v.ride=rideAlong(q,exit);
+  if(exit.edge.type==='Ascensor'&&exit.edge.id.startsWith('A-'))v.ride.stationLift=true;
+ v.place=exit.edge.id;
+  if(v.ride.vehicle){
+    v.cave=v.surface=null;v.route=exit.edge.route;v.cut=false;
+ }else setRoute(exit.edge.route?.id);
   if(!v.route)v.cut=!['Calle','Andador','Enlace peatonal','A pie','Paseo costal','Plaza','Acceso','Barrio'].includes(exit.edge.type);
   state.body.lift=state.body.vy=state.body.speed=0;state.body.ledge=null;
   q.lake=undefined;q.submerged=false;q.dive=0;v.revision++;focus();return true
@@ -568,15 +613,33 @@ export function session(data){
  }
  function arrive(t){
   const n=t.to;
+  if(t.vehicle){
+    if(n.station===square.station){goto('plaza');q.z=square.z+6;state.heading=Math.PI;focus();return}
+    state.heading=q.travel;state.tilt=19;
+  }
   v.ride=null;v.place=n.id||t.edge.id;
   setRoute(n.station!=null?stopId(n.station):null);
+  if(n.station!=null){
+    const edge=t.edge.type==='Metro'?t.edge:n.exits.find(e=>e.edge.type==='Metro')?.edge;
+    v.arrival=edge;
+    if(edge){
+      const c=railCurve(edge.path),d=edge.a===n?0:c.length;
+      const a=c.at(d-1),b=c.at(d+1),angle=atan2(b[0]-a[0],a[2]-b[2]);
+      q.x+=8*cos(angle);q.z+=8*sin(angle);state.heading=angle-Math.PI/2;state.tilt=14;
+    }
+  }
+  if(t.stationLift&&n.access!=null){
+    if(n.access===square.station){goto('plaza');return}
+    if(n.access>=41)q.y=square.y;
+    state.tilt=22;
+  }
   if(n.cavern)v.surface=v.cave=n.cavern;
   if(n.id==='sitio-0'){goto('sitio-0');return}
   if(t.edge.type==='Cloaca'&&t.edge.route.ref.mode!=='acceso')setRoute(t.edge.id);
   v.revision++;v.prev=null;focus();
   if(!v.route&&!v.cave){
    const g=data.chart.sample(q.x,q.z);
-   if(Number.isFinite(g.height)&&abs(g.height-q.y)<3)q.y=g.height;
+   if(Number.isFinite(g.height)&&(t.stationLift||abs(g.height-q.y)<3))q.y=g.height;
    if(g.level>q.y+chest)q.dive=g.level-q.y-chest;
   }
  }
@@ -648,12 +711,12 @@ export function session(data){
    }
    if(complete){v.ride=null;focus()}
   }else if(complete){arrive(t);if(!q.v7&&!data.dorsal)return}
-  v.revision++;
+  if(!t.vehicle)v.revision++;
   input={};v.input=null
  }
  if(!v.ride)interactions(dt);
  input??={};
- if(v.route&&!v.ride)v.surface.step(q,dt,input);
+ if(!v.ride&&v.route&&!isRail(v.route))v.surface.step(q,dt,input);
  if(!v.room&&!v.ride)for(const [r,s] of v.lines||[])if(r!==v.route&&s.project&&(s.physics||r.kind==='Puente'&&s.contains(q.x,q.z))){
   if(s.physics?.moving.length||s.physics?.engine.bits.length)v.revision++;
   if(s.contains(q.x,q.z))s.step(q,dt,input);else s.physics?.step(dt)
@@ -681,7 +744,7 @@ export function session(data){
    }
   }
  }
- if(!v.ride&&!v.room&&!v.surface){
+ if(!v.room&&!v.ride&&!v.surface&&!v.route){
  for(let p of v.near)if(abs(p.floor-q.y)<2&&Trial.inside(q.x,q.z,p.foot)){
  let rec=load(p);if(rec.fall)break;
  v.room=rec;v.cut=true;v.level=0;q.lake=undefined;q.dive=0;q.submerged=false;let f=rec.m.floors[0];f.phy??=Trial.physical(f.scene);break
@@ -714,7 +777,7 @@ export function session(data){
  buoyancy(b,Number(!!input.dive)-Number(!!input.rise),g.level-g.height,dt,input.run);q.dive=max(0,b.depth);q.sink=b.sink;
  }else q.dive=0;
  }
- if(!v.prev||hypot(v.prev.x-q.x,v.prev.z-q.z)>8||abs(v.prev.y-q.y)>6){v.prev={x:q.x,y:q.y,z:q.z};focus()}
+ if(!v.ride?.vehicle&&(!v.prev||hypot(v.prev.x-q.x,v.prev.z-q.z)>12||abs(v.prev.y-q.y)>6)){v.prev={x:q.x,y:q.y,z:q.z};focus()}
  v.eye=[-sin(state.heading),cos(state.heading)]
  }
  function start(player,id){
@@ -726,9 +789,9 @@ export function session(data){
   if(a.o.type==='slide')a.o.manual=true;
   return a.kit.use(a.o,a.p)
  },get mode(){return this.room?'planta':this.cave?'cueva':this.route?'red':'ciudad'},chart:data.chart,loaded,enter,hit,fall,leave,goto,sample,step,eye:[0,1],
- stationEnd(){if(v.route)teleport(...v.surface.landing(true))},
+ stationEnd(){if(v.route&&v.surface)teleport(...v.surface.landing(true))},
  station(end){
- if(!v.route||v.ride)return;
+ if(!v.route||v.ride||isRail(v.route))return;
  const e=data.transit.edges.find(t=>t.id===v.route.id);
  if(!e)return;
  const reverse=!end,path=reverse?[...e.path].reverse():e.path;

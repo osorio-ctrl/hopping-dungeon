@@ -150,6 +150,7 @@ export function deckImmersion(q,body,level,altitude,dt){
  body.immersionBlend=blend+(Number(swimming)-blend)*(1-Math.exp(-dt*9));
 }
 export function strideOnDeck(map,q,body,input,dt){
+ if(q.vehicle)return false;
  // Reuse the mage's jump, gravity, wall sliding and dodge solver on a
  // tangent chart. A changing altitude or roll can never create a fall.
  const place={lon:0,lat:0,travel:q.travel};
@@ -223,8 +224,25 @@ export function strideOnDeck(map,q,body,input,dt){
  return moved;
 }
 export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
- const q=state.deck,h=state.follow?.heading??state.heading,range=state.follow?.range??state.range;
+ const q=state.deck,vehicle=q.v7?.ride?.vehicle||q.vehicle;
+ let h=state.follow?.heading??state.heading,range=state.follow?.range??state.range;
  pitch=state.follow?.pitch??pitch;
+ if(q.v7?.chart?.outdoor&&!q.v7.room&&!q.v7.route&&!q.v7.ride&&!vehicle&&range<6){
+   // A tight alley can collapse the boom into the avatar. The normal
+   // foreground stencil protects the silhouette beyond this distance.
+   range=Math.min(state.range,10);pitch=Math.max(pitch,.49);
+ }
+ if(q.v7?.place==='plaza'&&!q.v7.room&&!vehicle){
+   h=state.heading;range=max(13,min(500,state.range*1.36));
+   pitch=max(.08,min(1.42,state.tilt*Math.PI/180-.108));
+ }
+ if(vehicle){
+   const yaw=q.travel+(q.vehicle ? .38 : .66);
+   let delta=(yaw-(q.carYaw??yaw));
+   q.carYaw=(q.carYaw??yaw)+Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*5));
+   h=q.carYaw;range=q.vehicle?Math.max(22,q.vehicle.spec.l*1.85):Math.max(46,Math.min(84,state.range*1.6));
+   pitch=q.vehicle ? .38 : .32;
+ }else delete q.carYaw;
  const isolated=q.v7?.hub,base=isolated?null:streetFrame(boss.spine,q.x,q.y,q.z);
  const V=C.Cartesian3,M=C.Matrix4;
  const transform=v=>V.fromArray(courseVector(boss.pose,v));

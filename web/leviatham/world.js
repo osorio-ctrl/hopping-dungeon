@@ -633,7 +633,13 @@ export function worldBoss(C,scene,water,env){
        if(scene.level!=='back'||active||Math.abs(p.z)<2600)cmd.gardens.flow.update(dt,spine,p,[-u*course.x-v*course.y,v*course.x-u*course.y]);
        cmd.gardens.cars?.update(dt,spine,p,rider&&streetFrame(spine,rider.x,rider.y,rider.z).pos);
        boss.traffic=cmd.gardens.cars?.stats;
-       boss.cars=cmd.gardens.cars?.cars;
+       boss.cars=scene.roadCars=cmd.gardens.cars?.cars;
+       scene.roadSurface=boss.streets;
+       if(rider?.vehicle&&boss.cars?.includes(rider.vehicle)&&rider.vehicle.state==='road'){
+         const c=rider.vehicle;
+         Object.assign(rider,{x:c.x,y:c.y,z:c.z,travel:Math.atan2(c.fx,-c.fz)});
+         player.travel=rider.travel;
+       }
        boss.hydraulics=cmd.gardens.flow.stats;
        // The same river stays visible while travelling on the whale.
        // Keep bulk physics for impacts, but skip the passenger SPH refinement.
@@ -748,7 +754,15 @@ export function worldBoss(C,scene,water,env){
    if(rider?.v7&&!rider.v7.hub&&scene.level==='inside'&&cmd&&frame.passes.render){
      const v=rider.v7;
      if(!v.room&&!v.cave&&(!v.route||v.route.kind==='Puente')&&(!v.ride||!v.cut))
-       cmd.gardens.draw(frame.commandList,station,distance,rider,streetView(C,boss,frame),null,delta);
+       {
+          const V=C.Cartesian3,sphere=new C.BoundingSphere();
+          const visible=(x,y,z,r)=>{
+            V.fromElements(x-rider.x,rider.z-z,y-rider.y-rider.treeLift,sphere.center);
+            C.Matrix4.multiplyByPoint(rider.frame,sphere.center,sphere.center);sphere.radius=r;
+            return frame.cullingVolume.computeVisibility(sphere)!==C.Intersect.OUTSIDE;
+          };
+          cmd.gardens.draw(frame.commandList,station,distance,rider,visible,null,delta);
+        }
      return;
    }
    if(boss.visible&&cmd&&frame.passes.render){

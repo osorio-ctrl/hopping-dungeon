@@ -1,3 +1,4 @@
+import {isRail} from './rail.js';
 import {skyline} from './skyline.js';
 import {drawStairs} from './stairs.js';
 import {gabineteView} from './gabineteView.js';
@@ -40,13 +41,20 @@ export function roomView(C,scene){
  }
  const skins=new WeakMap();
  function facade(p,q){
-  const close=hypot(p.center[0]-q.x,p.center[1]-q.z)<360;
+  const close=hypot(p.center[0]-q.x,p.center[1]-q.z)<(q.v7?160:360);
   let cache=skins.get(p);
   if(!cache)skins.set(p,cache=[]);
-  const tier=+close;
+  const tier=q.v7&&hypot(p.center[0]-q.x,p.center[1]-q.z)>315?2:+close;
   if(!cache[tier]){
    const start=used;
-   if(!skyline(p,quad,close))return false;
+   if(tier===2){
+     const a=p.foot.map(([x,z])=>[x,p.floor+p.spec.height,z]);
+     for(let j=0;j<a.length;j++){
+       const u=a[j],w=a[(j+1)%a.length];
+       quad(u,w,[w[0],p.floor-3,w[2]],[u[0],p.floor-3,u[2]],0x927f70,j%2?.85:.64);
+     }
+     for(const [i,j,k] of triangles(p.foot))quad(a[i],a[j],a[k],a[k],0x485565);
+   }else if(!skyline(p,quad,close))return false;
    cache[tier]=xyz.slice(start,used);return true;
   }
   const arr=cache[tier];
@@ -105,10 +113,11 @@ export function roomView(C,scene){
  clock+=dt;used=0;fading=false;
  const matrix=M.multiplyByTranslation(q.frame,new V(-q.x,q.z,-q.y-s.body.lift-.025),new M());
  const v=q.v7||q.crown,inside=v.room;
+ if(isRail(v.route)||v.ride?.stationLift){stable=null;return}
  const details=gabinete.render(q,list,matrix);
  // Geometry is in deck coordinates. Updating the model matrix alone
  // preserves the movement of the whale for stationary observers.
- const key=!v.cave&&!v.ride&&!v.route?[v,v.near,v.revision,inside,v.level,
+ const key=!v.cave&&!v.ride&&!v.route?[v,v.near,v.terrainReady,v.terrainX,v.terrainZ,v.revision,inside,v.level,
    (inside||v.cut)&&q.x,(inside||v.cut)&&q.y,(inside||v.cut)&&q.z,inside&&v.eye[0],inside&&v.eye[1],v.cut,[...details].join(',')]:null;
  if(key&&stable&&cmd&&key.every((x,i)=>x===stable[i])){
    cmd.modelMatrix=matrix;list.push(cmd);return;
@@ -144,7 +153,34 @@ export function roomView(C,scene){
  quad(...a,a[2],0x413935)
  }
  }else{
- if(!v.cave&&!v.route&&!v.ride&&v.chart.vault){
+ if(v.chart.outdoor&&!v.cave&&(!v.ride||!v.cut)){
+   const ready=v.terrainReady,x=ready?v.terrainX:Math.round(q.x/16)*16,z=ready?v.terrainZ:Math.round(q.z/16)*16;
+   const y=v.chart.layer;
+   // Continuous far field with a skirt on the streamed boundary. While
+   // waiting for the first worker result the central patch stays walkable.
+   function patch(i,j,k){
+     const corner=(a,b)=>{
+       const r=max(abs(a),abs(b));
+       if(!ready&&r<=132)return [x+a,v.chart.sample(x+a,z+b).height-.04,z+b];
+       const h=y-16+max(0,min(1,(r-640)/800))*(96+68*sin((x+a)*.013)+44*cos((z+b)*.019));
+       return [x+a,h,z+b];
+     };
+     const a=corner(i,j),b=corner(i+k,j),c=corner(i+k,j+k),d=corner(i,j+k);
+     quad(a,b,c,d,0x467750,.8+.065*sin(i*.012+j*.023));
+     for(const [p,r] of [[a,b],[b,c],[c,d],[d,a]]){
+       if(ready&&max(abs((p[0]+r[0])/2-x),abs((p[2]+r[2])/2-z))===640)
+         quad(p,r,[r[0],y+12,r[2]],[p[0],y+12,p[2]],0x496e43);
+     }
+   }
+   for(let i=-2304;i<2304;i+=128)for(let j=-2304;j<2304;j+=128)
+     if(max(abs(i+64),abs(j+64))>640)patch(i,j,128);
+   if(!ready){
+     for(let i=-640;i<640;i+=32)for(let j=-640;j<640;j+=32)
+       if(max(abs(i+16),abs(j+16))>128)patch(i,j,32);
+     for(let i=-128;i<128;i+=4)for(let j=-128;j<128;j+=4)patch(i,j,4);
+   }
+ }
+ if(!v.cave&&!v.route&&!v.ride&&v.chart.vault&&!v.chart.outdoor){
  const {x,y,z}=v.prev||q;
  const vault=v.chart.vault;
  for(let i=Math.floor(x/2)-38;i<=Math.floor(x/2)+38;i++)for(let j=Math.floor(z/2)-38;j<=Math.floor(z/2)+38;j++){
@@ -218,26 +254,12 @@ export function roomView(C,scene){
   quad(b,c,down(c),down(b),0x60432e);
   quad(down(a),down(b),down(c),down(d),0x53311e);
  }
- for(const n of v.nodes||[]){
-  const [x,y,z]=n.p;if(abs(y-q.y)>21||n.access==null)continue;
-  box(x,y-.21,z,5,.28,5,0x477071);
-  for(const side of [-1,1])box(x+2.3*side,y,z,.21,5.6,.23,0x324748);
-  box(x,y+5.5,z,5.15,.49,.67,0xe6ba70);
-  box(x,y+6.25,z,1.8,1.28,.34,0x993433);
-  box(x,y+6.67,z,2.25,.48,.43,0x3865a4);
- }
  if(v.ride&&(v.cut||v.ride.level!=null)||v.surface?.shaft){
-  const rail=v.ride?.edge.type==='Metro';
-  box(q.x,q.y-.36,q.z,rail?4.4:3.9,.36,rail?5.8:3.9,rail?0x365e65:0x795238,q.travel||0);
-  if(rail)for(const side of [-1,1]){
-   const a=q.travel||0;
-   box(q.x+side*cos(a)*2,q.y,q.z+side*sin(a)*2,.21,.91,5.65,0xb54539,a);
-   box(q.x+side*cos(a)*2,q.y+.91,q.z+side*sin(a)*2,.24,.11,5.65,0xe8bf72,a);
-  }
+  box(q.x,q.y-.36,q.z,3.9,.36,3.9,0x795238,q.travel||0);
  }
  for(const [r,s] of v.lines||[]){
   const active=v.route===r;
-  if(!active&&r.kind!=='Puente'&&v.route&&r.kind!=='Estación')continue;
+  if(!active&&r.kind!=='Puente'&&(v.chart.outdoor||v.route))continue;
   if(s.shaft)continue;
   const projected=s.project(q.x,q.z,q.y);
   const progress=v.ride&&active&&v.ride.edge.route?(v.ride.reverse?min(r.L,v.ride.length-v.ride.s):max(0,r.L-v.ride.length+v.ride.s)):projected.s;

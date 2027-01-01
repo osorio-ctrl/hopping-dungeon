@@ -26,6 +26,7 @@ export function landVertex(globe,fixed=null){
  uniform vec4 course;
  uniform vec3 centres[${count}],tangents[${count}],dorsals[${count}];
  uniform vec3 roomEye;
+ uniform bool flatCity;
  uniform vec2 deckWind;
  uniform float clock,deckAltitude,deckDamp;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
  uniform bool localDeckSea;
@@ -159,7 +160,11 @@ export function landVertex(globe,fixed=null){
    vec3 origin=bone[3].xyz,cam=eye;`}
    vec3 world=kind>=30?p:origin+frame*vec3(p.x-x,p.yz);
    ${globe?`
-   if(roomEye.x>0.&&(kind==0||kind==3||kind==9)){
+   if(flatCity){
+     basis=mat3(vec3(1,0,0),vec3(0,0,1),vec3(0,-1,0));
+     world=p;frame=mat3(1.);cam=transpose(basis)*czm_inverseModelView[3].xyz;
+   }
+   if(!flatCity&&roomEye.x>0.&&(kind==0||kind==3||kind==9)){
      float altitude=deckAltitude+(basis*world).z;
      float flood=1.-smoothstep(-1.,.12,altitude);
      if(kind==3){

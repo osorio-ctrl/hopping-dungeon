@@ -18,14 +18,15 @@ test('lift moves only with closed doors and returns to the same landing',()=>{
  assert.deepEqual(rideFrame(5.8,false),{progress:0,doors:1,complete:true});
  assert.equal(apron(landing.x,landing.z-14,1032),landing.y);
 });
-test('the cabin, fountain, stalls and platforms have independent colliders',()=>{
+test('the cabin opens to a walkable market and the track has its own clearance',()=>{
  const walk=(x,z,lower=true,moving=false)=>Number.isFinite(floorAt(x,z,lower,moving,model.walls));
  assert.ok(walk(0,0,false,true)&&!walk(0,-6,false,true));
  assert.ok(walk(0,-6,false)&&!walk(0,-12,false));
- assert.ok(!walk(0,-46)&&!walk(0,-88));
- for(const [x,z] of [[0,-6],[0,-20],[-19,-20],[0,-77],[20,-77],[-20,-77]])assert.ok(walk(x,z));
+ assert.ok(!walk(0,-39)&&!walk(20,-25));
+ assert.ok(walk(0,-88)&&walk(55,-46));
+ for(const [x,z] of [[0,-6],[0,-20],[-12,-20],[0,-77],[20,-77],[-20,-77]])assert.ok(walk(x,z));
  assert.equal(model.unit,.05625);
- for(const g of ['left','right','cabin','roof','shaft','gate','hall','train']){
+ for(const g of ['left','right','cabin','roof','shaft','gate','hall','platform','train']){
    const boxes=model.groups[g];assert.ok(boxes.length&&boxes.length%8===0);
    assert.ok(boxes.every((v,i)=>i%8===7||Number.isInteger(v)));
  }

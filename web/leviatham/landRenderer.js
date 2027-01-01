@@ -199,7 +199,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  const layers=deckLayers(model).concat(meadow.layers),sea=globeSea(C,scene,layers);
  if(cuts)layers.push(cuts.batch);
  let wet=0;
- const uniformMap={...uniforms,deckDamp:()=>wet,deckWind:()=>scene.globe.material.uniforms.airWind,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,roomEye:()=>roomEye,townSheet:()=>signs,leafSheet:()=>sheet,waterTile:()=>tile};
+ const uniformMap={...uniforms,flatCity:()=>scene.level==='inside',deckDamp:()=>wet,deckWind:()=>scene.globe.material.uniforms.airWind,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,roomEye:()=>roomEye,townSheet:()=>signs,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  // Meadow solids use site.xzy, so their outward winding is reversed.
  const terrainState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:true}});
@@ -245,7 +245,38 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  const onBack=[...batches.filter(b=>b.p.meadow&&b.p.mesh.points[6]===35),
    ...batches.filter(b=>!b.p.meadow||b.p.mesh.points[6]!==35)];
  const rock=batches.find(b=>b.p.mesh===chart?.mesh);
- let local=null,localView=[],localZone,localDatum;
+ let local=null,localView=[],localZone,localDatum,worker,busy=false,ready,current,failed=false;
+ // Generate heights, vegetation and culling batches off the main thread.
+ // Retain the previous complete neighbourhood until its replacement arrives.
+ scene.preloadMarket=()=>{
+   if(busy||ready||current||failed)return;
+   stream({chart:{datum:-383.7,layer:-384,zone:'plaza'}},{x:4600,z:-712},17);
+ };
+ function stream(v,q,range){
+   const x=Math.round(q.x/16)*16,z=Math.round(q.z/16)*16,y=v.chart.datum,wide=range>340;
+   const key=[x,z,v.chart.layer,+wide].join('/');
+   if(!worker&&!failed){
+     try{
+       worker=new Worker(new URL('./v7/land-worker.js?v=172',import.meta.url),{type:'module'});
+       worker.onmessage=e=>{ready=e.data;busy=false};
+       worker.onerror=()=>{worker.terminate();worker=null;failed=true;busy=false};
+     }catch{failed=true}
+   }
+   if(failed)return false;
+   if(ready){
+     if(Math.abs(ready.x-x)<96&&Math.abs(ready.z-z)<96&&ready.key.split('/')[2]===String(v.chart.layer)){
+       ready.layers.forEach((l,i)=>{
+         const b=localView[i];b.p.instances=l.packed.length/6;b.p.revision++;b.meadow.restore(l);
+       });
+       current=ready.key;center.x=ready.x;center.y=ready.z;
+     }
+     ready=null;
+   }
+   if(!busy&&current!==key){busy=true;worker.postMessage({x,y,z,wide,key,zone:v.chart.zone})}
+   v.terrainReady=!!current&&Math.abs(center.x-x)<320&&Math.abs(center.y-z)<320&&current.split('/')[2]===String(v.chart.layer);
+   if(v.terrainReady){v.terrainX=center.x;v.terrainZ=center.y}
+   return true;
+ }
  return {
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>p.name!=='lakeReef'&&!p.meadow&&!p.fragments&&castsIsland(p)).map(b=>b.cmd)},
    warmup:()=>Array.from(new Map(batches.filter(b=>b.cmd&&(b.p.meadow||b.p.town)).map(b=>[b.cmd.shaderProgram,b.cmd])).values()),
@@ -264,6 +295,13 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      }else wet=0;
      if(q?.v7&&!local){local=meadows(q.v7.chart);localView=local.layers.map(upload)}
      const active=q?.v7?local:meadow;
+     if(q?.v7?.chart.outdoor&&stream(q.v7,q,distance)){
+       if(!q.v7.terrainReady)return;
+       // Full terraced columns keep their sides. Co-planar surfaces
+       // need only the upward (+Y) quad of the shared cube.
+       for(const b of localView)if(b.caps){b.caps.cmd.count=6;b.caps.cmd.offset=6}
+     }else{
+     if(q?.v7){current=null;q.v7.terrainReady=true;for(const b of localView)if(b.caps){b.caps.cmd.count=12;b.caps.cmd.offset=0}}
      if(q?.v7&&(localZone!==q.v7.chart.zone||Math.abs(localDatum-q.v7.chart.datum)>4)){
        localZone=q.v7.chart.zone;localDatum=q.v7.chart.datum;
        local.update(0,0,false);
@@ -272,6 +310,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        q?.v7?.column?Math.max(distance,Math.abs(q.y-q.v7.datum)):q?distance:exterior?.clearance??distance);
      if(!q?.v7)cuts?.update(dt,focus);
      center.x=active.center[0];center.y=active.center[1];
+     }
      if(q?.v7&&scene.level!=='inside'&&rock?.cmd)list.push(rock.cmd);
      for(const batch of q?.v7?localView:q&&scene.level==='back'?onBack:batches){
        if(batch.p.town&&!drawTown(batch.p,station,distance,q))continue;
@@ -282,6 +321,10 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        if(p.count===0||p.instances===0)continue;
        if(batch.meadow){
          const refreshed=batch.meadow.update(visible,q);
+         if(q?.v7&&scene.level==='inside'){
+           cmd.modelMatrix=C.Matrix4.multiplyByTranslation(q.frame,new C.Cartesian3(-q.x,q.z,-q.y-q.treeLift),cmd._flat??=new C.Matrix4());
+           if(batch.caps)batch.caps.cmd.modelMatrix=cmd.modelMatrix;
+         }
          if(batch.caps&&batch.meadow.capCount){
            const {cmd:flat,p:layer}=batch.caps;
            if(refreshed){
@@ -339,7 +382,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      }
    },
    destroy(){
-     for(const {cmd,caps} of [...batches,...(localView??[])]){cmd?.vertexArray.destroy();caps?.cmd.vertexArray.destroy()}
+     delete scene.preloadMarket;worker?.terminate();for(const {cmd,caps} of [...batches,...(localView??[])]){cmd?.vertexArray.destroy();caps?.cmd.vertexArray.destroy()}
      flow.deck?.destroy();sea.destroy();for(const s of programs.values())s.destroy();shaderProgram.destroy();tile.destroy();sheet.destroy();signs.destroy();
    }
  };

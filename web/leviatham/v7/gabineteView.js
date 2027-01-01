@@ -281,17 +281,17 @@ export function gabineteView(C,scene,source=liveCabinet){
    if(!v.cave&&(!v.ride||!v.cut||v.room)&&(!v.route||v.route.kind==='Puente')){
      if(v.room&&!v.room.fall)selected.push([v.room,v.level]);
      else if(!v.room){
-       const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&!r.fall&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<(v.dorsal?185:145));
+       const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&!r.fall&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<(v.dorsal?185:82));
        candidates.sort((a,b)=>Math.hypot(a.p.center[0]-q.x,a.p.center[1]-q.z)-Math.hypot(b.p.center[0]-q.x,b.p.center[1]-q.z));
        // A large landmark must never evict the entrance at the player's feet.
        const dist=r=>Math.min(...r.m.floors[0].scene.doors.filter(d=>d.kind==='entrada').map(d=>Math.hypot(q.x-r.m.originXYZ[0]-d.center[0],q.z-r.m.originXYZ[2]-d.center[1])));
        candidates.sort((a,b)=>Number(dist(b)<12)-Number(dist(a)<12));
-       for(const r of candidates.slice(0,10))selected.push([r,null]);
+       for(const r of candidates.slice(0,v.dorsal?10:6))selected.push([r,null]);
        if(selected.length<12){
         const range=p=>Math.hypot(p.center[0]-q.x,p.center[1]-q.z);
         const distance=p=>range(p)*(['temple','wheel','castle','church'].includes(p.kind)?.32:1);
         const far=v.near.filter(p=>!v.loaded.get(p.id)?.fall&&!v.loaded.get(p.id)?.damage&&
-          !selected.some(([r])=>p===r.p)&&range(p)<(v.dorsal?720:425));
+          !selected.some(([r])=>p===r.p)&&range(p)<(v.dorsal?720:110));
         far.sort((a,b)=>distance(a)-distance(b));
         for(const p of far.slice(0,Math.min(8,12-selected.length)))selected.push([shell(p),null]);
        }
@@ -351,7 +351,13 @@ export function gabineteView(C,scene,source=liveCabinet){
        if(level!=null&&night<1&&f.sunlight(sun))slot.texture.copyFrom({source:{width:f.width,height:f.height,arrayBufferView:f.bytes}});
        const [x,h,z]=rec.m.originXYZ,y=h+(level==null?0:rec.m.floors[level].base);
        slot.cmd.modelMatrix=M.multiplyByTranslation(matrix,new V(x,-z,y),slot.cmd.modelMatrix||new M());
-       if(submit(slot,scene.frameState.cullingVolume))list.push(slot.cmd);
+       if(submit(slot,scene.frameState.cullingVolume)){
+         const bounds=slot.cmd.boundingVolume??=new C.BoundingSphere(),p=rec.p;
+         V.fromElements(p.center[0],-p.center[1],p.floor+p.spec.height*.5,bounds.center);
+         M.multiplyByPoint(matrix,bounds.center,bounds.center);
+         bounds.radius=Math.hypot(p.spec.height,Math.max(...p.foot.map(([x,z])=>Math.hypot(x-p.center[0],z-p.center[1]))))+12;
+         list.push(slot.cmd);
+       }
        active.add(rec.m.plotId);
      }
    }

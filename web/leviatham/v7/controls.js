@@ -1,3 +1,4 @@
+import {nearCar,park,stepCar} from './streetCars.js';
 import {concourse} from '../concourse.js';
 import {objectActions} from './objectActions.js';
 import {beltIcon} from '../../mage/toolbelt.js';
@@ -25,10 +26,39 @@ export function atlasControls(C,scene,state,query){
  mountButton.innerHTML=beltIcon('<path d="M4 26h24M7 21l1-11 8 4 8-4 1 11M16 16V3m-5 5 5-5 5 5"/>');
  mountButton.className='v7-mount';
  mountButton.hidden=true;root.append(mountButton);
+ let car;
+ function getOff(q){
+   const c=q.vehicle;
+   if(q.v7&&c.curve)return park(q,state,c);
+   delete q.vehicle;
+   if(!c||q.v7)return;
+   const track=scene.roadSurface;
+   for(const side of [1,-1])for(let j=0;j<7;j++){
+     const r=(c.spec.w/2+1.55+j*.6)*side,x=c.x+c.fz*r,z=c.z-c.fx*r;
+     const g=track.sample(x,z,c.y);
+     if(!g.blocked&&Math.abs(g.height-c.y)<2.4){
+       Object.assign(q,{x,y:g.height,z});return;
+     }
+   }
+ }
  mountButton.onclick=()=>{
+   const q=state.deck;
+   if(q?.vehicle){getOff(q);return}
+   if(car?.curve&&q.v7&&!q.v7.ride){
+     Object.defineProperty(q,'vehicle',{value:car,configurable:true});
+     delete state.routePin;state.body.lift=state.body.speed=state.body.vy=0;return;
+   }
+   if(car&&!q.v7&&!q.mount?.riding&&car.state==='road'&&scene.roadCars?.includes(car)){
+     Object.defineProperty(q,'vehicle',{value:car,configurable:true});
+     delete state.routePin;state.body.lift=state.body.speed=state.body.vy=0;return;
+   }
    const m=state.deck?.mount;
    if(m&&!mountButton.hidden){if(!m.stride?.cliff){m.riding=!m.riding;delete m.stride;delete state.routePin}}
  };
+ window.addEventListener('keydown',e=>{
+   if(e.code!=='KeyF'||e.repeat||root.hidden||mountButton.hidden||!(car||state.deck?.vehicle)||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+   e.stopImmediatePropagation();e.preventDefault();mountButton.click();
+ },true);
  let choice=0,pendingKitchen='',busy=0;
  const shortcuts=document.createElement('div');panel.insertBefore(shortcuts,filter);
  const shortcut=(name,fn)=>{const b=document.createElement('button');b.textContent=name;b.onclick=fn;shortcuts.append(b)};
@@ -62,7 +92,8 @@ export function atlasControls(C,scene,state,query){
 
  try{sim=await load}catch(e){load=null;throw e}
  }
- async function boot(id){
+ async function boot(id,preload=false){
+ if(preload){try{await prepare()}catch(e){console.warn(e)}return}
  const rider=state.deck;if(!boarded(rider))return;
  label.textContent='Leyendo el atlas…';go.disabled=true;
  try{
@@ -81,7 +112,7 @@ export function atlasControls(C,scene,state,query){
  if(rider.v7?.dorsal){
    rider.v7.leave();delete rider.v7;
  }
- if(!dest.some(t=>t[0]===id)&&id!=='lomo')id='V0891';
+ if(!dest.some(t=>t[0]===id)&&id!=='lomo'&&id!=='plaza')id='V0891';
  pendingKitchen=id.startsWith('cocina-')?id.slice(7):'';
  if(rider.v7)rider.v7.goto(id);else if(id!=='lomo')sim.start(state,id);
  panel.hidden=true;sel.blur();filter.blur();
@@ -98,29 +129,48 @@ export function atlasControls(C,scene,state,query){
  journey.hidden=true;journey.type='button';root.append(journey);
  const goIcon=beltIcon('<path d="M6 27v-7q0-4 4-4h10q6 0 6-5V5m-5 5 5-5 4 6"/><circle cx="6" cy="26" r="3"/><circle cx="13" cy="6" r="2"/>');
  const stopIcon=beltIcon('<rect x="8" y="8" width="16" height="16" rx="3"/>');
- let selected,lastFrame=0,owner;
+ let selected,lastFrame=0,owner,explicit;
+ function cycle(){
+   const v=state.deck?.v7;
+   if(!v||v.ride||v!==owner||journey.hidden||!selected)return false;
+   const list=v.options().filter(e=>e.edge.type==='Metro'||e.edge.type==='Ascensor');
+   if(!list.includes(selected)||list.length<2)return false;
+   explicit=list[(list.indexOf(selected)+1)%list.length];lastFrame=0;travelPanel(v);return true;
+ }
+ journey.addEventListener('contextmenu',e=>{if(cycle())e.preventDefault()});
+ window.addEventListener('keydown',e=>{
+   if(e.code==='KeyR'&&!e.repeat&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&cycle()){e.preventDefault();e.stopImmediatePropagation()}
+ },true);
  journey.onclick=()=>{
    const v=state.deck?.v7;
    if(!v||v!==owner||journey.hidden)return;
    if(v.ride)v.cancelTravel();
-   else if(selected){delete state.routePin;v.depart(selected)}
+   else if(selected){delete state.routePin;explicit=null;v.depart(selected)}
    lastFrame=0;
  };
  function travelPanel(v){
-  if(!v||v.dorsal||v.room||!panel.hidden||!kitchen.panel.hidden){journey.hidden=true;owner=null;return}
+  if(!v||state.deck.vehicle||car||v.dorsal||v.room||v.ride?.stationLift||v.ride?.vehicle||stationTick.active()||!panel.hidden||!kitchen.panel.hidden){journey.hidden=true;owner=null;return}
   const now=performance.now(),active=!!v.ride;
   if(owner!==v||now>=lastFrame||active){
-    selected=active?null:v.suggest(state.heading);lastFrame=active?0:now+100;owner=v;
+    if(explicit&&(v!==owner||!v.options().includes(explicit)))explicit=null;
+    selected=active?null:explicit||v.suggest(state.heading);lastFrame=active?0:now+100;owner=v;
   }
   journey.hidden=!active&&!selected;
   if(journey.hidden)return;
-  const title=active?'Detener recorrido':'Recorrer · '+(selected.to.name||selected.edge.route?.name||selected.edge.type);
+  if(v.route?.kind==='Estación')v.trainChoice=selected?.edge.type==='Metro'?selected:null;
+  const train=selected?.edge.type==='Metro';
+  const title=train?'Montar · '+selected.to.name+' · F · R para cambiar':active?'Detener recorrido':'Recorrer · '+(selected.to.name||selected.edge.route?.name||selected.edge.type);
   if(journey.title!==title){
-    journey.innerHTML=active?stopIcon:goIcon;
+    journey.innerHTML=train?beltIcon('<rect x="6" y="3" width="20" height="21" rx="5"/><path d="M6 14h20M16 3v11M11 24l-5 5m15-5 5 5M11 19h1m8 0h1"/>'):active?stopIcon:goIcon;
     journey.title=journey.ariaLabel=title;
     journey.setAttribute('aria-pressed',String(active));
   }
  }
+ window.addEventListener('keydown',e=>{
+   if(e.code!=='KeyF'||journey.hidden||root.hidden||e.repeat||!owner||owner!==state.deck?.v7||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+   if(selected?.edge.type!=='Metro'&&owner.route?.kind!=='Estación'&&selected?.edge.type!=='Ascensor')return;
+   e.stopImmediatePropagation();e.preventDefault();journey.click();
+ },true);
  const connections=document.createElement('div');panel.insertBefore(connections,back);
  function link(text,fn){
  const b=document.createElement('button');b.textContent=text;b.onclick=()=>{fn();panel.hidden=true};connections.append(b)
@@ -138,8 +188,12 @@ export function atlasControls(C,scene,state,query){
  drawer??=roomView(C,scene);drawer.render(q.subcity&&!q.v7?{...q,v7:q.subcity}:q,frame.commandList,state,Math.min(.1,scene.v7dt||.016))
  },isDestroyed:()=>false,destroy(){drawer?.destroy()}});
  const stationTick=concourse(C,scene,state,boot);
+ const defaultRatio=scene.farToNearRatio;
  function tick(dt){
  scene.v7dt=dt;
+ // Keep the neighbourhood in a single depth pass. The moving globe
+ // still uses its original depth partitions when leaving the district.
+ scene.farToNearRatio=state.deck?.v7&&!state.deck.v7.dorsal?12000:defaultRatio;
  if(stationTick(dt,state.started)){
    root.hidden=panel.hidden=true;root.style.display='none';journey.hidden=true;
    markers.update(null,false,false);kitchen.tick(null,state,false);
@@ -169,6 +223,25 @@ export function atlasControls(C,scene,state,query){
  const mount=q?.mount;
  mountButton.hidden=!mount||!!v?.room||(!mount.riding&&Math.hypot(q.x-mount.x,q.z-mount.z,q.y-mount.y)>14);
  if(!mountButton.hidden)mountButton.title=mountButton.ariaLabel=mount.riding?'Desmontar':mount.a.rabbit?'Montar conejo':'Montar polilla';
+ car=null;
+ if(q?.vehicle?.curve){
+   if(!v?.shuttles?.includes(q.vehicle)||v.room||v.ride||v.route||state.dead)delete q.vehicle;
+   else stepCar(q,state,q.vehicle,dt);
+ }else if(q?.vehicle&&(v||!scene.roadCars?.includes(q.vehicle)||q.vehicle.state!=='road'||state.dead))getOff(q);
+ if(!v&&!q?.inside&&boarded(q)&&!mount?.riding&&!q.vehicle&&mountButton.hidden&&!host?.room){
+   let best=Infinity;
+   for(const c of scene.roadCars||[]){
+     if(c.state!=='road'||Math.abs(c.y-q.y)>3.4)continue;
+     const x=q.x-c.x,z=q.z-c.z;
+     const d=Math.hypot(Math.max(0,Math.abs(x*c.fx+z*c.fz)-c.spec.l/2),Math.max(0,Math.abs(x*c.fz-z*c.fx)-c.spec.w/2));
+     if(d<5&&d<best){best=d;car=c}
+   }
+ }
+ if(v&&!v.ride&&!v.route&&!v.room&&!q.mount?.riding)car=nearCar(q);
+ if(q?.vehicle||car){
+   mountButton.hidden=false;
+   mountButton.ariaLabel=mountButton.title=q.vehicle?'Desmontar · F':'Montar · '+car.spec.name+' · F';
+ }
  const canCook=station&&[station.board,station.hob,station.oven,station.sink].some(o=>o&&Math.hypot(q.x-host.room.m.originXYZ[0]-o.x,q.z-host.room.m.originXYZ[2]-o.z)<7);
  markers.update(host,!root.hidden&&panel.hidden,canCook);
  kitchen.tick(canCook?roomKit:null,state,state.started&&!state.dead&&!state.free&&!state.map&&panel.hidden);

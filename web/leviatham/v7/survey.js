@@ -115,13 +115,15 @@ export async function survey(raw,withFootpaths=true){
    for(const t of map.get(cell(x,z))||[])if(abs(t[2]-layer)<min(96,abs(found-layer)))found=t[2];
    return found
  },atlas.layers.water);
- function focus(x,y,z,id='',terrain=null){datum=y;zone=id;special=terrain}
+ function focus(x,y,z,id='',terrain=null){datum=y;zone=id;special=terrain;
+   const layer=round(y/8)*8;
+   if(layer!==plane){plane=layer;grid.clear()}}
  function surface(x,z){
    if(special&&special.contains(x,z))return special.water?.(x,z);
    if(wet.has(cell(x,z))&&datum<-480)return atlas.layers.water;
    if(datum>840&&abs(x-7336)<710&&abs(z+792)<540)return deckWater?.(x,z);
  }
- function sample(x,z,planning=false){
+ function surveyed(x,z,planning=false){
    if(special&&special.contains(x,z))return special.sample(x,z);
    const p=at(x,z,datum);
    // Overlapping neighbourhoods may be only one survey layer apart.
@@ -189,12 +191,66 @@ export async function survey(raw,withFootpaths=true){
    const level=surface(x,z);
    return {height:h-soil.depth(x,z),base,terrain:true,edge,level:level>h?level:undefined,ceiling:span&&span.ceiling>=h+4?span.ceiling:Infinity};
  }
+ // A survey cell describes several stacked districts. Select a single
+ // stratum for the block before interpolation, never a 16 m vertical box.
+ let plane,grid=new Map();
+ const cityLayer=()=>!special&&!zone.startsWith('org-')&&!zone.startsWith('cueva-')&&!zone.startsWith('column-')&&zone!=='corazon';
+ function node(i,j){
+   const key=i*4096+j;
+   if(grid.has(key))return grid.get(key);
+   const x=i*8,z=j*8,g=surveyed(x,z);
+   let h=g.height;
+   if(!Number.isFinite(h)||abs(h-plane)>23){
+     let sum=0,w=0;
+     for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+       for(const t of map.get(cell(x+u*16,z+v*16))||[]){
+         if(abs(t[2]-plane)>24)continue;
+         const k=1/(1+u*u+v*v);sum+=t[2]*k;w+=k;
+       }
+     }
+     h=w?sum/w:plane+1.2*Math.sin(x*.034)*Math.cos(z*.026);
+   }
+   h=plane+max(-12,min(12,h-plane));
+   grid.set(key,h);return h;
+ }
+ function landingAt(x,z,r){
+   for(const [a,h,b] of platforms.get(cell(x,z))||[]){
+     const y=h===-376&&b===-744?-383.7:h;
+     if(abs(y-plane)<6&&max(abs(a-x),abs(b-z))<=r)return [a,y,b];
+   }
+ }
+ function sample(x,z,planning=false){
+   if(planning||!cityLayer())return surveyed(x,z,planning);
+   const level=surface(x,z);
+   const square=abs(x-4600)<53&&z> -767&&z< -690&&abs(plane+384)<8;
+   if(square)return {height:-383.7,base:-388,terrain:true,ceiling:Infinity};
+   const p=at(x,z,plane);
+   if(p&&abs(p.floor-plane)<7)return {height:p.floor,base:p.floor-4,terrain:true,ceiling:Infinity,level};
+   const i=floor(x/8),j=floor(z/8),u=x/8-i,v=z/8-j;
+   let h=(node(i,j)*(1-u)+node(i+1,j)*u)*(1-v)+(node(i,j+1)*(1-u)+node(i+1,j+1)*u)*v;
+   const gate=landingAt(x,z,12);
+   const border=shoulder(x,z,plane);
+   if(border)h=feather(h,border.h,border.d-1,9);
+   const s=pavement(paths.get(cell(x,z)),x,z,h,4);
+   if(s&&abs(s.h-plane)<7&&(!border||border.d>3||abs(border.h-s.h)<1))
+     h=feather(h,s.h,s.d,4);
+   if(abs(plane+384)<8)h=feather(h,-383.7,max(abs(x-4600)-53,abs(z+728.5)-38.5),10);
+   if(gate&&!border)h=feather(h,gate[1],max(abs(x-gate[0]),abs(z-gate[2]))-5,7);
+   h=terraceHeight(h,.25)-soil.depth(x,z);
+   return {height:h,base:h-4,terrain:true,edge:!!s&&s.d<=0,ceiling:Infinity,level:level>h?level:undefined};
+ }
  function elevation(x,z){const h=sample(x,z).height;return Number.isFinite(h)?h||.001:0}
  function pigment(x,z){
    let g=sample(x,z);
    return g.level!==undefined||abs(g.height-atlas.layers.water)<2.5?[.94,.81,.55]:[.36,.65,.32]
  }
  function paving(x,z,y){
+   if(abs(y+384)<2&&abs(x-4600)<53&&z> -767&&z< -690){
+     const a=abs(x-4600),b=abs(z+724);
+     if(a>27&&a<38&&b<8)return 0;
+     return a%12<.6||b%12<.6||abs(b-15)<.5?2:1;
+   }
+   if(landingAt(x,z,6))return 1;
    const p=at(x,z,y);
    if(p&&(!all.has(p)&&!/Parque|Jardín|Campo|agua|inmersión|Fuente/.test(p.use)))return 1;
    const street=pavement(paths.get(cell(x,z)),x,z,y);
@@ -207,6 +263,12 @@ export async function survey(raw,withFootpaths=true){
    return 0;
  }
  function reserved(x,z,r=.15){
+   if(abs(plane+384)<8&&abs(x-4600)<53+r&&z> -767-r&&z< -690+r){
+     const a=abs(x-4600),b=abs(z+724);
+     if(a>27+r&&a<38-r&&b<8-r&&hypot(a-32,b)>r+1&&abs(a-34)>r+1.5)return false;
+     return true;
+   }
+   if(landingAt(x,z,6+r))return true;
    const g=sample(x,z);
    if(!Number.isFinite(g.height)||pavement(paths.get(cell(x,z)),x,z,g.height,r))return true;
    for(const p of skirts.get(cell(x,z))||[]){
@@ -218,7 +280,7 @@ export async function survey(raw,withFootpaths=true){
    return false;
  }
  let deckWater;
- const chart={vault,sample,groundAt:sample,elevation,pigment,surface,soil,town:{paving,reserved,occupied:reserved},get zone(){return zone},get datum(){return datum},connect(surface){deckWater=surface}};
+ const chart={get layer(){return plane},get outdoor(){return cityLayer()},vault,sample,groundAt:sample,elevation,pigment,surface,soil,town:{paving,reserved,occupied:reserved},get zone(){return zone},get datum(){return datum},connect(surface){deckWater=surface}};
  // Retain the V3 streets and approach each urban bridge on sampled ground.
  // Route to a local platform entrance or the adjacent cardiac landing.
  const before=transit.roads.length;

@@ -138,7 +138,7 @@ export function mage(C,scene,query,widget,inLake){
     const height=base+.025-.805*immersion-(seated?.79:0);
     C.Cartesian3.fromDegrees(lon,lat,height,C.Ellipsoid.WGS84,origin);
     cuts.sync(state.wound);
-    actor.show=!state.dead&&(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
+    actor.show=!state.dead&&!state.deck?.v7?.ride?.vehicle&&!state.deck?.vehicle&&(free?C.Cartesian3.distance(scene.camera.positionWC,origin):range)<2500;
     // The Errant stays at the launch point. Do not let the stationary
     // model cover the scout when its orbit crosses the launch point.
     if(actor.show&&state.scout&&!state.scout.seated){

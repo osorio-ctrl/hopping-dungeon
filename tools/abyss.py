@@ -1,4 +1,4 @@
-"""Build the Echo Lake lift and the separate concourse on the mage's 56.25 mm grid.
+"""Build the Echo Lake lift and Mercado street furniture on the mage's 56.25 mm grid.
 Run with python tools/abyss.py web/leviatham/abyss.b64. No DCC or external models.
 Coordinates are metres, +Y up. Boxes are merged runs of identical voxels.
 """
@@ -129,72 +129,11 @@ for i in range(-4,5):
         box(0,y,6.66*s,15,.48,.42,gold)
         box(0,y+.58,6.66*s,15,.14,.42,mint,1)
 group='hall'
-# Arcade court, 104 x 112 metres, with radiating inlaid paving.
-box(0,-.59,-48,104,1,112,ink)
-for i in range(-26,26):
-    for j in range(-28,28):
-        x=i*2+1;z=j*2-47
-        if abs(x)<6 and z>=-5:continue
-        d=(x*x+(z+46)**2)**.5
-        c=gold if abs(d-13)<.82 or abs(x)==9 or abs(z+46)==9 else (
-            rng.choice(['257c85','2b707e','2e7784']) if d<12 else rng.choice(['445776','4b6080','536780']) if abs(x)<9 or abs(z+46)<9 else rng.choice(['253c53','2d445e','293e58']))
-        box(x,-.059,z,2,.14,2,c)
+# The city mesh owns the paving. Two rows of open striped market stalls.
 for s in [-1,1]:
-    for i in range(48):
-        z=-6-i*2
-        box(6.4*s,.04,z,.29,.073,1.86,gold)
-        if i%2==0:box(5.77*s,.05,z,.45,.075,.45,mint,1)
-    for i in range(10):
-        for j in range(-3,4):
-            box(j*.43,.04,-11-i*8+abs(j)*.43,.44,.08,.44,cream if i<3 else gold)
-    for x in [12,34,48]:
-        for z in [-12,-34,-58,-80,-98]:
-            pillar(x*s,z,18)
-        box(s*x,18,-52,3,1.4,98,steel)
-        for a in [-1,1]:box(s*x+1.5*a,18,-52,.25,.24,98,gold)
-    for z in range(-96,1,8):
-        box(51*s,12,z,1,24,8,night)
-        box(50*s,10,z,.6,16,6,lapis)
-        box(49.6*s,10,z,.2,15,4,sea)
-        for j in range(3):box(s*49.4,8+j*3,z,.2,.23,5,gold)
-    for j in range(-5,6):
-        x=j*9
-        box(x,12,7 if s>0 else -103,9,24,.9,night)
-        for i in range(5):
-            box(x+i*1.5-3,11,6.4 if s>0 else -102,1.1,19-abs(i-2)*2,.6,steel)
-            box(x+i*1.5-3,11,6 if s>0 else -101.6,.28,15-abs(i-2)*2,.1,sea,1)
-# Ribbed vaulted roof with luminous skylights.
-for i in range(-21,22):
-    y=20+10*sqrt(max(0,1-(i/22)**2))
-    box(i*2.4,y,-48,2.44,1.4,112,night if i%3 else ink)
-    for z in [-12,-34,-58,-80,-98]:
-        box(i*2.4,y-1,-48+(z+48),2.44,1.26,1.2,bronze)
-        box(i*2.4,y-1.64,z,2.44,.16,.43,gold)
-for z in [-22,-46,-69,-92]:
-    post(0,z,18,11,.32,gold)
-    for r in [1.5,3,4.4]:
-        ring(0,17+r/2,z,r,.39,.48,gold)
-        ring(0,16.64+r/2,z,r,.39,.23,mint,48,1)
-# Lantern pool with a suspended crystal and small animated water jets.
-box(0,.43,-46,13,.91,13,ink,0,True)
-for r,y,c in [(8,.39,bronze),(7.7,.76,gold),(7.32,.92,cream),(7,.84,jade)]:
-    ring(0,y,-46,r,.56,.48,c,96)
-for j in range(-13,14):
-    l=2*sqrt(49-(j*.5)**2)
-    box(0,.98,-46+j*.5,l,.1,.5,rng.choice([sea,'48cecd','5ec8db']),1)
-for i in range(8):
-    a=i*pi/4
-    for j in range(12):
-        r=1.9+j*.36
-        box(cos(a)*r,1.4+3*sin((j+1)*pi/13),-46+sin(a)*r,.32,.48,.32,mint,2)
-for j in range(30):
-    w=max(.34,4.3*(1-abs(j-14)/15))
-    box(0,4.57+j*.34,-46,w,.35,w,'58deef' if j%3 else mint,2)
-for i in range(4):box(0,1+i*.83,-46,5-i,.85,5-i,[gold,lapis,jade,bronze][i])
-for s in [-1,1]:
-    for i,z in enumerate([-26,-48,-70]):
+    for i,z in enumerate([14,31]):
         # Stalls face the central aisle, signs repeated above the canopies.
-        x=21*s
+        x=20*s
         box(x,1,z,11,2,6.4,wood,0,True)
         for j in range(14):
             box(x-5.1+j*.78,1.12,z+3.24,.68,1.66,.15,bronze)
@@ -220,60 +159,129 @@ for s in [-1,1]:
                         box(a+.07,2.89,b,.17,.056,.09,'74b940')
                     else:
                         for m in [-1,1]:box(a+m*.08,2.83,b,.056,.056,.19,cream)
-        sign('FRUTAS' if s<0 else 'PAN',x,7.43,z+3.85,4)
-        for j in range(8):
-            box(38*s,1.35,z+j*.7-2.4,4.7,.3,.61,wood)
-        box(38*s,.68,z,4.7,1.35,5.6,bronze,0,True)
-    for z in [-19,-41,-65,-88]:
-        x=s*28
-        box(x,.74,z,4,1.5,4,steel,0,True)
-        box(x,1.51,z,4.26,.25,4.26,gold)
-        post(x,z,1.5,4.5,.82,wood)
-        for i in range(55):
-            angle=rng.random()*pi*2;r=rng.uniform(0,2.8)
-            box(x+r*cos(angle),7-r*.59+rng.random()*1.9,z+r*sin(angle),1.58,1.56,1.58,rng.choice(['0d625e','197f71','319179','3db593']))
-        lamp(x,3,z+1.3,1.2)
-# Platforms, tracks, terminal clock, brass turnstiles.
-for j in range(-22,23):
-    box(j*2,.14,-93,1.36,.28,11,wood)
-for z in [-90,-96]:box(0,.25,z,93,.54,.48,steel)
-box(0,.3,-87.1,99,.64,1.14,gold,0,True)
-for x in range(-8,9,4):
-    box(x,1,-83,1.16,2,3.55,steel,0,True)
-    box(x,2.03,-83,1.16,.16,3.55,gold)
-    box(x,1.8,-81.1,.64,.39,.12,mint,1)
-for x,t in [(-31,'LONDRES'),(0,'METRO'),(31,'PUERTO')]:
-    for s in [-1,1]:
-        pillar(x+9*s,-86,11.55)
-    box(x,11,-86,21,1.6,3,jade)
-    sign(t,x,9.47,-84,6)
-for i in range(60):
-    a=i*pi/30
-    box(3.38*cos(a),15+3.38*sin(a),-86,.38,.39,.34,cream if i%5==0 else gold,1 if i%5==0 else 0)
-for i in range(11):
-    box(i*.2,15+i*.15,-85.96,.27,.27,.35,mint,1)
-    box(-i*.12,15+i*.1,-85.96,.27,.23,.35,cream,1)
-sign('PLAZA ABISAL',0,12,-9,5)
-sign('LAGO',0,11,-6,5,-1)
+        sign('FRUTAS' if s<0 else 'PAN',x,7.43,z+3.85,3)
+
+    for x,z in [(9*s,11),(9*s,31),(30*s,22)]:
+        post(x,z,0,5,.28,'283d44',0,True)
+        for y,w in [(.3,.85),(.68,.58),(.86,.44),(4.67,.63),(5,.89)]:
+            box(x,y,z,w,.24,w,bronze)
+            box(x,y+.14,z,w,.06,w,gold)
+        lamp(x,5.12,z,1.3)
+        for side in [-1,1]:
+            box(x+side*.61,4.49,z,1.22,.17,.22,'283d44')
+            lamp(x+side*1.19,4.58,z,.86)
+    # Slatted benches with cast iron feet and planters.
+    for x,z in [(s*10,22),(s*34,17),(s*34,27)]:
+        for k in [-1,1]:
+            box(x,.48,z+2*k,1.62,.91,.26,ink)
+            box(x+s*.74,1.37,z+2*k,.18,1.85,.24,ink)
+            box(x,.96,z+3.63*k,1.86,1.92,1.86,'826557',0,True)
+            for y in [.19,1.58,1.85]:box(x,y,z+3.63*k,2,.18,2,'d2b985')
+            for j in range(19):
+                u=x+rng.uniform(-.8,.8);v=z+3.63*k+rng.uniform(-.8,.8)
+                box(u,2,v,.52,.49,.51,rng.choice(['306042','60894b','52814c']))
+                box(u,rng.uniform(2.22,2.46),v,.26,.26,.27,rng.choice(['ee7165','fabb45','fff6ba']))
+        for i in range(5):
+            box(x+s*(i-2)*.32,.94,z,.27,.17,4.92,'a46340')
+            box(x+s*(.74+.03*i),1.22+.26*i,z,.15,.19,4.92,'8b5232')
+        walls.append([x,z,.92,2.46])
+# Victorian station clock, exterior only. No walls across the square.
+group='platform'
+for side in [-1,1]:
+    x=side*14
+    post(x,5.5,0,8,.43,ink)
+    for y,w,h in [(.6,1,1.2),(1.25,.8,.15),(6.45,.67,.28),(7.9,.84,.42)]:
+        box(x,y,5.5,w,h,w,bronze)
+        box(x,y+h/2,5.5,w,.11,w,gold)
+    lamp(x,8.21,5.5,1.2)
+    box(side*10.5,6.7,5.5,7,.24,.35,ink)
+    for j in range(6):
+        box(side*(13.61-j*.32),5.2+j*.28,5.5,.52,.36,.25,bronze)
+    sign('METRO',side*10,5.71,5.5,3)
+    for j in range(16):
+        l=2*sqrt(1-((j-7.5)/8)**2)
+        box(x,8+(j-7.5)*.17,5.5,l*1.37,.18,.52,gold)
+        box(x,8+(j-7.5)*.15,5.5,l*1.2,.16,.61,cream)
+    for j in range(12):
+        a=j*pi/6
+        box(x+cos(a),8+sin(a),5.87,.125,.16,.1,night)
+    for j in range(7):
+        box(x+j*.095,8+j*.1,5.92,.16,.16,.11,night)
+        box(x-j*.092,8+j*.04,5.92,.16,.16,.11,night)
+    for j in range(-36,37):
+        box(j*.5,.057,side*3.46,.39,.112,.36,'edb147')
+# Free-standing access pavilions sit on the native street pavers.
+group='entrance'
+for side in [-1,1]:
+    x=3.63*side
+    post(x,0,0,6.12,.47,'234139')
+    for y,w,h,c in [(.42,1.04,.84,'796049'),(1.06,.81,.56,'365447'),(1.44,.67,.12,gold),(5.39,.71,.14,gold),(5.67,.83,.45,bronze)]:
+        box(x,y,0,w,h,w,c)
+    for i in range(5):
+        box(x-side*(.4+i*.29),4.58+.28*i,0,.33,.33,.38,'224137')
+    for a in [-1,1]:
+        lamp(x,3.24,.48*a,.95)
+        for j in range(14):
+            box(x,.93,a*(.56+j*.23),.12,1.84,.11,'20443c')
+            box(x,1.83,a*(.56+j*.23),.19,.12,.25,gold)
+        post(x,3.75*a,0,2.09,.34,'24453a')
+        lamp(x,2.2,3.75*a,.64)
+for j in range(5):
+    box(0,5.98+j*.17,0,8.8-.32*j,.18,1.86-.32*j,'294a43' if j%2 else gold)
+for a in [-1,1]:sign('METRO',0,5.23,a*.27,3,a)
+# One car on the original character grid. Axles run 7.6 m apart.
 group='train'
-for i in range(-2,3):
-    x=17*i
-    box(x,3.96,-93,16.4,5.8,6.4,red)
-    box(x,6.8,-93,16.7,.86,6.56,cream)
-    box(x,1.5,-93,16.48,1,6.6,ink)
-    for j in range(-3,4):
-        box(x+2*j,4.6,-89.74,1.76,2.45,.25,bronze)
-        box(x+2*j,4.6,-89.55,1.49,2.13,.2,cream if (i+j)%2 else 'f4aa65',1)
-    for j in [-6,6]:
-        box(x+j,3.89,-89.46,1.94,4.9,.22,lapis)
-        box(x+j,4.69,-89.29,1.41,2,.12,mint,1)
-        box(x+j,.95,-90.5,2.6,1.6,1,night)
-    box(x,2.88,-89.63,16.48,.26,.21,gold)
+ink='1d2531';red='a82f30';cream='ebd9b0';gold='d4a259'
+for y,w,h,d,c in [(1.03,11.8,.73,4.53,ink),(1.47,12.17,.29,4.95,bronze),
+    (2.38,12.12,1.65,4.97,red),(3.03,12.28,.17,5.11,gold),
+    (4.22,12.03,2.24,4.86,cream),(5.28,12.21,.33,5.04,red),(5.49,12.3,.19,5.12,ink)]:
+    box(0,y,0,w,h,d,c)
+for k in range(6):
+    box(0,5.64+k*.12,0,12.13-.13*k,.15,4.87-.48*k,'4e5965')
+for u in [-3,0,3]:
+    box(u,6.4,0,1.91,.44,1.62,ink)
+    for k in range(9):box(u-.8+k*.2,6.63,0,.12,.085,1.53,'828d8e')
+for s in [-1,1]:
+    box(0,1.91,2.51*s,12.11,.13,.13,cream)
+    for j in range(-13,14):
+        box(j*.437,2.15,2.52*s,.09,.09,.11,gold)
+    for i in range(-3,4):
+        x=i*1.66;door=abs(i)==2
+        if door:
+            box(x,3.34,2.54*s,1.65,3.79,.18,ink)
+            for k in [-1,1]:
+                box(x+k*.384,3.35,2.64*s,.70,3.58,.095,'952e2c')
+                box(x+k*.384,4.24,2.71*s,.57,1.49,.11,'254254')
+                box(x+k*.16,3.05,2.71*s,.09,.55,.09,gold)
+                box(x,1.44,2.58*s,1.72,.098,.52,'7c8686')
+        else:
+            box(x,4.18,2.46*s,1.5,1.92,.14,bronze)
+            box(x,4.18,2.54*s,1.35,1.74,.12,'234059')
+            box(x,4.71,2.62*s,1.28,.55,.07,'557782')
+            for h in [3.33,4.49,5.06]:box(x,h,2.61*s,1.49,.09,.13,gold)
+            for j in range(5):box(x-.54+j*.14,3.56+j*.14,2.61*s,.13,.16,.07,'496478')
+    for x in [-3.8,3.8]:
+        for k in [-1,1]:
+            for j in range(9):
+                w=sqrt(1-((j-4)/4.5)**2)
+                box(x+.72*k,.69+.147*(j-4),s*1.77,w*1.31,.16,.51,ink)
+                box(x+.72*k,.69+.124*(j-4),s*2.07,w,.14,.12,'70818a')
+            box(x+.72*k,.69,2.18*s,.47,.47,.22,bronze)
+        box(x,.93,s*2.32,2.68,.27,.25,'38404b')
+    for k in [-1,1]:
+        box(6.06*s,4.13,k*1.07,.18,1.91,2.06,ink)
+        box(6.17*s,4.13,k*1.07,.09,1.63,1.86,'36576c')
+        box(6.23*s,4.64,k*1.07,.08,.5,1.84,'688995')
+        box(6.15*s,2.38,k*1.61,.25,.81,.81,ink)
+        box(6.32*s,2.38,k*1.61,.13,.53,.53,'ffda7e',1)
+        for j in range(5):box(6.13*s,2.53-j*.113,k*(.51-j*.12),.16,.125,.23,gold)
+    box(s*6.21,1.07,0,.7,.47,1.12,ink)
 data=dict(unit=U,groups=G,walls=walls)
 blob=json.dumps(data,separators=(',',':')).encode()
 path=Path(sys.argv[1]) if len(sys.argv)>1 else Path('web/leviatham/abyss.b64')
 if len(sys.argv)==1 and not path.parent.exists():path=Path(__file__).with_name('abyss.b64')
 path.write_bytes(base64.b64encode(gzip.compress(blob,mtime=0)))
 print({k:len(v)//8 for k,v in G.items()},path.stat().st_size)
+
 
 

@@ -139,7 +139,7 @@ ${divePass}
   vec3 incandescent=col*magicLight*smoothstep(.02,.65,1.-layer.a);
   vec3 hit=ray*distanceKm;
   vec3 plane=cross(dFdx(hit),dFdy(hit));
-  if(insideHull&&distanceKm>99999.){
+  if(insideHull&&inRoom&&distanceKm>99999.){
     // A distant seam or the lake opening is outside the local draw range.
     col=vec3(.046,.092,.115);
   }else if(distanceKm>99999.){
