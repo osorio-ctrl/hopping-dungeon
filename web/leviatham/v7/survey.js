@@ -1,3 +1,4 @@
+import {archipelago} from './islands.js';
 import {terminals} from './metro.js';
 import {district} from './district.js';
 import {frontage,boundary,feather,pavement,sections,streetGrade} from './paving.js';
@@ -239,7 +240,7 @@ export async function survey(raw,withFootpaths=true){
    x=floor(x*2)*.5+.25;z=floor(z*2)*.5+.25;
    const level=surface(x,z);
    const pad=rail.nearby(x,plane,z,8);
-   if(pad?.d<=0)return {height:pad.h,base:pad.h-4,terrain:true,ceiling:Infinity};
+   if(pad?.d<=0)return {height:pad.h,base:pad.h-4,terrain:true,ceiling:Infinity,level:level>pad.h?level:undefined};
    const square=abs(x-4600)<53&&z> -767&&z< -690&&abs(plane+384)<8;
    if(square)return {height:-383.7,base:-388,terrain:true,ceiling:Infinity};
    const p=at(x,z,plane);
@@ -334,6 +335,12 @@ export async function survey(raw,withFootpaths=true){
   const data=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
   for(const [i,[a,b,steps,lift]] of data.entries())transit.join('PIE-'+i,[a,...steps,b],lift);
  }
+ // Metro setbacks shifted a handful of marine lots over a 16 m
+ // shoreline. Keep every submerged footprint inside the water mask.
+ for(const p of plots)if(p.floor<atlas.layers.water)
+   for(const [x,z] of [p.center,...p.foot])wet.add(cell(x,z));
+ chart.islands=archipelago(map,wet,skirts,roads,rail,extra,atlas.layers.water);
+ chart.land=(x,z)=>!cityLayer()||chart.islands.has(x,z,plane);
  return {plots,rail,transit,plazas:(x,z,r)=>near(publicSpace,x,z,r),atlas,extra,city,infra,chart,focus,routes,wet,roads,
    nearby:(x,z,r)=>[...near(lots,x,z,r)].filter(p=>all.has(p)),links:(x,z,r)=>near(paths,x,z,r)};
 }

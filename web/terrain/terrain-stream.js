@@ -33,6 +33,19 @@ export function terrainPlan({lon, lat, height, heading = 0, travel = heading, sp
   add(lon, lat, distant, 0);
   add(lon, lat, fine, 2);
   add(lon, lat, fine - 1, 1);
+  // Keep parents and children warm along the velocity vector, including
+  // the neighbouring lane on each side of a banking turn.
+  if(speed>45&&altitude<5000){
+    const level=Math.min(16,fine+1);
+    const step=Math.max(90,2e7/2**level*Math.max(.3,Math.cos(lat*RAD))*.8);
+    const reachM=Math.min(3000,Math.max(close,speed*(mobile?6:9)));
+    for(let m=0;m<=reachM;m+=step){
+      const p=destination(lon,lat,travel,m);
+      add(...p,level-1,.4+m/reachM);
+      add(...p,level,1+m/reachM);
+      for(const side of [-1,1])add(...destination(...p,travel+side*Math.PI/2,step),level,2+m/reachM);
+    }
+  }
   const bands = mobile ? 8 : 12;
   for (let i = 0; i < bands; ++i) {
     const angle = i * TAU / bands;
@@ -44,7 +57,16 @@ export function terrainPlan({lon, lat, height, heading = 0, travel = heading, sp
     add(...destination(lon, lat, travel, Math.min(horizon * .5, close + seconds * speed)),
       fine - 1, 3 + seconds * .25);
   }
-  return [...candidates.values()].sort((a, b) => a.priority - b.priority).slice(0, mobile ? 20 : 30);
+  const sorted=[...candidates.values()].sort((a,b)=>a.priority-b.priority);
+  const limit=mobile?20:30;
+  if(speed>45&&altitude<5000){
+    // Leave part of the budget for the horizon even on a long straight.
+    const keep=sorted.filter(t=>t.level===distant).slice(0,mobile?3:5);
+    const selected=new Set(keep);
+    for(const t of sorted){if(selected.size>=limit)break;selected.add(t)}
+    return sorted.filter(t=>selected.has(t));
+  }
+  return sorted.slice(0,limit);
 }
 
 // Visible requests share in-flight work with the guard ring. Holding one slot
@@ -111,4 +133,3 @@ export function createTileStream(load, {concurrency = 8, speculative = 2, budget
 export function stableScreenError(previous, desired) {
   return Math.abs(desired / previous - 1) > .18 ? Math.round(desired * 4) / 4 : previous;
 }
-

@@ -499,7 +499,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     C.Cartesian3.fromDegrees(lon,lat,floor,C.Ellipsoid.WGS84,point);
     C.Matrix4.multiplyByPoint(current.inverse,point,focus);
     C.Matrix4.multiplyByPoint(current.inverse,scene.camera.positionWC,eye);
-    if(range<345&&current.counts.trees+current.counts.understory){
+    if(range<1250&&current.counts.trees+current.counts.understory){
       C.Cartesian3.clone(eye,light.uniforms.canopyEye);
       if(dirtyRoots)light.hide();
       light.project(current,beam,batches,seconds,observer.windAt,focus,breeze);

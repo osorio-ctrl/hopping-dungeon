@@ -415,6 +415,7 @@ export function session(data){
   const g=s.sample(x,z,y);
   if(Number.isFinite(g.height)&&abs(g.height-y)<2.4)return g
  }
+ if(!data.dorsal&&data.chart.land&&!data.chart.land(x,z))return {height:Infinity,ceiling:Infinity};
  let g=data.dorsal?data.chart.groundAt(x,z):data.chart.sample(x,z);
  if(g.level>g.height+chest)g={...g,height:max(g.height,g.level-chest-(q.dive||0)),water:true};
  return g
@@ -674,6 +675,11 @@ export function session(data){
     const n=t.position< t.length*.5?t.edge.a:t.edge.b;
     const along=min(t.position,t.length-t.position);
     v.place=t.edge.id;
+    const sea=data.chart.islands?.sea;
+    const submerged=q.y<sea&&data.wet.has(Math.floor(q.x/16)*4096+Math.floor(q.z/16));
+    q.lake=submerged?sea:undefined;
+    q.dive=submerged?max(0,sea-q.y-chest):0;
+    q.submerged=q.dive>0;
     const same=Math.round(t.edge.a.p[1]/8)===Math.round(t.edge.b.p[1]/8);
     const between=!same&&(along>135||abs(q.y-n.p[1])>3.5);
     if(between!==v.between||!v.prev||hypot(q.x-v.prev.x,q.z-v.prev.z)>38||abs(q.y-v.prev.y)>15){

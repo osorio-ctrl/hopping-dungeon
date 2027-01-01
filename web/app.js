@@ -1309,7 +1309,8 @@ async function boot(){
     const floor=observer.floor??surface,range=observer.range;
     scene.backgroundColor=C.Color.lerp(sky,space,clamp(Math.log(range/35000)/Math.log(8),0,1),background);
     // A fixed threshold while running avoids alternating two levels at every turn.
-    const landError=boss.pass?3.5:(mobile?10:9)-(mobile?6:5.5)*clamp((range-30000)/120000,0,1);
+    const mothFlight=state.scout?.giant&&!state.scout.giant.rabbit&&!state.deck?state.scout:null;
+    const landError=mothFlight?(mobile?4.8:3.7):boss.pass?3.5:(mobile?10:9)-(mobile?6:5.5)*clamp((range-30000)/120000,0,1);
     // The zoom is relative to the moving bridge, not the Earth below it.
     const earthRange=state.deck?Math.max(900,Math.abs(camera.positionCartographic.height-floor)):range;
     const blueWater=(state.body.swimming||state.body.onBed)&&!state.deck&&!state.map&&!state.free&&!state.scout&&h<.2&&range<130&&shore.shoreDistance(observer)>225;
@@ -1317,11 +1318,11 @@ async function boot(){
     // Keep the height tiles resident without refining that invisible skin.
     const deepWater=blueWater&&state.body.depth>12;
     globe.maximumScreenSpaceError=state.deck?(mobile?38:26):deepWater?18:blueWater?(mobile?4:3):landError;
-    if(adaptive&&block>2&&!state.deck)globe.maximumScreenSpaceError*=1+.18*(block-2);
-    if((onEarth||horizon)&&t-lastPlan>(state.deck?1500:250)){
+    if(adaptive&&block>2&&!state.deck&&!mothFlight)globe.maximumScreenSpaceError*=1+.18*(block-2);
+    if((onEarth||horizon)&&t-lastPlan>(state.deck?1500:mothFlight?110:250)){
       const key=[lon,lat,earthRange,heading,delta<-.03].join('/');
       if(key!==planKey){
-        terrain.plan(lon,lat,earthRange,heading,!state.deck&&delta<-.03);
+        terrain.plan(lon,lat,mothFlight?Math.max(earthRange,mothFlight.altitude-mothFlight.floor):earthRange,heading,!state.deck&&delta<-.03,mothFlight);
         planKey=key;
       }
       lastPlan=t;

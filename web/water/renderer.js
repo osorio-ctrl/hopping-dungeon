@@ -30,7 +30,7 @@ export function createSea(gl,mobile=false){
  let mask,revision=-1
  const u={}
  for(const key of ['shelter','pressureTracks','pressureCount','bed','lake','deckLake','mask','depthMap','parcels','clip','shift','camera','solar','lunar','clock','depthParams','energy','weight','radius','shadeSheet','shadeEye','shadeTree','shadeEast','shadeNorth',
-   'shadeSlope','seaBasis','skyEye','beam','whaleMap','whaleOrigin','whaleU','whaleV'])
+   'shadeSlope','mothLight','mothWings','seaBasis','skyEye','beam','whaleMap','whaleOrigin','whaleU','whaleV'])
    u[key]=gl.getUniformLocation(program,key)
  // Texture units 4 and 5 borrow the existing depth maps only while drawing.
  function vec(key,v){if(v.w===undefined)gl.uniform3f(u[key],v.x,v.y,v.z);else gl.uniform4f(u[key],v.x,v.y,v.z,v.w)}
@@ -42,8 +42,8 @@ export function createSea(gl,mobile=false){
    if(sheet||map)gl.uniformMatrix3fv(u.seaBasis,false,basis)
    if(sheet){
      gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,sheet)
-     for(const k of ['shadeEye','shadeTree','shadeSlope','shadeEast','shadeNorth'])vec(k,shadows[k])
-   }else{gl.uniform4f(u.shadeEye,0,0,0,0);gl.uniform4f(u.shadeTree,0,0,0,0)}
+     for(const k of ['shadeEye','shadeTree','shadeSlope','mothLight','mothWings','shadeEast','shadeNorth'])vec(k,shadows[k])
+   }else{gl.uniform4f(u.mothLight,0,0,0,0);gl.uniform4f(u.shadeEye,0,0,0,0);gl.uniform4f(u.shadeTree,0,0,0,0)}
    if(map){
      gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,map)
      vec('whaleOrigin',origin);vec('whaleU',whale.whaleU());vec('whaleV',whale.whaleV())

@@ -264,6 +264,27 @@ export function wildView(C,scene,mobile){
         const dx=r*u.bearing.y+z*u.bearing.x,dy=z*u.bearing.y-r*u.bearing.x;
         C.Matrix4.multiplyByTranslation(base,new V(-dx*k,-dy*k,-h*k-.015),v.matrix);
       }
+      if(piloted&&!base&&!a.rabbit&&v.shell&&scene.wingWind){
+        const data=v.shell.data;
+        if(!v.pins){
+          v.pins=[-1,-1];
+          for(let j=0;j<data.length;j+=16){
+            if(data[j+15]!==1)continue;
+            const side=+(data[j]>0),old=v.pins[side];
+            if(old<0||Math.abs(data[j])>Math.abs(data[old]))v.pins[side]=j;
+          }
+        }
+        if(v.pins.every(j=>j>=0)){
+          const rig={...u,frames:v.frames},c=Math.cos(u.bank),s=Math.sin(u.bank);
+          const {x:e,y:n}=u.bearing,f=Math.cos(u.pitch);
+          const tips=v.pins.map((j,i)=>{
+            const [x,y,z]=vertex(data,j,i,rig),r=x*c-y*s;
+            return [(r*n+z*e)*k,(z*n-r*e)*k,(x*s+y*c)*k];
+          });
+          scene.wingWind.emit(a,v.matrix,tips,[e*f,n*f,Math.sin(u.pitch)],96*k,u.flight*clamp((a.speed-30)/140,0,1));
+          a.wingTips=tips;a.wingScale=k;
+        }
+      }
       v.opacity=base||piloted?1:Math.min(1,v.opacity+dt*.58);
       C.Cartesian2.fromElements(piloted?1:v.opacity*fade,piloted?1:clamp((4200-d)/1700,0,1),u.coverage);
       active.push(v);

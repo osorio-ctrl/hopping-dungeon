@@ -33,9 +33,9 @@ export function forestLight(C,context,woods,mobile){
     const x=s.x/Math.max(.32,s.z),y=s.y/Math.max(.32,s.z);
     if(previous===plan&&seconds-lastTime<(mobile?.24:.17)&&Math.hypot(x-lastX,y-lastY)<.018)return;
     previous=plan;lastX=x;lastY=y;lastTime=seconds;
-    const scale=n/112;
+    const extent=plan.range>=300?672:112,scale=n/extent;
     ctx.setTransform(scale,0,0,scale,n/2,n/2);
-    ctx.clearRect(-56,-56,112,112);
+    ctx.clearRect(-extent/2,-extent/2,extent,extent);
     let cover=0;
     for(const [key,b] of batches){
       if(key<0)continue;
@@ -46,9 +46,17 @@ export function forestLight(C,context,woods,mobile){
         const u=roots[i],v=roots[i+1],z=roots[i+2],h=roots[i+3],a=roots[i+4],dry=roots[i+6];
         const px=u-z*x,py=v-z*y,r=h*species.width*.5;
         const reach=dry===2?h*1.4:r+h*.23;
-        if(Math.abs(px-.5*h*x)>57+reach+.66*h*Math.abs(x)||
-           Math.abs(py-.5*h*y)>57+reach+.66*h*Math.abs(y))continue;
+        if(Math.abs(px-.5*h*x)>extent/2+1+reach+.66*h*Math.abs(x)||
+           Math.abs(py-.5*h*y)>extent/2+1+reach+.66*h*Math.abs(y))continue;
         if(tree&&!dry&&u*u+v*v<900)cover+=r*r;
+        if(extent>112){
+          if(tree&&r*scale>.4){
+            const shade=Math.max(r,h*.17);
+            ctx.globalAlpha=dry?.28:.67;
+            ctx.fillRect(px-x*h*.63-shade,py-y*h*.63-shade,shade*2,shade*2);
+          }
+          continue;
+        }
         const near=(u-focus.x)**2+(v-focus.y)**2<(tree?14*14:6*6);
         const blocks=near?b.blocks:tree?b.crown:b.tuft;
         const c=Math.cos(a),s=Math.sin(a);
@@ -95,7 +103,7 @@ export function forestLight(C,context,woods,mobile){
       }
     }
     shadow.copyFrom({source:canvas});
-    C.Cartesian4.fromElements(x,y,clamp(cover/1300,0,1),1,light);
+    C.Cartesian4.fromElements(x,y,extent>112?0:clamp(cover/1300,0,1),extent/112,light);
   }
   return {uniforms,project,hide(){light.w=0;previous=null;},destroy(){shadow.destroy();}};
 }

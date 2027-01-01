@@ -428,6 +428,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    screen=headScreen=null;belt.select(0);belt.show(true,innerWidth/2,innerHeight*.14);
  }
  function leave(){
+   trail?.clear();
    if(state.scout?.giant){
      const a=state.scout.giant;
      if(!a.rabbit){delete a.mountedPitch;delete a.mountedBank;delete a.cliff}
@@ -515,7 +516,8 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
      // applies in exactly the same way with or without target lock.
      const wide=(b.rabbit?91:190)*k;
      const fitted=mothLockRange(k,wide,cam.frustum.fovy,cam.frustum.aspectRatio,b.rabbit?45:80);
-     a.range=fitted*a.zoom;
+     a.rush=b.rabbit?0:flightStrokes(a,dt);
+     a.range=fitted*a.zoom*(1+(cinema.checked?.065:0)*follow(a,'windPull',a.lastRush||0,dt,4));
      scoutView(a,dt);
      return;
    }
@@ -570,7 +572,18 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
  }
  function draw(dt,frame,hands){
    mesh.clear();contactPoints.length=0;
-   if(state.scout?.giant)return;
+   if(state.scout?.giant){
+     const a=state.scout;
+     if(a.rush>.01&&!state.deck&&!state.free&&!state.dead&&!state.map){
+       const center=V.fromDegrees(a.lon,a.lat,a.altitude);
+       const m=C.Transforms.eastNorthUpToFixedFrame(center);
+       const ahead=world(m,forward(a.heading,a.pitch).map(x=>x*a.range*.65));
+       const span=28*size(a.giant)/(Math.tan(cam.frustum.fovy*.5)*max(1,V.distance(cam.positionWC,center)));
+       trail??=turboTrail(C,scene);
+       trail.draw(a,project(center),project(ahead),span,cinema.checked?1:.84);
+     }else trail?.clear();
+     return;
+   }
    screen=null;
    if(phase==='away')return;
    age+=dt;beat+=dt*11;

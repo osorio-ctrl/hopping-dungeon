@@ -2,7 +2,7 @@
 // bounded close-up buffers change when crossing a 16 m survey cell.
 import {dockFloor} from './station.js';
 import {indexTriangles} from '../instances.js';
-import {rings,hills,reach} from './hills.js';
+import {rings,hills,reach} from './hills.js?v=177';
 import {shoots} from '../grass/shoots.js';
 import {plantBuffer} from '../grass/plants.js';
 import {createGrassNoise} from '../grass/noise.js';
@@ -82,6 +82,7 @@ export function meadows(chart){
  const center=[-20000,0],chunks=new Map();
  let enabled,lastMode,idle=false;
  function dryGrass(x,z){
+   if(chart.land&&!chart.land(x,z))return false;
    if(chart.landing&&dockFloor(x,z))return false;
    if(chart.surface(x,z)!==undefined)return false;
    return town.lawn?.(x,z)??!town.occupied(x,z,.12);
@@ -123,6 +124,7 @@ export function meadows(chart){
  function hypotDock(x,z){return Math.hypot(x-chart.landing.x,z-chart.landing.z)}
  function tree(i,j){
    const x=i+hash(i,j,33),z=j+hash(i,j,34);
+   if(chart.land&&!chart.land(x,z))return;
    const h=chart.sample(x,z);
    if(!h.terrain||h.level!==undefined||town.reserved(x,z,4)||chart.landing&&hypotDock(x,z)<36)return;
    return {x,z,y:h.height,size:5.4*(1+hash(i,j,39)*.92),angle:hash(i,j,43)*6.28,type:floor(hash(i,j,37)*3)};

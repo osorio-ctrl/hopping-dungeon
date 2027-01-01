@@ -93,7 +93,7 @@ ${whaleLight}
 // Fetch the same shadow maps here, without re-rendering their casters.
 float surfaceLight(vec3 ray){
  vec3 fromEye=seaBasis*(-ray);
- float local=shadeEye.w>0.||shadeTree.w>0.?groundShadow(fromEye):1.;
+ float local=shadeEye.w>0.||shadeTree.w>0.||mothLight.w>0.?groundShadow(fromEye):1.;
  float eclipse=whaleOrigin.w>0.?whaleShade(skyEye+fromEye*.001):0.;
  return mix(1.,local,.54)*(1.-eclipse);
 }

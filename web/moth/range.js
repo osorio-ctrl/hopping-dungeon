@@ -345,7 +345,10 @@ export function syncPilotedMoth(a,pilot,dt=0){
   a.mountedPitch=pilot.pitch||0;a.mountedBank=pilot.bank||0;
   a.cliff=pilot.cliff?{...pilot.cliff}:null;
   a.swimming=false;a.east=a.north=0;
-  a.air=pilot.walking?0:pilot.flightFraction??1;a.phase+=dt*a.speed/(16*size(a));
+  // A rising slope can consume all clearance during powered flight.
+  // Keep the wings deployed until an actual landing.
+  a.air=pilot.walking?0:Math.max(pilot.flightFraction??1,pilot.landing?0:Math.min(1,(pilot.speed||0)/80));
+  a.phase+=dt*a.speed/(16*size(a));
 }
 export function mountSurvey(a,pilot){
   const h=a.rabbit?a.z:Number.isFinite(pilot.floor)?pilot.floor-13*size(a):a.z-13*size(a);

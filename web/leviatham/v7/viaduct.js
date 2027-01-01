@@ -115,28 +115,6 @@ export function viaduct(C,scene){
        section(e.edge,e.reverse?l-run:0,e.reverse?l:run);
      }
    }
-   // Keep the actual blocks of the stacked districts on rock, without
-   // inventing a moving ground plane beneath the carriages.
-   if(cityView.between){
-     for(const p of cityView.near){
-       const [x,z]=p.center;
-       let w=0,d=0;
-       for(const [a,b] of p.foot){w=max(w,Math.abs(x-a));d=max(d,Math.abs(z-b))}
-       box(x,p.floor-2.01,z,w*2+8,4,d*2+8,0x67705b);
-       for(let j=0;j<4;j++)box(x,p.floor-7-j*6,z,w*(2-.34*j)+6,6.1,d*(2-.34*j)+6,0x61535a);
-     }
-     const [X,Y,Z]=curve.at(s);
-     for(const n of cityView.atlas.rail.stops.values()){
-       const [x,y,z]=n.p;
-       if(hypot(X-x,Y-y,Z-z)>670)continue;
-       for(let j=-14;j<=14;j++){
-         const d=2*Math.sqrt(225-j*j)*(5+.23*sin(j));
-         box(x+j*5,y-2.12,z,5.06,4,d,0x546d54);
-         box(x+j*5,y-10,z,5.07,12,d*.96,0x675958);
-         box(x+j*5,y-23,z,5.08,14,d*.74,0x504052);
-       }
-     }
-   }
    buffer.copyFromArrayView(data.subarray(0,used));cmd.instanceCount=used/12;
  }
  return {draw(edge,s,matrix,list,v){

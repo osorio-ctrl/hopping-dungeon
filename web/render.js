@@ -70,6 +70,11 @@ czm_material czm_getMaterial(czm_materialInput inputData){
   if(dot(normal,up)<-.08)normal=-normal;
   vec3 east=hdEast(up),north=cross(up,east);
   normal=hdJoined(normal,east,north,up,inputData.st);
+  // A vertical riser only a fraction of a pixel tall should not flash
+  // between the colour of a cliff and a meadow at every step.
+  float riser=1.-smoothstep(.04,.35,abs(dot(normal,up)));
+  float distantStep=smoothstep(170.,560.,dist)*(1.-smoothstep(1200.,3300.,dist));
+  normal=normalize(mix(normal,up,riser*distantStep*.48));
   float h=inputData.height;
   vec3 eyeWorld=czm_inverseViewRotation*eye;
   if(caveEye.w>0.&&caveOpen(-eyeWorld))discard;
@@ -133,9 +138,12 @@ czm_material czm_getMaterial(czm_materialInput inputData){
     color=mix(color,vec3(.41,.63,.85),haze*.85*smoothstep(380.,980.,h));`:''}
     // Small turf overhangs and square chips stay anchored to the tile UV grid.
     if(dist<1350.&&h>.3){
-      vec2 cell=floor(inputData.st*64.);
-      float grain=hdHash(floor(inputData.st*512.));
-      float chip=hdHash(cell)*.12+.115*grain;
+      // Periodic ECEF cells survive a switch between parent and child
+      // tiles. Fade subpixel grain before it can shimmer at speed.
+      vec3 grid=mod(localPoint,4096.);
+      vec2 cell=floor(grid.xy/8.)+floor(grid.z/8.)*vec2(7.,19.);
+      float grain=mix(hdHash(floor(grid.xy/2.)+floor(grid.z/2.)*vec2(23.,5.)),.5,smoothstep(1.,3.,footprint));
+      float chip=hdHash(cell)*.14+.14*grain-.022;
       float side=1.-smoothstep(.08,.5,abs(dot(normal,up)));
       float grass=smoothstep(.018,.105,surface.g-surface.r)*surface.a*
         smoothstep(3.,10.,h)*(1.-smoothstep(1650.,2550.,h));

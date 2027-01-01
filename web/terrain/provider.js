@@ -52,7 +52,7 @@ export function terrainProvider(C,base,mobile,rocks){
   }
   provider.getTileDataAvailable=available;
   let previous;
-  function plan(lon,lat,height,heading,descending){
+  function plan(lon,lat,height,heading,descending,flight){
     const now=performance.now(),target={lon,lat,height,heading};
     if(previous){
       const dt=(now-previous.now)*.001;
@@ -63,6 +63,10 @@ export function terrainProvider(C,base,mobile,rocks){
       if(dt>.05&&dt<2&&speed>.5&&speed<1000){
         target.travel=Math.atan2(east,north);target.speed=speed;
       }
+    }
+    if(flight){
+      target.travel=flight.heading;
+      target.speed=Math.max(0,flight.speed*Math.cos(flight.pitch||0));
     }
     previous={lon,lat,now};
     const focus=[];

@@ -7,6 +7,7 @@ export function hills(chart,layers,hash,shade){
  let tiles=new Map();
  const index=(x,z)=>floor(x/16)*1000+floor(z/16);
  function load(x,z,step,rim){
+   if(chart.land&&!chart.land(x+8,z+8))return {step,rim};
    const c=chart.pigment(x+8,z+8),n=16/step;
    if(!chart.vault&&!chart.elevation(x+8,z+8)&&
       ![[.25,.25],[15.75,.25],[.25,15.75],[15.75,15.75]].some(([a,b])=>chart.elevation(x+a,z+b)))return {step,rim};
@@ -16,7 +17,10 @@ export function hills(chart,layers,hash,shade){
    const data=new Float32Array(n*n*6),h=new Float32Array((n+2)**2);
    const stride=n+2;
    for(let k=-1;k<=n;k++)for(let j=-1;j<=n;j++)
-     h[(k+1)*stride+j+1]=chart.elevation(x+(j+.5)*step,z+(k+.5)*step);
+   {
+     const a=x+(j+.5)*step,b=z+(k+.5)*step;
+     h[(k+1)*stride+j+1]=chart.land&&!chart.land(a,b)?0:chart.elevation(a,b);
+   }
    for(let k=0;k<n;k++)for(let j=0;j<n;j++){
      const a=x+(j+.5)*step,b=z+(k+.5)*step,i=(k+1)*stride+j+1;
      // A hole is not a 0m terrace. Do not span a gap to a different storey.
@@ -26,7 +30,7 @@ export function hills(chart,layers,hash,shade){
      data[p]=a;data[p+1]=y;data[p+2]=b;
      if(!y){data[p+3]=0;continue}
      const gap=!h[i-1]||!h[i+1]||!h[i-stride]||!h[i+stride];
-     const base=gap?chart.sample(a,b).base:undefined;
+     const base=gap?(chart.land?y-18:chart.sample(a,b).base):undefined;
      data[p+3]=max(.26,y-low+.08,Number.isFinite(base)?y-base:0);
      const tile=chart.town?.paving?.(a,b,y)||0;
      data[p+4]=shade(c,155+hash(a*2,b*2,75)*42);

@@ -97,7 +97,7 @@ function renderer(C,scene,model){
  const vb=typedArray=>C.Buffer.createVertexBuffer({context,usage,typedArray});
  const cube=new Float32Array(corners(0,0,0,1,1,1).flat());
  const order=new Uint16Array(faces.flatMap(([a,b,c,d])=>[a,b,c,a,c,d]));
- let time=0,cut=false;
+ let time=0,cut=false,riding=false;
  function upload(name){
    const a=groups[name],data=new Float32Array(a.length*10/8);
    for(let i=0,j=0;i<a.length;i+=8,j+=10){
@@ -113,7 +113,7 @@ function renderer(C,scene,model){
      index:i,vertexBuffer:i?root:corner,instanceDivisor:i?1:0,componentsPerAttribute:i===3?4:3,
      componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:i?40:12,offsetInBytes:i?12*(i-1):0}))});
    const cmd=new C.DrawCommand({vertexArray,shaderProgram:program,renderState:state,pass:C.Pass.OPAQUE,
-     uniformMap:{...apertureMap(scene),phase:()=>time,cameraSide:()=>side,mode:()=>name==='train'||name.startsWith('coach')?4:name==='hall'||name==='platform'||name==='entrance'?2:cut?(name==='shaft'||name==='gate'?3:1):0},
+     uniformMap:{...apertureMap(scene),phase:()=>time,cameraSide:()=>side,mode:()=>name==='train'?(riding?4:2):name.startsWith('coach')?4:name==='hall'||name==='platform'||name==='entrance'?2:cut?(name==='shaft'||name==='gate'?3:1):0},
      count:36,instanceCount:a.length/8,cull:false});
    commands.set(name,cmd);return cmd;
  }
@@ -153,6 +153,7 @@ function renderer(C,scene,model){
    const v=q.v7,M=C.Matrix4,V=C.Cartesian3,move=(m,x,y,z)=>M.multiplyByTranslation(m,new V(x,-z,y),new M());
    const world=move(q.frame,-q.x,-q.y-q.treeLift,-q.z);
    const ride=v.ride?.vehicle?v.ride:null;
+   riding=!!ride;
    if(v.route||v.cave||v.ride&&!ride||!v.atlas?.rail)return;
    const plaza=atSquare(q.x,q.y,q.z);
    let nearest,dist=Infinity;

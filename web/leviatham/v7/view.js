@@ -1,4 +1,5 @@
 import {cityView} from '../../citizens/world.js';
+import {islandView} from './islands.js';
 import {isRail} from './rail.js';
 import {skyline} from './skyline.js';
 import {drawStairs} from './stairs.js';
@@ -23,8 +24,8 @@ function rgb(c){return typeof c==='string'?parseInt(c.slice(1),16):c}
 export function roomView(C,scene){
  const ctx=scene.context,M=C.Matrix4,V=C.Cartesian3;
  let buffer,vao,cmd,shade,caveCmd,caveShader,caveBuffer,oldMesh,clock=0;
- const gabinete=gabineteView(C,scene);
  const citizens=cityView(C,scene);
+ const gabinete=gabineteView(C,scene),islands=islandView(C,scene);
  // Reuse staging memory. Cesium consumes the active prefix only.
  let exterior=false,xyz=new Float32Array(65536),used=0,stable=null,fading=false;
  const quad=(a,b,c,d,col,k=1)=>{
@@ -116,6 +117,8 @@ export function roomView(C,scene){
  const matrix=M.multiplyByTranslation(q.frame,new V(-q.x,q.z,-q.y-s.body.lift-.025),new M());
  const v=q.v7||q.crown,inside=v.room;
  if(isRail(v.route)||v.ride?.stationLift){stable=null;return}
+ if(q.v7&&v.chart.islands&&!inside&&!v.cave&&!v.cut&&(v.chart.outdoor||v.between||v.route?.kind==='Puente'))
+   islands.draw(v,q,matrix,list,dt);
  citizens.render(v,q,list,matrix,s,dt);
  const details=gabinete.render(q,list,matrix);
  // Geometry is in deck coordinates. Updating the model matrix alone
@@ -156,31 +159,13 @@ export function roomView(C,scene){
  quad(...a,a[2],0x413935)
  }
  }else{
- if(!v.between&&v.chart.outdoor&&!v.cave&&(!v.ride||!v.cut)){
-   const ready=v.terrainReady,x=ready?v.terrainX:Math.round(q.x/16)*16,z=ready?v.terrainZ:Math.round(q.z/16)*16;
-   const y=v.chart.layer;
-   // Continuous far field with a skirt on the streamed boundary. While
-   // waiting for the first worker result the central patch stays walkable.
-   function patch(i,j,k){
-     const corner=(a,b)=>{
-       const r=max(abs(a),abs(b));
-       if(!ready&&r<=132)return [x+a,v.chart.sample(x+a,z+b).height-.04,z+b];
-       const h=y-16+max(0,min(1,(r-640)/800))*(96+68*sin((x+a)*.013)+44*cos((z+b)*.019));
-       return [x+a,h,z+b];
-     };
-     const a=corner(i,j),b=corner(i+k,j),c=corner(i+k,j+k),d=corner(i,j+k);
-     quad(a,b,c,d,0x467750,.8+.065*sin(i*.012+j*.023));
-     for(const [p,r] of [[a,b],[b,c],[c,d],[d,a]]){
-       if(ready&&max(abs((p[0]+r[0])/2-x),abs((p[2]+r[2])/2-z))===640)
-         quad(p,r,[r[0],y+12,r[2]],[p[0],y+12,p[2]],0x496e43);
-     }
-   }
-   for(let i=-2304;i<2304;i+=128)for(let j=-2304;j<2304;j+=128)
-     if(max(abs(i+64),abs(j+64))>640)patch(i,j,128);
-   if(!ready){
-     for(let i=-640;i<640;i+=32)for(let j=-640;j<640;j+=32)
-       if(max(abs(i+16),abs(j+16))>128)patch(i,j,32);
-     for(let i=-128;i<128;i+=4)for(let j=-128;j<128;j+=4)patch(i,j,4);
+ if(!v.between&&v.chart.islands&&v.chart.outdoor&&!v.terrainReady&&!v.cut){
+   const x=16*Math.round(q.x/16),z=16*Math.round(q.z/16);
+   // A short-lived fine landing while the terrain worker starts.
+   for(let i=x-48;i<x+48;i+=4)for(let j=z-48;j<z+48;j+=4){
+     if(!v.chart.land(i+2,j+2))continue;
+     const h=v.chart.sample(i+2,j+2).height;
+     quad([i,h,j],[i+4,h,j],[i+4,h,j+4],[i,h,j+4],0x47774d);
    }
  }
  if(!v.cave&&!v.route&&!v.ride&&v.chart.vault&&!v.chart.outdoor){
@@ -304,5 +289,5 @@ export function roomView(C,scene){
  }
  function makeVA(vertexBuffer,indexBuffer){return new C.VertexArray({context:ctx,indexBuffer,attributes:[0,1].map(index=>({index,vertexBuffer,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:index*12}))})}
  const section=new C.Cartesian4(),rs=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
- return {render,destroy(){citizens.destroy();gabinete.destroy();vao?.destroy();shade?.destroy();caveCmd?.vertexArray.destroy();caveShader?.destroy()}}
+ return {render,destroy(){islands.destroy();citizens.destroy();gabinete.destroy();vao?.destroy();shade?.destroy();caveCmd?.vertexArray.destroy();caveShader?.destroy()}}
 }
