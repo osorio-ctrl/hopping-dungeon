@@ -232,11 +232,11 @@ export function session(data){
  return loaded.get(p.id)
  }
  function updateNear(){
- const level=v.column?v.datum:q.y;
+ const level=v.column?v.datum:!data.dorsal&&data.chart.outdoor&&!v.room&&!v.route?data.chart.layer:q.y;
  if(isRail(v.route)||v.ride?.stationLift){
    v.near=[];v.lines=[];v.links=[];v.nodes=[];v.plazas=[];pending=[];return;
  }
- v.near=[...data.nearby(q.x,q.z,data.dorsal?620:1120)].filter(p=>v.column?p.floor<=q.y+55&&p.floor>=level-230:abs(p.floor-q.y)<(data.dorsal?(q.mount?.riding?760:340):data.chart.outdoor?7:58));
+ v.near=[...data.nearby(q.x,q.z,data.dorsal?620:1120)].filter(p=>v.column?p.floor<=q.y+55&&p.floor>=level-230:abs(p.floor-level)<(data.dorsal?(q.mount?.riding?760:340):data.chart.outdoor?7:58));
  v.plazas=data.plazas?[...data.plazas(q.x,q.z,320)].filter(p=>abs(p.floor-level)<70):[];
  v.links=[...data.links(q.x,q.z,395)].filter(t=>{
   const d=t.vertical?0:min(1,max(0,((q.x-t.x)*t.dx+(q.z-t.z)*t.dz)/(t.len*t.len)));
@@ -260,7 +260,12 @@ export function session(data){
    pending.sort((a,b)=>distance(a)-distance(b));streamPlans();
  }
  }
- function focus(){
+ function focus(walking=false){
+ // Foot height follows the relief. Only a level transition selects a new
+ // survey stratum, never refreshes of the neighbourhood during a fall.
+ if(walking&&!data.dorsal&&!v.room&&!v.route&&!v.cave&&!v.ride&&data.chart.outdoor){
+   updateNear();return;
+ }
  const key=v.route?.id||v.cave?.net.site.id||v.place;
  data.focus(q.x,q.y,q.z,key,v.route?.kind==='Puente'?null:v.surface);
  updateNear()
@@ -372,7 +377,7 @@ export function session(data){
  focus()
  if(!v.room&&!v.route&&!data.dorsal){
  const ground=data.chart.sample(q.x,q.z);
- if(!v.cave&&Number.isFinite(ground.height)&&abs(q.y-ground.height)<135){q.y=ground.height;focus()}
+ if(!v.cave&&Number.isFinite(ground.height)&&abs(q.y-ground.height)<135){q.y=ground.height;focus(true)}
  if(ground.level>q.y+chest)q.dive=ground.level-q.y-chest;
  }
  }
@@ -387,7 +392,7 @@ export function session(data){
    }
    return {height:hypot(x-a,z-b)<19?h:Infinity,ceiling:Infinity};
  }
- if(!v.room&&!v.route&&abs(y-q.y)<.6&&atSquare(x,y,z)&&v.obstacle?.(x-square.x,z-square.z))return {height:Infinity};
+ if(!v.room&&!v.route&&atSquare(x,q.y,z)&&v.obstacle?.(x-square.x,z-square.z,y-q.y))return {height:Infinity};
  if(v.route&&v.surface.contains(x,z)){
   const g=v.surface.sample(x,z,y);
   if(v.route.kind!=='Puente'||Number.isFinite(g.height)&&abs(g.height-y)<5)return g
@@ -740,7 +745,7 @@ export function session(data){
     if(r.cell?.open&&abs(q.y-r.height)<3){
      v.cave=v.surface=c;v.place='cueva-'+i;focus();break
     }
-    focus();break
+    focus(true);break
    }
   }
  }
@@ -777,7 +782,7 @@ export function session(data){
  buoyancy(b,Number(!!input.dive)-Number(!!input.rise),g.level-g.height,dt,input.run);q.dive=max(0,b.depth);q.sink=b.sink;
  }else q.dive=0;
  }
- if(!v.ride?.vehicle&&(!v.prev||hypot(v.prev.x-q.x,v.prev.z-q.z)>12||abs(v.prev.y-q.y)>6)){v.prev={x:q.x,y:q.y,z:q.z};focus()}
+ if(!v.ride?.vehicle&&(!v.prev||hypot(v.prev.x-q.x,v.prev.z-q.z)>12||abs(v.prev.y-q.y)>6)){v.prev={x:q.x,y:q.y,z:q.z};focus(true)}
  v.eye=[-sin(state.heading),cos(state.heading)]
  }
  function start(player,id){

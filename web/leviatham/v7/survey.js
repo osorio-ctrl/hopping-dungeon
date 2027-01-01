@@ -115,8 +115,11 @@ export async function survey(raw,withFootpaths=true){
    for(const t of map.get(cell(x,z))||[])if(abs(t[2]-layer)<min(96,abs(found-layer)))found=t[2];
    return found
  },atlas.layers.water);
- function focus(x,y,z,id='',terrain=null){datum=y;zone=id;special=terrain;
+ function focus(x,y,z,id='',terrain=null){zone=id;special=terrain;
    const layer=round(y/8)*8;
+   // Worker tiles are keyed by layer. Make the cached survey independent
+   // of which pavement within the layer happened to load first.
+   datum=cityLayer()?layer:y;
    if(layer!==plane){plane=layer;grid.clear()}}
  function surface(x,z){
    if(special&&special.contains(x,z))return special.water?.(x,z);
@@ -221,6 +224,9 @@ export async function survey(raw,withFootpaths=true){
  }
  function sample(x,z,planning=false){
    if(planning||!cityLayer())return surveyed(x,z,planning);
+   // The near mesh samples one centre per 0.5 m column (hills.js).
+   // Use the very same cell under both feet, including negative Z.
+   x=floor(x*2)*.5+.25;z=floor(z*2)*.5+.25;
    const level=surface(x,z);
    const square=abs(x-4600)<53&&z> -767&&z< -690&&abs(plane+384)<8;
    if(square)return {height:-383.7,base:-388,terrain:true,ceiling:Infinity};

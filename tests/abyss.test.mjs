@@ -62,3 +62,16 @@ test('the dorsal lake has a closed bed, fine banks and a walkable station',async
  }
  assert.equal(chart.groundAt(landing.x,landing.z-14).height,landing.y);
 });
+import {keypad,liftWall} from '../web/leviatham/concourse.js';
+test('Only the open doorway connects the plaza to the two interior keypads',()=>{
+ for(const z of [-14,-7,-5.1,-4.5,5,12])assert.equal(keypad(0,z),null);
+ for(const side of [-1,1]){
+   assert.equal(keypad(6*side,-2),null);
+   assert.equal(keypad(3*side,-2)[0],side*3.54);
+   assert.ok(liftWall(3*side,-4.7)&&liftWall(5.7*side,0));
+ }
+ for(let z=-6;z<=3.8;z+=.05)assert.ok(!liftWall(0,z));
+ assert.ok(liftWall(0,4.7));
+ assert.equal(keypad(0,-5,Math.PI),null);
+ assert.deepEqual(keypad(0,1,Math.PI),[0,3.72,4.1]);
+});

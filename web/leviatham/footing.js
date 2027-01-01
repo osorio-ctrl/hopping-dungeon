@@ -236,6 +236,9 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
    h=state.heading;range=max(13,min(500,state.range*1.36));
    pitch=max(.08,min(1.42,state.tilt*Math.PI/180-.108));
  }
+ if(q.v7?.inLift){
+   h=state.heading;range=15;pitch=.48;
+ }
  if(vehicle){
    const yaw=q.travel+(q.vehicle ? .38 : .66);
    let delta=(yaw-(q.carYaw??yaw));

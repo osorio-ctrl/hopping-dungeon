@@ -151,3 +151,31 @@ test('Market cars clear the real V7 buildings and plaza furniture around both be
    }
  }
 });
+test('Walking downhill keeps the same loaded district until an explicit level change',()=>{
+ const [q,v,state]=start('plaza'),layer=v.chart.layer;
+ const x=4646.92,z=-640.25;
+ Object.assign(q,{x,z,y:v.chart.sample(x,z).height});
+ v.step(1/60);
+ assert.equal(v.chart.layer,layer);
+ const startY=q.y;
+ strideOnDeck(v,q,state.body,{strength:1,direction:Math.PI/2,canGrip:false},.06);
+ assert.ok(q.x>=4647&&q.y<startY&&state.body.lift>0);
+ for(let i=0;i<90;i++){
+   strideOnDeck(v,q,state.body,{strength:0,direction:0,canGrip:false},1/60);
+   v.step(1/60);
+   assert.equal(v.chart.layer,layer);
+ }
+ assert.equal(state.body.lift,0);
+ assert.equal(q.y,v.chart.elevation(Math.floor(q.x*2)/2+.25,Math.floor(q.z*2)/2+.25));
+ v.goto('acceso-0');assert.notEqual(v.chart.layer,layer);
+});
+test('Street colliders hit the visible half-metre column even along parcel edges',()=>{
+ for(const i of [0,5,14,19,42]){
+   const [a,y,b]=i===42?[4600,-383.7,-712]:data.infra.stations[i].entry;
+   data.focus(a,y,b,'acceso-'+i);
+   for(let u=-105;u<=105;u+=3)for(let w=-105;w<=105;w+=3){
+     const x=Math.floor(a)+u,z=Math.floor(b)+w;
+     assert.ok(Math.abs(data.chart.sample(x+.48,z+.48).height-data.chart.elevation(x+.25,z+.25))<.002);
+   }
+ }
+});

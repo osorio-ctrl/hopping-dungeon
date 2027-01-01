@@ -27,6 +27,19 @@ export function floorAt(x,z,bottom,travel,walls){
  return landing.y;
 }
 
+// The two illuminated keypads in tools/abyss.py sit just inside the doors.
+export function keypad(x,z,heading=0){
+ if(abs(x)>=4.96||z< -3.98||z>4)return null;
+ // Walking in from the lake puts both door panels behind the camera.
+ // In that view the brass arrow on the rear wall is the control.
+ if(Math.cos(heading)<-.25)return [0,3.72,4.1];
+ if(hypot(abs(x)-3.54,z+4.1)>6)return null;
+ return [x<0?-3.54:3.54,2.12,-3.98];
+}
+export function liftWall(x,z){
+ return abs(x)<6.6&&abs(z)<5.45&&!Number.isFinite(floorAt(x,z,false,false,[]));
+}
+
 const vs=`
 in vec3 point,center,extent;
 in vec4 pigment;
@@ -179,7 +192,12 @@ function renderer(C,scene,model){
      const camera=M.multiplyByPoint(M.inverseTransformation(lift,new M()),scene.camera.positionWC,new V());
      const u=square.x-q.x,w=q.z-square.z-square.lift;
      const dx=camera.x+u,dz=-camera.y-w,t=clamp((u*dx-w*dz)/(dx*dx+dz*dz||1));
-     if(!(t>0&&abs(t*dx-u)<7&&abs(w+t*dz)<5.9&&t*camera.z<10)){
+     if(v.inLift){
+       cut=true;
+       const r=hypot(camera.x,camera.y)||1;
+       V.fromElements(camera.x/r,0,-camera.y/r,side);
+       part('cabin',lift);part('left',move(lift,-2.45,0,0));part('right',move(lift,2.45,0,0));
+     }else if(!(t>0&&abs(t*dx-u)<7&&abs(w+t*dz)<5.9&&t*camera.z<10)){
        part('cabin',lift);part('roof',lift);part('left',move(lift,-2.45,0,0));part('right',move(lift,2.45,0,0));
      }
      part('platform',base);
@@ -217,7 +235,23 @@ export function concourse(C,scene,state,boot){
  bar.style.cssText='position:fixed;z-index:90;left:var(--pad,14px);bottom:calc(max(91px,71px + env(safe-area-inset-bottom)) + clamp(94px,28vw,126px) + 16px);pointer-events:auto';
  bar.innerHTML='<button type="button"></button>';
  bar.hidden=true;document.body.append(bar);
- const btn=bar.firstElementChild;
+ const btn=bar.firstElementChild,toolbar=bar.style.cssText;
+ let panel;
+ const worldPoint=new C.Cartesian3(),offset=new C.Cartesian3();
+ function project(){
+   if(!panel||bar.hidden)return;
+   const q=state.deck;
+   if(!q?.frame||q.v7!==panel.owner){bar.hidden=true;return}
+   C.Cartesian3.fromElements(panel.x-q.x,q.z-panel.z,panel.y-q.y-q.treeLift,offset);
+   C.Matrix4.multiplyByPoint(q.frame,offset,worldPoint);
+   const uv=C.SceneTransforms.worldToWindowCoordinates(scene,worldPoint);
+   const valid=uv&&uv.x>=0&&uv.y>=0&&uv.x<=scene.canvas.clientWidth&&uv.y<=scene.canvas.clientHeight;
+   bar.style.visibility=valid?'visible':'hidden';
+   if(!valid)return;
+   const rect=scene.canvas.getBoundingClientRect();
+   bar.style.transform='translate3d('+(rect.left+uv.x)+'px,'+(rect.top+uv.y)+'px,0) translate(-50%,-50%)';
+ }
+ const unpin=scene.preRender.addEventListener(project);
  const liftIcon=beltIcon('<rect x="4" y="3" width="24" height="26" rx="4"/><path d="M11 23V9m-4 5 4-5 4 5m6-5v14m-4-5 4 5 4-5"/>');
  const foodIcon=beltIcon('<path d="M4 13h24l-4 13H8zM9 13l6-9m8 9-6-9M13 18v4m6-4v4"/>');
  const swim=document.createElement('button');
@@ -229,9 +263,23 @@ export function concourse(C,scene,state,boot){
    v.goto();show('');swim.hidden=true;
  }
  swim.onclick=leaveWet;
+ swim.style.cssText='position:absolute;left:100%;top:0;display:none';
+ function controls(q,v,x,z,bottom,sealed=false){
+   const p=keypad(x,z,state.heading);
+   if(!p||!visible){show('');return}
+   show('Ascensor',bottom?'Subir al lago':'Bajar a la plaza',()=>{
+     if(q.v7!==v||v.motion||!keypad(q.x-(bottom&&!v.hub?square.x:landing.x),q.z-(bottom&&!v.hub?square.z+square.lift:landing.z),state.heading))return;
+     if(!v.hub)enter(q,true);
+     if(q.v7?.hub)ride(q,q.v7);
+   });
+   if(!panel)bar.style.cssText='position:fixed;z-index:90;left:0;top:0;width:54px;height:54px;pointer-events:auto;visibility:hidden';
+   panel={owner:v,x:q.x-x+p[0],y:q.y+p[1],z:q.z-z+p[2]};
+   if(sealed){swim.hidden=false;swim.style.display='grid'}
+ }
  function note(text){until=elapsed+3;msg=text}
  let hotkey;
  function show(title,text,fn,key="F"){
+   if(panel&&title!=='Ascensor'){panel=null;bar.style.cssText=toolbar}
    hotkey=key;
    bar.hidden=!visible||!text;
    btn.hidden=!text;action=fn;
@@ -262,13 +310,16 @@ export function concourse(C,scene,state,boot){
  }
  function enter(q,bottom=false){
    if(!model||state.deck!==q||q.mount?.riding)return;
+   const x=q.x-(bottom?square.x:landing.x),z=q.z-(bottom?square.z+square.lift:landing.z);
+   const heading=state.heading;
    if(q.v7)q.v7.goto('lomo');
    until=0;
    // The concourse uses a frozen tangent frame and its own colliders.
    // It neither advances the whale nor samples an atlas floor.
    const anchor=C.Matrix4.clone(q.hubAnchor||q.frame);
-   place(q,0,1.8,0);
-   const v={hub:true,bottom,cut:!bottom,anchor,actions:[],revision:0,eye:[0,1],
+   place(q,x,max(-3.65,z),heading);
+   state.range=15;
+   const v={hub:true,bottom,cut:true,anchor,actions:[],revision:0,eye:[0,1],
      cancelTravel(){},hit(x,y,z){return !Number.isFinite(v.sample(x,z).height)},
      sample(x,z){
        const height=floorAt(x-landing.x,z-landing.z,v.bottom,!!v.motion||v.sealed,model.walls);
@@ -281,29 +332,37 @@ export function concourse(C,scene,state,boot){
  }
  async function street(q){
    pending=true;show('');
+   const dx=q.x-landing.x,dz=q.z-landing.z,heading=state.heading;
    try{
      await boot('plaza');
+     if(q.v7?.place==='plaza'){
+       Object.assign(q,{x:square.x+dx,z:square.z+square.lift+dz});
+       q.v7.inLift=true;q.v7.obstacle=obstacle;
+       state.heading=heading;
+     }
      if(q.v7?.hub){q.v7.bottom=false;q.v7.cut=true}
    }finally{pending=false}
  }
- function obstacle(x,z){
-   if(abs(x)<6.6&&abs(z-square.lift)<5.45)return true;
+ function obstacle(x,z,lift=0){
+   if(liftWall(x,z-square.lift))return true;
+   if(lift>=.6)return false;
    if(abs(x)<20&&abs(z)<3.46)return true;
    for(const [u,v,w,d] of model.walls)if(abs(x-u)<w+.52&&abs(z-v)<d+.52)return true;
    return false;
  }
  function ride(q,v){
    if(v.motion)return;
-   place(q,0,1.55,0);
-    if(!v.bottom){scene.preloadMarket?.();boot(null,true)}
-   v.motion=rideFrame(0,!v.bottom);v.ride=true;v.time=0;v.cut=true;
+   show('');
+   if(!v.bottom){scene.preloadMarket?.();boot(null,true)}
+   v.motion=rideFrame(0,!v.bottom);v.time=0;v.cut=true;
  }
  function tick(dt,active){
    const q=state.deck;elapsed+=dt;
    visible=active&&boarded(q)&&!state.dead&&!state.map&&!state.free;
-   swim.hidden=true;
+   swim.hidden=true;swim.style.display="none";
    if(!q||!q.placed){show('');return false}
    const x=q.x-landing.x,z=q.z-landing.z,v=q.v7;
+   if(v?.inLift)v.inLift=false;
    if(pending){show('Preparando la conexión…');return !!v?.hub}
    if(!v?.hub){
      if(v&&!v.dorsal){
@@ -313,7 +372,10 @@ export function concourse(C,scene,state,boot){
           v.obstacle=obstacle;
           const u=q.x-square.x,w=q.z-square.z;
           if(q.vehicle||nearCar(q))show('');
-          else if(hypot(u,w-square.lift)<11)show('Mercado','Subir al lago',()=>{enter(q,true);if(q.v7?.hub)ride(q,q.v7)});
+          else if(!q.mount?.riding&&abs(u)<5&&abs(w-square.lift)<4.45&&abs(q.y-square.y)<1){
+            v.inLift=true;
+            controls(q,v,u,w-square.lift,true);
+          }
           else if(abs(abs(u)-20)<7&&min(abs(w-14),abs(w-31))<6)
              show('Puesto','Comprar provisiones · 1 moneda',()=>note(trade()?'Provisiones guardadas':'Necesitas una moneda'));
           else show('');
@@ -323,8 +385,8 @@ export function concourse(C,scene,state,boot){
        if(hypot(x,z)<20){
          if(!model)show('Preparando ascensor…');
          else if(q.mount?.riding)show('Desmonta para entrar');
-         else if(z> -5.2&&z<4&&abs(x)<2&&visible)enter(q);
-         else show(q.submerged?'Esclusa · '+Math.round(q.waterColumn)+' m de profundidad':'Lago de los Ecos','Entrar al ascensor',()=>enter(q));
+         else if(z> -4.48&&z<4&&abs(x)<2&&visible&&!q.vehicle){show('');enter(q)}
+         else show('');
        }else show('');
      }else show('');
      return !!q.v7?.hub;
@@ -339,22 +401,20 @@ export function concourse(C,scene,state,boot){
       v.time+=dt;v.motion=rideFrame(v.time,!v.bottom);
       const amount=Math.round(100*(v.bottom?1-v.motion.progress:v.motion.progress));
       show((v.bottom?'Subiendo al lago':'Bajando a la plaza')+' · '+amount+' %');
-      if(v.motion.complete){v.bottom=!v.bottom;v.motion=null;v.ride=false;v.revision++;if(v.bottom)street(q)}
+      if(v.motion.complete){v.bottom=!v.bottom;v.motion=null;v.revision++;if(v.bottom)street(q)}
       return true;
    }
    if(v.sealed){
      v.cut=true;
      if(z< -3.9)q.z=landing.z-3.9;
      const depth=Math.max(0,Math.round(-port));
-     show(Number.isFinite(depth)?'Esclusa cerrada · '+depth+' m de profundidad · Puedes esperar a que emerja':'Comprobando profundidad…','Bajar a la plaza',()=>ride(q,v));
-     swim.hidden=!Number.isFinite(depth);
+     controls(q,v,x,z,v.bottom,Number.isFinite(depth));
      return true;
    }
    v.cut=z> -5.1&&abs(x)<6;
    if(!v.bottom&&!v.cut){v.goto();show('');return false}
-   if(v.cut){
-     show('Ascensor · '+(v.bottom?'Plaza Abisal':'Lago de los Ecos'),v.bottom?'Subir al lago':'Bajar a la plaza',()=>ride(q,v));
-   }else show('');
+   if(v.cut)controls(q,v,x,z,v.bottom);
+   else show('');
    return true;
  }
  scene.primitives.add({update(frame){
@@ -366,7 +426,7 @@ export function concourse(C,scene,state,boot){
     }
     if(!q.v7&&hypot(q.x-landing.x,q.z-landing.z)>135)return;
    gpu.render(q,frame.commandList,elapsed);
- },isDestroyed:()=>false,destroy(){gpu?.destroy();bar.remove();window.removeEventListener('keydown',press,true)}});
+ },isDestroyed:()=>false,destroy(){unpin();gpu?.destroy();bar.remove();window.removeEventListener('keydown',press,true)}});
  tick.active=()=>!bar.hidden;
  return tick;
 }
