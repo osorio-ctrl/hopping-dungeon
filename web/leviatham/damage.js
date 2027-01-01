@@ -125,6 +125,8 @@ export function cityDamage(model,storage){
        abs(dx*car.fz-dz*car.fx)<car.spec.w/2+r)return {car,color:car.paint?.[0]??concrete};
    }
    if(missing(x,y,z))return;
+   // A moving V7 interior supplies its current local colliders.
+   if(city.contact)return city.contact(x,y,z,r);
    const k=key(x,z);
    for(const b of bins.get(k)||[])if(b.inside(x,y,z,r))return b;
    if(!triangles)survey();

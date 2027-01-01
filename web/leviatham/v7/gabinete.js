@@ -55,7 +55,7 @@ export function compatible(m,{p,record}){
 }
 // Placement, palette, object spans and row-merged slabs taken
 // from the original cabinet scene. Emit the original instance stride.
-export function voxelRuns(model,{interior=false,level=0,storage=false,pins=[]}={}){
+export function voxelRuns(model,{interior=false,level=0,storage=false,contents=false,pins=[]}={}){
  const {p,record,lib}=model;
  const [P,fronts,extra,layers,rooms]=record,colors={'@':p[5][0],'+':p[5][1],'#':p[5][2],'%':p[5][3]};
  let batch=[];
@@ -152,7 +152,7 @@ export function voxelRuns(model,{interior=false,level=0,storage=false,pins=[]}={
  }
  if(interior){
   const [walls,muebles]=layers[level];slab(-.49,.49,'b38155',2);
-  assemble(walls);assemble(storage?muebles.slice(1):muebles.slice(0,1));
+  assemble(walls);assemble(contents?muebles:storage?muebles.slice(1):muebles.slice(0,1));
  }else{
   const y=p[8]*p[11],clock=p[1]==='Torre del reloj',cap=p[6]-y,h=clock?8.62:min(cap,3.33);
   slab(-.49,.5,'7c6d5f',9);

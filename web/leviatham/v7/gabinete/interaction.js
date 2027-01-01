@@ -17,7 +17,7 @@
  }
  function pin(list,start,end,k,x,y,z,w,h,d,a,tag){
   const type=kind(k,tag,w,h,d);
-  if(!type&&(!k.startsWith('obj:')||tag))return;
+  if(!type&&tag)return;
   const name=k.replace(/^obj:/,'');
   list.push({k,x,y,z,w,h,d,a,tag,type,name:labels[type]||name,start,end});
  }
@@ -105,14 +105,19 @@
   const physics=dynamics(native);
   let dirty=true,settled=false,changed=false,grip=null,reach=0,last=null,release=null,blend=0;
   store.lit??=true;
+  const matched=new Set();
   for(const o of parts){
    const id=o.k+'@'+[o.x,o.y,o.z].map(x=>Math.round(x/.043)).join(',');
    const s=o.state=states.get(id)||{id,t:0,velocity:0,on:false};
    states.set(id,s);
-   const b=o.tag?null:scene?.things.find(b=>abs(b.x-o.x)<.035&&abs(b.y-o.y)<.035&&abs(b.z-o.z)<.035);
+   const b=o.tag?null:scene?.things.find(b=>{
+    const [x,y,z]=b.home||[b.x,b.y,b.z];
+    return !matched.has(b)&&abs(x-o.x)<.035&&abs(y-o.y)<.035&&abs(z-o.z)<.035
+   });
    o.body=b;
    if(b){
-    moves.push(o);
+    matched.add(b);moves.push(o);
+    if(!o.type&&b.meta?.pickup&&b.mobile)o.type='item';
     if(o.type==='item'&&!b.mobile)o.type=null;
     if(o.type==='item')o.name=b.name;
    }
@@ -122,7 +127,8 @@
      const door=scene.doors?.find(d=>Math.abs(o.y)<.15&&Math.hypot(d.center[0]-o.x,d.center[1]-o.z)<.12);
      if(door?.bar){s.bar=door.bar;Object.assign(s.bar,rect(o,s.t));if(s.bar.dead)s.consumed=true}
      if(!s.bar){s.bar=rect(o,s.t);s.bar.leaf=o.type!=='window'}
-     if(!scene.solids.includes(s.bar)&&!door?.bar)scene.solids.push(s.bar)
+     if(!scene.solids.includes(s.bar)&&!door?.bar)scene.solids.push(s.bar);
+     if(o.type==='window'&&scene.blocks&&!scene.blocks.includes(s.bar))scene.blocks.push(s.bar)
      o.bar=s.bar;
     }
     air.push(o);
@@ -133,7 +139,7 @@
   function nearby(p){
    const result=[];
    for(const o of choices){
-    if(o.body?.dead||o.bar?.dead||o.state.consumed||o===grip)continue;
+    if(o.body?.dead||o.body?.stored||o.bar?.dead||o.state.consumed||o===grip)continue;
     const q=o.body||(o.bar?.leaf?o:o.bar)||o;
     o.distance=hypot(q.x-p.x,q.z-p.z);
     // A sink can be behind a full-width counter. The valve is reachable
@@ -146,7 +152,7 @@
    return result.sort((a,b)=>score(a)-score(b));
   }
   function use(o,p){
-   if(!o||o.body?.dead||o.bar?.dead||o.state.consumed||!choices.includes(o))return false;
+   if(!o||o.body?.dead||o.body?.stored||o.bar?.dead||o.state.consumed||!choices.includes(o))return false;
    if(p&&!nearby(p).includes(o))return false;
    const s=o.state;
    if(o.type==='item'){
@@ -247,8 +253,8 @@
    if(physics.count||fixtures.some(o=>o.state.on)){physics.step(dt,fixtures);next=true}
    for(const o of moves){
     const b=o.body;
-    if(o.lastX!==b.x||o.lastY!==b.y||o.lastZ!==b.z||b.dead!==o.wasDead){
-     o.lastX=b.x;o.lastY=b.y;o.lastZ=b.z;o.wasDead=b.dead;next=true
+    if(o.wasStored!==b.stored||o.lastX!==b.x||o.lastY!==b.y||o.lastZ!==b.z||b.dead!==o.wasDead){
+     o.wasStored=b.stored;o.lastX=b.x;o.lastY=b.y;o.lastZ=b.z;o.wasDead=b.dead;next=true
     }
    }
    if(api.kitchen?.tick(dt))next=true;
@@ -265,7 +271,7 @@
     const tap=o.type==='tap'&&o.k.includes('Grifo'),cold=(o.type==='oven'||o.type==='stove')&&!s.on;
     if(!t&&!pos&&!b?.dead&&!s.consumed&&!tap&&!cold)continue;
     for(let i=o.start;i<o.end;i+=16){
-     if(b?.dead||o.bar?.dead||s.consumed||o===api.kitchen?.knife&&api.kitchen.state.stroke>0){out[i+3]=out[i+4]=out[i+5]=0;continue}
+     if(b?.stored||b?.dead||o.bar?.dead||s.consumed||o===api.kitchen?.knife&&api.kitchen.state.stroke>0){out[i+3]=out[i+4]=out[i+5]=0;continue}
      if(pos){out[i]+=pos[0]-o.x;out[i+1]+=pos[1]-o.y;out[i+2]+=pos[2]-o.z}
      if(cold&&raw[i+11]===6){
       out[i+11]=7;out[i+6]*=.27;out[i+7]*=.26;out[i+8]*=.25;

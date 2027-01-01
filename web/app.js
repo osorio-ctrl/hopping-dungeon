@@ -968,7 +968,7 @@ async function boot(){
         const stride={...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),direction,strength,remaining,
           climbAxis:walking?undefined:clamp(y,-1,1),run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace};
           if(state.deck.v7)state.deck.v7.input=stride;
-          const moved=strideOnDeck(state.deck.v7||boss.streets,state.deck,state.body,stride,dt);
+          const moved=state.deck.v7?.ride?0:strideOnDeck(state.deck.v7||boss.streets,state.deck,state.body,stride,dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
         if(state.body.ragdoll){walking=null;state.steering=undefined}
         else if(state.body.ledge?.climbing)state.steering=state.deck.travel;

@@ -192,16 +192,16 @@ export function gabineteView(C,scene,source=liveCabinet){
    (rec.p.station!=null?crownCabinet:source).model(rec.m.plotId).then(model=>{
      if(dead||states.get(key)!==slot)return;
      if(!model||!compatible(rec.m,model))throw Error('V7 cabinet footprint mismatch '+rec.m.plotId);
-     const pins=[],data=voxelRuns(model,{interior:level!=null,level:level??0,pins});
+     const pins=[],data=voxelRuns(model,{interior:level!=null,level:level??0,contents:true,pins});
      const floor=rec.m.floors[level??0];
-     const kit=slot.kit=V7Kit.create(data,pins,floor.usage??={},level==null?{doors:floor.scene.doors,solids:[],things:[]}:floor.scene,native);
+     const kit=slot.kit=V7Kit.create(data,pins,floor.usage??={},level==null?{doors:floor.scene.doors,solids:[],things:[],exterior:true}:floor.scene,native);
      kit.tick(0);prepare(slot,kit.lighting(),level!=null)
    }).catch(e=>{slot.error=true;console.warn('Cabinet detail unavailable:',e)});
    return slot
  }
  function render(q,list,matrix){
    const v=q.v7||q.crown,active=new Set(),selected=[];
-   if(!v.cave&&!v.route){
+   if(!v.cave&&(!v.ride||!v.cut||v.room)&&(!v.route||v.route.kind==='Puente')){
      if(v.room&&!v.room.fall)selected.push([v.room,v.level]);
      else if(!v.room){
        const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&!r.fall&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<(v.dorsal?118:65));

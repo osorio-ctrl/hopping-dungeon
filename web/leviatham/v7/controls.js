@@ -49,6 +49,7 @@ export function atlasControls(C,scene,state,query){
  async function prepare(){
  load??=fetch(new URL('./atlas.html',import.meta.url)).then(r=>{if(!r.ok)throw Error('Atlas V7 no disponible');return r.text()}).then(survey).then(data=>{
  dest=[['barrio-5','Londres · centro — calles'],...V7Replay.places.map(([id,name])=>['cocina-'+id,name+' · '+id]),
+ ...data.infra.stations.map(s=>['acceso-'+s.id,'Metro · acceso de '+s.name]),
  ...data.extra.towns.map((t,i)=>['barrio-'+(data.city.districts.length+i),t.name+' · '+data.atlas.org[t.organ].name]),
  ...data.atlas.org.flatMap((o,j)=>o.rooms.map((r,i)=>['org-'+j+'-'+i,o.name+' · '+r.name])),
  ['V0891','Universidad · V0891'],['corazon','Arena del Latido'],...data.city.districts.map((s,i)=>['barrio-'+i,s]),...data.city.towns.map((s,i)=>['cueva-'+i,'Cueva · '+s.name]),...data.routes.map(r=>[r.id,r.kind+' · '+r.name]),...data.atlas.sites.map((s,i)=>['sitio-'+i,s.title]),...data.plots.filter(p=>p.id!=='V0891').map(p=>[p.id,p.id+' · '+p.use])];
@@ -86,9 +87,45 @@ export function atlasControls(C,scene,state,query){
  toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden&&!sel.options.length)boot()};
  filter.oninput=options;filter.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')boot(sel.value)};
  go.onclick=()=>boot(sel.value);back.onclick=()=>boot('lomo');out.onclick=()=>state.deck?.v7?.leave();
- const floor=i=>{let v=state.deck?.v7;if(v?.room)v.enter(v.room,v.level+i)};
+ const floor=i=>{let v=state.deck?.v7;if(v?.room)v.lift(v.level+i)};
  down.onclick=()=>floor(-1);up.onclick=()=>floor(1);
  fall.onclick=()=>{const v=state.deck?.v7;if(v?.room){v.fall();panel.hidden=true}};
+ const journey=document.createElement('section');
+ journey.hidden=true;root.append(journey);
+ const routes=document.createElement('select'),ride=document.createElement('button'),speed=document.createElement('button'),progress=document.createElement('div');
+ routes.setAttribute('aria-label','Conexión próxima');
+ journey.append(progress,routes,ride,speed);
+ let offers=[],lastOffers='',lastFrame=0;
+ ride.onclick=()=>{
+  const v=state.deck?.v7;if(!v)return;
+  if(v.ride)v.ride.paused=!v.ride.paused;
+  else if(offers[routes.selectedIndex])v.depart(offers[routes.selectedIndex]);
+ };
+ speed.onclick=()=>{const t=state.deck?.v7?.ride;if(t)t.speed=t.speed>=4?1:t.speed*2};
+ function travelPanel(v){
+  journey.hidden=true;
+  if(!v||v.dorsal||v.room||!panel.hidden)return;
+  if(v.ride){
+   const t=v.ride;
+   journey.hidden=false;routes.hidden=true;speed.hidden=false;
+   progress.textContent=t.to.name||t.edge.route?.name||t.edge.type;
+   progress.textContent+=' · '+Math.ceil(t.length-t.s)+' m';
+   speed.textContent=t.speed+'×';ride.textContent=t.paused?'Continuar':'Pausa';
+   lastOffers='';return;
+  }
+  if(performance.now()>lastFrame||!lastOffers){
+   offers=v.options();lastFrame=performance.now()+140;
+   const key=offers.map(e=>e.edge.id+(e.reverse?'-':'+')).join('/');
+   if(key!==lastOffers){
+    routes.replaceChildren(...offers.map((e,i)=>new Option((e.edge.type==='Metro'?e.edge.route.name.split(' · ')[0]:e.edge.type)+' · '+(e.to.name||e.edge.id),i)));
+    lastOffers=key
+   }
+  }
+  if(!offers.length)return;
+  journey.hidden=false;routes.hidden=false;speed.hidden=true;
+  progress.textContent='Conexiones · '+offers.length;
+  ride.textContent='Recorrer';
+ }
  const connections=document.createElement('div');panel.insertBefore(connections,back);
  function link(text,fn){
  const b=document.createElement('button');b.textContent=text;b.onclick=()=>{fn();panel.hidden=true};connections.append(b)
@@ -139,52 +176,43 @@ export function atlasControls(C,scene,state,query){
  if(query.has('atlas7')&&!attempted){attempted=true;boot(query.get('atlas7')||'barrio-5')}
  if(q.inside&&q.y< -390&&!v&&!opening){opening=true;boot('sitio-1')}
  if(!q.inside&&!v)opening=false;
+ travelPanel(v);
+ if(v?.ride)hands.hidden=true;
  const inside=v?.room,status=inside?inside.p.id+' · '+inside.m.floors[v.level].name:v?.cave?'Cueva':v?.route?.name||'Leviathan · V7';
- const key=status+' / '+v?.place;
+ const key=status+' / '+v?.place+'/'+!!v?.ride+'/'+v?.level;
  const title=q.crown?.vista&&!v?'Vista del lomo · Toca para caminar':status;
  if(last!==key+title&&sim){
  last=key+title;toggle.textContent=title;label.textContent=inside?inside.p.use:'Viajar por el atlas';
  connections.replaceChildren();
- if(v&&!v.room){
- for(const t of sim.data.atlas.routes){
-  const i=Number(v.place.replace('sitio-',''))+1;
-  if(!v.place.startsWith('sitio-')||t.from!==i&&t.to!==i)continue;
-  const k=(t.from===i?t.to:t.from)-1;
-  link(t.type+' · '+sim.data.atlas.sites[k].title,()=>v.goto('sitio-'+k))
- }
- if(v.place.startsWith('org-')){
-  const j=Number(v.place.split('-')[1]);
-  for(const [i,r] of sim.data.atlas.org[j].rooms.entries())link(r.name,()=>v.goto('org-'+j+'-'+i))
-  link(sim.data.extra.towns[j].name,()=>v.goto('barrio-'+(sim.data.city.districts.length+j)))
- }
- }
- if(v?.route){
- const r=v.route;
- if(r.kind==='Estación'){
- const i=Number(r.id.slice(4))-1;
- for(const line of sim.data.routes.filter(t=>t.ref.from===i||t.ref.to===i)){
- link(line.name,()=>{v.goto(line.id);if(line.ref.to===i)v.stationEnd?.()})
- }
- }else{
- link(r.kind==='Metro'?'Estación de origen':'Inicio',()=>v.station(false));
- link(r.kind==='Metro'?'Estación de destino':'Final',()=>v.station(true))
- }
- }
- if(v?.route?.kind==='Estación'){
- const i=Number(v.route.id.slice(4))-1;
- if(sim.data.city.districts[i])link('Salir a '+sim.data.city.districts[i],()=>v.goto('barrio-'+i))
- }
- if(v?.cave){const t=sim.data.city.towns[Number(v.place.slice(6))];link(t.name,()=>v.goto('barrio-'+t.district))}
- else if(v&&!inside&&!v.route){
- const i=sim.data.city.towns.findIndex(t=>t.district===Number(v.place.split('-')[1])||t.plots.includes(v.place));
- if(i>=0)link('Entrar en la cueva',()=>v.goto('cueva-'+i))
+ if(v&&!v.room&&!v.ride&&!v.dorsal){
+  if(v.cave){
+   const i=Number(v.place.slice(6));link('Volver a '+sim.data.city.towns[i].name,()=>v.passage(i,true));
+  }else if(v.route){
+   if(v.route.kind==='Estación'){
+    for(const e of v.options())link(e.edge.type+' · '+e.to.name,()=>v.depart(e))
+   }else{
+    link('Recorrer al inicio',()=>v.station(false));
+    link('Recorrer al final',()=>v.station(true))
+   }
+  }else{
+   const here=sim.data.transit.stops.reduce((best,t)=>{
+    const [x,y,z]=t.top.p,d=Math.hypot(q.x-x,q.z-z,2*(q.y-y));
+    return d<best.d?{s:t.s,d}:best
+   },{d:Infinity});
+   if(here.d<350&&here.s){
+    const s=here.s;
+    link('Acceso al metro · '+s.name,()=>v.approach(s.id));
+    const i=sim.data.city.towns.findIndex(t=>t.district===s.id);
+    if(i>=0)link('Entrar en la cueva · '+sim.data.city.towns[i].name,()=>v.passage(i))
+   }
+  }
  }
  for(let b of [up,down,fall,out])b.hidden=!inside;
- up.disabled=!inside||v.level>=inside.m.floors.length-1;down.disabled=!inside||!v.level;
+ up.disabled=!!v?.ride||!inside||v.level>=inside.m.floors.length-1;down.disabled=!!v?.ride||!inside||!v.level;
  back.hidden=!v||v.dorsal;
  }
  const host=active(),actions=host?.actions||[],held=host?.carry;
- hands.hidden=!panel.hidden||!actions.length&&!held;
+ hands.hidden=!!v?.ride||!panel.hidden||!actions.length&&!held;
  if(!hands.hidden){
   choice%=Math.max(1,actions.length);
   const o=actions[choice]?.o;

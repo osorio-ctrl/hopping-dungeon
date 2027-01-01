@@ -687,7 +687,7 @@ export function worldBoss(C,scene,water,env){
      if(rider?.placed&&!rider.wall&&!rider.flank&&!rider.escort){
        const list=frame.commandList;
        if(rider.v7){
-         if(!rider.v7.room&&!rider.v7.cave&&!rider.v7.route){
+         if(!rider.v7.room&&!rider.v7.cave&&(!rider.v7.route||rider.v7.route.kind==='Puente')&&(!rider.v7.ride||!rider.v7.cut)){
            list.push(inside);
            cmd.gardens.draw(list,station,distance,rider,streetView(C,boss,frame),null,delta);
          }

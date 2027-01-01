@@ -47,11 +47,11 @@ function scene(m,f,station=0){
   solids.push(bar);blocks.push(bar)
  }
  for(let o of f.objects){
- if(o.rel==='dentro')continue
- let b=coll({...o,a:0,mobile:o.meta.movable||o.meta.body==='dinámico',isObject:true,color:o.meta.color,material:o.meta.material})
+ const stored=o.rel==='dentro'
+ let b=coll({...o,stored,home:[o.x,o.y,o.z],a:0,mobile:o.meta.movable||o.meta.body==='dinámico',isObject:true,color:o.meta.color,material:o.meta.material})
  // Keep a clear landing strip around the elevator by making the landing walkable.
  if(o.name==='Ascensor'&&doors.some(d=>hit(b,...d.center,2.55)))b.landing=true
- blocks.push(b);things.push(b);if(!b.landing&&o.meta.collision&&o.y<3.55&&o.h>.18)solids.push(b)
+ blocks.push(b);things.push(b);if(!stored&&!b.landing&&o.meta.collision&&o.y<3.55&&o.h>.18)solids.push(b)
  }
  }else{
  for(let o of m.parts)if(o.role!=='planta alta'&&o.role!=='enlace'&&abs(o.s-station)<95){
@@ -62,7 +62,7 @@ function scene(m,f,station=0){
  }
  function valid(x,z,r=.96,y=0,skip=null){
  if(net?(x<r||x>m.L-r||abs(z)>m.w/2-r):!inside(x,z,m.footprint))return false
- for(let b of solids)if(!b.dead&&!b.held&&b!==skip&&y<b.y+b.h-.1&&y+3.511>b.y+.05&&hit(b,x,z,r))return false
+ for(let b of solids)if(!b.dead&&!b.stored&&!b.held&&b!==skip&&y<b.y+b.h-.1&&y+3.511>b.y+.05&&hit(b,x,z,r))return false
  return true
  }
  function sample(x,z,y){return {height:valid(x,z,.96,y)?0:Infinity,ceiling:clear}}
@@ -93,7 +93,7 @@ function scene(m,f,station=0){
  }
  return null
  }
- return {m,f,net,clear,blocks,things,solids,doors,supports,valid,sample,spawn}
+ return {m,f,net,station,clear,blocks,things,solids,doors,supports,valid,sample,spawn}
 }
 function agent(x,z){return {x,z,y:0,travel:0,body:G.locomotion()}}
 function walk(s,q,a,dt,power=1,run=false,jump=false){
@@ -137,25 +137,33 @@ function openingView(s,q,room){
  return view
 }
 function contact(s,q,phys,dir){
- for(let b of s.things)if(b.mobile&&!b.held&&!b.dead&&b.meta?.collision!==false&&b.y<3.4&&hit(b,q.x,q.z,1.08)){
+ for(let b of s.things)if(b.mobile&&!b.stored&&!b.held&&!b.dead&&b.meta?.collision!==false&&b.y<3.4&&hit(b,q.x,q.z,1.08)){
  let a=sin(dir),d=-cos(dir)
  if((b.x-q.x)*a+(b.z-q.z)*d<=0)continue
  return phys.push(b,a,d,1.7)?b:null
  }
 }
 function physical(s){
- const O=[4000,1300,0],engine=G.cityDamage({city:{pavement:()=>1300}},Object.create(null))
+ // cityDamage uses a bounded London chart. Centre each streamed rail window
+ // in that chart, and query the live bodies rather than stale rest boxes.
+ const origin=s.net?s.station:0
+ const city={pavement:()=>1300,contact(x,y,z,r){
+   x+=origin-4000;y-=1300
+   const part=s.blocks.find(b=>!b.dead&&!b.stored&&!b.held&&b.y<y+r&&b.y+b.h>y-r&&hit(b,x,z,r))
+   if(part)return {color:tint(part),light:part.meta?.massKg<1||part.material==='madera'}
+ }}
+ const engine=G.cityDamage({city},Object.create(null))
+ const tint=b=>typeof b.color==='string'?parseInt(b.color.slice(1),16):b.color??(b.skin?0xa25c43:b.isWall?0xd6bf98:0x986b43)
+ if(s.net){
+  const water=s.blocks.find(b=>b.role==='canal')
+  if(water)engine.setSea((x,z)=>abs(z-water.z)<water.d/2?1300.08:-Infinity)
+ }
  let moving=[],lost=0,steps=0,revision=0
  const weight=s.supports.reduce((n,b)=>n+b.w,0)
  for(const b of s.supports)b.structural=true
  s.scars??=[]
- function register(b){
- let {x,z,y,w,h,d,c,s}=b
- engine.addBlock([x+4000,y+1300+h/2,z,w*c,0,w*s,0,h,0,-s*d,0,d*c,.64,.43,.27],0)
- }
- for(let b of s.blocks)if(!b.mobile)register(b)
- function push(o,dx,dz,power=4){
- if(!o||o.dead||o.held||!o.mobile)return false
+  function push(o,dx,dz,power=4){
+ if(!o||o.dead||o.held||o.stored||!o.mobile)return false
  if(!moving.includes(o)){o.vx=0;o.vz=0;o.vy=0;moving.push(o)}
  o.vx+=dx*power;o.vz+=dz*power;o.vy+=min(2,power*.29)
  if(!o.freed){
@@ -166,10 +174,16 @@ function physical(s){
  }
  function strike(b,radius=2.35,px=b?.x,py=b?.y+min(2,b?.h*.5),pz=b?.z){
  if(!b||b.dead)return false
- let ok=engine.breakAt(4000+px,1300+py,pz,radius,{color:0xb58860})
+ if(b.stored||b.held)return false
+ radius=min(12,max(.62,radius))
+ if(b.mobile&&(b.meta?.breakable===false||radius<1.1)){
+  const d=max(.05,hypot(b.x-px,b.z-pz))
+  return push(b,(b.x-px)/d,(b.z-pz)/d,min(8,3+radius))
+ }
+ const ok=engine.breakAt(4000+px-origin,1300+py,pz,radius,{color:tint(b)})
  if(!ok)return false
  for(let o of s.blocks.slice()){
- if(o.dead||o.role==='piso'||o.role==='bóveda')continue
+ if(o.dead||o.held||o.stored||o.role==='piso'||o.role==='bóveda')continue
  let near=hit(o,px,pz,radius)&&o.y<=py+radius&&o.y+o.h>=py-radius
  if(!near)continue
  if(o.mobile&&o!==b){push(o,(o.x-px)/radius,(o.z-pz)/radius);continue}
@@ -191,7 +205,9 @@ function physical(s){
  }
  o.dead=true
  }
- for(let o of s.things)if(o.parent&&!o.dead&&s.things.some(t=>t.id===o.parent&&t.dead))push(o,.4,.1,1)
+ for(const o of s.things)if(o.parent&&!o.dead&&!o.freed&&s.things.some(t=>t.id===o.parent&&t.dead)){
+  o.stored=false;o.mobile=true;push(o,.4,.1,1)
+ }
  // Only count the missing cross section, never the entire original wall.
  lost=weight-s.blocks.reduce((n,b)=>n+(b.structural&&!b.dead&&b.y<=1.6&&b.y+b.h>1.6?b.w:0),0)
  revision++
@@ -215,7 +231,7 @@ function physical(s){
  if(o.vy===0&&abs(o.vx)+abs(o.vz)<.12){moving.splice(i,1);revision++}
  }
  }
- return {engine,step,moving,push,strike,get revision(){return revision},get collapse(){return weight>0&&lost/weight>.6}}
+ return {origin,engine,step,moving,push,strike,get revision(){return revision},get collapse(){return weight>0&&lost/weight>.6}}
 }
 function collapse(m){
  let supports=m.floors.map(f=>{let points=[];wall(f,b=>{if(b.skin&&b.y===0&&b.h>m.clear-.1)points.push(b)});return points})

@@ -45,7 +45,7 @@ export function roomView(C,scene){
  for(let d of sc.doors)if(current&&d.connects.includes(current.id))for(let id of d.connects)show.add(id);
  }
  for(let b of sc.blocks){
- if(b.dead)continue;
+ if(b.dead||b.stored)continue;
  let bx=x+b.x,bz=z+b.z,by=Y+b.y,H=b.h,d=b.d;
  if(b.isWall||b.leaf){
  let k=1;
@@ -82,7 +82,7 @@ export function roomView(C,scene){
  const details=gabinete.render(q,list,matrix);
  // Geometry is in deck coordinates. Updating the model matrix alone
  // preserves the movement of the whale for stationary observers.
- const key=!v.cave&&!v.route?[v,v.near,v.revision,inside,v.level,
+ const key=!v.cave&&!v.ride&&!v.route?[v,v.near,v.revision,inside,v.level,
    (inside||v.cut)&&q.x,(inside||v.cut)&&q.y,(inside||v.cut)&&q.z,inside&&v.eye[0],inside&&v.eye[1],v.cut,[...details].join(',')]:null;
  if(key&&stable&&cmd&&key.every((x,i)=>x===stable[i])){
    cmd.modelMatrix=matrix;list.push(cmd);return;
@@ -107,7 +107,8 @@ export function roomView(C,scene){
  const [x,y,z]=v.cave.at;
  section.x=q.x-x;section.y=z-q.z;section.z=q.y-y+2;section.w=v.cut?1:0;
  caveCmd.modelMatrix=M.multiplyByTranslation(matrix,new V(x,-z,y),new M());
- list.push(caveCmd);return;
+ list.push(caveCmd);
+ if(hypot(q.x-x,q.z-z)>95)return;
  }
  if(inside){
  const f=inside.m.floors[v.level];if(!details.has(inside.m.plotId))drawFloor(inside,f,q,true,dt);
@@ -116,7 +117,7 @@ export function roomView(C,scene){
  quad(...a,a[2],0x413935)
  }
  }else{
- if(!v.route&&v.chart.vault){
+ if(!v.cave&&!v.route&&!v.ride&&v.chart.vault){
  const {x,y,z}=v.prev||q;
  const vault=v.chart.vault;
  for(let i=Math.floor(x/2)-38;i<=Math.floor(x/2)+38;i++)for(let j=Math.floor(z/2)-38;j<=Math.floor(z/2)+38;j++){
@@ -132,7 +133,18 @@ export function roomView(C,scene){
    }
  }
  }
- for(let p of v.route?[]:v.near){
+ const underground=v.cave||v.route&&v.route.kind!=='Puente';
+ // Use the original irregular parcels, including lots with no building.
+ for(const p of v.plazas||[]){
+  if(underground&&p.floor>q.y+4||v.ride&&abs(p.floor-q.y)>26)continue;
+  const col=/Parque|Jardín|Campo/.test(p.use)?0x547356:/agua|inmersión|Fuente/.test(p.use)?0x46878b:0xb39f86;
+  for(const t of p.tris??=triangles(p.parcel)){
+   const a=t.map(i=>[p.parcel[i][0],p.floor+.018,p.parcel[i][1]]);
+   quad(...a,a[2],col);
+  }
+ }
+ for(let p of v.near){
+ if((underground||v.ride)&&p.floor>q.y+4)continue;
  const rec=v.loaded.get(p.id);
  if(p.kind==='wheel'&&!rec?.fall)for(const s of [-1,1])for(let j=0;j<16;j++){
    box(p.center[0]+24*s,p.floor-.12,p.center[1]-2.55-.5*j,7,.25*(j+1),.51,j%2?0xd1b68b:0xe2cba4);
@@ -158,25 +170,61 @@ export function roomView(C,scene){
  }
  }else if(!details.has(rec.m.plotId))for(let f of rec.m.floors)drawFloor(rec,f,q,false,dt)
  }
- for(let t of v.links){
- if(t.guide)continue;
- if(v.route&&v.route.id!==t.id)continue;
- const c=t.kind==='Puente'?0x966442:t.kind==='Metro'?0x626868:0xb0997b;
- if(t.kind&&t.id!==v.route?.id&&t.kind!=='Puente')continue;
- box(t.x+t.dx/2,t.y+t.dy/2-.22,t.z+t.dz/2,t.len+.1,.25,t.width,c,atan2(t.dz,t.dx),t.dy)
+ for(const t of v.links){
+  if(t.kind)continue; // The actual detailed decks and tunnels are drawn below.
+  if(underground&&t.y>q.y+3||v.ride&&abs(t.y-q.y)>22&&!t.vertical)continue;
+  if(t.vertical||abs(t.dy)>t.len*1.4){
+   if(abs(t.dy)>2&&hypot(t.x-q.x,t.z-q.z)<64)
+    for(const sign of [-1,1])box(t.x+sign*1.65,min(t.y,t.y+t.dy),t.z,.14,abs(t.dy),.14,0xaa8b48);
+   continue
+  }
+  const c=t.guide?0x856c5b:t.walk?0x998976:0xb0997b;
+  box(t.x+t.dx/2,t.y+t.dy/2-.17,t.z+t.dz/2,t.len+.035,.25,t.width,c,atan2(t.dz,t.dx),t.dy)
  }
- if(v.surface?.shaft)box(v.route.axis[0][0],q.y-.45,v.route.axis[0][2],v.route.w,.45,v.route.w,0x61554b);
- for(let part of v.route?.parts||[]){
- const p=v.surface.changes.get(part.id)||part;
- if(p.dead)continue;
- const [x,y,z]=p.freed?v.route.at(p.x,p.z,p.y):p.world;
- if(p.role==='canal'||p.mat==='agua'||hypot(x-q.x,z-q.z)>95||abs(y-q.y)>70)continue;
- const g=v.route.segments.find(t=>(p.x??part.s)<=t.end)||v.route.segments.at(-1);
- if(g.type==='ascensor'||p.role==='enlace')continue;
- let angle=atan2(-g.nx,g.nz);
- if(v.cut&&(p.role==='bóveda'||p.role==='planta alta'||p.y>5||p.y+p.h>1.4&&abs(p.z)>v.route.w*.36&&(x-q.x)*v.eye[0]+(z-q.z)*v.eye[1]>0))continue;
- box(x,y,z,p.w,p.h,p.d,p.color,angle,g.slope*p.w)
+ for(const n of v.nodes||[]){
+  const [x,y,z]=n.p;if(abs(y-q.y)>21||n.access==null)continue;
+  box(x,y-.21,z,5,.28,5,0x477071);
+  for(const side of [-1,1])box(x+2.3*side,y,z,.21,5.6,.23,0x324748);
+  box(x,y+5.5,z,5.15,.49,.67,0xe6ba70);
+  box(x,y+6.25,z,1.8,1.28,.34,0x993433);
+  box(x,y+6.67,z,2.25,.48,.43,0x3865a4);
  }
+ if(v.ride||v.surface?.shaft){
+  const rail=v.ride?.edge.type==='Metro';
+  box(q.x,q.y-.36,q.z,rail?4.4:3.9,.36,rail?5.8:3.9,rail?0x365e65:0x795238,q.travel||0);
+  if(rail)for(const side of [-1,1]){
+   const a=q.travel||0;
+   box(q.x+side*cos(a)*2,q.y,q.z+side*sin(a)*2,.21,.91,5.65,0xb54539,a);
+   box(q.x+side*cos(a)*2,q.y+.91,q.z+side*sin(a)*2,.24,.11,5.65,0xe8bf72,a);
+  }
+ }
+ for(const [r,s] of v.lines||[]){
+  const active=v.route===r;
+  if(!active&&r.kind!=='Puente'&&v.route&&r.kind!=='Estación')continue;
+  if(s.shaft)continue;
+  const projected=s.project(q.x,q.z,q.y);
+  const progress=v.ride&&active&&v.ride.edge.route?(v.ride.reverse?min(r.L,v.ride.length-v.ride.s):max(0,r.L-v.ride.length+v.ride.s)):projected.s;
+  for(let k=Math.floor((progress-140)/64);k<=Math.floor((progress+140)/64);k++)
+  for(const part of r.chunks.get(k)||[]){
+   const p=s.changes.get(part.id)||part;
+   if(p.dead)continue;
+   const [x,y,z]=p.freed?r.at(p.x,p.z,p.y):p.world;
+   if(p.role==='canal'||p.mat==='agua'||hypot(x-q.x,z-q.z)>123||abs(y-q.y)>82)continue;
+   if(!active&&r.kind!=='Puente'&&abs(y-q.y)>12)continue;
+   const g=r.segments.find(t=>(p.x??part.s)<=t.end)||r.segments.at(-1);
+   if(g.type==='ascensor'||p.role==='enlace')continue;
+   const angle=atan2(-g.nx,g.nz);
+   if(v.cut&&(p.role==='bóveda'||p.role==='planta alta'||p.y>5||p.y+p.h>1.4&&abs(p.z)>r.w*.36&&(x-q.x)*v.eye[0]+(z-q.z)*v.eye[1]>0))continue;
+   box(x,y,z,p.w,p.h,p.d,p.color,angle,g.slope*p.w)
+  }
+  for(const b of s.physics?.engine.bits||[]){
+   const [x,y,z]=r.at(b.x-4000+(s.physics.origin||0),b.z,b.y-1300);
+   box(x,y,z,b.size,b.size,b.size,b.color,b.angle)
+  }
+ }
+ // Distant deck strips remain visible beyond the detailed segment window.
+ for(const t of v.links)if(t.kind==='Puente'&&!t.vertical&&hypot(t.x-q.x,t.z-q.z)>108)
+  box(t.x+t.dx/2,t.y+t.dy/2-.33,t.z+t.dz/2,t.len+.1,.65,t.width,0x966442,atan2(t.dz,t.dx),t.dy);
  }
  for(const p of inside?[inside.p]:v.near){
  const rec=v.loaded.get(p.id);if(!rec)continue;
