@@ -1,3 +1,5 @@
+import {footpaths} from './streetPaths.js';
+import {walkup} from './walkup.js';
 import {connections} from './connections.js';
 import {vaults} from './vaults.js';
 import {atlasData} from './read.js';
@@ -13,7 +15,7 @@ const clamp=n=>min(1,max(0,n));
 export function building(p){
  return specialise(Fit6.generate({seed:p.id,plot:p,spec:p.spec}));
 }
-export async function survey(raw){
+export async function survey(raw,withFootpaths=true){
  const [city,caps,water,atlas,infra,spec,A,bytes,...masks]=await atlasData(raw);
  const vault=vaults(A,bytes,masks,atlas);
  const extra=JSON.parse(raw.split('const extra6=')[1].split('\n')[0]);
@@ -33,7 +35,9 @@ export async function survey(raw){
  const roads=[];
  const guides=transit.roads;
  const seenWalks=new Set();
- for(let r of [...city.roads,...guides,...routes.map(t=>({path:t.axis,width:t.w,kind:t.kind,id:t.id})),...extra.towns.flatMap(t=>t.paths.map(p=>({path:p.path||p,width:4}))) ]){
+ const original=[...city.roads,...guides,...routes.map(t=>({path:t.axis,width:t.w,kind:t.kind,id:t.id})),...extra.towns.flatMap(t=>t.paths.map(p=>({path:p.path||p,width:4}))) ];
+ function indexRoads(list){
+ for(const r of list){
    if(!Array.isArray(r.path))continue;
    for(let i=1;i<r.path.length;i++){
      const [x,y,z]=r.path[i-1],[u,v,w]=r.path[i],dx=u-x,dz=w-z,len=hypot(dx,dz);
@@ -46,6 +50,8 @@ export async function survey(raw){
      for(const k of keys)group(paths,k,seg);
    }
  }
+ }
+ indexRoads(original);
  function near(index,x,z,r){
    const out=new Set();
    for(let a=floor((x-r)/16);a<=floor((x+r)/16);a++)
@@ -105,6 +111,26 @@ export async function survey(raw){
  const reserved=(x,z)=>!!at(x,z,datum)||!!sample(x,z).edge;
  let deckWater;
  const chart={vault,sample,groundAt:sample,elevation,pigment,surface,soil,town:{reserved,occupied:reserved},get zone(){return zone},connect(surface){deckWater=surface}};
+ // Retain the V3 streets and approach each urban bridge on sampled ground.
+ // Route to a local platform entrance or the adjacent cardiac landing.
+ const before=transit.roads.length;
+ const around=(x,z)=>[...near(lots,x,z,0)].filter(p=>all.has(p));
+ for(const [i,b] of city.bridges.entries()){
+   const station=infra.stations[b.districts[0]];
+   const target=i===2?atlas.sites[7].at:station.entry;
+   const ends=city.roads.filter(t=>t.from===-1-i).map(t=>t.path.at(-1));
+   const range=p=>hypot(p[0]-target[0],p[1]-target[1],p[2]-target[2]);
+   for(const a of ends.sort((a,b)=>range(a)-range(b))){
+    const path=walkup(a,target,(x,z,y)=>{focus(x,y,z);return sample(x,z).height},around);
+    if(path){transit.walk('PASEO-'+i,path);break}
+   }
+ }
+ indexRoads(transit.roads.slice(before));focus(0,0,0);
+ if(withFootpaths&&footpaths){
+  const bytes=Uint8Array.from(atob(footpaths),v=>v.charCodeAt(0));
+  const data=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  for(const [i,[a,b,steps,lift]] of data.entries())transit.join('PIE-'+i,[a,...steps,b],lift);
+ }
  return {plots,transit,plazas:(x,z,r)=>near(publicSpace,x,z,r),atlas,extra,city,infra,chart,focus,routes,wet,roads,
    nearby:(x,z,r)=>[...near(lots,x,z,r)].filter(p=>all.has(p)),links:(x,z,r)=>near(paths,x,z,r)};
 }

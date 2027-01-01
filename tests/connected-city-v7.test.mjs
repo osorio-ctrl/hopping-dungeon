@@ -36,6 +36,9 @@ test('Source graph, public lots and routes stay in one coordinate system',()=>{
   const n=todo.pop();if(visited.has(n))continue;
   visited.add(n);for(const e of n.exits)todo.push(e.to)
  }
+ assert.equal(visited.size,map.nodes.size);
+ for(const e of map.edges)assert.ok(visited.has(e.a)&&visited.has(e.b),e.id);
+ assert.equal(map.edges.filter(e=>e.type==='Calle').length,1053);
  for(const {top,platform,s} of map.stops){
   assert.ok(visited.has(top)&&visited.has(platform));
   assert.deepEqual(top.p,s.entry);assert.deepEqual(platform.p,s.platform);

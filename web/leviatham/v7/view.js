@@ -189,7 +189,7 @@ export function roomView(C,scene){
   box(x,y+6.25,z,1.8,1.28,.34,0x993433);
   box(x,y+6.67,z,2.25,.48,.43,0x3865a4);
  }
- if(v.ride||v.surface?.shaft){
+ if(v.ride&&(v.cut||v.ride.level!=null)||v.surface?.shaft){
   const rail=v.ride?.edge.type==='Metro';
   box(q.x,q.y-.36,q.z,rail?4.4:3.9,.36,rail?5.8:3.9,rail?0x365e65:0x795238,q.travel||0);
   if(rail)for(const side of [-1,1]){

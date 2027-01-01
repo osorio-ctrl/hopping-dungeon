@@ -33,7 +33,11 @@ export function connections({city,atlas,extra,infra,routes}){
   const platform=node(s.platform,stopId(s.id),s.name+' · andén',s.id);
   top.access=s.id;stops.push({top,platform,s});
   add('A-'+s.id,'Ascensor',s.access,4);
-  for(const path of s.walks||[])roads.push({path,width:4,walk:true});
+  for(const [j,path] of (s.walks||[]).entries()){
+   roads.push({path,width:4,walk:true});
+   const e=add('PEAT-'+s.id+'-'+j,'Andador',path,4);
+   if(e)e.a.name??=s.name+' · sendero '+(j+1);
+  }
  }
  for(const t of atlas.sites)node(t.at,'sitio-'+(t.id-1),t.title);
  for(const [j,o] of atlas.org.entries()){
@@ -78,6 +82,11 @@ export function connections({city,atlas,extra,infra,routes}){
   if(s&&dist(s.entry,t.at)<8)add('PL-'+s.id,'Plaza',[s.entry,t.at],4);
  }
  for(const [i,c] of infra.crossings.entries()){
+  for(const [k,r] of c.runs.entries()){
+   const a=c.guide[r.j-1],b=c.guide[r.j];
+   if(dist(a,r.points[0])>.01)add('SUB-'+i+'-'+k,'Ascensor',[a,r.points[0]],4);
+   if(dist(b,r.points.at(-1))>.01)add('BAJ-'+i+'-'+k,'Ascensor',[b,r.points.at(-1)],4)
+  }
   // A climbing guide contains vertical links between the suspended decks.
   for(let j=1;j<c.guide.length;j++){
    const a=c.guide[j-1],b=c.guide[j];
@@ -85,7 +94,13 @@ export function connections({city,atlas,extra,infra,routes}){
     add('V-'+i+'-'+j,'Escalada',[a,b],4);
   }
  }
- for(const [i,r] of city.roads.entries())if(r.from<0||r.to<0||r.maxStep>3){
+ const arena=extra.arena;
+ node(arena.at,'corazon','Arena del Latido');
+ const landing=atlas.sites.reduce((a,b)=>dist(a.at,arena.incoming[0])<dist(b.at,arena.incoming[0])?a:b);
+ add('COR-ENT','Escalada',[landing.at,arena.incoming[0]],4);
+ add('COR-PASO','Anfiteatro',[arena.incoming.at(-1),arena.at],5);
+ add('COR-SAL','Anfiteatro',[arena.at,arena.finish[0]],5);
+ for(const [i,r] of city.roads.entries()){
   const t=add('R-'+i,'Calle',r.path,r.width);
   if(t){t.a.name??='Calle · '+(i+1);t.b.name??='Calle · '+(i+1)}
  }
@@ -104,7 +119,7 @@ export function connections({city,atlas,extra,infra,routes}){
   add('D-'+e.id,'Registro',[...best,top.p],3.8);
  }
  for(const [i,w] of atlas.walks.entries())roads.push({path:w.trace,width:3.4,walk:true});
- for(const e of edges)if(!e.route&&e.type!=='Calle')roads.push({path:e.path,width:e.width,guide:true,id:e.id});
+ for(const e of edges)if(!e.route&&e.type!=='Calle'&&e.type!=='Andador')roads.push({path:e.path,width:e.width,guide:true,id:e.id});
  function near(x,y,z,r=16){
   const found=[];
   for(let i=floor((x-r)/64);i<=floor((x+r)/64);i++)
@@ -116,7 +131,13 @@ export function connections({city,atlas,extra,infra,routes}){
   return found.sort((a,b)=>a.d-b.d).map(t=>t.n)
  }
  const rooms=new Map([...nodes.values()].filter(n=>n.id?.startsWith('org-')).map(n=>[n.id,n]));
- return {edges,nodes,roads,stops,near,rooms}
+ function join(id,path,lift=false){return add(id,lift?'Ascensor':'Enlace peatonal',path,3.5)}
+ function walk(id,path){
+  if(!path)return;
+  const e=add(id,'A pie',path,3.5);
+  if(e)roads.push({path,width:e.width,walk:true,id});
+ }
+ return {edges,nodes,roads,stops,near,rooms,walk,join}
 }
 
 // Arc length is measured in three dimensions, including lift shafts. An

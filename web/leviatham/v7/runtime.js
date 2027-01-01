@@ -410,7 +410,7 @@ export function session(data){
  }
  function options(){
   if(v.ride||v.room||v.cave||!data.transit)return [];
-  const result=[];
+  const result=[],outbound=[];
   if(v.route?.kind==='Estación'){
    const n=data.transit.stops[Number(v.route.id.slice(4))-1].platform;
    return n.exits
@@ -427,12 +427,13 @@ export function session(data){
   }
   for(const n of nodes){
    for(const e of n.exits){
-    if(e.edge.type==='Calle'&&hypot(q.x-n.p[0],q.z-n.p[2])>4)continue;
+    if(e.edge.type==='Andador'&&e.reverse){if(hypot(q.x-n.p[0],q.z-n.p[2])<=4)outbound.push(e);continue}
+    if(['Calle','Andador','Enlace peatonal'].includes(e.edge.type)&&hypot(q.x-n.p[0],q.z-n.p[2])>3)continue;
     if(e.edge.type==='Metro'&&v.route?.kind!=='Estación'&&abs(q.y-n.p[1])>4)continue;
     result.push(e)
    }
   }
-  return result
+  return result.concat(outbound)
  }
  function depart(exit){
   if(!exit||!options().includes(exit))return false;
@@ -451,7 +452,7 @@ export function session(data){
   v.ride=rideAlong(q,exit);
   v.place=exit.edge.id;
   setRoute(exit.edge.route?.id);
-  if(!v.route)v.cut=!['Calle','Paseo costal','Plaza','Acceso','Barrio'].includes(exit.edge.type);
+  if(!v.route)v.cut=!['Calle','Andador','Enlace peatonal','A pie','Paseo costal','Plaza','Acceso','Barrio'].includes(exit.edge.type);
   state.body.lift=state.body.vy=state.body.speed=0;state.body.ledge=null;
   q.lake=undefined;q.submerged=false;q.dive=0;v.revision++;focus();return true
  }
