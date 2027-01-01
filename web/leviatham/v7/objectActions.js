@@ -119,7 +119,11 @@ export function objectActions(C,scene,state,kitchen){
   if(!kit)return;
   const close=o=>!o.dead&&Math.hypot(x-o.x,z-o.z)<5.5&&
     !f.scene.solids.some(b=>(b.isWall||b.leaf)&&!b.dead&&b.y<2.6&&b.y+b.h>1.4&&[.2,.4,.6,.8].some(t=>V7Kit.touches(b,x+(o.x-x)*t,z+(o.z-z)*t,.25)));
-  for(const b of f.scene.things)if(b.name==='Terminal de cobro'&&close(b))
+  for(const b of f.scene.things)if(b.name==='Ascensor de huéspedes'&&close(b)){
+   for(const step of [-1,1])if(rec.m.floors[v.level+step])
+    marker(global({...b,h:3}),step>0?'up':'down','Ascensor · planta '+(v.level+step+1),()=>v.lift(v.level+step),Math.hypot(x-b.x,z-b.z),step*24);
+  }
+  for(const b of f.scene.things)if(['Terminal de cobro','Caja registradora'].includes(b.name)&&close(b))
    marker(global(b),'sale','Comprar ingredientes · 1 corona',()=>notify(trade()?'Ingredientes · −1 corona':'Se necesita 1 corona'),Math.hypot(x-b.x,z-b.z));
   if(nearKitchen){
    const b=kit.kitchen.board;

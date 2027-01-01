@@ -1,3 +1,4 @@
+import {district} from './district.js';
 // The exact V7 cabinet catalogue and the original 4.3 cm voxel-run placement.
 // The static cabinet viewer and the playable world both read the same data.
 export const unit=.043;
@@ -21,7 +22,7 @@ export function cabinet(read,shared){
  const ready=()=>head??=(async()=>{
   const {index,lib:encoded}=catalogText(await read('catalogo.js'));
   entries=new Map(index.map((p,i)=>[p[0],{p,i}]));
-  [lib]=await decode(encoded);
+  [lib]=await decode(encoded);Object.assign(lib,globalThis.V7Patterns);
   if(shared)lib=Object.assign(Object.create(await shared.library()),lib);
   return entries;
  })().catch(e=>{head=null;throw e});
@@ -33,7 +34,8 @@ export function cabinet(read,shared){
   const zone=entry.i>>5;
   let file=zones.get(zone);
   if(!file){file=read('zona'+zone+'.js').then(zoneText);zones.set(zone,file);file.catch(()=>zones.delete(zone))}
-  const work=(async()=>{const record=await decode((await file)[entry.i%32]);const out={p:entry.p,record,lib};
+  const work=(async()=>{const record=await decode((await file)[entry.i%32]);const p=entry.p.slice();p[5]=district.theme(id,p[5]);
+    const out={p,record:district.dress(p,record,lib),lib};
     recent.set(id,out);while(recent.size>maxRecords)recent.delete(recent.keys().next().value);
     while(zones.size>6)zones.delete(zones.keys().next().value);
     return out})().finally(()=>requests.delete(id));
@@ -122,12 +124,12 @@ export function voxelRuns(model,{interior=false,level=0,storage=false,contents=f
      paste('door',(x+i*ca)*unit,0,(z+i*sa)*unit,(w-5)*unit,j*unit,.24,a,2);
     }
    }
-   for(const [k,i,j,r,w,h,d,c] of objects){
+   for(const [k,i,j,r,w,h,d,c,turn=0] of objects){
     const y=interior?j:j+base;
     if(!interior&&k==='curtains')continue;
     if(interior&&tag===1&&k!=='door'&&(r*unit>.29||k.startsWith('flor')||k.startsWith('awning')))continue;
     if(stair&&k==='obj:Ascensor')continue;
-    paste(k,(x+i*ca-r*sa)*unit,y*unit,(z+i*sa+r*ca)*unit,w*unit,h*unit,d*unit,a,tag,c);
+    paste(k,(x+i*ca-r*sa)*unit,y*unit,(z+i*sa+r*ca)*unit,w*unit,h*unit,d*unit,a+turn,tag,c);
    }
   }
  }

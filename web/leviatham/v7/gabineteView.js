@@ -184,13 +184,30 @@ export function gabineteView(C,scene,source=liveCabinet){
      throw e
    }
  }
+ // A distant model only needs its world origin. Do not run the floor
+ // planner, simulation or interaction registry for an aerial view.
+ const aerial=new WeakMap();
+ function shell(p){
+   let r=aerial.get(p);
+   if(!r){
+    const z=p.foot.map(a=>a[1]);
+    const originXYZ=[Math.min(...p.foot.map(a=>a[0])),p.floor,(Math.min(...z)+Math.max(...z))/2];
+    aerial.set(p,r={p,aerial:true,m:{plotId:p.id,originXYZ}});
+   }
+   return r;
+ }
  function request(rec,level){
-   const key=rec.m.plotId+':'+(level??'ext');
+   const key=rec.m.plotId+':'+(rec.aerial?'air':level??'ext');
    let slot=states.get(key);
    if(slot){states.delete(key);states.set(key,slot);return slot}
    slot={};states.set(key,slot);
    (rec.p.station!=null?crownCabinet:source).model(rec.m.plotId).then(model=>{
      if(dead||states.get(key)!==slot)return;
+     if(rec.aerial&&model){
+       const data=voxelRuns(model);
+       slot.kit={out:data,live:data,store:{lit:true}};
+       prepare(slot,data,false);return;
+     }
      if(!model||!compatible(rec.m,model))throw Error('V7 cabinet footprint mismatch '+rec.m.plotId);
      const pins=[],data=voxelRuns(model,{interior:level!=null,level:level??0,contents:true,pins,stair:level!=null&&rec.m.floors[level].stair});
      const floor=rec.m.floors[level??0];
@@ -209,7 +226,15 @@ export function gabineteView(C,scene,source=liveCabinet){
        // A large landmark must never evict the entrance at the player's feet.
        const dist=r=>Math.min(...r.m.floors[0].scene.doors.filter(d=>d.kind==='entrada').map(d=>Math.hypot(q.x-r.m.originXYZ[0]-d.center[0],q.z-r.m.originXYZ[2]-d.center[1])));
        candidates.sort((a,b)=>Number(dist(b)<12)-Number(dist(a)<12));
-       for(const r of candidates.slice(0,8))selected.push([r,null])
+       for(const r of candidates.slice(0,8))selected.push([r,null]);
+       if(selected.length<8){
+        const range=p=>Math.hypot(p.center[0]-q.x,p.center[1]-q.z);
+        const distance=p=>range(p)*(['temple','wheel','castle','church'].includes(p.kind)?.32:1);
+        const far=v.near.filter(p=>!v.loaded.get(p.id)?.fall&&!v.loaded.get(p.id)?.damage&&
+          !selected.some(([r])=>p===r.p)&&range(p)<(v.dorsal?570:220));
+        far.sort((a,b)=>distance(a)-distance(b));
+        for(const p of far.slice(0,Math.min(3,8-selected.length)))selected.push([shell(p),null]);
+       }
      }
    }
    const dir=scene.globe?.material?.uniforms?.sunWorld;
@@ -225,7 +250,7 @@ export function gabineteView(C,scene,source=liveCabinet){
    eye.x=v.eye[0];eye.z=v.eye[1];
    for(const [rec,level] of selected){
      const slot=request(rec,level);
-     if(slot.kit){
+     if(slot.kit&&!rec.aerial){
        v.kits.push({rec,kit:slot.kit,level});
        if(slot.damage!==rec.damage){slot.damage=rec.damage;slot.kit.redraw=true;slot.lightDirty=true}
      }

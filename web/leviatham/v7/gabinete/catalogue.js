@@ -16,7 +16,7 @@ globalThis.V7Gallery=(()=>{
  }
  function indexModels(){
   for(const i of order){
-   const p=INDEX[i],label=p[4]||p[1],scope=(i<baseCount?'Interior de Leviathan':'Superficie del lomo')
+   const p=INDEX[i],label=p[4]?p[1]+' · '+p[4]:p[1],scope=(i<baseCount?'Interior de Leviathan':'Superficie del lomo')
    const terms=[...p.slice(0,5),scope].join(' ')
    addRow('house','ex:'+p[0],label,p[0]+' · '+p[2],p[3],terms,i)
    addRow('room','in:'+p[0],label,p[0]+' · '+p[8]+(p[8]===1?' planta':' plantas'),p[3],terms,i)
@@ -161,7 +161,7 @@ globalThis.V7Gallery=(()=>{
  }
  function filterRows(){
   const value=$('gFilter').value,words=plain($('gQuery').value).trim().split(/\s+/)
-  matches=rows.filter(r=>(group==='all'||group===r.type)&&(!value||r.filter===value||group==='house'&&INDEX[r.index][2]===value||group==='room'&&INDEX[r.index][2]===value)&&words.every(q=>r.search.includes(q)))
+  matches=rows.filter(r=>(group==='all'||group===r.type)&&(!value||r.filter===value||INDEX[r.index]?.[1]===value||group==='house'&&INDEX[r.index][2]===value||group==='room'&&INDEX[r.index][2]===value)&&words.every(q=>r.search.includes(q)))
   page=0;paintGrid()
  }
  function switchGroup(key,search=''){
@@ -169,7 +169,7 @@ globalThis.V7Gallery=(()=>{
   for(const b of $('gTabs').children)b.setAttribute('aria-pressed',String(b.dataset.key===key))
   const filters=new Set(rows.filter(r=>r.type===key).map(r=>r.filter))
   const loc=group==='house'||group==='room'
-  if(loc)for(const p of INDEX)filters.add(p[2])
+  if(loc)for(const p of INDEX){filters.add(p[1]);filters.add(p[2])}
   const drop=$('gFilter')
   drop.replaceChildren(new Option(loc?'Tipo o barrio':key==='dish'?'Todos los países':key==='raw'?'Todos los efectos':'Todas las categorías',''))
   for(const t of [...filters].sort((a,b)=>a.localeCompare(b,'es')))drop.add(new Option(t,t))
@@ -241,11 +241,20 @@ globalThis.V7Gallery=(()=>{
    <div id="gBrand"><div><small>LEVIATHAN &nbsp; / &nbsp; V7</small><h2 id="gTitle">Catálogo de modelos</h2></div>
    <div id="gForm"><input type="search" id="gQuery" aria-label="Buscar en el catálogo" placeholder="Buscar por nombre, código, país o efecto…" autocomplete="off"><select id="gFilter" aria-label="Filtrar colección"></select></div>
    <button id="gClose" title="Volver al visor" aria-label="Cerrar catálogo" autofocus>×</button></div>
-   <div id="gLabs"><button id="gReplay">▶ Repeticiones de comida</button><select aria-label="Cocina de prueba" id="gLocation"></select><button id="gCook">Visitar cocina →</button></div>
+   <div id="gLabs"><select id="gVisit" aria-label="Inspeccionar un interior"><option value="">Visitar un interior…</option></select><button id="gReplay">▶ Repeticiones de comida</button><select aria-label="Cocina de prueba" id="gLocation"></select><button id="gCook">Visitar cocina →</button></div>
    <nav id="gTabs" aria-label="Colecciones"></nav></section>
    <div id="gGrid"></div>
    <footer><span id="gMessage" role="status"></span><div><button id="gPrev" aria-label="Página anterior">‹</button><input type="number" id="gPage" min="1" aria-label="Página"><span id="gMax"></span><button id="gNext" aria-label="Página siguiente">›</button></div></footer>`
   document.body.append(dialog)
+  for(const id of ['V0008','V0475','V0082','V0834','V0062','V0007','V0113','V1344','V0045','V0891']){
+   const p=INDEX[idLookup.get(id)]
+   if(p)$('gVisit').add(new Option(p[1]+' · '+id,id))
+  }
+  $('gVisit').onchange=async e=>{
+   const id=e.target.value;if(!id)return
+   e.target.value='';floor=0;storage=false
+   await show(byKey.get('in:'+id))
+  }
   for(const [id,label] of V7Replay.places)$('gLocation').add(new Option(label+' · '+id,id))
   $('gReplay').onclick=()=>V7Replay.open(0)
   $('gCook').onclick=async()=>{

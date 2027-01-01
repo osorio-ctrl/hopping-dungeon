@@ -1,3 +1,4 @@
+import {skyline} from './skyline.js';
 import {drawStairs} from './stairs.js';
 import {gabineteView} from './gabineteView.js';
 import {vertex,fragment} from '../../caves/mesh.js';
@@ -30,6 +31,24 @@ export function roomView(C,scene){
  const f=(t,s,h)=>[x+t*u+s*i,y+h+t*slope*.5,z+t*v+s*j];
  const p=[f(-1,-1,0),f(1,-1,0),f(1,1,0),f(-1,1,0)],q=p.map(([x,y,z])=>[x,y+h,z]);
  quad(...q,col,1.14);for(let t=0;t<4;t++){let n=(t+1)%4;quad(p[t],p[n],q[n],q[t],col,.7+.09*t)}
+ }
+ const skins=new WeakMap();
+ function facade(p,q){
+  const close=hypot(p.center[0]-q.x,p.center[1]-q.z)<230;
+  let cache=skins.get(p);
+  if(!cache)skins.set(p,cache=[]);
+  const tier=+close;
+  if(!cache[tier]){
+   const start=used;
+   if(!skyline(p,quad,close))return false;
+   cache[tier]=xyz.slice(start,used);return true;
+  }
+  const arr=cache[tier];
+  if(used+arr.length>xyz.length){
+   const next=new Float32Array(2**Math.ceil(Math.log2(used+arr.length)));
+   next.set(xyz);xyz=next;
+  }
+  xyz.set(arr,used);used+=arr.length;return true;
  }
  const cut=new Map();
  function drawFloor(rec,f,q,inside,dt){
@@ -143,6 +162,8 @@ export function roomView(C,scene){
  if(p.kind==='wheel'&&!rec?.fall)for(const s of [-1,1])for(let j=0;j<16;j++){
    box(p.center[0]+24*s,p.floor-.12,p.center[1]-2.55-.5*j,7,.25*(j+1),.51,j%2?0xd1b68b:0xe2cba4);
  }
+ if(details.has(p.id))continue;
+ if(!rec?.fall&&!rec?.damage&&facade(p,q))continue;
  if(!rec||rec.fall){
  const drop=rec?.fall;
  if(!drop){
@@ -162,7 +183,14 @@ export function roomView(C,scene){
  box((a+x)/2+f.roll*h,p.floor+y,(z+b)/2,hypot(a-x,b-z),r?.52:h,r?1.24:.44,0xa25c43,atan2(b-z,a-x),r?0:f.roll*(a-x))
  }
  }
- }else if(!details.has(rec.m.plotId))for(let f of rec.m.floors)drawFloor(rec,f,q,false,dt)
+ }else{
+  for(let f of rec.m.floors)drawFloor(rec,f,q,false,dt);
+  const high=p.floor+p.spec.wall;
+  for(const t of rec.tris){
+   const a=t.map(i=>[p.foot[i][0],high,p.foot[i][1]]);
+   quad(...a,a[2],0x495469);
+  }
+ }
  }
  // One continuous carriageway for both near and distant bridges.
  // The detailed kit contributes the balusters, arches and cables.

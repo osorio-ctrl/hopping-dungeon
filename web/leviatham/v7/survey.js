@@ -1,3 +1,4 @@
+import {district} from './district.js';
 import {boundary,feather,pavement,sections,streetGrade} from './paving.js';
 import {footpaths} from './streetPaths.js';
 import {walkup} from './walkup.js';
@@ -14,7 +15,7 @@ import {excavation} from '../excavation.js';
 const {floor,round,abs,min,max,hypot}=Math,cell=(x,z)=>floor(x/16)*4096+floor(z/16);
 const clamp=n=>min(1,max(0,n));
 export function building(p){
- return specialise(Fit6.generate({seed:p.id,plot:p,spec:p.spec}));
+ return district.architecture(specialise(Fit6.generate({seed:p.id,plot:p,spec:p.spec})));
 }
 export async function survey(raw,withFootpaths=true){
  const [city,caps,water,atlas,infra,spec,A,bytes,...masks]=await atlasData(raw);

@@ -71,7 +71,10 @@ aside.open{display:flex;position:absolute;bottom:51px;left:0;right:0;height:68dv
 window.onerror=(m,s,l,c,e)=>{document.getElementById('load').hidden=false;document.getElementById('load').textContent='No se pudo abrir el visor. '+m+' · '+l}
 window.onunhandledrejection=e=>window.onerror(e.reason.message)
 </script>
-<script src="catalogue.js"></script>
+<script src="patterns.js?v=urban1"></script>
+<script src="plans.js?v=urban1"></script>
+<script src="urban.js?v=urban1"></script>
+<script src="catalogue.js?v=urban1"></script>
 <script src="native.js"></script>
 <script src="food.js"></script>
 <script src="kitchen.js"></script>
@@ -97,7 +100,8 @@ function recurso(archivo){
  })
  cargas.set(archivo,p);return p
 }
-async function modelo(i){
+async function modelo(i){return V7Urban.dress(INDEX[i],await original(i),lib)}
+async function original(i){
  if(i>=baseCount){
   const n=i-baseCount,chunk=n>>5
   if(!crownZones[chunk])await recurso('crown/zona'+chunk)
@@ -567,13 +571,13 @@ function assemble(groups){
      paste('door',(x+i*ca)*unit,0,(z+i*sa)*unit,(w-5)*unit,j*unit,.24,a,2);
     }
    }
-   for(const [k,i,j,r,w,h,d,c] of objects){
+   for(const [k,i,j,r,w,h,d,c,turn=0] of objects){
   let y=mode===1?j:j+base
   if(mode===0&&k==='curtains')continue
   if(mode===1&&tag===1&&(r*unit>.29||k.startsWith('flor')||k.startsWith('awning')))continue
   let X=(x+i*ca-r*sa)*unit,Z=(z+i*sa+r*ca)*unit
   if(mode===1&&!tag)pickTargets.push([k,X,y*unit,Z,w*unit,h*unit,d*unit,c])
-  paste(k,X,y*unit,Z,w*unit,h*unit,d*unit,a,tag,c)
+  paste(k,X,y*unit,Z,w*unit,h*unit,d*unit,a+turn,tag,c)
   }
  }
 }
@@ -878,10 +882,14 @@ let lastKey=0;setInterval(()=>{if(size===lastKey)return;lastKey=size;let m=2*siz
 async function init(){
  ;[lib,inv,assets]=await unpack(LIB);
  if(window.CROWN)Object.assign(lib,(await unpack(CROWN.lib))[0])
+ Object.assign(lib,V7Patterns)
+ for(const p of INDEX)p[5]=V7Urban.theme(p[0],p[5])
  errante=await unpack(REF);window.LIB=null
  V7Gallery.start()
  const id=decodeURIComponent(location.hash.slice(1))
- await select(Math.max(0,INDEX.findIndex(p=>p[0]===(id||'C0004'))),0)
+ const query=new URLSearchParams(location.search)
+ await select(Math.max(0,INDEX.findIndex(p=>p[0]===(id||'C0004'))),query.has('planta')?1:0)
+ if(query.has('planta')){floor=Math.min(selected[8]-1,Math.max(0,parseInt(query.get('planta'))||0));inspectModel();home()}
  if(Object.hasOwn(deco,id)||Object.hasOwn(inv,id))await select(idx,2,id)
  if(id==='atlas')$('atlas').click()
  if(!id||id==='catalogo')V7Gallery.open()

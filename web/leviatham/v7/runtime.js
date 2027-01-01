@@ -232,7 +232,7 @@ export function session(data){
  }
  function updateNear(){
  const level=v.column?v.datum:q.y;
- v.near=[...data.nearby(q.x,q.z,620)].filter(p=>v.column?p.floor<=q.y+55&&p.floor>=level-230:abs(p.floor-q.y)<(data.dorsal?340:155));
+ v.near=[...data.nearby(q.x,q.z,620)].filter(p=>v.column?p.floor<=q.y+55&&p.floor>=level-230:abs(p.floor-q.y)<(data.dorsal?(q.mount?.riding?760:340):155));
  v.plazas=data.plazas?[...data.plazas(q.x,q.z,320)].filter(p=>abs(p.floor-level)<70):[];
  v.links=[...data.links(q.x,q.z,395)].filter(t=>{
   const d=t.vertical?0:min(1,max(0,((q.x-t.x)*t.dx+(q.z-t.z)*t.dz)/(t.len*t.len)));
@@ -598,7 +598,7 @@ export function session(data){
   const rec=v.room,f=rec?.m.floors[k];
   if(!f||rec.fall||v.ride||k===v.level)return false;
   const [x,y,z]=rec.m.originXYZ;
-  const shaft=f.scene.things.find(b=>b.name==='Ascensor'&&!b.dead);
+  const shaft=f.scene.things.find(b=>b.name==='Ascensor de huéspedes'&&!b.dead)||f.scene.things.find(b=>b.name==='Ascensor'&&!b.dead);
   let pos;
   if(shaft){
    for(let radius=2.3;radius<8&&!pos;radius+=.4)

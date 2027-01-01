@@ -68,7 +68,7 @@ function scene(m,f,station=0){
  // an ordinary kitchen table is still a normal physical prop.
  const displays=new Map()
  for(const o of f.objects){
-  if(o.name==='Expositor'||o.name==='Perchero')displays.set(o.id,'stock')
+  if(o.stock||o.name==='Expositor'||o.name==='Perchero')displays.set(o.id,'stock')
   if(o.name==='Caja de venta'||o.name==='Vitrina')displays.set(o.id,'checkout')
  }
  for(let o of f.objects){
@@ -76,7 +76,7 @@ function scene(m,f,station=0){
  // Furniture supports loose props and remains destructible. Only loose
  // items and chairs receive impulses, never a player-sized navigation hull.
  const loose=/^(Silla|Taburete)\b/.test(o.name)||max(o.w,o.d)<=1.8&&o.h<=2.1&&!/^(Mesa|Mesilla|Estante|Armario|Mostrador)/.test(o.name)
- let b=coll({...o,walkThrough:true,loose,stored,home:[o.x,o.y,o.z],a:0,mobile:loose&&(o.meta.movable||o.meta.body==='dinámico'),isObject:true,color:o.meta.color,material:o.meta.material})
+ let b=coll({...o,walkThrough:true,loose,stored,home:[o.x,o.y,o.z],a:o.assembly?o.angle:0,mobile:loose&&(o.meta.movable||o.meta.body==='dinámico'),isObject:true,color:o.meta.color,material:o.meta.material})
  if(displays.has(o.id)||displays.has(o.parent)){
   b.displayOnly=true;b.mobile=false
   b.forSale=displays.get(o.parent)==='stock'&&o.rel==='sobre'
