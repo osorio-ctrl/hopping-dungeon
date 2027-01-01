@@ -125,6 +125,10 @@ export function dorsal(model){
    if(a<0||a>=n-1||b<0||b>=m-1||!top[k]||!top[k+1]||!top[k+n]||!top[k+n+1])return h;
    const e=(top[k]*(1-t)+top[k+1]*t)*(1-r)+(top[k+n]*(1-t)+top[k+n+1]*t)*r;
    // Preserve the cavity roof, the outer rim and civil engineering clearances.
+   if(chart.town?.grade){
+     const pad=chart.town.grade(x,z,e);
+     if(pad!==undefined&&surface(x,z)===undefined)return max(base[i]+fine,pad);
+   }
    if(e>h&&chart.town?.reserved(x,z,.4))return h;
    const delta=e>968&&!chart.town?.reserved(x,z,3)?detail(x,z):0;
    return max(base[i]+fine,terraceHeight(e+delta,fine));

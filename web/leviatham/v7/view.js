@@ -31,7 +31,7 @@ export function roomView(C,scene){
  }
  const cut=new Map();
  function drawFloor(rec,f,q,inside,dt){
- const m=rec.m,[x,h,z]=m.originXYZ,Y=h+f.base,sc=f.scene,eye=q.v7.eye;
+ const m=rec.m,[x,h,z]=m.originXYZ,Y=h+f.base,sc=f.scene,eye=(q.v7||q.crown).eye;
  const verts=m.footprint;
  for(let t of rec.tris){
  const a=t.map(i=>[x+verts[i][0],Y,z+verts[i][1]]);
@@ -77,7 +77,7 @@ export function roomView(C,scene){
  function render(q,list,s,dt){
  clock+=dt;used=0;fading=false;
  const matrix=M.multiplyByTranslation(q.frame,new V(-q.x,q.z,-q.y-s.body.lift-.025),new M());
- const v=q.v7,inside=v.room;
+ const v=q.v7||q.crown,inside=v.room;
  const details=gabinete.render(q,list,matrix);
  // Geometry is in deck coordinates. Updating the model matrix alone
  // preserves the movement of the whale for stationary observers.
@@ -117,6 +117,9 @@ export function roomView(C,scene){
  }else{
  for(let p of v.route?[]:v.near){
  const rec=v.loaded.get(p.id);
+ if(p.kind==='wheel'&&!rec?.fall)for(const s of [-1,1])for(let j=0;j<16;j++){
+   box(p.center[0]+24*s,p.floor-.12,p.center[1]-2.55-.5*j,7,.25*(j+1),.51,j%2?0xd1b68b:0xe2cba4);
+ }
  if(!rec||rec.fall){
  const drop=rec?.fall;
  for(let i=0;i<p.foot.length;i++){

@@ -1,3 +1,4 @@
+import {townEnabled,setTown} from '../townSwitch.js';
 import {boarded,session} from './runtime.js';
 import {survey} from './survey.js';
 import {roomView} from './view.js';
@@ -12,7 +13,7 @@ export function atlasControls(C,scene,state,query){
  let load,sim,dest=[],drawer,mouse,attempted,opening=false,last;
  function options(){
  const q=filter.value.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
- sel.replaceChildren(...dest.filter(([id,name])=>(id+' '+name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(q)).map(([id,title])=>new Option(title,id)))
+ sel.replaceChildren(...[...(scene.dorsalCity?.destinations||[]),...dest].filter(([id,name])=>(id+' '+name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(q)).map(([id,title])=>new Option(title,id)))
  }
  async function prepare(){
  load??=fetch(new URL('./atlas.html',import.meta.url)).then(r=>{if(!r.ok)throw Error('Atlas V7 no disponible');return r.text()}).then(survey).then(data=>{
@@ -30,6 +31,14 @@ export function atlasControls(C,scene,state,query){
  sim.data.chart.connect(scene.v7Lake);
  if(!id)options();
  if(id&&state.deck===rider&&boarded(rider)){
+ if(scene.dorsalCity?.destinations.some(t=>t[0]===id)){
+   if(!townEnabled)setTown(true);
+   scene.dorsalCity.travel(state,id);
+   panel.hidden=true;sel.blur();filter.blur();last=null;return;
+ }
+ if(rider.v7?.dorsal){
+   rider.v7.leave();delete rider.v7;
+ }
  if(!dest.some(t=>t[0]===id)&&id!=='lomo')id='V0891';
  if(rider.v7)rider.v7.goto(id);else if(id!=='lomo')sim.start(state,id);
  panel.hidden=true;sel.blur();filter.blur();
@@ -52,13 +61,16 @@ export function atlasControls(C,scene,state,query){
  const b=scene.canvas.getBoundingClientRect();mouse=new C.Cartesian2(e.clientX-b.left,e.clientY-b.top)
  }
  scene.canvas.addEventListener('pointermove',pointer);scene.canvas.addEventListener('pointerdown',pointer);
+ function resume(){const v=state.deck?.crown;if(v)v.vista=null}
+ for(const event of ['pointerdown','wheel','keydown'])window.addEventListener(event,resume,{capture:true,passive:true});
  scene.primitives.add({update(frame){
  const q=state.deck;
- if(!frame.passes.render||!boarded(q)||!q.v7||!q.frame||state.free||state.map)return;
+ if(!frame.passes.render||!boarded(q)||!(q.v7||q.crown&&!q.inside&&townEnabled&&q.crown.near.length)||!q.frame||state.free||state.map)return;
  drawer??=roomView(C,scene);drawer.render(q,frame.commandList,state,Math.min(.1,scene.v7dt||.016))
  },isDestroyed:()=>false,destroy(){drawer?.destroy()}});
  function tick(dt){
  scene.v7dt=dt;
+ scene.dorsalCity?.tick(state,dt);
  const tool=state.tool;
  if(mouse&&['bow','sword','shield'].includes(tool?.id)&&!tool.tracking&&(scene.sectionEarth||state.deck?.v7?.cut)){
  const ray=scene.camera.getPickRay(mouse),q=state.deck;
@@ -76,14 +88,19 @@ export function atlasControls(C,scene,state,query){
  root.hidden=!boarded(q)||!state.started||state.dead||!!state.map||!!state.free;
  root.style.display=root.hidden?'none':'flex';
  if(root.hidden){panel.hidden=true;return}
- if(q.requestAtlas){delete q.requestAtlas;boot('V0891')}
+ if(q.requestAtlas){delete q.requestAtlas;attempted=true;boot('V0891')}
+ if(!attempted&&!query.has('atlas7')&&!query.has('zona')&&!query.has('maniobra')&&
+   (q.london||query.get('leviatham')==='ciudad')&&scene.dorsalCity&&townEnabled){
+   attempted=true;boot('D5')
+ }
  if(query.has('atlas7')&&!attempted){attempted=true;boot(query.get('atlas7')||'V0891')}
  if(q.inside&&q.y< -390&&!v&&!opening){opening=true;boot('sitio-1')}
  if(!q.inside&&!v)opening=false;
  const inside=v?.room,status=inside?inside.p.id+' · '+inside.m.floors[v.level].name:v?.cave?'Cueva':v?.route?.name||'Leviathan · V7';
  const key=status+' / '+v?.place;
- if(last!==key&&sim){
- last=key;toggle.textContent=status;label.textContent=inside?inside.p.use:'Viajar por el atlas';
+ const title=q.crown?.vista&&!v?'Vista del lomo · Toca para caminar':status;
+ if(last!==key+title&&sim){
+ last=key+title;toggle.textContent=title;label.textContent=inside?inside.p.use:'Viajar por el atlas';
  connections.replaceChildren();
  if(v?.route){
  const r=v.route;
@@ -104,9 +121,9 @@ export function atlasControls(C,scene,state,query){
  }
  for(let b of [up,down,fall,out])b.hidden=!inside;
  up.disabled=!inside||v.level>=inside.m.floors.length-1;down.disabled=!inside||!v.level;
- back.hidden=!v;
+ back.hidden=!v||v.dorsal;
  }
- if(!v)return;
+ if(!v||v.dorsal)return;
  v.step(dt,v.input);v.input=null;
  }
  tick.prepare=prepare;

@@ -1,4 +1,4 @@
-import {londonDeck} from './londonDeck.js';
+import {crown} from './v7/crown.js';
 import {dorsal,meadowPitch} from './voxelHull.js';
 import {townEnabled,setTown,watchTown} from './townSwitch.js';
 import {arsenal} from './battle.js';
@@ -13,7 +13,7 @@ import {build,add,sub,unit,cross,mul} from './geometry.js';
 import {deck} from './body.js';
 import {loadDorsal} from './wild.js';
 // Station, transverse offset, radius, elevation, yaw and chart altitude.
-const london=['Londres · calle mayor'];
+const london=['Lomo · Jardines del Templo'];
 const landmarks=[
  ['Valle del río',4380,0,5290,.89,-.30,1160],
  ['Cumbres del oeste',3810,735,1580,.54,-.57,1340],
@@ -193,27 +193,12 @@ async function start(){
  try{
  const model=build(await loadDorsal());
  terrain=dorsal(model);
- const {towns,spawn,portals}=londonDeck(terrain);
- const {x,y,z}=spawn;
+ // Exterior inspection never draws the inhabited layer.
+ terrain.town=crown(terrain);
+ const {x,y,z}=terrain.town.spawn;
  london.push(x,z,115,.44,-1.39,y+9);
- const visit=(label,...coords)=>{
-   const i=landmarks.push([label,...coords])-1;
-   $('place').add(new Option(label,i));
- };
- const west=towns.find(t=>t.icon==='westminster');
- if(west)visit('Westminster · Big Ben',west.x,west.z-15,334,.25,.45,west.y+107);
- visit('Londres · a pie',x,z,13,.015,-1.51,y+3.05);
- const plaza=spawn.squares[0];
- if(plaza)visit('Londres · plaza',plaza.x,plaza.z,36,.19,plaza.side>0?Math.PI:0,y+6);
- visit('Londres · vista del barrio',x,z,394,1.12,-.2,y+6);
  floor=model.floor;
- const wheel=towns.find(t=>t.wheel);
- if(wheel)visit('South Bank · London Eye',wheel.x,wheel.z+96,358,.18,.45,wheel.y+120);
- if(portals.length===2){
-   const [a]=portals;
-   visit('Tower Bridge',a.x,a.z-22,49,.078,0,a.y+9);
- }
- const draw=renderer(canvas,model);
+  const draw=renderer(canvas,model);
  let last=0,active;
  function frame(t){
    const dt=last?Math.min(.105,(t-last)/1000):0;last=t;

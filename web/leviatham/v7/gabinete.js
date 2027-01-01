@@ -15,13 +15,14 @@ export function catalogText(raw){
 export function zoneText(raw){
  return JSON.parse(raw.slice(raw.indexOf('=')+1,raw.lastIndexOf(';')));
 }
-export function cabinet(read){
+export function cabinet(read,shared){
  let head,lib,entries;
  const zones=new Map(),requests=new Map(),recent=new Map(),maxRecords=12;
  const ready=()=>head??=(async()=>{
   const {index,lib:encoded}=catalogText(await read('catalogo.js'));
   entries=new Map(index.map((p,i)=>[p[0],{p,i}]));
   [lib]=await decode(encoded);
+  if(shared)lib=Object.assign(Object.create(await shared.library()),lib);
   return entries;
  })().catch(e=>{head=null;throw e});
  async function model(id){
@@ -38,10 +39,15 @@ export function cabinet(read){
     return out})().finally(()=>requests.delete(id));
   requests.set(id,work);return work;
  }
- return {ready,model};
+ return {ready,model,library:async()=>{await ready();return lib}};
 }
 const read=async name=>{const r=await fetch(new URL('./gabinete/datos/'+name,import.meta.url));if(!r.ok)throw Error('V7 cabinet '+name);return r.text()};
 export const liveCabinet=cabinet(read);
+export const crownCabinet=cabinet(async name=>{
+ const r=await fetch(new URL('./gabinete/crown/'+name,import.meta.url));
+ if(!r.ok)throw Error('Crown '+name);
+ return r.text()
+},liveCabinet);
 export function compatible(m,{p,record}){
  return m.plotId===p[0]&&m.floors.length===record[3].length&&
    m.footprint.length===record[0].length&&m.footprint.every(([x,z],i)=>hypot(x-record[0][i][0],z-record[0][i][1])<1e-5)&&
@@ -122,7 +128,7 @@ export function voxelRuns(model,{interior=false,level=0,storage=false}={}){
   else{
    slab(y-.06,.47,colors['%'],8);
    const n=min(17,max(1,round((h-.4)/.16)));
-   if(h>.42)for(let i=0;i<n;i++)slab(y+.4+i*(h-.4)/n,(h-.4)/n+.012,colors['%'],8,i,1-(i+1)/n*[.14,.23,.31,.08][p[13]]);
+   if(h>.42&&!p[1].startsWith('Templo de Londres'))for(let i=0;i<n;i++)slab(y+.4+i*(h-.4)/n,(h-.4)/n+.012,colors['%'],8,i,1-(i+1)/n*[.14,.23,.31,.08][p[13]]);
   }
  }
  return new Float32Array(batch);

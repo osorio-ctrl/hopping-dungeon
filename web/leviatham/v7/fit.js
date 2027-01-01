@@ -78,6 +78,8 @@ function source(use){
 }
 function program(use,level,original){
  if(level<0)return ['Máquinas','Depósito','Lavandería','Archivo','Baño','Despensa']
+ if(/^Templo de Londres/.test(original))return level?['Sala','Vestidor','Auditorio','Estudio','Baño']:['Recepción','Sala','Vestidor','Baño','Estudio']
+ if(/^Castillo victoriano/.test(original))return level?['Estudio','Dormitorio','Biblioteca','Vestidor','Baño']:['Recepción','Sala','Comedor','Cocina','Auditorio','Baño']
  if(/Iglesia|Catedral|Auditorio|Teatro|Cine|Circo/.test(original))return ['Auditorio','Recepción','Baño','Estudio','Archivo']
  if(/Museo|Galería/.test(original))return ['Exposición','Recepción','Baño','Archivo','Tienda']
  if(/Farmacia/.test(original))return ['Tienda','Depósito','Consulta','Baño']

@@ -36,7 +36,7 @@ export function deckLayers(model){
    if(kind===4)return p.roots[5]<0&&p.mesh.indices?[{...p,count:p.mesh.indices.length}]:[];
    if(kind===5||p.name==='jet'||p.name==='falls')return [];
    return [p];
- }).concat(chart?.reef??[],chart?londonDeck(chart).layers:[]);
+ }).concat(chart?.reef??[],chart?(chart.town??londonDeck(chart)).layers:[]);
 }
 const layout=motor=>[[3,0],[4,3],[4,7],[4,0],[motor?4:2,4],[3,motor?8:0],[3,motor?11:0]];
 
@@ -44,7 +44,7 @@ const layout=motor=>[[3,0],[4,3],[4,7],[4,0],[motor?4:2,4],[3,motor?8:0],[3,moto
 // leaking colour into neighbouring masonry mip levels.
 function townAtlas(chart){
  const canvas=document.createElement('canvas');
- const tiles=chart?londonDeck(chart).tiles:[];
+ const tiles=chart?(chart.town??londonDeck(chart)).tiles:[];
  canvas.width=canvas.height=tiles.length?2048:1;
  const ctx=canvas.getContext('2d');
  tiles.forEach((tile,i)=>{

@@ -13,7 +13,8 @@ import {streetMap,streetFrame,passengerSpine,courseVector} from './footing.js';
 import {collideHull,deflect} from './collision.js';
 import {leviathamGrid} from '../combat/volume.js';
 import {cutSheet,cutGLSL} from '../combat/skin.js';
-import {hullIndex,townImpact} from './impact.js';
+import {crown} from './v7/crown.js';
+import {hullIndex} from './impact.js';
 import {bindBody,bodyFrame,contact,damage,mend,mobility} from '../combat/injury.js';
 import {offset} from '../magic/coordinates.js';
 import {shadowPass} from './shadow.js';
@@ -330,14 +331,14 @@ export function worldBoss(C,scene,water,env){
  function initialise(){
      if(!cmd){
        const model=build(populate);
-       boss.streets=streetMap(model);grid=leviathamGrid({...model,batches:hullBatches(model)});
+       boss.streets=streetMap(model,crown);grid=leviathamGrid({...model,batches:hullBatches(model)});
        model.damage=boss.streets.damage;
        hull=hullIndex(model,grid);
        const chart=boss.streets.chart;
        if(chart){
          chart.missing=(row,z)=>boss.wound?.holes.has(grid.key(row.x,z<0?-row.z:row.z,row.y));
          chart.town.mask=model.damage.mask;
-         chart.town.hit=townImpact(chart.town,model.damage.mask);
+         scene.dorsalCity=chart.town;
        }
        model.damage.setPosition((x,y,z)=>boss.spine&&streetFrame(boss.spine,x,y,z).pos);
        model.damage.setSea((x,z)=>{

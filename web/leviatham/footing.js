@@ -52,9 +52,9 @@ export function courseVector(p,[x,y,z]){
 
 // The same bridge slabs, pavements and railings the renderer instances.
 // Keep overhead spans separate so the player can pass through an arch.
-export function streetMap(model){
+export function streetMap(model,makeTown=londonDeck){
  const chart=dorsal(model);
- if(chart)chart.town=londonDeck(chart);
+ if(chart)chart.town=makeTown(chart);
  const cells=new Map(),{city}=model;
  const damage=cityDamage(model);
  const homes=city.blocks&&interiors(city.blocks,damage);
@@ -215,6 +215,16 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  q.axes=M.multiply(enu,world,new M());
  q.rotate=(x,y,z)=>{const v=M.multiplyByPointAsVector(q.axes,new V(x,y,z),new V());return [v.x,v.y,v.z]};
  q.frame=M.multiplyByTranslation(world,new V(0,0,state.body.lift+.025),new M());
+ const vista=q.crown?.vista;
+ if(vista&&!q.v7&&!q.wall&&!q.flank&&!q.escort&&!q.inside&&townEnabled){
+   const {x,y,z,heading,tilt,radius}=vista;
+   const focus=M.multiplyByTranslation(world,new V(x-q.x,q.z-z,y-q.y),new M());
+   q.focus=M.getTranslation(focus,q.focus||new V());
+   q.cameraHeight=y-q.y+radius*sin(tilt);q.arm=radius;
+   camera.lookAtTransform(focus,new C.HeadingPitchRange(heading,-tilt,radius));
+   state.aimView={heading,pitch:tilt};
+   return;
+ }
  // Respect the obstacle solver even when the room is narrower than the framing distance.
  const pivot=2.06+state.body.lift;
  const arm=state.follow?range:max(range,2.48*camera.frustum.projectionMatrix[5]);

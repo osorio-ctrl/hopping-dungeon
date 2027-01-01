@@ -1,4 +1,4 @@
-import {liveCabinet,compatible,voxelRuns} from './gabinete.js';
+import {liveCabinet,crownCabinet,compatible,voxelRuns} from './gabinete.js';
 
 // Same instance layout, palette and material patterns as the portable V7 cabinet.
 // Only the projection is replaced: coordinates are local to the moving whale.
@@ -98,7 +98,7 @@ export function intact(rec,level){
 }
 export function gabineteView(C,scene,source=liveCabinet){
  const ctx=scene.context,M=C.Matrix4,V=C.Cartesian3;
- const states=new Map(),maxCache=3;
+ const states=new Map(),maxCache=7;
  let shader,dead=false,programFailed=false;
  const eye=new V(0,0,1);
  const rs=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:true}});
@@ -138,7 +138,7 @@ export function gabineteView(C,scene,source=liveCabinet){
    let slot=states.get(key);
    if(slot){states.delete(key);states.set(key,slot);return slot}
    slot={};states.set(key,slot);
-   source.model(rec.m.plotId).then(model=>{
+   (rec.p.station!=null?crownCabinet:source).model(rec.m.plotId).then(model=>{
      if(dead||states.get(key)!==slot)return;
      if(!model||!compatible(rec.m,model))throw Error('V7 cabinet footprint mismatch '+rec.m.plotId);
      slot.data=voxelRuns(model,{interior:level!=null,level:level??0})
@@ -146,13 +146,14 @@ export function gabineteView(C,scene,source=liveCabinet){
    return slot
  }
  function render(q,list,matrix){
-   const v=q.v7,active=new Set(),selected=[];
+   const v=q.v7||q.crown,active=new Set(),selected=[];
    if(!v.cave&&!v.route){
      if(v.room&&intact(v.room,v.level))selected.push([v.room,v.level]);
      else if(!v.room){
-       const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&intact(r)&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<65);
+       const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&intact(r)&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<(v.dorsal?118:65));
        candidates.sort((a,b)=>Math.hypot(a.p.center[0]-q.x,a.p.center[1]-q.z)-Math.hypot(b.p.center[0]-q.x,b.p.center[1]-q.z));
-       for(const r of candidates.slice(0,2))selected.push([r,null])
+       if(v.dorsal)candidates.sort((a,b)=>Number(['house','shop'].includes(a.p.kind))-Number(['house','shop'].includes(b.p.kind)));
+       for(const r of candidates.slice(0,v.dorsal?5:2))selected.push([r,null])
      }
    }
    eye.x=v.eye[0];eye.z=v.eye[1];

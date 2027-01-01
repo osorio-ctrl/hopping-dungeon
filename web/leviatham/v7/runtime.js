@@ -146,9 +146,9 @@ export function session(data){
  return loaded.get(p.id)
  }
  function updateNear(){
- v.near=[...data.nearby(q.x,q.z,165)].filter(p=>abs(p.floor-q.y)<80);
+ v.near=[...data.nearby(q.x,q.z,data.dorsal?280:165)].filter(p=>abs(p.floor-q.y)<80);
  v.links=[...data.links(q.x,q.z,130)].filter(t=>abs(t.y-q.y)<65);
- for(let p of v.near)if(hypot(p.center[0]-q.x,p.center[1]-q.z)<45)load(p)
+ for(let p of v.near)if(hypot(p.center[0]-q.x,p.center[1]-q.z)<(data.dorsal?118:45))load(p)
  }
  function focus(){
  const key=v.route?.id||v.cave?.net.site.id||v.place;
@@ -209,7 +209,7 @@ export function session(data){
  const b=load(p);v.room=b;leave()
  }
  focus()
- if(!v.room&&!v.route){
+ if(!v.room&&!v.route&&!data.dorsal){
  const ground=data.chart.sample(q.x,q.z);
  if(ground.level>q.y+chest)q.dive=ground.level-q.y-chest;
  }
@@ -285,7 +285,7 @@ export function session(data){
  for(let f of rec.m.floors)if(f.phy&&(f.phy.moving.length||f.phy.engine.bits.length)){v.revision++;f.phy.step(dt)}
  }
  if(v.hold&&(v.hold.time+=dt)>1.6){v.hold=null;v.falling=null}
- if(!v.room){
+ if(!v.room&&!data.dorsal){
  const g=v.surface?.sample(q.x,q.z,q.y)||data.chart.sample(q.x,q.z);
  if(v.cave)v.cut=tight(v.cave.net,g.cell);
  q.lake=g.level;
@@ -308,6 +308,11 @@ export function session(data){
  if(stop!=null)goto('EST-'+String(stop+1).padStart(2,'0'));
  else teleport(...v.surface.landing(end));
  }};
+ if(data.dorsal){
+  v.dorsal=true;v.place='surface';v.level=0;
+  v.land=(x,y,z)=>{v.room=v.hold=v.falling=null;v.level=0;v.cut=false;v.prev=null;v.place='surface';teleport(x,y,z)};
+  focus();return v
+ }
  Object.defineProperty(q,'v7',{value:v,configurable:true});goto(id);if(q.v7)step(0);
  }
  return {start,data,loaded}
