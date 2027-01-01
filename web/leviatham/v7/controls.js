@@ -1,3 +1,5 @@
+import './gabinete/tracks.js';
+import './gabinete/replays.js';
 import {townEnabled,setTown} from '../townSwitch.js';
 import {boarded,session} from './runtime.js';
 import {survey} from './survey.js';
@@ -19,7 +21,17 @@ export function atlasControls(C,scene,state,query){
  const eat=document.createElement('button');
  hands.append(eat);
  eat.onclick=()=>active()?.carry?.kit.consume(state);
- let choice=0;
+ let choice=0,pendingKitchen='',busy=0;
+ const shortcuts=document.createElement('div');panel.insertBefore(shortcuts,filter);
+ const shortcut=(name,fn)=>{const b=document.createElement('button');b.textContent=name;b.onclick=fn;shortcuts.append(b)};
+ shortcut('Londres · centro',()=>boot('barrio-5'));
+ shortcut('Puerto Abisal',()=>boot('barrio-37'));
+ shortcut('Cuevas · Candil',()=>boot('barrio-17'));
+ for(const [id,name] of V7Replay.places)shortcut(name,()=>boot('cocina-'+id));
+ shortcut('▶ Efectos de comidas',()=>V7Replay.open(0));
+ const mapButton=document.createElement('button');
+ mapButton.textContent='Mapa interior · Londres';
+ mapButton.onclick=()=>boot('barrio-5');root.append(mapButton);
  const active=()=>state.deck?.v7||state.deck?.crown;
  use.onclick=()=>active()?.operate(choice);
  toss.onclick=()=>active()?.operate(0,true);
@@ -36,7 +48,10 @@ export function atlasControls(C,scene,state,query){
  }
  async function prepare(){
  load??=fetch(new URL('./atlas.html',import.meta.url)).then(r=>{if(!r.ok)throw Error('Atlas V7 no disponible');return r.text()}).then(survey).then(data=>{
- dest=[['V0891','Universidad · V0891'],['corazon','Arena del Latido'],...data.city.districts.map((s,i)=>['barrio-'+i,s]),...data.city.towns.map((s,i)=>['cueva-'+i,'Cueva · '+s.name]),...data.routes.map(r=>[r.id,r.kind+' · '+r.name]),...data.atlas.sites.map((s,i)=>['sitio-'+i,s.title]),...data.plots.filter(p=>p.id!=='V0891').map(p=>[p.id,p.id+' · '+p.use])];
+ dest=[['barrio-5','Londres · centro — calles'],...V7Replay.places.map(([id,name])=>['cocina-'+id,name+' · '+id]),
+ ...data.extra.towns.map((t,i)=>['barrio-'+(data.city.districts.length+i),t.name+' · '+data.atlas.org[t.organ].name]),
+ ...data.atlas.org.flatMap((o,j)=>o.rooms.map((r,i)=>['org-'+j+'-'+i,o.name+' · '+r.name])),
+ ['V0891','Universidad · V0891'],['corazon','Arena del Latido'],...data.city.districts.map((s,i)=>['barrio-'+i,s]),...data.city.towns.map((s,i)=>['cueva-'+i,'Cueva · '+s.name]),...data.routes.map(r=>[r.id,r.kind+' · '+r.name]),...data.atlas.sites.map((s,i)=>['sitio-'+i,s.title]),...data.plots.filter(p=>p.id!=='V0891').map(p=>[p.id,p.id+' · '+p.use])];
  return session(data)
  });
 
@@ -46,7 +61,9 @@ export function atlasControls(C,scene,state,query){
  const rider=state.deck;if(!boarded(rider))return;
  label.textContent='Leyendo el atlas…';go.disabled=true;
  try{
+ const ticket=++busy;
  if(!sim)await prepare();
+ if(ticket!==busy)return;
  sim.data.chart.connect(scene.v7Lake);
  if(!id)options();
  if(id&&state.deck===rider&&boarded(rider)){
@@ -59,6 +76,7 @@ export function atlasControls(C,scene,state,query){
    rider.v7.leave();delete rider.v7;
  }
  if(!dest.some(t=>t[0]===id)&&id!=='lomo')id='V0891';
+ pendingKitchen=id.startsWith('cocina-')?id.slice(7):'';
  if(rider.v7)rider.v7.goto(id);else if(id!=='lomo')sim.start(state,id);
  panel.hidden=true;sel.blur();filter.blur();
  }
@@ -109,14 +127,16 @@ export function atlasControls(C,scene,state,query){
  const roomKit=v?.room&&v.kits?.find(e=>e.rec===v.room&&e.level===v.level)?.kit;
  const station=roomKit?.kitchen;
  const canCook=station&&[station.board,station.hob,station.oven,station.sink].some(o=>o&&Math.hypot(q.x-v.room.m.originXYZ[0]-o.x,q.z-v.room.m.originXYZ[2]-o.z)<7);
+ mapButton.hidden=!q?.inside||!!v||!panel.hidden;
  kitchen.tick(canCook?roomKit:null,state,state.started&&!state.dead&&!state.free&&!state.map&&panel.hidden);
  if(root.hidden){panel.hidden=true;return}
- if(q.requestAtlas){delete q.requestAtlas;attempted=true;boot('V0891')}
+ if(canCook&&pendingKitchen===v.room.p.id&&panel.hidden){pendingKitchen='';kitchen.show()}
+ if(q.requestAtlas){const id=q.requestAtlas;delete q.requestAtlas;attempted=true;boot(typeof id==='string'?id:'barrio-5')}
  if(!attempted&&!query.has('atlas7')&&!query.has('zona')&&!query.has('maniobra')&&
    (q.london||query.get('leviatham')==='ciudad')&&scene.dorsalCity&&townEnabled){
    attempted=true;boot('D5')
  }
- if(query.has('atlas7')&&!attempted){attempted=true;boot(query.get('atlas7')||'V0891')}
+ if(query.has('atlas7')&&!attempted){attempted=true;boot(query.get('atlas7')||'barrio-5')}
  if(q.inside&&q.y< -390&&!v&&!opening){opening=true;boot('sitio-1')}
  if(!q.inside&&!v)opening=false;
  const inside=v?.room,status=inside?inside.p.id+' · '+inside.m.floors[v.level].name:v?.cave?'Cueva':v?.route?.name||'Leviathan · V7';
@@ -125,6 +145,19 @@ export function atlasControls(C,scene,state,query){
  if(last!==key+title&&sim){
  last=key+title;toggle.textContent=title;label.textContent=inside?inside.p.use:'Viajar por el atlas';
  connections.replaceChildren();
+ if(v&&!v.room){
+ for(const t of sim.data.atlas.routes){
+  const i=Number(v.place.replace('sitio-',''))+1;
+  if(!v.place.startsWith('sitio-')||t.from!==i&&t.to!==i)continue;
+  const k=(t.from===i?t.to:t.from)-1;
+  link(t.type+' · '+sim.data.atlas.sites[k].title,()=>v.goto('sitio-'+k))
+ }
+ if(v.place.startsWith('org-')){
+  const j=Number(v.place.split('-')[1]);
+  for(const [i,r] of sim.data.atlas.org[j].rooms.entries())link(r.name,()=>v.goto('org-'+j+'-'+i))
+  link(sim.data.extra.towns[j].name,()=>v.goto('barrio-'+(sim.data.city.districts.length+j)))
+ }
+ }
  if(v?.route){
  const r=v.route;
  if(r.kind==='Estación'){
@@ -136,6 +169,10 @@ export function atlasControls(C,scene,state,query){
  link(r.kind==='Metro'?'Estación de origen':'Inicio',()=>v.station(false));
  link(r.kind==='Metro'?'Estación de destino':'Final',()=>v.station(true))
  }
+ }
+ if(v?.route?.kind==='Estación'){
+ const i=Number(v.route.id.slice(4))-1;
+ if(sim.data.city.districts[i])link('Salir a '+sim.data.city.districts[i],()=>v.goto('barrio-'+i))
  }
  if(v?.cave){const t=sim.data.city.towns[Number(v.place.slice(6))];link(t.name,()=>v.goto('barrio-'+t.district))}
  else if(v&&!inside&&!v.route){

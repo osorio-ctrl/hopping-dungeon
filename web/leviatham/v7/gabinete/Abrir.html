@@ -75,6 +75,8 @@ window.onunhandledrejection=e=>window.onerror(e.reason.message)
 <script src="native.js"></script>
 <script src="food.js"></script>
 <script src="kitchen.js"></script>
+<script src="tracks.js"></script>
+<script src="replays.js"></script>
 <script src="interaction.js"></script>
 <script src="light.js"></script>
 <script src="crown/catalogo.js"></script>
@@ -135,7 +137,7 @@ void main(){
  if(clipMode>0.5&&cut!=0.){
    float before=dot(norm,eye);
    if(clipMode>1.5||cut<1.5&&before>.015)w.y=min(.18,w.y*.024);
-   else if(cut>1.5)w.y*=.32;
+   else if(cut>1.5&&dot((pos-at).xz,eye.xz)>1.2)w.y*=.15;
  }
  if(mat==4&&wind>.0&&w.y>.22&&cut>0.)w+=norm*(.037*sin(tick*1.7+local.x*2.+local.y*.71)*wind);
  c=rgb;
@@ -384,7 +386,7 @@ function projectVoxels(batch,frame,depths,mode,orbit,yaw,pitch,size,L,cut,bulbs,
   let x=batch[i]-orbit[0],y=batch[i+1],z=batch[i+2]-orbit[2],w=batch[i+3],h=batch[i+4],f=batch[i+5],c=batch[i+9],s=batch[i+10],mat=batch[i+11],tag=batch[i+12]
   if(mode===1&&tag&&cut){
    if(cut===2||tag===1&&-s*e[0]+c*e[2]>.015)continue
-   if(tag===2){y*=.32;h*=.32}
+   if(tag===2&&(x*e[0]+z*e[2])>1.2){y*=.15;h*=.15}
   }
   y-=orbit[1]
   let px=W/2+K*d(r,x,y,z),py=H/2-K*d(t,x,y,z),pz=d(e,x,y,z),m=K*(w+h+f)/2
@@ -530,7 +532,34 @@ function paste(k,x,y,z,w,h,d,a,tag,color){
 }
 let pins=[];let storage=false,pickTargets=[],instance=null
 function assemble(groups){
- for(const [x,z,a,tag,base,objects] of groups){
+ for(const [x,z,a,tag,base,source] of groups){
+  let objects=source;
+  // Enlarge the existing portal, preserving the survey centre and endpoints.
+  const gate=tag===2?source.find(([k,i,j,r,w,h])=>k==='wood'&&j>80&&h<=6&&w>35):tag===1&&source.find(o=>o[0]==='door');
+  if(gate){
+   const mid=gate[1],old=gate[4]-(tag===2?5:0),top=tag===2?gate[2]:gate[5];
+   const panels=source.filter(o=>['wall','stucco'].includes(o[0])&&o[2]===0);
+   let half=48;
+   for(const side of [-1,1]){
+    const edge=Math.max(0,...panels.map(o=>side*(o[1]-mid)+o[4]/2));
+    half=Math.min(half,Math.max(old/2,edge-1.5));
+   }
+   const grow=half-old/2;
+   objects=source.map(o=>{
+    let [k,i,j,r,w,h,d,c]=o;
+    const u=i-mid,sign=Math.sign(u);
+    if(o===gate){w+=2*grow;if(tag===2)j=122;else h=122}
+    else if(j===top&&Math.abs(u)<2){j=122;w+=2*grow;h=Math.max(1,h+top-j)}
+    else if(Math.abs(u)>=old/2-4&&Math.abs(u)-w/2<half+1&&j<122){
+     if(w>18||k==='wall'||k==='stucco'){
+      const trim=Math.max(0,half-Math.abs(u)+w/2);
+      i+=sign*trim/2;w-=trim
+     }else i+=sign*grow;
+     if(k==='wood'&&h===top)h=122
+    }
+    return [k,i,j,r,w,h,d,c]
+   }).filter(o=>o[4]>=1)
+  }
   if(!objects.length)continue
   const ca=Math.cos(a),sa=Math.sin(a)
   if(tag===2){

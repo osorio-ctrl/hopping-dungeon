@@ -204,6 +204,7 @@ function interfaceFor(preview=false){
    const select=(rows,v,fn)=>{const el=line('','select');for(const [key,text] of rows)el.add(new Option(text,key));el.value=v;el.onchange=()=>{fn(el.value);refresh()};return el};
    const run=(cmd,arg)=>{const ok=K.action(cmd,arg);if(!ok)msg='Falta un utensilio o la preparación aún no está lista.';return ok};
    if(K){
+    button('Ver repetición del efecto',()=>V7Replay.open(s.id));
     if(s.phase==='libre'){
      select(countries.map(c=>[c,c]),r[0],v=>run('select',recipes.findIndex(t=>t[0]===v)));
      select(recipes.flatMap((t,i)=>t[0]===r[0]?[[i,t[1]]]:[]),s.id,v=>run('select',+v));
@@ -231,7 +232,10 @@ function interfaceFor(preview=false){
     line(food.dish+' · '+round(food.quality*100)+' %');
     line(food.effects.map(effectText).join(' / '),'small');
     button(food.effects[0][0]>=11?'Lanzar':'Consumir',()=>{
-     if(preview){msg='Vista previa de '+food.effects.map(e=>powers[e[0]]).join(' + ');bag.splice(i,1);return}
+     if(preview){
+      V7Replay.open(recipes.findIndex(r=>r[0]===food.country&&r[1]===food.dish));
+      msg='Repetición de referencia sin extras.';return
+     }
      if(player?.serveMeal?.(food))bag.splice(i,1);else msg='Busca un objetivo al frente o un lugar libre.'
     });
    }
@@ -244,7 +248,7 @@ function interfaceFor(preview=false){
   }
   panel.querySelector('#mealNotice').textContent=msg;
  }
- return {bag,panel,tick(kit,p,allowed=true){
+ return {bag,panel,show(){panel.hidden=false;revision='';refresh()},tick(kit,p,allowed=true){
   player=p;
   const k=kit?.kitchen;
   if(kitchen!==k){revision='';kitchen=k;msg=''}
@@ -256,5 +260,5 @@ function interfaceFor(preview=false){
   if(!panel.hidden&&performance.now()-stamp>80){stamp=performance.now();refresh()}
  }};
 }
-globalThis.V7Kitchen={make,interfaceFor,result,bonus,serving};
+globalThis.V7Kitchen={effectText,make,interfaceFor,result,bonus,serving};
 })();

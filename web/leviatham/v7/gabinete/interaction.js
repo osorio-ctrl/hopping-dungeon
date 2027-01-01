@@ -23,7 +23,10 @@
  }
  function rect(o,t){
   let a=o.a,x=o.x,z=o.z;
-  if(o.type==='slide'){x+=cos(a)*t*o.w;z+=sin(a)*t*o.w}
+  if(o.type==='slide'){
+   const shift=clamp(t,0,1)*o.w*.5,w=o.w-shift*2;
+   return {a,x:x+cos(a)*shift,z:z+sin(a)*shift,c:cos(a),s:sin(a),w,d:o.d,h:o.h,y:o.y,bound:(w+o.d)*.5,retracted:w<.01}
+  }
   else{
    a+=t;
    x+=(cos(a)-cos(o.a))*o.w/2;z+=(sin(a)-sin(o.a))*o.w/2;
@@ -31,6 +34,7 @@
   return {a,x,z,c:cos(a),s:sin(a),w:o.w,d:o.d,h:o.h,y:o.y,bound:(o.w+o.d)*.5}
  }
  function touches(b,x,z,r){
+  if(b.retracted)return false;
   const u=x-b.x,v=z-b.z;
   return hypot(max(0,abs(u*b.c+v*b.s)-b.w/2),max(0,abs(v*b.c-u*b.s)-b.d/2))<r;
  }
@@ -115,7 +119,10 @@
    if(!o.type)continue;
    if(o.type==='door'||o.type==='slide'||o.type==='window'){
     if(scene){
-     if(!s.bar){s.bar=rect(o,s.t);s.bar.leaf=o.type!=='window';scene.solids.push(s.bar)}
+     const door=scene.doors?.find(d=>Math.abs(o.y)<.15&&Math.hypot(d.center[0]-o.x,d.center[1]-o.z)<.12);
+     if(door?.bar){s.bar=door.bar;Object.assign(s.bar,rect(o,s.t));if(s.bar.dead)s.consumed=true}
+     if(!s.bar){s.bar=rect(o,s.t);s.bar.leaf=o.type!=='window'}
+     if(!scene.solids.includes(s.bar)&&!door?.bar)scene.solids.push(s.bar)
      o.bar=s.bar;
     }
     air.push(o);
@@ -126,8 +133,8 @@
   function nearby(p){
    const result=[];
    for(const o of choices){
-    if(o.body?.dead||o.state.consumed||o===grip)continue;
-    const q=o.body||o.bar||o;
+    if(o.body?.dead||o.bar?.dead||o.state.consumed||o===grip)continue;
+    const q=o.body||(o.bar?.leaf?o:o.bar)||o;
     o.distance=hypot(q.x-p.x,q.z-p.z);
     // A sink can be behind a full-width counter. The valve is reachable
     // from the work side, but never through a closed partition.
@@ -135,10 +142,11 @@
     if(scene&&scene.solids.some(b=>b!==o.bar&&(b.isWall||b.leaf)&&!b.dead&&b.y<2.6&&b.y+b.h>1.4&&[.14,.28,.42,.56,.70,.84].some(t=>touches(b,p.x+(q.x-p.x)*t,p.z+(q.z-p.z)*t,.36))))continue;
     result.push(o);
    }
-   return result.sort((a,b)=>a.distance-b.distance);
+   const score=o=>o.distance-(o.bar?.leaf&&o.distance<3.9?5:0);
+   return result.sort((a,b)=>score(a)-score(b));
   }
   function use(o,p){
-   if(!o||o.body?.dead||o.state.consumed||!choices.includes(o))return false;
+   if(!o||o.body?.dead||o.bar?.dead||o.state.consumed||!choices.includes(o))return false;
    if(p&&!nearby(p).includes(o))return false;
    const s=o.state;
    if(o.type==='item'){
@@ -212,7 +220,9 @@
      if(s.velocity>.001){s.t=(s.t+s.velocity*dt)%(2*PI);next=true}
      continue;
     }
-    const goal=s.on?(o.type==='door'?(s.sign||-1)*1.57:o.type==='window'?1.28:1):0;
+    if(o.bar?.dead){if(!s.consumed){s.consumed=true;next=changed=true}continue}
+    if(o.lastPose!==s.t){next=true;o.lastPose=s.t}
+    const goal=s.on?(o.type==='door'?(s.sign||-1)*Math.PI:o.type==='window'?1.28:1):0;
     if(abs(goal-s.t)+abs(s.velocity)<.0005)continue;
     const steps=max(1,Math.ceil(dt*120)),h=dt/steps;
     for(let j=0;j<steps;j++){
@@ -223,14 +233,14 @@
      const t=s.t+s.velocity*h;
      if(o.bar){
       const b=rect(o,t);
-      if(p&&b.y<3.5&&touches(b,p.x,p.z,.96)&&!touches(o.bar,p.x,p.z,.96)){
+      if(p&&b.y<3.511&&touches(b,p.x,p.z,.96)&&!touches(o.bar,p.x,p.z,.96)){
        s.velocity*=-.08;s.on=!s.on;break;
       }
       Object.assign(o.bar,b);
      }
      s.t=t;
     }
-    if(abs(goal-s.t)+abs(s.velocity)<.0005){s.t=goal;s.velocity=0;settled=true}
+    if(abs(goal-s.t)+abs(s.velocity)<.0005){s.t=goal;s.velocity=0;if(o.bar)Object.assign(o.bar,rect(o,s.t));settled=true}
     else anim=true;
     next=true;
    }
@@ -255,7 +265,7 @@
     const tap=o.type==='tap'&&o.k.includes('Grifo'),cold=(o.type==='oven'||o.type==='stove')&&!s.on;
     if(!t&&!pos&&!b?.dead&&!s.consumed&&!tap&&!cold)continue;
     for(let i=o.start;i<o.end;i+=16){
-     if(b?.dead||s.consumed||o===api.kitchen?.knife&&api.kitchen.state.stroke>0){out[i+3]=out[i+4]=out[i+5]=0;continue}
+     if(b?.dead||o.bar?.dead||s.consumed||o===api.kitchen?.knife&&api.kitchen.state.stroke>0){out[i+3]=out[i+4]=out[i+5]=0;continue}
      if(pos){out[i]+=pos[0]-o.x;out[i+1]+=pos[1]-o.y;out[i+2]+=pos[2]-o.z}
      if(cold&&raw[i+11]===6){
       out[i+11]=7;out[i+6]*=.27;out[i+7]*=.26;out[i+8]*=.25;
@@ -269,7 +279,13 @@
      let a=0,l=0,r=0;
      if(o.type==='door'||o.type==='window'){
       a=t;l=(u+o.w*.5)*(cos(a)-1)-v*sin(a);r=(u+o.w*.5)*sin(a)+v*(cos(a)-1);
-     }else if(o.type==='slide')l=t*o.w;
+     }else if(o.type==='slide'){
+      // Pocket track. Hide only the portion that has passed the jamb.
+      l=clamp(t,0,1)*o.w;
+      const over=u+l+raw[i+3]*.5-o.w*.5;
+      if(over>=raw[i+3]){out[i+3]=out[i+4]=out[i+5]=0;continue}
+      if(over>0){l-=over*.5;out[i+3]-=over}
+     }
      else if(o.type==='cloth'&&raw[i+11]===4){
       const q=clamp(t+.025*sin(PI*t)*sin(5*raw[i+14]),0,1);
       const hem=raw[i+14]/o.h,span=.209-.14*sin(PI*hem);

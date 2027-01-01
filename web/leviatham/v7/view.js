@@ -1,6 +1,7 @@
 import {gabineteView} from './gabineteView.js';
 import {vertex,fragment} from '../../caves/mesh.js';
 import {apertureMap} from '../../mage/visibility.js';
+import {triangles} from './tri.js';
 import {Trial} from './sim.js';
 const {abs,min,max,cos,sin,hypot,atan2}=Math;
 const vs=`in vec3 pos, pigment;
@@ -46,7 +47,7 @@ export function roomView(C,scene){
  for(let b of sc.blocks){
  if(b.dead)continue;
  let bx=x+b.x,bz=z+b.z,by=Y+b.y,H=b.h,d=b.d;
- if(b.isWall){
+ if(b.isWall||b.leaf){
  let k=1;
  if(inside){
  const dx=bx-q.x,dz=bz-q.z;
@@ -59,7 +60,7 @@ export function roomView(C,scene){
  cut.set(key,{hide,t:k});H*=k;by=Y+b.y*k;
  if(k<.012)continue;
  }
- const color=b.skin?0x9c4f38:0xd6bf98;
+ const color=b.leaf?0x794829:b.skin?0x9c4f38:0xd6bf98;
  box(bx,by,bz,b.w,H,d,color,b.a);
  if(H>.35)box(bx,by+H-.15,bz,b.w,.15,d+.09,0x66432d,b.a)
  }else if(inside&&(!show.size||show.has(b.room)||rec.seen.has(b.room))){
@@ -72,7 +73,7 @@ export function roomView(C,scene){
  }else box(bx,by,bz,b.w,H,d,c,b.a)
  }
  }
- for(let b of f.phy?.engine.bits||[])box(x+b.x-4000,Y+b.y-1300,z+b.z,b.size,b.size,b.size,b.color,b.angle);
+ 
  }
  function render(q,list,s,dt){
  clock+=dt;used=0;fading=false;
@@ -115,6 +116,22 @@ export function roomView(C,scene){
  quad(...a,a[2],0x413935)
  }
  }else{
+ if(!v.route&&v.chart.vault){
+ const {x,y,z}=v.prev||q;
+ const vault=v.chart.vault;
+ for(let i=Math.floor(x/2)-38;i<=Math.floor(x/2)+38;i++)for(let j=Math.floor(z/2)-38;j<=Math.floor(z/2)+38;j++){
+   const a=i*2+1,b=j*2+1,t=vault.at(a,b,y);
+   if(!t||t.height>y+12||t.ceiling<y-3)continue;
+   const tint=0x84605c;
+   if(t.ceiling>y+7&&t.ceiling<y+92)quad([a-1,t.ceiling,b-1],[a+1,t.ceiling,b-1],[a+1,t.ceiling,b+1],[a-1,t.ceiling,b+1],tint,.72);
+   for(const [u,w] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const next=vault.at(a+2*u,b+2*w,y),top=next?min(t.ceiling,next.height):min(t.ceiling,y+32);
+    if(top<=t.height+.3)continue;
+    const X=a+u,Z=b+w;
+    quad([X-w,t.height,Z-u],[X+w,t.height,Z+u],[X+w,top,Z+u],[X-w,top,Z-u],tint,u?.9:.76);
+   }
+ }
+ }
  for(let p of v.route?[]:v.near){
  const rec=v.loaded.get(p.id);
  if(p.kind==='wheel'&&!rec?.fall)for(const s of [-1,1])for(let j=0;j<16;j++){
@@ -122,6 +139,15 @@ export function roomView(C,scene){
  }
  if(!rec||rec.fall){
  const drop=rec?.fall;
+ if(!drop){
+  let roof=v.roofs.get(p.id);
+  if(!roof){roof=triangles(p.foot);v.roofs.set(p.id,roof)}
+  const high=p.floor+p.spec.height;
+  for(const t of roof){
+   const a=t.map(i=>[p.foot[i][0],high,p.foot[i][1]]);
+   quad(...a,a[2],0x565859)
+  }
+ }
  for(let i=0;i<p.foot.length;i++){
  let [x,z]=p.foot[i],[a,b]=p.foot[(i+1)%p.foot.length];
  for(let f of drop?.floors||[{y:0,i:0,roll:0}]){
@@ -133,6 +159,7 @@ export function roomView(C,scene){
  }else if(!details.has(rec.m.plotId))for(let f of rec.m.floors)drawFloor(rec,f,q,false,dt)
  }
  for(let t of v.links){
+ if(t.guide)continue;
  if(v.route&&v.route.id!==t.id)continue;
  const c=t.kind==='Puente'?0x966442:t.kind==='Metro'?0x626868:0xb0997b;
  if(t.kind&&t.id!==v.route?.id&&t.kind!=='Puente')continue;
@@ -150,6 +177,12 @@ export function roomView(C,scene){
  if(v.cut&&(p.role==='bóveda'||p.role==='planta alta'||p.y>5||p.y+p.h>1.4&&abs(p.z)>v.route.w*.36&&(x-q.x)*v.eye[0]+(z-q.z)*v.eye[1]>0))continue;
  box(x,y,z,p.w,p.h,p.d,p.color,angle,g.slope*p.w)
  }
+ }
+ for(const p of inside?[inside.p]:v.near){
+ const rec=v.loaded.get(p.id);if(!rec)continue;
+ const [x,h,z]=rec.m.originXYZ;
+ for(const f of rec.m.floors)if(!inside||v.level===f.k)
+ for(const b of f.phy?.engine.bits||[])box(x+b.x-4000,h+f.base+b.y-1300,z+b.z,b.size,b.size,b.size,b.color,b.angle)
  }
  if(!used)return;
  if(!fading)stable=key;

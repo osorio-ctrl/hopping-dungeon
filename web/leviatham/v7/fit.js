@@ -232,12 +232,12 @@ function generate(opts={}){
  let wall={a:w.a,b:w.b,thickness:w.skin?.26:.2,height:clear,openings:[],skin:!!w.skin,material:w.skin?'piedra':'yeso'}
  F.walls.push(wall)
  let gap=0,at=w.at
- if(isDoor)gap=min(3.4,2*min(at,L-at)-.12)
+ if(isDoor)gap=min(4.128,2*min(at,L-at)-.12)
  if(front&&isDoor&&gap<2.38)gap=L
  if(!isDoor&&w.skin&&k>=0&&L>4.4){gap=min(4.6,L*.54);at=L/2}
  if(!gap)continue
  let ids=[F.rooms[w.i].id];if(w.j!=null)ids.push(F.rooms[w.j].id);else if(isDoor)ids.push('calle')
- let opening={id:prefix+'P'+(F.openings.length+1),kind:isDoor?front?'entrada':'corredera':'ventana',at,center:mix(w.a,w.b,at/L),axis:unit(sub(w.b,w.a)),width:gap,height:isDoor?4.8:2.56,sill:isDoor?0:2.15,connects:ids}
+ let opening={id:prefix+'P'+(F.openings.length+1),kind:isDoor?front?'entrada':'corredera':'ventana',at,center:mix(w.a,w.b,at/L),axis:unit(sub(w.b,w.a)),width:gap,height:isDoor?5.246:2.56,sill:isDoor?0:2.15,connects:ids}
  wall.openings.push(opening.id);F.openings.push(opening)
  for(let r of F.rooms)if(ids.includes(r.id))r.doors.push(opening.id)
  if(isDoor)F.connections.push({a:ids[0],b:ids[1],via:opening.id})

@@ -1,3 +1,4 @@
+import {vaults} from './vaults.js';
 import {atlasData} from './read.js';
 import {relief} from './relief.js';
 import {Network} from './net.js';
@@ -12,7 +13,8 @@ export function building(p){
  return specialise(Fit6.generate({seed:p.id,plot:p,spec:p.spec}));
 }
 export async function survey(raw){
- const [city,caps,water,atlas,infra,spec]=await atlasData(raw);
+ const [city,caps,water,atlas,infra,spec,A,bytes,...masks]=await atlasData(raw);
+ const vault=vaults(A,bytes,masks,atlas);
  const extra=JSON.parse(raw.split('const extra6=')[1].split('\n')[0]);
  const plots=[...city.plots,...extra.towns.flatMap(t=>t.plots)].filter(p=>p.spec||spec[p.id]);
  const map=new Map(),wet=new Set(),lots=new Map(),paths=new Map(),soil=excavation();
@@ -26,14 +28,18 @@ export async function survey(raw){
    for(let z=floor(min(...zs)/16);z<=floor(max(...zs)/16);z++)group(lots,x*4096+z,p);
  }
  const roads=[];
- for(let r of [...city.roads,...routes.map(t=>({path:t.axis,width:t.w,kind:t.kind,id:t.id})),...extra.towns.flatMap(t=>t.paths.map(p=>({path:p.path||p,width:4}))) ]){
+ const traces=[...atlas.routes,...atlas.entries,...atlas.org.flatMap(o=>o.links)];
+ const guides=traces.map(t=>({path:t.points,width:5,guide:true}));
+ for(let r of [...city.roads,...guides,...routes.map(t=>({path:t.axis,width:t.w,kind:t.kind,id:t.id})),...extra.towns.flatMap(t=>t.paths.map(p=>({path:p.path||p,width:4}))) ]){
    if(!Array.isArray(r.path))continue;
    for(let i=1;i<r.path.length;i++){
      const [x,y,z]=r.path[i-1],[u,v,w]=r.path[i],dx=u-x,dz=w-z,len=hypot(dx,dz);
      if(!(len>.02)||!Number.isFinite(y+v))continue;
-     const seg={x,y,z,dx,dz,dy:v-y,len,width:r.width||4,kind:r.kind,id:r.id};
+     const seg={guide:r.guide,x,y,z,dx,dz,dy:v-y,len,width:r.width||4,kind:r.kind,id:r.id};
      roads.push(seg);
-     for(let j=0;j<=Math.ceil(len/8);j++)group(paths,cell(x+dx*j/Math.ceil(len/8),z+dz*j/Math.ceil(len/8)),seg);
+     const keys=new Set(),n=Math.ceil(len/8);
+     for(let j=0;j<=n;j++)for(const u of [-1,1])for(const v of [-1,1])keys.add(cell(x+dx*j/n+u*seg.width*.5,z+dz*j/n+v*seg.width*.5));
+     for(const k of keys)group(paths,k,seg);
    }
  }
  function near(index,x,z,r){
@@ -67,11 +73,16 @@ export async function survey(raw){
      const y=terraceHeight((t[4]*(1-u)+t[5]*u)*(1-v)+(t[6]*(1-u)+t[7]*u)*v,terraceStep(18));
      if(abs(y-datum)<best){h=y;best=abs(y-datum);base=min(h-1,t[3]);terrace=t}
    }
+   const span=vault.at(x,z,datum);
+   if(span&&(!terrace||best>Math.abs(span.height-datum)+1||zone.startsWith('org-')||zone.startsWith('barrio-')&&Number(zone.slice(7))>=17)){
+     h=span.height;base=h-4;best=0;terrace=null;
+   }
    for(const t of extra.towns)if(abs(t.at[1]-datum)<65&&hypot(t.at[0]-x,t.at[2]-z)<t.R){h=t.at[1];base=h-6;best=0}
    if(terrace&&best>0&&h>atlas.layers.water+20)h=terraceHeight(h+detail(x,z,round(datum/128)*128),terraceStep(18));
    const d=hypot(x-arena.at[0],z-arena.at[2]);
    if(abs(arena.at[1]-datum)<34&&d<arena.r){h=arena.at[1];base=h-8;best=0}
    for(let seg of paths.get(cell(x,z))||[]){
+     if(seg.guide)continue;
      if(seg.kind&&seg.id!==zone&&seg.kind!=='Puente')continue;
      const t=clamp(((x-seg.x)*seg.dx+(z-seg.z)*seg.dz)/(seg.len**2));
      const y=seg.y+t*seg.dy;
@@ -79,7 +90,7 @@ export async function survey(raw){
    }
    if(best>135)return {height:Infinity,ceiling:Infinity,base:0};
    const level=surface(x,z);
-   return {height:h-soil.depth(x,z),base,terrain:!edge,edge,level:level>h?level:undefined,ceiling:Infinity};
+   return {height:h-soil.depth(x,z),base,terrain:!edge,edge,level:level>h?level:undefined,ceiling:span&&span.ceiling>=h+4?span.ceiling:Infinity};
  }
  function elevation(x,z){const h=sample(x,z).height;return Number.isFinite(h)?h||.001:0}
  function pigment(x,z){
@@ -89,7 +100,7 @@ export async function survey(raw){
  }
  const reserved=(x,z)=>!!at(x,z,datum)||!!sample(x,z).edge;
  let deckWater;
- const chart={sample,groundAt:sample,elevation,pigment,surface,soil,town:{reserved,occupied:reserved},get zone(){return zone},connect(surface){deckWater=surface}};
+ const chart={vault,sample,groundAt:sample,elevation,pigment,surface,soil,town:{reserved,occupied:reserved},get zone(){return zone},connect(surface){deckWater=surface}};
  return {plots,atlas,extra,city,infra,chart,focus,routes,wet,roads,
    nearby:(x,z,r)=>near(lots,x,z,r),links:(x,z,r)=>near(paths,x,z,r)};
 }

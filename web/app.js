@@ -551,10 +551,11 @@ async function boot(){
   $('boardCity').onclick=()=>boardCity();
   for(const button of document.querySelectorAll('[data-visit]'))button.onclick=()=>{
     const zone=button.dataset.visit;
+    if(zone==='replay7'){V7Replay.open(0);return}
     unboard();endScout();boss.cancelPreview();boss.provoked=false;
     equipment.line.reset();delete state.supportFrame;delete state.perch;
     $('action').value='';setSpin(false);
-    if(zone==='atlas7'){boardCity();state.deck.requestAtlas=true;return}
+    if(zone==='atlas7'||zone.startsWith('cocina-')){boardCity();state.deck.requestAtlas=zone==='atlas7'?'barrio-5':zone;return}
     if(zone==='root'||zone==='moth'){
       const field=scene.carrots;
       let root=[...field.roots.values()].filter(a=>!a.eaten&&!a.unsupported&&!a.out)

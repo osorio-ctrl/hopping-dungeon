@@ -77,7 +77,15 @@ export function crown(chart){
      if(hedge||tree||post||u>35&&u<81&&abs(abs(v)-50)<1.4)return {height:Infinity,town:true,blocked:true,ceiling:Infinity};
    }
    const p=active.near.find(p=>abs(p.center[0]-x)<p.w*.5+2&&abs(p.center[1]-z)<p.d*.5+2&&Trial.inside(x,z,p.foot));
-   if(!p||sim.loaded.get(p.id)?.fall)return g;
+   if(!p){
+    for(const lot of t.plots){
+     const rec=sim.loaded.get(lot.id);if(!rec||rec.fall)continue;
+     const door=rec.m.floors[0].scene.doors.find(o=>o.kind==='entrada');
+     if(door&&!door.bar.dead&&Trial.hit(door.bar,x-rec.m.originXYZ[0],z-rec.m.originXYZ[2],.96))return {height:Infinity,town:true,blocked:true}
+    }
+    return g
+   }
+   if(sim.loaded.get(p.id)?.fall)return g;
    const h=active.sample(x,z,y);
    return {...h,town:true,blocked:!Number.isFinite(h.height)}
  }
@@ -119,7 +127,7 @@ export function crown(chart){
  }
  function hit(x,y,z,r,sword,probe=false){
    if(!townEnabled||!active||!boarded(player)||player.inside||player.v7&&!player.v7.dorsal)return false;
-   if(probe)return active.near.some(p=>y>=p.floor-r&&y<=p.floor+p.spec.height+r&&Trial.inside(x,z,p.foot)&&!sim.loaded.get(p.id)?.fall);
+   if(probe)return active.hit(x,y,z,r,true);
    return active.hit(x,y,z,r)
  }
  const destinations=[...towns.slice().sort((a,b)=>Number(b.i===5)-Number(a.i===5)).map(t=>['D'+t.i,'Lomo · '+t.name]),

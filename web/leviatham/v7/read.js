@@ -40,4 +40,4 @@ async function data(i,t){
  }
  return t?new t(u.buffer):JSON.parse(new TextDecoder().decode(u))
 }
-return Promise.all([data(0),data(1,Float32Array),data(5,Int16Array),data(9),data(24),data(25)])}
+return Promise.all([data(0),data(1,Float32Array),data(5,Int16Array),data(9),data(24),data(25),data(2,Uint8Array),data(3,Uint8Array),...[12,13,14,15].map(i=>data(i,Uint8Array))])}

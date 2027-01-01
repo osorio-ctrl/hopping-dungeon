@@ -1,4 +1,5 @@
 import './gabinete/light.js';
+import {carveRuns} from './breach.js';
 import './gabinete/food.js';
 import './gabinete/kitchen.js';
 import './gabinete/interaction.js';
@@ -14,6 +15,7 @@ in vec3 vert, nn, anchor, dim, rgb, bias;
 in vec4 props;
 uniform vec3 eye;
 uniform float clipMode;
+uniform vec3 avatar;
 out vec3 normal,p,c,local,side,uvw;
 flat out int mat;
 void main(){
@@ -27,7 +29,11 @@ void main(){
  if(clipMode>.5&&cut!=0.){
    float before=dot(norm,eye);
    if(clipMode>1.5||cut<1.5&&before>.015)w.y=min(.18,w.y*.024);
-   else if(cut>1.5)w.y*=.32;
+   else if(cut>1.5){
+     vec2 delta=anchor.xz-avatar.xz;
+     float crossView=abs(dot(delta,vec2(-eye.z,eye.x)));
+     if(dot(delta,eye.xz)>.45&&crossView<2.0+dim.x*.5)w.y=min(.24,w.y*.045);
+   }
  }
  c=rgb;normal=tangent*nn.x+norm*nn.z+vec3(0.,nn.y,0.);p=w;
  gl_Position=czm_modelViewProjection*vec4(w.x,-w.z,w.y,1.);
@@ -108,9 +114,9 @@ export function intact(rec,level){
 }
 export function gabineteView(C,scene,source=liveCabinet){
  const ctx=scene.context,M=C.Matrix4,V=C.Cartesian3;
- const states=new Map(),maxCache=7;
+ const states=new Map(),maxCache=11;
  let shader,dead=false,programFailed=false;
- const eye=new V(0,0,1);
+ const eye=new V(0,0,1),avatar=new V();
  const rs=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:true},blending:C.BlendingState.ALPHA_BLEND});
  const names=['vert','nn','anchor','dim','rgb','props','bias'];
  const attributes=(buffer,sizes,start,div)=>{
@@ -163,7 +169,7 @@ export function gabineteView(C,scene,source=liveCabinet){
      // Initialise the actual program here; a failed optional detail shader must
      // not take down the world render loop.
      vb=C.Buffer.createVertexBuffer({context:ctx,typedArray:unitCube,usage:C.BufferUsage.STATIC_DRAW});
-     ib=C.Buffer.createVertexBuffer({context:ctx,sizeInBytes:slot.kit.out.byteLength,usage:C.BufferUsage.DYNAMIC_DRAW});
+     ib=C.Buffer.createVertexBuffer({context:ctx,sizeInBytes:slot.reserve||slot.kit.out.byteLength,usage:C.BufferUsage.DYNAMIC_DRAW});
      ib.copyFromArrayView(V7Light.ordered(slot.kit.live));
      va=new C.VertexArray({context:ctx,attributes:[...attributes(vb,[3,3],0,0),...attributes(ib,[3,3,3,4,3],2,1)]});
      const grid=new C.Cartesian4(...f.grid),base=new C.Cartesian4(...f.origin,f.step),switches=new V(1,1,inside?1:0);
@@ -171,7 +177,7 @@ export function gabineteView(C,scene,source=liveCabinet){
      slot.texture=new C.Texture({context:ctx,flipY:false,source:{width:f.width,height:f.height,arrayBufferView:f.bytes},
        sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR,magnificationFilter:C.TextureMagnificationFilter.LINEAR})});
      return new C.DrawCommand({vertexArray:va,shaderProgram:shader,renderState:rs,pass:C.Pass.OPAQUE,cull:false,count:36,instanceCount:slot.kit.live.length/16,
-       uniformMap:{eye:()=>eye,clipMode:()=>inside?1:0,night:()=>night,lit:()=>lit,radianceMap:()=>slot.texture,volumeGrid:()=>grid,volumeBase:()=>base,switches:()=>switches}})
+       uniformMap:{avatar:()=>avatar,eye:()=>eye,clipMode:()=>inside?1:0,night:()=>night,lit:()=>lit,radianceMap:()=>slot.texture,volumeGrid:()=>grid,volumeBase:()=>base,switches:()=>switches}})
    }catch(e){
      slot.texture?.destroy();slot.texture=null;
      if(va)va.destroy();else{vb?.destroy();ib?.destroy()}
@@ -188,7 +194,7 @@ export function gabineteView(C,scene,source=liveCabinet){
      if(!model||!compatible(rec.m,model))throw Error('V7 cabinet footprint mismatch '+rec.m.plotId);
      const pins=[],data=voxelRuns(model,{interior:level!=null,level:level??0,pins});
      const floor=rec.m.floors[level??0];
-     const kit=slot.kit=V7Kit.create(data,pins,floor.usage??={},level==null?null:floor.scene,native);
+     const kit=slot.kit=V7Kit.create(data,pins,floor.usage??={},level==null?{doors:floor.scene.doors,solids:[],things:[]}:floor.scene,native);
      kit.tick(0);prepare(slot,kit.lighting(),level!=null)
    }).catch(e=>{slot.error=true;console.warn('Cabinet detail unavailable:',e)});
    return slot
@@ -196,12 +202,14 @@ export function gabineteView(C,scene,source=liveCabinet){
  function render(q,list,matrix){
    const v=q.v7||q.crown,active=new Set(),selected=[];
    if(!v.cave&&!v.route){
-     if(v.room&&!v.room.changed&&!v.room.fall)selected.push([v.room,v.level]);
+     if(v.room&&!v.room.fall)selected.push([v.room,v.level]);
      else if(!v.room){
-       const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&!r.changed&&!r.fall&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<(v.dorsal?118:65));
+       const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&!r.fall&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<(v.dorsal?118:65));
        candidates.sort((a,b)=>Math.hypot(a.p.center[0]-q.x,a.p.center[1]-q.z)-Math.hypot(b.p.center[0]-q.x,b.p.center[1]-q.z));
-       if(v.dorsal)candidates.sort((a,b)=>Number(['house','shop'].includes(a.p.kind))-Number(['house','shop'].includes(b.p.kind)));
-       for(const r of candidates.slice(0,v.dorsal?5:2))selected.push([r,null])
+       // A large landmark must never evict the entrance at the player's feet.
+       const dist=r=>Math.min(...r.m.floors[0].scene.doors.filter(d=>d.kind==='entrada').map(d=>Math.hypot(q.x-r.m.originXYZ[0]-d.center[0],q.z-r.m.originXYZ[2]-d.center[1])));
+       candidates.sort((a,b)=>Number(dist(b)<12)-Number(dist(a)<12));
+       for(const r of candidates.slice(0,8))selected.push([r,null])
      }
    }
    const dir=scene.globe?.material?.uniforms?.sunWorld;
@@ -213,20 +221,32 @@ export function gabineteView(C,scene,source=liveCabinet){
      lit.x=sun[0]=along(0);lit.y=sun[1]=along(8);lit.z=sun[2]=-along(4);
    }
    v.kits=[];
+   if(v.room){avatar.x=q.x-v.room.m.originXYZ[0];avatar.z=q.z-v.room.m.originXYZ[2]}
    eye.x=v.eye[0];eye.z=v.eye[1];
    for(const [rec,level] of selected){
      const slot=request(rec,level);
+     if(slot.kit){
+       v.kits.push({rec,kit:slot.kit,level});
+       if(slot.damage!==rec.damage){slot.damage=rec.damage;slot.kit.redraw=true;slot.lightDirty=true}
+     }
      if(slot.data&&slot.volume&&!slot.error){
        try{slot.cmd=gpu(slot,level!=null)}catch(e){slot.error=true;console.warn('Cabinet GPU unavailable:',e)}
        delete slot.data;
      }
      if(slot.cmd&&!slot.error){
        const kit=slot.kit;
-       v.kits.push({rec,kit,level});
+       
        if(kit.redraw){
-        slot.ib.copyFromArrayView(V7Light.ordered(kit.live));slot.cmd.instanceCount=kit.live.length/16;kit.redraw=false;
-        if(kit.relight()){
-         const data=kit.lighting();
+        const damaged=data=>rec.damage?carveRuns(data,rec.m,level):data;
+        const live=damaged(kit.live);
+        if(live.byteLength>slot.ib.sizeInBytes){
+         slot.cmd.vertexArray.destroy();slot.texture.destroy();
+         slot.reserve=live.byteLength*1.5;
+         slot.cmd=gpu(slot,level!=null);
+        }
+        slot.ib.copyFromArrayView(V7Light.ordered(live));slot.cmd.instanceCount=live.length/16;kit.redraw=false;
+        if(kit.relight()||slot.lightDirty){
+         slot.lightDirty=false;const data=damaged(kit.lighting());
          if(worker){slot.id=++serial;worker.postMessage({id:slot.id,data,inside:slot.inside,sun})}
          else slot.refresh=V7Light.bake(data,slot.inside,sun);
         }

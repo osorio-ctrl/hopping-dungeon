@@ -64,6 +64,11 @@ export function grappleTarget(q,deck,near,wounds,boss,scene,carrots,kind,ground,
  if(deck){
    const chart=boss.streets?.chart;
    if(!chart)return;
+   if(deck.v7){
+     const g=deck.v7.sample(q.x,-q.y,q.z);
+     if(deck.v7.hit(q.x,q.z,-q.y,.06,true)||Number.isFinite(g.height)&&q.z<=g.height+.06)return kind==='rope'?{point:()=>q}:false;
+     return;
+   }
    if(chart.town.hit?.(q.x,q.z,-q.y,.06,false,true))return kind==='rope'?{point:()=>q}:false;
    const g=chart.groundAt(q.x,-q.y);
    if(!g.terrain||q.z<g.base)return;
@@ -89,8 +94,9 @@ export function specialHit(type,p,origin,ctx){
  }else fx.fire(p,1.7);
  if(deck){
    if(blast){
+     if(deck.v7){deck.v7.hit(q.x,q.z,-q.y,2.4);return}
      if(abs(h-q.z)<3.5)for(const [u,v] of [[0,0],[.75,0],[-.75,0],[0,.75],[0,-.75]])chart.cuts.dig(q.x+u,-q.y+v,1);
-     chart.town.hit?.(q.x,q.z,-q.y,1.2,true,false,2.4);
+     chart.town.hit?.(q.x,q.z,-q.y,2.4,true);
      const plants=chart.cuts.candidates(q.x,q.z,-q.y,3);
      for(let i=0;i<min(96,plants.length);i++){
        const a=plants[i];

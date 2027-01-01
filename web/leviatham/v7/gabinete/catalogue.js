@@ -92,6 +92,7 @@ globalThis.V7Gallery=(()=>{
   function link(t,fn){const b=document.createElement('button');b.textContent=t;b.onclick=fn;$('foodLinks').append(b)}
   if(v.recipe){
    for(const c of new Set(v.recipe[3]))link(cap(V7Food.pantry[c][0]),()=>choose('ingredient:'+c))
+   link('Ver repetición',()=>V7Replay.open(+k.slice(5)))
    link('Preparar en V0030',async()=>{
     await select(idLookup.get('V0030'),1)
     const kit=assembly.kitchen
@@ -240,10 +241,24 @@ globalThis.V7Gallery=(()=>{
    <div id="gBrand"><div><small>LEVIATHAN &nbsp; / &nbsp; V7</small><h2 id="gTitle">Catálogo de modelos</h2></div>
    <div id="gForm"><input type="search" id="gQuery" aria-label="Buscar en el catálogo" placeholder="Buscar por nombre, código, país o efecto…" autocomplete="off"><select id="gFilter" aria-label="Filtrar colección"></select></div>
    <button id="gClose" title="Volver al visor" aria-label="Cerrar catálogo" autofocus>×</button></div>
+   <div id="gLabs"><button id="gReplay">▶ Repeticiones de comida</button><select aria-label="Cocina de prueba" id="gLocation"></select><button id="gCook">Visitar cocina →</button></div>
    <nav id="gTabs" aria-label="Colecciones"></nav></section>
    <div id="gGrid"></div>
    <footer><span id="gMessage" role="status"></span><div><button id="gPrev" aria-label="Página anterior">‹</button><input type="number" id="gPage" min="1" aria-label="Página"><span id="gMax"></span><button id="gNext" aria-label="Página siguiente">›</button></div></footer>`
   document.body.append(dialog)
+  for(const [id,label] of V7Replay.places)$('gLocation').add(new Option(label+' · '+id,id))
+  $('gReplay').onclick=()=>V7Replay.open(0)
+  $('gCook').onclick=async()=>{
+   const id=$('gLocation').value
+   floor=0;storage=false
+   await select(idLookup.get(id),1)
+   const k=assembly?.kitchen
+   if(!k){$('gMessage').textContent='Cocina no disponible';return}
+   dialog.close();document.querySelector('aside').classList.remove('open')
+   const b=k.board
+   orbit=[b.x,b.y+1.1,b.z];size=5.4;pitch=.91;yaw=.3;update(true)
+   kitchenUI.tick(assembly,null,true);kitchenUI.show()
+  }
   for(const [key,title] of Object.entries(labels)){
    const b=document.createElement('button');b.dataset.key=key
    b.textContent=title
@@ -271,6 +286,9 @@ globalThis.V7Gallery=(()=>{
  #catalogue{width:min(1170px,96vw);height:min(960px,94dvh);max-width:none;max-height:none;padding:0;overflow:hidden;color:#f6f0df;background:#071f2a;border:1px solid #38606a;border-radius:20px;box-shadow:0 20px 100px #00161f80;font:14px/1.35 "Segoe UI",system-ui,sans-serif}
  #catalogue[open]{display:flex;flex-direction:column}
  #catalogue::backdrop{background:#03131ce6;backdrop-filter:blur(7px)}
+ #gLabs{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+ #gLabs :is(button,select){padding:7px 11px;background:#173840;color:#f6e6c8;border:1px solid #426466;border-radius:7px;max-width:100%;cursor:pointer;font:13px system-ui}
+ #gLabs #gReplay{color:#152e32;background:#f1ce8b}
  #gHead{padding:20px 23px 12px;border-bottom:1px solid #ffffff20}
  #gBrand,#gForm,#catalogue footer,#catalogue footer>div{display:flex;align-items:center;gap:12px}
  #gBrand{justify-content:space-between}

@@ -146,9 +146,11 @@ export function session(data){
  return loaded.get(p.id)
  }
  function updateNear(){
- v.near=[...data.nearby(q.x,q.z,data.dorsal?280:165)].filter(p=>abs(p.floor-q.y)<80);
- v.links=[...data.links(q.x,q.z,130)].filter(t=>abs(t.y-q.y)<65);
- for(let p of v.near)if(hypot(p.center[0]-q.x,p.center[1]-q.z)<(data.dorsal?118:45))load(p)
+ v.near=[...data.nearby(q.x,q.z,620)].filter(p=>abs(p.floor-q.y)<(data.dorsal?340:155));
+ v.links=[...data.links(q.x,q.z,395)].filter(t=>abs(t.y-q.y)<115);
+ v.roofs??=new Map();
+ 
+ if(!v.room&&!v.surface)for(let p of v.near)if(abs(p.floor-q.y)<55&&hypot(p.center[0]-q.x,p.center[1]-q.z)<(data.dorsal?120:68))load(p)
  }
  function focus(){
  const key=v.route?.id||v.cave?.net.site.id||v.place;
@@ -166,10 +168,23 @@ export function session(data){
  Object.assign(q,{x,y,z,inside:false,placed:true,flank:0,wall:null,dive:0,lake:undefined,sink:0,submerged:false,onTown:false});
  state.body=locomotion();focus();
  }
- function enter(rec,level=0){
+ function enter(rec,level=0,nearBoard=false){
  if(rec?.fall)return false;
  const m=rec.m,f=m.floors[level];if(!f)return false;
- const p=f.scene.spawn(f.rooms[0]);if(!p)return false;
+ let p;
+ if(nearBoard){
+  const b=f.scene.things.find(o=>!o.dead&&/Encimera|Mesa de amasado/.test(o.name));
+  if(b)for(let i=0;i<48&&!p;i++){
+   const a=i*Math.PI/24;
+   for(let j=1.8;j<5.7;j+=.32){
+    const x=b.x+j*sin(a),z=b.z+j*cos(a);
+    if(f.scene.valid(x,z,1.06)&&Trial.inside(x,z,f.rooms.find(r=>r.id===b.room).polygon)){
+     p=[x,z];state.heading=state.bearing=atan2(b.x-x,z-b.z);state.tilt=44;state.range=9;break
+    }
+   }
+  }
+ }
+ p??=f.scene.spawn(f.rooms[0]);if(!p)return false;
  v.room=rec;v.level=level;v.cut=true;
  f.phy??=Trial.physical(f.scene);
  teleport(m.originXYZ[0]+p[0],m.originXYZ[1]+f.base,m.originXYZ[2]+p[1]);return true
@@ -198,6 +213,15 @@ export function session(data){
  v.room=v.route=v.surface=v.cave=null;v.cut=false;v.place=id;v.level=0;
  const plot=data.plots.find(p=>p.id===id),route=data.routes.find(r=>r.id===id);
  if(plot){let b=load(plot);if(!enter(b))teleport(...b.m.originXYZ)}
+ else if(id.startsWith('cocina-')){
+  const b=load(data.plots.find(p=>p.id===id.slice(7)));
+  if(!enter(b,0,true))teleport(...b.m.originXYZ);
+ }
+ else if(id.startsWith('org-')){
+  const [,j,i]=id.split('-');
+  const [x,y,z]=data.atlas.org[j].rooms[i].p;
+  teleport(x,y,z)
+ }
  else if(route){
  if(!lines.has(id)){const routeMap=Network.generate(route);lines.set(id,[routeMap,routeSurface(routeMap)])}
  [v.route,v.surface]=lines.get(id);
@@ -211,16 +235,18 @@ export function session(data){
  }else if(id==='corazon')teleport(...data.extra.arena.at);
  else if(id.startsWith('sitio-'))teleport(...data.atlas.sites[+id.slice(6)].at);
  else{
- const d=+id.slice(7),p=data.plots.find(p=>p.district===d)||data.plots[0];
+ const d=+id.slice(7),town=data.extra.towns[d-data.city.districts.length];
+ const p=town?.plots[0]||data.plots.find(p=>p.district===d)||data.plots[0];
  const b=load(p);v.room=b;leave()
  }
  focus()
  if(!v.room&&!v.route&&!data.dorsal){
  const ground=data.chart.sample(q.x,q.z);
+ if(!v.cave&&Number.isFinite(ground.height)&&abs(q.y-ground.height)<135){q.y=ground.height;focus()}
  if(ground.level>q.y+chest)q.dive=ground.level-q.y-chest;
  }
  }
- function sample(x,z,y){
+ function sample(x,z,y=q.y){
  if(v.route)return v.surface.sample(x,z);
  if(v.room){
  const {m}=v.room,f=m.floors[v.level],a=x-m.originXYZ[0],b=z-m.originXYZ[2];
@@ -233,21 +259,20 @@ export function session(data){
  for(let p of v.cave?[]:v.near){
  const rec=loaded.get(p.id);
  if(!rec||rec.fall||abs(y-p.floor)>8)continue;
- if(!Trial.inside(x,z,p.foot)){
-  for(const {rec:r,kit} of v.kits||[])if(r===rec){
-   for(const o of kit.choices)if(o.type==='door'&&V7Kit.touches(V7Kit.rect(o,o.state.t),x-rec.m.originXYZ[0],z-rec.m.originXYZ[2],.96))return {height:Infinity}
-  }
+ if(!Trial.inside(x-rec.m.originXYZ[0],z-rec.m.originXYZ[2],rec.m.footprint)){
+  const f=rec.m.floors[0],a=x-rec.m.originXYZ[0],b=z-rec.m.originXYZ[2];
+  for(const d of f.scene.doors)if(d.kind==='entrada'&&!d.bar.dead&&Trial.hit(d.bar,a,b,.96))return {height:Infinity};
   continue;
  }
  const m=rec.m,f=m.floors[0];
  return {height:f.scene.valid(x-m.originXYZ[0],z-m.originXYZ[2])?p.floor:Infinity,ceiling:p.floor+m.clear}
  }
- let g=v.surface?.sample(x,z,y)||data.chart.sample(x,z);
+ let g=v.surface?.sample(x,z,y)||(data.dorsal?data.chart.groundAt(x,z):data.chart.sample(x,z));
  if(g.level>g.height+chest)g={...g,height:max(g.height,g.level-chest-(q.dive||0)),water:true};
  return g
  }
- function hit(x,y,z,r){
- if(v.surface)return v.surface.hit(x,y,z,r,clock);
+ function hit(x,y,z,r,probe=false){
+ if(v.surface)return !probe&&v.surface.hit(x,y,z,r,clock);
  for(let p of v.near){
  const rec=loaded.get(p.id);if(!rec||rec.fall)continue;
  const m=rec.m,[u,h,w]=m.originXYZ;
@@ -256,11 +281,12 @@ export function session(data){
  if(l< -r||l>m.clear+r)continue;
  let b=f.scene.blocks.find(b=>!b.dead&&l+r>b.y&&l-r<b.y+b.h&&Trial.hit(b,x-u,z-w,r));
  if(!b)continue;
+ if(probe)return true;
  v.revision++;
  const phy=f.phy??=Trial.physical(f.scene);
  if(b.mobile)phy.push(b,b.x-x+u,b.z-z+w,2);
  if(phy.strike(b,max(.62,r),x-u,l,z-w)){
- rec.changed=true;
+ rec.changed=true;rec.damage=(rec.damage||0)+1;
  if(phy.collapse&&f.k===0)fall(rec)
  }
  return true
@@ -280,16 +306,25 @@ export function session(data){
  function interactions(dt){
   v.actions=[];v.carry=null;
   for(const {kit,rec,level} of v.kits||[]){
-   if(rec.fall||rec.changed||(v.room?rec!==v.room||level!==v.level:level!=null))continue;
+   if(rec.fall||(v.room?rec!==v.room||level!==v.level:level!=null))continue;
    const m=rec.m,f=m.floors[level??0];
    const p={x:q.x-m.originXYZ[0],z:q.z-m.originXYZ[2],heading:state.bearing??state.heading,body:state.body};
    if(kit.tick(dt,p))kit.redraw=true;
    const r=kit.takeRelease();
    if(r)f.phy?.push(r.b,r.dx,r.dz,r.power);
    if(kit.grip)v.carry={kit,o:kit.grip,p,f};
-   for(const o of kit.nearby(p))if(level!=null||o.type==='door')v.actions.push({o,kit,p,f});
+   for(const o of kit.nearby(p)){
+    if(level==null&&(o.type!=='door'||abs(o.y)>1||abs(q.y-rec.p.floor)>3))continue;
+    v.actions.push({o,kit,p,f});
+    if(o.type==='slide'&&!o.state.on&&!o.manual&&o.distance<3.2&&v.input?.strength){
+     const a=v.input.direction;
+     if((o.x-p.x)*sin(a)-(o.z-p.z)*cos(a)>o.distance*.64)kit.use(o,p);
+    }
+   }
+   for(const o of kit.choices)if(o.manual&&hypot(o.x-p.x,o.z-p.z)>4)o.manual=false;
   }
-  v.actions.sort((a,b)=>a.o.distance-b.o.distance);
+  const score=o=>o.distance-(o.bar?.leaf&&o.distance<3.9?5:0);
+  v.actions.sort((a,b)=>score(a.o)-score(b.o));
  }
  function step(dt,input={}){
  interactions(dt);
@@ -299,7 +334,7 @@ export function session(data){
  if(!v.room&&!v.surface){
  for(let p of v.near)if(abs(p.floor-q.y)<2&&Trial.inside(q.x,q.z,p.foot)){
  let rec=load(p);if(rec.fall)break;
- v.room=rec;v.cut=true;v.level=0;let f=rec.m.floors[0];f.phy??=Trial.physical(f.scene);break
+ v.room=rec;v.cut=true;v.level=0;q.lake=undefined;q.dive=0;q.submerged=false;let f=rec.m.floors[0];f.phy??=Trial.physical(f.scene);break
  }
  }
  if(v.room){
@@ -321,7 +356,7 @@ export function session(data){
  buoyancy(b,Number(!!input.dive)-Number(!!input.rise),g.level-g.height,dt,input.run);q.dive=max(0,b.depth);q.sink=b.sink;
  }else q.dive=0;
  }
- if(!v.prev||hypot(v.prev.x-q.x,v.prev.z-q.z)>8){v.prev={x:q.x,z:q.z};focus()}
+ if(!v.prev||hypot(v.prev.x-q.x,v.prev.z-q.z)>8||abs(v.prev.y-q.y)>6){v.prev={x:q.x,y:q.y,z:q.z};focus()}
  v.eye=[-sin(state.heading),cos(state.heading)]
  }
  function start(player,id){
@@ -329,7 +364,9 @@ export function session(data){
  gate={x:q.x,y:q.y,z:q.z,inside:q.inside,dive:q.dive,lake:q.lake};
  v={revision:0,actions:[],operate(i=0,launch=false){
   if(v.carry)return v.carry.kit.drop(v.carry.p,launch);
-  const a=v.actions[i];return !!a&&a.kit.use(a.o,a.p)
+  const a=v.actions[i];if(!a)return false;
+  if(a.o.type==='slide')a.o.manual=true;
+  return a.kit.use(a.o,a.p)
  },get mode(){return this.room?'planta':this.cave?'cueva':this.route?'red':'ciudad'},chart:data.chart,loaded,enter,hit,fall,leave,goto,sample,step,eye:[0,1],
  stationEnd(){if(v.route)teleport(...v.surface.landing(true))},
  station(end){
