@@ -146,7 +146,7 @@ void main(){
  }
  bool cityLayer=deckLayer==6||(deckLayer>=14&&deckLayer<=20);
  if(cityLayer&&missingCity(cityPoint))discard;
- if((visitor.x<=0.||deckHeight>visitor.y+.08)&&hdForeground(mageWindow))discard;
+ if(cityLayer&&(visitor.x<=0.||deckHeight>visitor.y+.08)&&hdForeground(mageWindow))discard;
  vec3 px=(1.-abs(edges))/max(fwidth(edges),vec3(.0001));
  float e=min(min(px.x,px.y),px.z);
  out_FragColor=vec4(paint.rgb*groundShadow(deckFromEye)*(.84+.16*smoothstep(.0,1.1,e)),paint.a);
@@ -219,7 +219,9 @@ function buffers(C,scene,model,uniformMap){
    pass(solid,inside.length/19),
    pass(shell,skin.length/19,{colorMask:{red:false,green:false,blue:false,alpha:false}}),
    pass(shell,skin.length/19,{depthTest:{enabled:true,func:C.DepthFunction.EQUAL},
-     depthMask:false,blending:C.BlendingState.ALPHA_BLEND})
+     depthMask:false,blending:C.BlendingState.ALPHA_BLEND}),
+   // Viewed from the cavity, the actual hull must occlude the exterior.
+   pass(shell,skin.length/19,{cull:{enabled:false}})
  ];
  // Keep structural cutaways, stencil-writing props and glass in draw order.
  const rooms=[0,1,2].map(i=>({data:new Float32Array(19*1024),size:0,capacity:0}));
@@ -694,9 +696,10 @@ export function worldBoss(C,scene,water,env){
    if(boss.visible&&cmd&&frame.passes.render){
      if(!rider&&frame.cullingVolume.computeVisibility(cmd.boundingVolume)===C.Intersect.OUTSIDE)return;
      boss.streets.damage.mask.sync(C,scene.context);
-     const [inside,depth,skin]=cmd.commands;
-     if(rider?.placed&&!rider.wall&&!rider.flank&&!rider.escort){
+     const [inside,depth,skin,lining]=cmd.commands;
+     if(rider?.placed&&(!rider.wall||rider.wall.deck)&&!rider.flank&&!rider.escort){
        const list=frame.commandList;
+       if(rider.inside||rider.v7&&!rider.v7.dorsal)list.push(lining);
        if(rider.subcity&&!rider.v7){
          list.push(inside);
          cmd.gardens.draw(list,station,distance,{...rider,v7:rider.subcity},streetView(C,boss,frame),null,delta);

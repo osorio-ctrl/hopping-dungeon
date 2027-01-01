@@ -10,6 +10,7 @@ import {common} from './volume.js';
 export const lightSource=common+whaleLight+`
 uniform sampler2D colorTexture;
 uniform float diveDepth,caveAmbient;
+uniform bool insideHull;
 uniform vec3 caster0,caster1,caster2,caster3,caster4,caster5,caster6;
 float segmentDistance(vec3 p,vec3 a,vec3 b){
  vec3 v=b-a,d=p-a;
@@ -135,7 +136,10 @@ ${divePass}
   vec3 incandescent=col*magicLight*smoothstep(.02,.65,1.-layer.a);
   vec3 hit=ray*distanceKm;
   vec3 plane=cross(dFdx(hit),dFdy(hit));
-  if(distanceKm>99999.){
+  if(insideHull&&distanceKm>99999.){
+    // A distant seam or the lake opening is outside the local draw range.
+    col=vec3(.046,.092,.115);
+  }else if(distanceKm>99999.){
     float visibility=mix(1.-smoothstep(-.16,-.035,sun),1.,space);
     vec3 sky=atmosphere(ray,up,sun);
     float limb=length(cross(o,normalize(ray*scaleEarth)))-radius;
@@ -211,6 +215,7 @@ ${divePass}
     float haze=(1.-exp(-distanceKm*.054))*(1.-space);
     col=mix(col,atmosphere(ray,up,sun),haze*mix(.72,.28,deepView));
   }
+  if(!insideHull){
   // Bilinear reconstruction of the low-resolution, premultiplied volume.
   vec2 grid=vec2(textureSize(vapor,0)),texel=v_textureCoordinates*grid-.5;
   vec2 uv=(floor(texel)+.5)/grid,delta=1./grid,f=fract(texel);
@@ -229,6 +234,7 @@ ${divePass}
   col=aerialLight(col,cloud,ray,distanceKm,alt,direct);
   if(space>0.)col=mix(col,orbitalAir(col,o,v,px,distanceKm*length(ray*scaleEarth)),space);
   col=shafts(col,ray,distanceKm*1000.,sun,direct*(1.-caveAmbient));
+  }
   col*=mix(vec3(1.),vec3(.76,.73,.77),caveAmbient);
   float d=float((int(gl_FragCoord.x)%2)*2+(int(gl_FragCoord.y)%2)-1)*.10;
   col=max(col,incandescent*.96);

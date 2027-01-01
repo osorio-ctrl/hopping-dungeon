@@ -196,7 +196,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  const cuts=chart&&(chart.cuts=harvest(chart,meadow));
  const layers=deckLayers(model).concat(meadow.layers),sea=globeSea(C,scene,layers);
  if(cuts)layers.push(cuts.batch);
- const uniformMap={...uniforms,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,roomEye:()=>roomEye,townSheet:()=>signs,leafSheet:()=>sheet,waterTile:()=>tile};
+ const uniformMap={...uniforms,deckWind:()=>scene.globe.material.uniforms.airWind,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,roomEye:()=>roomEye,townSheet:()=>signs,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  const plantState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false},...foliageStencil(C)});
  // The distant lake is a continuous surface. Give it a depth sample
@@ -228,6 +228,9 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  // Interior instance buffers are uploaded only for districts reached
  // by this camera. Their compact collision index stays available on CPU.
  const batches=layers.map(p=>p.town&&p.near?{p}:upload(p));
+ // Submit the original island underside inside the hull, without any
+ // exterior foliage, water, props or crowd batches.
+ const rock=batches.find(b=>b.p.mesh===chart?.mesh);
  let local=null,localView=[],localZone;
  return {
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>p.name!=='lakeReef'&&!p.meadow&&!p.fragments&&castsIsland(p)).map(b=>b.cmd)},
@@ -253,6 +256,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        };
        ray=sightLine(localPoint(scene.camera.positionWC),localPoint(scene.treeTarget));
      }
+     if(q?.v7&&rock?.cmd)list.push(rock.cmd);
      for(const batch of q?.v7?localView:batches){
        if(batch.p.town&&!drawTown(batch.p,station,distance,q))continue;
        const district=batch.p.district;

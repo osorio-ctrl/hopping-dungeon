@@ -92,7 +92,7 @@ export function climb(chart,q,body,input,dt){
    const x=q.x+sin(dir)*.54,z=q.z-cos(dir)*.54;
    const next=pad(chart,q,x,z);
    if(!Number.isFinite(next.height)||next.height<=q.y+body.lift+(body.swimming?.3:4.4))return;
-   q.wall={x,z,top:next.height,dir,base:q.y};
+   q.wall={x,z,top:next.height,dir,base:q.y,deck:true};
    q.y+=body.lift;
  }
 

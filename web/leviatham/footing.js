@@ -227,7 +227,7 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  if(mount?.riding&&q.v7?.room)mount.riding=false;
  if(mount&&(!mount.riding||q.v7||q.inside))delete mount.stride;
  const saddle=mount?.riding?mount.seat:0;
- if(mount?.riding)Object.assign(mount,{x:q.x,y:q.y+state.body.lift,z:q.z});
+ if(mount?.riding)Object.assign(mount,{below:!!(q.inside||q.v7&&!q.v7.dorsal),x:q.x,y:q.y+state.body.lift,z:q.z});
  q.treeLift=state.body.lift+.025;
  q.frame=M.multiplyByTranslation(world,new V(0,0,q.treeLift),new M());
  const vista=q.crown?.vista;
@@ -244,7 +244,7 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  q.mountBlend=(q.mountBlend??Number(!!saddle))+(Number(!!saddle)-(q.mountBlend??Number(!!saddle)))*(1-Math.exp(-dt*5));
  const pivot=2.06+state.body.lift+q.mountBlend*(mount?.seat||0);
  const arm=q.mountBlend>.001?range+q.mountBlend*(max(range,mount.range*state.range/14)-range):state.follow?range:max(range,2.48*camera.frustum.projectionMatrix[5]);
- if(arm<320&&!q.v7&&!q.escort&&!q.inside&&!q.flank&&!q.wall&&!q.lake&&boss.streets?.chart){
+ if(arm<320&&!q.v7&&!q.escort&&!q.inside&&!q.flank&&!q.wall?.side&&!q.lake&&boss.streets?.chart){
    const safe=meadowPitch(boss.streets.chart,q.x,q.y+pivot,q.z,-h,pitch,arm);
    q.pitchCorrection=max(safe-pitch,(q.pitchCorrection||0)*Math.exp(-dt*7));
    pitch=min(1.55,pitch+q.pitchCorrection*(1-zoomBlend(arm,80,320)));

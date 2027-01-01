@@ -10,6 +10,7 @@ import {brickwork} from './brickwork.js';
 import {optics} from '../water/coast.js';
 // Same surface and botanical materials in WebGL and Cesium. Only the
 // projection and the packing of the articulated spine differ.
+import {plantWind} from '../flora/wind.js';
 import {count} from './motion.js';
 
 export const attributes={site:0,tone:1,spray:2,base:3,placement:4,carForward:5,carUp:6};
@@ -25,11 +26,13 @@ export function landVertex(globe,fixed=null){
  uniform vec4 course;
  uniform vec3 centres[${count}],tangents[${count}],dorsals[${count}];
  uniform vec3 roomEye;
+ uniform vec2 deckWind;
  uniform float clock,deckAltitude;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
  uniform sampler2D waterTile;
  out vec3 tint,chart,surfaceView;
  out vec4 detail;
  flat out int kind;
+ ${plantWind}
  ${globe?'flat out float treeCut;':''}
  void main(){
    kind=${fixed??"int(tone.w)"};
@@ -46,7 +49,14 @@ export function landVertex(globe,fixed=null){
      p.xz=rotation*p.xz;
      float phase=angle+clock*1.73+dot(base.xz,vec2(.063,.082));
      float gust=sin(phase)+.32*sin(phase*2.12+p.z*8.);
-     p.xz+=vec2(1.,.36)*p.y*p.y*gust*(kind==6?.21:.028);
+     if(kind==0&&spray.y==-6.){
+       vec3 plant=p.xzy;
+       vec2 breeze=${globe?'deckWind':'vec2(1.,.36)'};
+       if(!swayPlant(plant,spray.x,angle,max(base.w,.01),clock,breeze)){
+         gl_Position=vec4(2.,2.,2.,1.);return;
+       }
+       p=plant.xzy;
+     }else p.xz+=vec2(1.,.36)*p.y*p.y*gust*(kind==6?.21:.028);
      if(kind==1||kind==2){
        float roll=spray.z+gust*.09;
        offset=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*spray.xy*base.w;
@@ -74,6 +84,8 @@ export function landVertex(globe,fixed=null){
      p=base.xyz+base.w*p;
    }else if(kind==35){
      color=mod(floor(placement.x/vec3(65536.,256.,1.)),256.)/255.;
+     if(base.w<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+     detail.w=1.-placement.y;
      p.y*=base.w;p+=base.xyz;kind=3;
    }
    if(kind==0&&spray.w==0.){
@@ -219,6 +231,25 @@ export function landFragment(globe){
      float canopy=texture(waterTile,floor(chart.xz*1.5)/99.).r;
      vec3 sward=vec3(.095,.245,.113)*(.68+.57*canopy+.19*grain);
      col=mix(col,sward,meadow*(.46+.47*max(0.,N.y)));
+     if(detail.w>2.5){
+       // Half-metre setts, slate edging and brass inlays, anchored to
+       // the whale rather than to the camera or an individual road.
+       bool kerb=detail.w>3.5;
+       vec2 grid=chart.xz*2.;
+       vec2 cell=floor(grid);
+       vec2 uv=abs(fract(grid)-.5);
+       float seed=fract(sin(dot(cell,vec2(41.71,73.16)))*419.31);
+       float line=max(uv.x,uv.y);
+       float seam=smoothstep(.427,.493,line);
+       float pearl=1.-smoothstep(.115,.16,abs(uv.x+uv.y-.48));
+       float star=1.-smoothstep(.04,.085,abs(uv.x+uv.y-.29));
+       vec3 stone=kerb?vec3(.25,.29,.33):mix(vec3(.56,.46,.38),vec3(.78,.68,.54),seed);
+       if(kerb)stone=mix(stone,vec3(.96,.69,.31),pearl*.75);
+       else if(mod(cell.x+cell.y,4.)==0.)stone=mix(stone,vec3(.33,.39,.41),star*.92);
+       stone=mix(stone,vec3(.16,.15,.15),seam);
+       float nearPattern=1.-smoothstep(.085,.56,max(fwidth(grid.x),fwidth(grid.y)));
+       col=mix(vec3(.39,.34,.30),mix(kerb?vec3(.32,.32,.3):vec3(.65,.55,.45),stone,nearPattern),abs(N.y));
+     }
      col*=light*(.68+.47*grain);
      col+=vec3(.04,.065,.091)*(1.-N.y);
      }else{

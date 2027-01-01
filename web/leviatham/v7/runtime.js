@@ -23,7 +23,7 @@ import {locomotion} from '../../mage/motion.js';
 import {chest} from '../../mage/wading.js';
 import {buoyancy} from '../../anywater/depth.js';
 const {abs,sin,cos,max,min,hypot,atan2}=Math;
-export const boarded=q=>!!q?.placed&&!q.wall&&!q.flank&&!q.escort;
+export const boarded=q=>!!q?.placed&&(!q.wall||q.wall.deck===true)&&!q.flank&&!q.escort;
 export function tight(net,cell){
  if(!cell||cell.open||net.kind==='barranco'||net.kind==='gigante')return false;
  function span(d){let n=1;for(let side of [-1,1])for(let k=1;k<=10;k++){
@@ -258,7 +258,7 @@ export function session(data){
  }
  function focus(){
  const key=v.route?.id||v.cave?.net.site.id||v.place;
- data.focus(q.x,q.y,q.z,key,v.surface);
+ data.focus(q.x,q.y,q.z,key,v.route?.kind==='Puente'?null:v.surface);
  updateNear()
  }
  function resetUse(){
@@ -501,6 +501,33 @@ export function session(data){
   }
   return result.concat(outbound)
  }
+ function suggest(yaw=q.travel){
+  let best=Infinity,choice;
+  for(const e of options()){
+   const path=e.edge.path,i=e.reverse?path.length-1:0;
+   const a=path[i],b=path[i+(e.reverse?-1:1)];
+   if(!b)continue;
+   const dx=b[0]-a[0],dz=b[2]-a[2];
+   const dot=(dx*Math.sin(yaw||0)-dz*Math.cos(yaw||0))/max(.01,hypot(dx,dz));
+   const cost=hypot(a[0]-q.x,a[1]-q.y,a[2]-q.z)+4*(1-dot);
+   if(cost<best){best=cost;choice=e}
+  }
+  return choice;
+ }
+ function cancelTravel(){
+   const t=v.ride;
+   if(!t||t.level!=null)return false;
+   v.ride=null;v.input=null;v.prev=null;
+   // Keep the tunnel/bridge underfoot. A manual stop is not arrival.
+   if(!v.route&&!v.cave){v.place='calle';v.cut=false}
+   v.revision++;focus();
+   const g=sample(q.x,q.z,q.y);
+   if(Number.isFinite(g.height)&&g.height<=q.y+.5){
+    state.body.lift=max(0,q.y-g.height);q.y=g.height;
+   }
+   Object.assign(state.body,{speed:0,phase:null,rate:1,action:'Idle'});
+   return true;
+ }
  function depart(exit){
   if(!exit||!options().includes(exit))return false;
   return board(exit)
@@ -589,8 +616,21 @@ export function session(data){
   return true
  }
  function step(dt,input={}){
+ if(v.ride&&input?.strength>.08)cancelTravel();
  if(v.ride){
-  const t=v.ride,complete=t.step(dt);
+  const t=v.ride,oldX=q.x,oldZ=q.z,complete=t.step(dt);
+  if(t.edge.type==='Calle'||t.edge.type==='A pie'||t.edge.type==='Enlace peatonal'){
+    data.focus(q.x,q.y,q.z,v.place);
+    const g=data.chart.sample(q.x,q.z);
+    if(Number.isFinite(g.height)&&abs(g.height-q.y)<22)q.y=g.height;
+  }
+  const speed=hypot(q.x-oldX,q.z-oldZ)/max(.001,dt);
+  const moving=!complete&&speed>.05&&!['Ascensor','Metro'].includes(t.edge.type);
+  const swim=t.edge.type==='Buceo'||state.body.swimming;
+  const run=speed>5;
+  state.travel=state.steering=q.travel;
+  Object.assign(state.body,{speed:moving?speed:0,phase:null,rate:moving?min(2,max(.3,speed/(run?5:3.4))):1,
+    action:swim?'Swim':moving?run?'Run':'Walk':'Idle'});
   if(t.stairs){
    state.body.speed=complete?0:3.6;
    state.body.action=complete?'Idle':'Walk';
@@ -680,7 +720,7 @@ export function session(data){
  function start(player,id){
  state=player;q=state.deck;if(!boarded(q))return;
  gate={x:q.x,y:q.y,z:q.z,inside:q.inside,dive:q.dive,lake:q.lake};
- v={atlas:data,revision:0,options,depart,lift,climb,passage,approach,actions:[],operate(i=0,launch=false){
+ v={atlas:data,revision:0,options,suggest,cancelTravel,depart,lift,climb,passage,approach,actions:[],operate(i=0,launch=false){
   if(v.carry)return v.carry.kit.drop(v.carry.p,launch);
   const a=v.actions[i];if(!a)return false;
   if(a.o.type==='slide')a.o.manual=true;

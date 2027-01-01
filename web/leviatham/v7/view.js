@@ -136,15 +136,7 @@ export function roomView(C,scene){
  }
  }
  const underground=v.cave||v.route&&v.route.kind!=='Puente';
- // Use the original irregular parcels, including lots with no building.
- for(const p of v.plazas||[]){
-  if(underground&&p.floor>q.y+4||v.ride&&abs(p.floor-q.y)>26)continue;
-  const col=/Parque|Jardín|Campo/.test(p.use)?0x547356:/agua|inmersión|Fuente/.test(p.use)?0x46878b:0xb39f86;
-  for(const t of p.tris??=triangles(p.parcel)){
-   const a=t.map(i=>[p.parcel[i][0],p.floor+.018,p.parcel[i][1]]);
-   quad(...a,a[2],col);
-  }
- }
+ // Plaza and road materials are part of the terrain, including gardens.
  for(let p of v.near){
  if((underground||v.ride)&&p.floor>q.y+4)continue;
  const rec=v.loaded.get(p.id);
@@ -172,16 +164,17 @@ export function roomView(C,scene){
  }
  }else if(!details.has(rec.m.plotId))for(let f of rec.m.floors)drawFloor(rec,f,q,false,dt)
  }
+ // One continuous carriageway for both near and distant bridges.
+ // The detailed kit contributes the balusters, arches and cables.
  for(const t of v.links){
-  if(t.kind)continue; // The actual detailed decks and tunnels are drawn below.
-  if(underground&&t.y>q.y+3||v.ride&&abs(t.y-q.y)>22&&!t.vertical)continue;
-  if(t.vertical||abs(t.dy)>t.len*1.4){
-   if(abs(t.dy)>2&&hypot(t.x-q.x,t.z-q.z)<64)
-    for(const sign of [-1,1])box(t.x+sign*1.65,min(t.y,t.y+t.dy),t.z,.14,abs(t.dy),.14,0xaa8b48);
-   continue
-  }
-  const c=t.guide?0x856c5b:t.walk?0x998976:0xb0997b;
-  box(t.x+t.dx/2,t.y+t.dy/2-.17,t.z+t.dz/2,t.len+.035,.25,t.width,c,atan2(t.dz,t.dx),t.dy)
+  if(t.kind!=='Puente'||t.vertical||!t.start||underground&&t.y>q.y+3)continue;
+  const [a,b]=t.start,[d,c]=t.end;
+  const down=([x,y,z])=>[x,y-.65,z];
+  quad(a,b,c,d,0xa0633a);
+
+  quad(a,d,down(d),down(a),0x60432e);
+  quad(b,c,down(c),down(b),0x60432e);
+  quad(down(a),down(b),down(c),down(d),0x53311e);
  }
  for(const n of v.nodes||[]){
   const [x,y,z]=n.p;if(abs(y-q.y)>21||n.access==null)continue;
@@ -209,7 +202,7 @@ export function roomView(C,scene){
   for(let k=Math.floor((progress-140)/64);k<=Math.floor((progress+140)/64);k++)
   for(const part of r.chunks.get(k)||[]){
    const p=s.changes.get(part.id)||part;
-   if(p.dead)continue;
+   if(p.dead||r.kind==='Puente'&&p.role==='piso')continue;
    const [x,y,z]=p.freed?r.at(p.x,p.z,p.y):p.world;
    if(p.role==='canal'||p.mat==='agua'||hypot(x-q.x,z-q.z)>123||abs(y-q.y)>82)continue;
    if(!active&&r.kind!=='Puente'&&abs(y-q.y)>12)continue;
@@ -224,9 +217,6 @@ export function roomView(C,scene){
    box(x,y,z,b.size,b.size,b.size,b.color,b.angle)
   }
  }
- // Distant deck strips remain visible beyond the detailed segment window.
- for(const t of v.links)if(t.kind==='Puente'&&!t.vertical&&hypot(t.x-q.x,t.z-q.z)>108)
-  box(t.x+t.dx/2,t.y+t.dy/2-.33,t.z+t.dz/2,t.len+.1,.65,t.width,0x966442,atan2(t.dz,t.dx),t.dy);
  }
  for(const p of inside?[inside.p]:v.near){
  const rec=v.loaded.get(p.id);if(!rec)continue;

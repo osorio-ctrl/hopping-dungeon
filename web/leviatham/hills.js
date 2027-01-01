@@ -8,22 +8,29 @@ export function hills(chart,layers,hash,shade){
  const index=(x,z)=>floor(x/16)*1000+floor(z/16);
  function load(x,z,step,rim){
    const c=chart.pigment(x+8,z+8),n=16/step;
-   if(!chart.elevation(x+8,z+8))return {step,rim};
+   if(!chart.elevation(x+8,z+8)&&
+      ![[.25,.25],[15.75,.25],[.25,15.75],[15.75,15.75]].some(([a,b])=>chart.elevation(x+a,z+b)))return {step,rim};
    // Match the original outer wall exactly. A submerged opening may
    // still carry a pigment from the survey, but has no solid tread.
-   const cap=rim?chart.sample(x+8,z+8).height:0;
+   const cap=rim&&!chart.vault?chart.elevation(x+8,z+8):0;
    const data=new Float32Array(n*n*6),h=new Float32Array((n+2)**2);
    const stride=n+2;
    for(let k=-1;k<=n;k++)for(let j=-1;j<=n;j++)
      h[(k+1)*stride+j+1]=chart.elevation(x+(j+.5)*step,z+(k+.5)*step);
    for(let k=0;k<n;k++)for(let j=0;j<n;j++){
      const a=x+(j+.5)*step,b=z+(k+.5)*step,i=(k+1)*stride+j+1;
-     const y=rim?cap:h[i],low=min(h[i-1],h[i+1],h[i-stride],h[i+stride]);
+     // A hole is not a 0m terrace. Do not span a gap to a different storey.
+     const y=cap||h[i];
+     const low=min(h[i-1]||y,h[i+1]||y,h[i-stride]||y,h[i+stride]||y);
      const p=(k*n+j)*6;
      data[p]=a;data[p+1]=y;data[p+2]=b;
-     data[p+3]=!low?max(1,y-chart.sample(a,b).base):max(.26,y-low+.06);
+     if(!y){data[p+3]=0;continue}
+     const gap=!h[i-1]||!h[i+1]||!h[i-stride]||!h[i+stride];
+     const base=gap?chart.sample(a,b).base:undefined;
+     data[p+3]=max(.26,y-low+.06,Number.isFinite(base)?y-base:0);
+     const tile=chart.town?.paving?.(a,b,y)||0;
      data[p+4]=shade(c,155+hash(a*2,b*2,75)*42);
-     data[p+5]=-1;
+     data[p+5]=-1-tile;
    }
    return {step,n,data,rim};
  }
@@ -61,6 +68,7 @@ export function hills(chart,layers,hash,shade){
      for(let k=0;k<n;k++)for(let j=0;j<n;j++){
        if(j&&k&&j<n-1&&k<n-1)continue;
        const p=offset+(k*n+j)*6,x=data[p],z=data[p+2],h=data[p+1];
+       if(!h)continue;
        for(const [a,b] of sides){
          if(a>0&&j!==n-1||a<0&&j||b>0&&k!==n-1||b<0&&k)continue;
          const u=x+a*(step*.5+.125),v=z+b*(step*.5+.125);

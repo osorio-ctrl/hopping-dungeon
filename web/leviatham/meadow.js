@@ -39,7 +39,9 @@ function plant(id,capacity,far=false){
  for(let i=0;i<points.length;i+=11){
    const light=.61-.39*(points[i+10]+1);
    points[i+3]*=light;points[i+4]*=light;points[i+5]*=light;
-   points[i+6]=0;
+   // Preserve the part index, including particles 3+, in the otherwise
+   // unused material channel of these solid voxel plants.
+   points[i+7]=points[i+6];points[i+8]=-6;points[i+6]=0;
  }
  if(!far)return patch(spec.name,{points,solids},capacity);
  // Share eight corners per block in the outer foliage mesh. The local
@@ -111,7 +113,7 @@ export function meadows(chart){
    if(!h.terrain||h.level!==undefined||town.reserved(x,z,4))return;
    return {x,z,y:h.height,size:5.4*(1+hash(i,j,39)*.92),angle:hash(i,j,43)*6.28,type:floor(hash(i,j,37)*3)};
  }
- for(let i=240;i<12400;i+=24)for(let j=-1944;j<1952;j+=24){
+ if(!chart.vault)for(let i=240;i<12400;i+=24)for(let j=-1944;j<1952;j+=24){
    if(!permanent(i,j))continue;
    const t=tree(i,j);
    if(t)grove.push(t);
@@ -122,10 +124,12 @@ export function meadows(chart){
      const y=d<reach?terrain.height(t.x,t.z):t.y;
      if(y)root((!wide&&d<46?trees:distant)[t.type],t.x,y-.18,t.z,t.size,t.angle);
    }
-   for(const t of grove)add(t);
+   // Underground the datum can change by hundreds of metres at the
+   // same X/Z. Never reuse trees baked for another storey.
+   if(!chart.vault)for(const t of grove)add(t);
    if(!active)return;
    for(let i=Math.ceil((cx-480)/6)*6;i<cx+480;i+=6)for(let j=Math.ceil((cz-480)/6)*6;j<cz+480;j+=6){
-     if(permanent(i,j))continue;
+     if(!chart.vault&&permanent(i,j))continue;
      const d=max(abs(i-cx),abs(j-cz));
      const density=.34/(1+((max(0,d-64))/132)**2);
      if(hash(i,j,35)>density)continue;

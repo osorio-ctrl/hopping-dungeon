@@ -79,6 +79,10 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     // Keep one live pose and one clock through region swaps and boarding.
     // Neither the habitat worker nor the wild AI owns a piloted transfer.
     const q=player.deck,m=q?.mount;
+    const below=!!(q?.inside||q?.v7&&!q.v7.dorsal);
+    if(below&&(!m||m.a.dead)||m&&!m.riding&&!!m.below!==below){
+      view.tick([],beam);wind.clear();all=[];return;
+    }
     if(m&&!m.a.dead){
       const a=m.a,k=size(a);
       if(!q.frame)return;

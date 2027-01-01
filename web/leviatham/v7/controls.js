@@ -92,41 +92,33 @@ export function atlasControls(C,scene,state,query){
  filter.oninput=options;filter.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')boot(sel.value)};
  go.onclick=()=>boot(sel.value);back.onclick=()=>boot('lomo');out.onclick=()=>state.deck?.v7?.leave();
  fall.onclick=()=>{const v=state.deck?.v7;if(v?.room){v.fall();panel.hidden=true}};
- const journey=document.createElement('section');
- journey.hidden=true;root.append(journey);
- const routes=document.createElement('select'),ride=document.createElement('button'),speed=document.createElement('button'),progress=document.createElement('div');
- routes.setAttribute('aria-label','Conexión próxima');
- journey.append(progress,routes,ride,speed);
- let offers=[],lastOffers='',lastFrame=0;
- ride.onclick=()=>{
-  const v=state.deck?.v7;if(!v)return;
-  if(v.ride)v.ride.paused=!v.ride.paused;
-  else if(offers[routes.selectedIndex])v.depart(offers[routes.selectedIndex]);
+ // One belt action. Turn toward an exit to choose a branch at a junction.
+ const journey=document.createElement('button');
+ journey.hidden=true;journey.type='button';root.append(journey);
+ const goIcon=beltIcon('<path d="M6 27v-7q0-4 4-4h10q6 0 6-5V5m-5 5 5-5 4 6"/><circle cx="6" cy="26" r="3"/><circle cx="13" cy="6" r="2"/>');
+ const stopIcon=beltIcon('<rect x="8" y="8" width="16" height="16" rx="3"/>');
+ let selected,lastFrame=0,owner;
+ journey.onclick=()=>{
+   const v=state.deck?.v7;
+   if(!v||v!==owner||journey.hidden)return;
+   if(v.ride)v.cancelTravel();
+   else if(selected){delete state.routePin;v.depart(selected)}
+   lastFrame=0;
  };
- speed.onclick=()=>{const t=state.deck?.v7?.ride;if(t)t.speed=t.speed>=4?1:t.speed*2};
  function travelPanel(v){
-  journey.hidden=true;
-  if(!v||v.dorsal||v.room||!panel.hidden)return;
-  if(v.ride){
-   const t=v.ride;
-   journey.hidden=false;routes.hidden=true;speed.hidden=false;
-   progress.textContent=t.to.name||t.edge.route?.name||t.edge.type;
-   progress.textContent+=' · '+Math.ceil(t.length-t.s)+' m';
-   speed.textContent=t.speed+'×';ride.textContent=t.paused?'Continuar':'Pausa';
-   lastOffers='';return;
+  if(!v||v.dorsal||v.room||!panel.hidden||!kitchen.panel.hidden){journey.hidden=true;owner=null;return}
+  const now=performance.now(),active=!!v.ride;
+  if(owner!==v||now>=lastFrame||active){
+    selected=active?null:v.suggest(state.heading);lastFrame=active?0:now+100;owner=v;
   }
-  if(performance.now()>lastFrame||!lastOffers){
-   offers=v.options();lastFrame=performance.now()+140;
-   const key=offers.map(e=>e.edge.id+(e.reverse?'-':'+')).join('/');
-   if(key!==lastOffers){
-    routes.replaceChildren(...offers.map((e,i)=>new Option((e.edge.type==='Metro'?e.edge.route.name.split(' · ')[0]:e.edge.type)+' · '+(e.to.name||e.edge.id),i)));
-    lastOffers=key
-   }
+  journey.hidden=!active&&!selected;
+  if(journey.hidden)return;
+  const title=active?'Detener recorrido':'Recorrer · '+(selected.to.name||selected.edge.route?.name||selected.edge.type);
+  if(journey.title!==title){
+    journey.innerHTML=active?stopIcon:goIcon;
+    journey.title=journey.ariaLabel=title;
+    journey.setAttribute('aria-pressed',String(active));
   }
-  if(!offers.length)return;
-  journey.hidden=false;routes.hidden=false;speed.hidden=true;
-  progress.textContent='Conexiones · '+offers.length;
-  ride.textContent='Recorrer';
  }
  const connections=document.createElement('div');panel.insertBefore(connections,back);
  function link(text,fn){
@@ -158,7 +150,7 @@ export function atlasControls(C,scene,state,query){
  if(q)q.travel=heading;
  }
  }
- const hide=!!state.deck?.v7?.room;
+ const hide=!state.free&&!state.map&&!!(state.deck?.inside||state.deck?.v7&&!state.deck.v7.dorsal||state.deck?.v7?.room);
  if(hide!==scene.v7Hidden){scene.v7Hidden=hide;scene.globe.show=!hide}
  const q=state.deck,v=q?.v7;
  root.hidden=!boarded(q)||!state.started||state.dead||!!state.map||!!state.free;

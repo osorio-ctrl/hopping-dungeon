@@ -42,7 +42,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const receivers=Object.fromEntries(spinePoints.map((p,i)=>['caster'+i,()=>p]));
   const lakeNormal=new V();
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:(mobile?'#define HD_LIGHT_MOBILE\n':'')+lightSource,
-    uniforms:{...receivers,...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),bubbleMap:()=>scene.bubbleMap||scene.context.defaultTexture,caveAmbient:()=>scene.caves?.dark??0,waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,combatWater:()=>scene.combatWater||0,deepView:()=>scene.boss?.tracking?1:0,
+    uniforms:{insideHull:()=>!!scene.v7Hidden,...receivers,...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),bubbleMap:()=>scene.bubbleMap||scene.context.defaultTexture,caveAmbient:()=>scene.caves?.dark??0,waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,combatWater:()=>scene.combatWater||0,deepView:()=>scene.boss?.tracking?1:0,
       hullUp:()=>{
         const q=state.deck,f=q?.frame;
         return f&&Number.isFinite(q.lake)?V.fromElements(f[8],f[9],f[10],lakeNormal):V.ZERO;
@@ -150,7 +150,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
     const reduced=scene.seaDetailReduction||0;
     cloud.detail=Math.min(p.detail,cloud.immersionDepth?(mobile||reduced?5:8):reduced===2?11:reduced?16:p.detail);
     D.fromElements(flow.bottom,flow.thickness,band.cover,band.kind,cloud.band);
-    D.fromElements(cloud.immersionDepth<165&&p.amount>0&&!mat.uniforms.airOverlay?1:0,
+    D.fromElements(!scene.v7Hidden&&cloud.immersionDepth<165&&p.amount>0&&!mat.uniforms.airOverlay?1:0,
       p.mode?0:1,p.amount,query.has('noao')?1:0,cloud.weather);
     const gathering=Math.max(battle?.charge||0,cloud.arcPower);
     if(gathering>0){

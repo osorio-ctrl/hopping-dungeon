@@ -1,3 +1,4 @@
+import {boundary,pavement} from './paving.js';
 import {crownPlan} from './crownPlan.js';
 import {session,boarded} from './runtime.js';
 import {townEnabled} from '../townSwitch.js';
@@ -44,14 +45,22 @@ export function crown(chart){
   }
   return out;
  }
+ for(const t of towns)t.streets=links(t.x,t.z,1);
+ function paving(x,z,y){
+   if(!townEnabled)return 0;
+   const t=find(x,z);if(!t)return 0;
+   const road=pavement(t.streets,x,z,y);
+   return road?(road.d>-.52?2:1):0;
+ }
  const sim=session({plots,chart,nearby,links,routes:[],focus(){},dorsal:true});
  const spawn=towns[5].arrival;
  function reserved(x,z,r=.1){
    const t=find(x,z,r);if(!t)return false;
    if(t.icon==='temple')return abs(x-t.x)<81+r&&abs(z-t.z)<63+r;
    if(t.icon==='wheel'&&z<t.z+12)return true;
-   return abs(t.z-z)<7+r||[0,32,68].some(d=>abs(abs(t.x-x)-d)<3+r)||
-     t.plots.some(p=>abs(p.center[0]-x)<p.w*.5+3+r&&abs(p.center[1]-z)<p.d*.5+4+r)
+   return !!pavement(t.streets,x,z,t.y,r)||
+     t.plots.some(p=>abs(p.center[0]-x)<p.w*.5+2+r&&abs(p.center[1]-z)<p.d*.5+2+r&&
+       (Trial.inside(x,z,p.foot)||boundary(p.foot,x,z)<.35+r));
  }
  function nearest(x,z){
    return towns.reduce((a,t)=>hypot(t.x-x,t.z-z)<hypot(a.x-x,a.z-z)?t:a).arrival
@@ -132,6 +141,6 @@ export function crown(chart){
  }
  const destinations=[...towns.slice().sort((a,b)=>Number(b.i===5)-Number(a.i===5)).map(t=>['D'+t.i,'Lomo · '+t.name]),
    ...plots.map(p=>[p.id,p.id+' · '+p.use])];
- return {plots,towns,spawn,nearest,occupied:(x,z,r)=>townEnabled&&reserved(x,z,r),reserved,grade,hit,
+ return {plots,towns,spawn,nearest,paving,occupied:(x,z,r)=>townEnabled&&reserved(x,z,r),reserved,grade,hit,
   layers:[],tiles:[],portals:[],edges:[],sample,travel,tick,sim,destinations};
 }

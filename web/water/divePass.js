@@ -5,6 +5,7 @@ uniform vec3 hullUp;
 // Use exactly the same ephemeris, lunar texture and premultiplied cloud
 // buffer as the dry camera. Reproject the refracted direction into vapor.
 vec3 outsideSea(vec3 rd,vec3 up,float sun,float phase){
+  if(insideHull)return vec3(.046,.092,.115);
   float px=max(.00001,2.67/(czm_projection[1][1]*czm_viewport.w));
   float night=1.-smoothstep(-.16,-.035,sun);
   vec3 sky=atmosphere(rd,up,sun)+night*nightSky(rd,px);

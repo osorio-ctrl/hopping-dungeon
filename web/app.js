@@ -1002,7 +1002,10 @@ async function boot(){
           climbAxis:walking||auto?undefined:clamp(y,-1,1),run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace};
           const mount=state.deck.mount;
           if(mount?.riding)stride.factor*=mount.a.rabbit?2.8:3.5;
-          if(state.deck.v7)state.deck.v7.input=stride;
+          if(state.deck.v7){
+            if(strength>.08||input.jump||input.dodge)state.deck.v7.cancelTravel();
+            state.deck.v7.input=stride;
+          }
           const moved=state.deck.v7?.ride?0:strideOnDeck(state.deck.v7||boss.streets,state.deck,state.body,stride,dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
         if(state.body.ragdoll){walking=null;state.steering=undefined}
@@ -1139,10 +1142,11 @@ async function boot(){
       if(state.scout)state.scout.trick=null;
     }
     if(playing&&!state.deck&&!state.scout&&!boss.frozen&&!menu.open&&!help.open)scene.carrots?.step(state,dt);
-    const moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);
+    let moving=playing&&!boss.frozen&&!menu.open&&!help.open&&move(dt);
     interior?.tick(dt);
     scene.v7Lake=boss.streets?.chart?.surface;
     atlasTick(dt);
+    if(state.deck?.v7?.ride)moving=state.body.speed>.05;
     const sectionRoom=!state.deck&&!interior&&cavern(state.lon,state.lat);
     scene.sectionEarth=!!(sectionRoom?.cell&&caves.net&&tight(caves.net,sectionRoom.cell));
     if(!scene.sectionEarth&&!state.deck?.v7?.cut)delete state.sectionRig;
@@ -1376,7 +1380,7 @@ async function boot(){
     if(state.free)state.free.immersion=eyeDepth;
     const rider=state.deck;
     scene.onLeviathan=!!rider;
-    if(rider)rider.wildlife=rider.frame&&boss.streets?.chart&&boarded(rider)&&!rider.v7?.room&&!rider.v7?.route?
+    if(rider)rider.wildlife=rider.frame&&boss.streets?.chart&&boarded(rider)&&!rider.inside&&!rider.v7?.room&&(!rider.v7?.route||rider.v7.route.kind==='Puente')?
       localFauna(rider.v7?.chart||boss.streets.chart,rider,boss.frozen?0:dt,t,view.utc,mobile):[];
     boss.drawWater(dome.info.shared,t,state.body);
     mat.uniforms.submerged=eyeDepth;
@@ -1386,7 +1390,7 @@ async function boot(){
     // Underwater transmission reaches zero at 62 m. Keep a margin for
     // relief and hysteresis, including on the return from the abyss.
     const offshore=!lakeHere&&h<.2&&shore.shoreDistance(observer)>225&&!boss.tracking;
-    const bedVisible=!state.deck?.inside&&((!state.deck&&!offshore)||
+    const bedVisible=!state.deck?.inside&&!state.deck?.v7&&((!state.deck&&!offshore)||
       Math.abs(geo.height-(lakeHere?floor:0)+scene.waterDepth(sampleEye,lakeHere))<(bed.active?104:90));
     const visibleBed=bedVisible&&range<80&&!state.map&&(lakeHere||h<.2||shore.shoreDistance(observer)<18);
     bed.tick(observer,lakeHere?floor:0,inPool||!bedVisible?0:eyeDepth,t,lakeHere,visibleBed&&!inPool);
@@ -1413,7 +1417,7 @@ async function boot(){
     if(!ready||state.deck){field.dens.clear();fauna.hideNests()}
     if(rider)fauna.deckTick(localObserver(rider),rider.y+state.body.lift+.025,rider.wildlife,t,view.utc,dome.info.shared.beam,rider.frame);
     const animalsReady=!!interior||ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
-    if((ready||state.scout?.giant||state.deck?.mount)&&!interior)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk,realDt);
+    if((ready||state.scout?.giant||rider?.mount||rider?.inside||rider?.v7)&&!interior)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk,realDt);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],fighting&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // Keep the player's floor if the scout or DEV camera evicts the local tile.
