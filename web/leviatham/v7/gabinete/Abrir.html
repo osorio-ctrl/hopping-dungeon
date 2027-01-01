@@ -14,7 +14,7 @@ h1{font:normal clamp(24px,2.32vw,40px)/1.05 Georgia,serif;margin:8px 0;letter-sp
 #tabs{position:absolute;right:21px;top:22px}#tabs button{font-size:13px;font-weight:600;padding:10px 13px}
 button.on,#tabs button.on{background:#1a4547;color:#fff4d7}
 #orbit{position:absolute;bottom:27px;left:50%;transform:translateX(-50%)}#orbit button{padding:10px 12px}#orbit .rule{margin:5px 2px;border-left:1px solid #30434026}
-#rail{position:absolute;right:20px;top:50%;transform:translateY(-50%);flex-flow:column}#rail button{padding:10px}
+#rail{max-height:calc(100% - 130px);overflow:auto;position:absolute;right:20px;top:50%;transform:translateY(-50%);flex-flow:column}#rail button{padding:10px}
 #key{position:absolute;left:21px;bottom:28px;font-size:11px;line-height:1.55;text-align:center;pointer-events:none}#bar{height:6px;border:2px solid;border-top:none}
 #mapno{position:absolute;right:20px;bottom:21px;color:#37524d;font:11px monospace}
 #load{position:absolute;inset:0;background:#e8e6da;display:grid;place-items:center;color:#7c6542;font:19px Georgia;z-index:5}
@@ -52,7 +52,7 @@ aside.open{display:flex;position:absolute;bottom:51px;left:0;right:0;height:68dv
 <main><div id="stage"><canvas id="view"></canvas>
 <div id="headline"><div id="caption" class="tag">LONDRES</div><h1 id="title">Gabinete de arquitectura</h1><p id="subtitle"></p></div>
 <div id="tabs"><button class="on" data-i="house">Exterior</button><button data-i="cube">Interior</button><button data-i="chair">Objetos</button></div>
-<div id="rail" class="panel"><button id="ref" data-i="person" title="Comparar con el Errante"></button><button id="rotate" title="Giro automático" data-i="rotate"></button><button id="sun" data-i="moon" title="Iluminación nocturna"></button><button id="cloth" data-i="wind" title="Brisa en los toldos y cortinas"></button><button id="mesh" data-i="mesh" title="Resaltar la cuadrícula del vóxel"></button></div>
+<div id="rail" class="panel"><button id="ref" data-i="person" title="Comparar con el Errante"></button><button id="rotate" title="Giro automático" data-i="rotate"></button><button id="sun" data-i="moon" title="Iluminación nocturna"></button><button class="on" aria-pressed="true" id="bulbs" data-i="bulb" title="Encender o apagar las lámparas"></button><button class="on" aria-pressed="true" id="rays" data-i="rays" title="Rayos de luz a través del vidrio"></button><button id="azimuth" data-i="azimuth" title="Girar el sol 45°" aria-label="Girar el sol 45°"></button><button id="cloth" data-i="wind" title="Brisa en los toldos y cortinas"></button><button id="mesh" data-i="mesh" title="Resaltar la cuadrícula del vóxel"></button></div>
 <div id="orbit" class="panel"><button id="less" data-i="minus" title="Alejar"></button><button id="more" data-i="plus" title="Acercar"></button><div class="rule"></div><button id="reset" data-i="fit" title="Centrar"><span>Centrar</span></button><button id="face" data-i="door" title="Ver fachada"><span>Fachada</span></button><button id="top" data-i="top" title="Ver desde arriba"><span>Planta</span></button></div>
 <div id="key"><span id="meters"></span><div id="bar"></div></div><div id="mapno">1 vóxel · 4,3 cm</div>
 <div id="load">Preparando los modelos…</div>
@@ -70,6 +70,7 @@ aside.open{display:flex;position:absolute;bottom:51px;left:0;right:0;height:68dv
 window.onerror=(m,s,l,c,e)=>{if(typeof window.LIB==='undefined'&&String(m).includes('INDEX'))return;document.getElementById('load').hidden=false;document.getElementById('load').textContent='No se pudo abrir el visor. '+m+' · '+l}
 window.onunhandledrejection=e=>window.onerror(e.reason.message)
 </script>
+<script src="light.js"></script>
 <script src="crown/catalogo.js"></script>
 <script src="datos/catalogo.js" onerror="document.getElementById('load').textContent='Extrae el ZIP completo y abre Abrir.html junto a la carpeta datos.'"></script>
 <script>
@@ -146,6 +147,7 @@ uniform highp sampler2DShadow sm;
 uniform vec3 lit,eye;
 uniform float night,unit,grid,edge;
 out vec4 color;
+${globalThis.V7Light.shader}
 float hash(vec2 v){vec3 a=fract(vec3(v.xyx)*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float shade(float k){
  vec3 q=shad*.5+.5;
@@ -170,7 +172,14 @@ void main(){
    float v=length(shad.xy);
    vec3 bg=mix(vec3(.81,.815,.755),vec3(.925,.91,.85),smoothstep(0.,1.6,v));
    bg=mix(bg,vec3(.093,.15,.17),night);
-   color=vec4(bg*(1.-.12*grid*dots*min(1.,5./unit))*(.74+.26*s),1.);return;
+   bg*= (1.-.12*grid*dots*min(1.,5./unit))*(.74+.26*s);
+   if(switches.z>1.5)bg=illuminate(bg*.79,vec3(.44),p,n,eye,night,k,false);
+   else if(switches.z<.5){
+    vec3 g=(p-volumeBase.xyz)/volumeBase.w;
+    vec2 margin=min(g.xz,volumeGrid.xz-1.-g.xz);
+    bg+=fieldAt(g+n*.85).rgb*switches.x*(.15+.29*night)*smoothstep(0.,2.,min(margin.x,margin.y)*volumeBase.w);
+   }
+   color=vec4(bg,1.);return;
  }
  if(mat==1||mat==9||mat==8){
   vec2 d=mat==1?vec2(12.,5.):mat==9?vec2(19.,9.):vec2(8.,6.);
@@ -203,7 +212,6 @@ void main(){
  }else if(mat==5){
   float st=mod(q.x-q.y*.72,31.);
   a=mix(a,vec3(.72,.89,.88),.18+.38*step(26.,st)+.24*step(13.,st)*step(st,14.));
-  a=mix(a,vec3(1.,.66,.26),night*.83);
  }
  a*=1.+rough*(mat==10?.32:.126)*detail;
  if(edge>.5 && min(fract(uv.x),fract(uv.y))<.057)a*=.72;
@@ -212,10 +220,12 @@ void main(){
  vec3 base=a*(skylight*(.86+.14*s)+sun*s);
  base*=mix(vec3(1.),vec3(.39,.49,.67),night);
  if(mat==7||mat==5)base+=.33*pow(max(0.,dot(reflect(-lit,n),eye)),18.)*s;
- if(mat==6)base=mix(a,vec3(1.,.76,.37),night*.5)*(1.08+.15*night);
- if(mat==5)base+=a*night*.52;
+ if(mat==6&&switches.x>.5)base=a*(1.16+.18*night);
+ if(mat==5)base+=a*.21*(1.-night);
+ vec3 ray=eye;
+ base=illuminate(base,a,p,n,ray,night,k,mat==6&&switches.x>.5);
  if(mat==10)base*=.97+.1*hash(floor(p.xz*5.));
- color=vec4(base,1.);
+ color=vec4(base,mat==5?.52:1.);
 }`
 function program(fs){
  const p=gl.createProgram()
@@ -225,7 +235,7 @@ function program(fs){
  gl.attachShader(p,s)}
  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p
 }
-const mainProgram=program(FS),depthProgram=program('#version 300 es\nprecision highp float;void main(){}')
+const mainProgram=program(FS),depthProgram=program('#version 300 es\nprecision highp float;flat in int mat;void main(){if(mat==5||mat==12)discard;}')
 const cube=[]
 for(let i=0;i<3;i++)for(let s of [-1,1])for(let [a,b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
  const p=[0,0,0],n=[0,0,0];n[i]=s;p[i]=s/2;p[(i+1)%3]=a/2;p[(i+2)%3]=b*s/2;cube.push(...p,...n)
@@ -245,7 +255,16 @@ for(let [k,v] of [[gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE],[gl.TEXTUR
 gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth,0)
 gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);gl.bindFramebuffer(gl.FRAMEBUFFER,null)
 gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE)
+gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+const volume=gl.createTexture()
 drawGPU=function(){
+ if(lighting()){
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,volume)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,field.width,field.height,0,gl.RGBA,gl.UNSIGNED_BYTE,field.bytes)
+  gl.activeTexture(gl.TEXTURE0)
+ }
  let w=canvas.width,h=canvas.height,scale=w/h,orientation=axes(yaw,pitch)
  for(let d of (shadowDirty?[1,0]:[0])){
  let pr=d?depthProgram:mainProgram;gl.useProgram(pr);
@@ -254,9 +273,15 @@ drawGPU=function(){
  gl.clearColor(.915,.909,.857,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
  const u=k=>gl.getUniformLocation(pr,k)
  gl.uniform1i(u('depthOnly'),d)
+ if(!d){
+  gl.uniform1i(u('radianceMap'),1)
+  gl.uniform4fv(u('volumeGrid'),field.grid)
+  gl.uniform4f(u('volumeBase'),...field.origin,field.step)
+  gl.uniform3f(u('switches'),bulbs,rays,mode===1?1:mode===2&&field.windows.length?2:0)
+ }
  for(let [key,val] of Object.entries({eye:orientation[2],rt:orientation[0],up:orientation[1],at:orbit,lit:light[2],lx:light[0],ly:light[1],center}))gl.uniform3fv(u(key),val)
  for(let [key,val] of Object.entries({clipMode:mode===1?cut:0,radius,tick:performance.now()/1000,wind,grid,night,edge,unit:size*2/h/.043}))gl.uniform1f(u(key),val)
- gl.uniform2f(u('span'),size*scale,size);gl.drawArraysInstanced(gl.TRIANGLES,0,36,count-d)
+ gl.uniform2f(u('span'),size*scale,size);gl.drawArraysInstanced(gl.TRIANGLES,0,36,count)
  }
  shadowDirty=false;dirty=false
 }
@@ -265,23 +290,41 @@ const rad=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const add=(a,b,f=1)=>a.map((v,i)=>v+b[i]*f)
 function axes(a,e){let c=Math.cos(a),s=Math.sin(a),u=Math.cos(e),v=Math.sin(e);return [[c,0,-s],[-s*v,u,-c*v],[s*u,v,c*u]]}
 let yaw=.48,pitch=.4,size=16,orbit=[0,0,0],center=[0,0,0],radius=20,mode=0,cut=1,night=0,grid=1,wind=0,edge=0,batch=[],count=0,rotating=false,dirty=true,shadowDirty=true
-const light=axes(-.82,.97)
+let azimuth=-Math.PI/4,light=axes(azimuth,Math.atan(.84/Math.SQRT2))
+$('azimuth').onclick=()=>{
+ azimuth+=Math.PI/4;light=axes(azimuth,Math.atan(.84/Math.SQRT2))
+ if(night)$('sun').click()
+ update(true)
+}
+let litBatch,field,bulbs=1,rays=1
+function lighting(){
+ if(litBatch===batch)return field.sunlight(light[2])
+ field=V7Light.bake(batch,mode===1,light[2],mode===2)
+ litBatch=batch
+ return true
+}
+for(const id of ['bulbs','rays'])$(id).onclick=()=>{
+ const flag=id==='bulbs'?(bulbs=1-bulbs):(rays=1-rays)
+ $(id).classList.toggle('on',!!flag);$(id).setAttribute('aria-pressed',!!flag);update()
+}
 // Offline fallback for devices that deny a WebGL2 context.
 const soft=gl?null:canvas.getContext('2d',{alpha:false})
-let frame,depths
+let frame,depths,softRuns
 if(!gl){
  $('cloth').hidden=true
  $('atlas').hidden=true
  $('mapno').textContent='Modo compatible · 4,3 cm'
 }
 function software(){
+ if(lighting()||!softRuns)softRuns=V7Light.ordered(litBatch.slice(0,-16))
+ const batch=softRuns
  const W=canvas.width,H=canvas.height,K=H/(size*2),[r,t,e]=axes(yaw,pitch),L=light[2]
  if(!frame||frame.width!==W||frame.height!==H){frame=soft.createImageData(W,H);depths=new Float32Array(W*H)}
  const rgba=frame.data
  new Uint32Array(rgba.buffer).fill(night?0xff32251a:0xffdce6e9);depths.fill(-1e10)
  const d=(a,x,y,z)=>a[0]*x+a[1]*y+a[2]*z
  function axis(x,y,z){return [K*d(r,x,y,z),-K*d(t,x,y,z),d(e,x,y,z)]}
- for(let i=0;i<batch.length-16;i+=16){
+ for(let i=0;i<batch.length;i+=16){
   let x=batch[i]-orbit[0],y=batch[i+1],z=batch[i+2]-orbit[2],w=batch[i+3],h=batch[i+4],f=batch[i+5],c=batch[i+9],s=batch[i+10],mat=batch[i+11],tag=batch[i+12]
   if(mode===1&&tag&&cut){
    if(cut===2||tag===1&&-s*e[0]+c*e[2]>.015)continue
@@ -298,7 +341,7 @@ function software(){
    const dx=.5*(Math.abs(A[0])+Math.abs(B[0])),dy=.5*(Math.abs(A[1])+Math.abs(B[1]))
    const left=Math.max(0,Math.floor(xx-dx)),right=Math.min(W,Math.ceil(xx+dx)),top=Math.max(0,Math.floor(yy-dy)),end=Math.min(H,Math.ceil(yy+dy))
    const sun=sign*(a===0?c*L[0]+s*L[2]:a===1?L[1]:-s*L[0]+c*L[2])
-   const l=mat===6?1.27:(.7+.48*Math.max(0,sun)+(a===1?.1:0))*(night?.48:1)
+   const l=mat===6&&bulbs?1.27:(.7+.48*Math.max(0,sun)+(a===1?.1:0))*(night?.48:1)
    const b1=B[1]/det,b0=B[0]/det,a1=A[1]/det,a0=A[0]/det
    for(let Y=top;Y<end;Y++){
     let u=(left+.5-xx)*b1-(Y+.5-yy)*b0,v=(Y+.5-yy)*a0-(left+.5-xx)*a1
@@ -318,10 +361,34 @@ function software(){
      if(edge&&(U-I<.057||V-J<.057))M*=.7
      let R=batch[i+6],G=batch[i+7],B0=batch[i+8]
      if(mat===11&&(Math.max(Math.abs(u),Math.abs(v))>.44||(Math.abs(I%9)+Math.abs(J%9))%8===0)){R=.96;G=.69;B0=.31}
-     if(mat===5&&night){R=1;G=.66;B0=.32;M=1.2}
-     rgba[p*4]=255*R*M;rgba[p*4+1]=255*G*M;rgba[p*4+2]=255*B0*M
+     if(mode===1&&!(mat===6&&bulbs))M*=.59
+     const alpha=mat===5?.52:1
+     rgba[p*4]=255*R*M*alpha+rgba[p*4]*(1-alpha)
+     rgba[p*4+1]=255*G*M*alpha+rgba[p*4+1]*(1-alpha)
+     rgba[p*4+2]=255*B0*M*alpha+rgba[p*4+2]*(1-alpha)
     }
    }
+  }
+ }
+ // One lighting pass per visible pixel in Canvas compatibility mode.
+ const pixels=field.bytes
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const p=y*W+x,q=depths[p]
+  if(q< -1e9)continue
+  const u=(x+.5-W/2)/K,v=(H/2-y-.5)/K
+  const X=orbit[0]+r[0]*u+t[0]*v+e[0]*q,Y=orbit[1]+r[1]*u+t[1]*v+e[1]*q,Z=orbit[2]+r[2]*u+t[2]*v+e[2]*q
+  const d=field.step,k=field.sample(X+d*e[0],Y+d*e[1],Z+d*e[2])
+  if(k<0)continue
+  let beam=0
+  if(mode!==0&&rays&&!night)for(let j=.4;j<9;j+=.8){
+   const b=field.sample(X+j*e[0],Y+j*e[1],Z+j*e[2])
+   if(b<0)break
+   beam+=pixels[b+3]*.095
+  }
+  for(let c=0;c<3;c++){
+   const tone=c===0?1:c===1?.82:.51
+   const gain=bulbs*pixels[k+c]+tone*rays*(1-night)*pixels[k+3]
+   rgba[p*4+c]+=tone*beam+gain*(.12+.003*rgba[p*4+c])
   }
  }
  soft.putImageData(frame,0,0);dirty=shadowDirty=false
@@ -370,6 +437,11 @@ function paste(k,x,y,z,w,h,d,a,tag,color){
  let prefab=lib[k]
  if(!prefab)throw Error('Pieza ausente '+k)
  let [sx,sy,sz,parts]=prefab,ca=Math.cos(a),sa=Math.sin(a)
+ // Earlier catalogues have a full wooden slab behind both panes.
+ if(k==='door'&&parts[0][4]===110){
+  const rim=(x,y,w,h)=>[x,y,0,w,h,7,'@',2];
+  parts=[rim(0,32.75,79,65.5),rim(0,105.25,79,9.5),rim(-34.5,83,10,35),rim(34.5,83,10,35),...parts.slice(1)];
+ }
  let step=unit
  let tiny=parts.length>600&&Math.max(w,h,d)<1.9&&mode!==2
  if(tiny){
@@ -488,7 +560,7 @@ function inspectModel(){
  }
  count=batch.length/16+1
  box(center[0],lower-.14,center[2],Math.max(800,radius*34),.22,Math.max(800,radius*34),1,0,0xfff1db,12,0)
- if(gl)gl.bindBuffer(gl.ARRAY_BUFFER,instances);if(gl)gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(batch),gl.STATIC_DRAW)
+ if(gl)gl.bindBuffer(gl.ARRAY_BUFFER,instances);if(gl)gl.bufferData(gl.ARRAY_BUFFER,globalThis.V7Light?.ordered(batch)??new Float32Array(batch),gl.STATIC_DRAW)
  update(true);refreshPanel()
 }
 function home(){
@@ -554,7 +626,7 @@ function saveOBJ(){
  let link=document.createElement('a');link.href=URL.createObjectURL(new Blob(data,{type:'text/plain'}));link.download=name+'.obj';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),15000)
 }
 
-const icons={house:'M2 11L12 3L22 11M5 9V21H19V9M10 21V14H14V21',cube:'M3 7L12 2L21 7V17L12 22L3 17Z M3 7L12 12L21 7M12 12V22',chair:'M6 14V4Q12 1 18 4V14M3 12V17H21V12M7 17V21M17 17V21M6 13H18',map:'M2 5L8 3L16 6L22 4V19L16 21L8 18L2 20ZM8 3V18M16 6V21',save:'M12 3V15M7 10L12 15L17 10M4 15V20H20V15',search:'M17 10A7 7 0 1 1 3 10A7 7 0 0 1 17 10M15 15L21 21',fit:'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15M9 12H15M12 9V15',door:'M4 20H20M6 20V5H18V20M10 20V9H15V20M12 15H12.1',minus:'M5 12H19',plus:'M5 12H19M12 5V19',mesh:'M3 3H21V21H3ZM3 9H21M3 15H21M9 3V21M15 3V21',top:'M3 3H21V21H3ZM3 14H9V3M15 21V12H21',rotate:'M4 9A9 9 0 1 1 4 16M4 3V9H10',person:'M9 5A3 3 0 1 0 15 5A3 3 0 1 0 9 5M5 14L10 10H14L19 14M10 10V15L7 21M14 10V15L17 21',moon:'M20 14A9 9 0 1 1 10 3A9 9 0 0 0 20 14Z',wind:'M3 8H13A3 3 0 1 0 10 5M3 12H19A2 2 0 1 0 17 10M3 16H14A3 3 0 1 1 11 19',dice:'M3 3H21V21H3Z M7 7H8M16 16H17M12 12H12.5 M16 7H17M7 16H8',left:'M15 5L8 12L15 19',right:'M9 5L16 12L9 19',fish:'M2 12Q8 3 17 10L22 6L20 12L22 18L17 14Q8 21 2 12ZM7 11H7.5M11 8L9 5L15 7L16 9',shroom:'M2 13Q3 3 12 3T22 13Q14 15 2 13ZM10 14L8 20Q12 22 16 20L14 14M7 10L8 9M13 7L14 7M17 11H18',loaf:'M3 16C-1 10 8 4 15 5Q22 6 21 14Q21 20 5 18ZM8 7L11 11M13 6L16 10',clock:'M3 12A9 9 0 1 1 21 12A9 9 0 1 1 3 12M12 6V12L17 15',shop:'M3 10L5 4H19L21 10Q18 15 15 10Q12 14 9 10Q6 14 3 10M5 12V20H19V12M9 20V14H13V20',tower:'M5 21H19M7 21V9L12 4L17 9V21M10 21V14Q12 11 14 14V21M12 2V5M4 21V13M20 21V13'}
+const icons={azimuth:'M7 12A5 5 0 1 1 17 12A5 5 0 1 1 7 12M12 1V4M12 20V23M1 12H4M20 12H23M4 4L6 6M18 18L20 20M4 20L6 18M18 6L20 4',bulb:'M9 19H15M10 22H14M9 16C9 12 5 12 5 8A7 7 0 0 1 19 8C19 12 15 12 15 16Z',rays:'M4 3V20H12V3ZM4 11H12M8 3V20M15 6L21 9M15 11L21 15M15 16L21 21',house:'M2 11L12 3L22 11M5 9V21H19V9M10 21V14H14V21',cube:'M3 7L12 2L21 7V17L12 22L3 17Z M3 7L12 12L21 7M12 12V22',chair:'M6 14V4Q12 1 18 4V14M3 12V17H21V12M7 17V21M17 17V21M6 13H18',map:'M2 5L8 3L16 6L22 4V19L16 21L8 18L2 20ZM8 3V18M16 6V21',save:'M12 3V15M7 10L12 15L17 10M4 15V20H20V15',search:'M17 10A7 7 0 1 1 3 10A7 7 0 0 1 17 10M15 15L21 21',fit:'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15M9 12H15M12 9V15',door:'M4 20H20M6 20V5H18V20M10 20V9H15V20M12 15H12.1',minus:'M5 12H19',plus:'M5 12H19M12 5V19',mesh:'M3 3H21V21H3ZM3 9H21M3 15H21M9 3V21M15 3V21',top:'M3 3H21V21H3ZM3 14H9V3M15 21V12H21',rotate:'M4 9A9 9 0 1 1 4 16M4 3V9H10',person:'M9 5A3 3 0 1 0 15 5A3 3 0 1 0 9 5M5 14L10 10H14L19 14M10 10V15L7 21M14 10V15L17 21',moon:'M20 14A9 9 0 1 1 10 3A9 9 0 0 0 20 14Z',wind:'M3 8H13A3 3 0 1 0 10 5M3 12H19A2 2 0 1 0 17 10M3 16H14A3 3 0 1 1 11 19',dice:'M3 3H21V21H3Z M7 7H8M16 16H17M12 12H12.5 M16 7H17M7 16H8',left:'M15 5L8 12L15 19',right:'M9 5L16 12L9 19',fish:'M2 12Q8 3 17 10L22 6L20 12L22 18L17 14Q8 21 2 12ZM7 11H7.5M11 8L9 5L15 7L16 9',shroom:'M2 13Q3 3 12 3T22 13Q14 15 2 13ZM10 14L8 20Q12 22 16 20L14 14M7 10L8 9M13 7L14 7M17 11H18',loaf:'M3 16C-1 10 8 4 15 5Q22 6 21 14Q21 20 5 18ZM8 7L11 11M13 6L16 10',clock:'M3 12A9 9 0 1 1 21 12A9 9 0 1 1 3 12M12 6V12L17 15',shop:'M3 10L5 4H19L21 10Q18 15 15 10Q12 14 9 10Q6 14 3 10M5 12V20H19V12M9 20V14H13V20',tower:'M5 21H19M7 21V9L12 4L17 9V21M10 21V14Q12 11 14 14V21M12 2V5M4 21V13M20 21V13'}
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(icons[k]||icons.cube)+'"/></svg>'
 document.querySelectorAll('[data-i]').forEach(b=>{b.insertAdjacentHTML('afterbegin',icon(b.dataset.i));if(b.title)b.setAttribute('aria-label',b.title)})
 const features=['S0035','S0086','S0030','S0017','S0003','V0302','C0004','V0030','V0943','V0843','V0891','V0019',...['Cafetería','Tienda de moda','Casa con jardín','Mercado de algas','Librería','Tienda de animales','Taller de bicicletas','Casa de ricos','Vivero','Teatro','Invernaderos','Hospital'].map(t=>INDEX.find(p=>p[1]===t)?.[0])]

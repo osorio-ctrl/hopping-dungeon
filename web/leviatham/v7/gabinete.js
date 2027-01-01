@@ -65,6 +65,11 @@ export function voxelRuns(model,{interior=false,level=0,storage=false}={}){
  }
  function paste(k,x,y,z,w,h,d,a,tag,color){
   let [sx,sy,sz,parts]=lib[k],ca=cos(a),sa=sin(a);
+ // Earlier catalogues have a full wooden slab behind both panes.
+ if(k==='door'&&parts[0][4]===110){
+  const rim=(x,y,w,h)=>[x,y,0,w,h,7,'@',2];
+  parts=[rim(0,32.75,79,65.5),rim(0,105.25,79,9.5),rim(-34.5,83,10,35),rim(34.5,83,10,35),...parts.slice(1)];
+ }
   if(parts.length>600&&max(w,h,d)<1.9){
    const addr=k+':mini';
    if(!lib[addr]){

@@ -27,7 +27,10 @@ for i in range(6):
   for k in [-1,1]:
    for j in range(20):b(k*(44-j*2),80+j*1.6,6,5,6,7,pale,9)
 g=Model('door',80,112,18);b=g.b
-b(0,55,0,79,110,7,'@',2)
+# Solid rails and stiles around a true opening between the glazed panels.
+b(0,32.75,0,79,65.5,7,'@',2)
+b(0,105.25,0,79,9.5,7,'@',2)
+for x in (-34.5,34.5):b(x,83,0,10,35,7,'@',2)
 for s in [-1,1]:
  g.frame(0,55,5*s,80,112,6,4,dark,2)
  for x in [-17,17]:
