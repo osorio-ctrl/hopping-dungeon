@@ -179,6 +179,10 @@ export function wildView(C,scene,mobile){
       v.survey=s;
       u.piloted=+!!piloted;
       const dt=clamp(a.clock-v.last,0,.25);v.last=a.clock;
+      // Do not interpolate geographic flight yaw into a local deck angle.
+      if(!!platform!==!!v.platform){
+        spine.yaws.fill(a.heading);spine.rebuild();v.platform=!!platform;
+      }
       spine.step(dt,a.heading);
       if(piloted&&bend){
         spine.links.set(bend);spine.yaw=a.heading;

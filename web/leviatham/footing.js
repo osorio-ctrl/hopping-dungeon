@@ -299,7 +299,9 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  q.arm=arm;
  // Follow the passenger's position but gradually remove deck roll and
  // bank. Keep q.frame in the original frame for collisions and visibility.
- const level=q.v7?0:zoomBlend(arm,28,2200);
+ // A moth needs a long boom even at walking zoom. Its stick and feet
+ // are in chart space, so keep the view in that same heading frame.
+ const level=q.v7||mount?.riding&&!mount.a.rabbit?0:zoomBlend(arm,28,2200);
  let frame=focus;
  if(level>0){
    const flat=C.Transforms.eastNorthUpToFixedFrame(q.focus);

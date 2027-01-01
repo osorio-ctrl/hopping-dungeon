@@ -109,3 +109,85 @@ test('rider and rendered moth remain attached across takeoff, unavailable DEM ti
  }
  assert.ok(pilot.walking);
 });
+
+import {walkMoth} from '../web/moth/deck.js';
+import {streetFrame} from '../web/leviatham/footing.js';
+import {localPoint} from '../web/leviatham/traversal.js';
+import {migratingSpine} from '../web/leviatham/motion.js';
+import {landingSite,pilotPin,approach} from '../web/passage.js';
+import {loadDorsal} from '../web/leviatham/wild.js';
+import {build} from '../web/leviatham/geometry.js';
+import {streetMap} from '../web/leviatham/footing.js';
+import {readFileSync} from 'node:fs';
+const giant=()=>({genes:1,age:2400});
+test('Manual moth landing brakes above the selected voxel even after a fast turn',()=>{
+ for(const hz of [15,30,60,120]){
+   const a={...make(),walking:false,altitude:260,heading:1.21,speed:300,bank:.8};
+   for(let i=0;i<7*hz&&!a.walking;i++){
+     rideMoth(a,1/hz,{land:i===0,x:0,y:0},2,()=>100);
+     assert.equal(a.lat,0);assert.equal(a.lon,0);
+   }
+   assert.ok(a.walking);assert.equal(a.altitude,126);assert.equal(a.speed,0);
+ }
+});
+test('The guided flight finishes over a dry dorsal footprint before it descends',async()=>{
+ const model=build(await loadDorsal(async path=>new Blob([readFileSync(new URL('../web/'+path,import.meta.url))]).stream()));
+ const streets=streetMap(model),{chart}=streets,site=landingSite(chart);
+ assert.ok(site&&Math.hypot(site.x-7310,site.z+920)>110);
+ const {x,y,z}=site;
+ assert.equal(y,chart.groundAt(x,z).height);
+ const boss={streets,prepare:async()=>{},pose:{heading:0,pitch:0,beat:0,z:5000,lat:0,lon:0}};
+ const a={giant:giant(),lon:1,lat:0,altitude:2200,heading:0,air:{wind:1}};
+ const player={scout:a,routePin:{kind:'whale'},body:{}};
+ pilotPin(player,{x:0,y:0,boost:true},boss);
+ const proj=(p,[e,n,u])=>({lon:e/M,lat:n/M,z:p.z+u});
+ const chain=migratingSpine()(0,0,boss.pose);
+ let top;
+ for(let i=0;i<600;i++){
+   approach(player,boss,.05,proj,()=>0);
+   if(i===461)top=localPoint(chain,[-a.lat*M,a.altitude-boss.pose.z,-a.lon*M],streetFrame);
+   if(i>461){
+     const foot=localPoint(chain,[-a.lat*M,a.altitude-boss.pose.z,-a.lon*M],streetFrame);
+     assert.ok(Math.hypot(foot.x-x,foot.z-z)<.03);
+     assert.ok(foot.y<=top.y&&a.flightFraction<=1);
+   }
+   if(i<599)assert.ok(!a.approach.ready);
+ }
+ assert.ok(a.approach.ready);assert.equal(a.flightFraction,0);
+ const end=localPoint(chain,[-a.lat*M,a.altitude-boss.pose.z,-a.lon*M],streetFrame);
+ assert.ok(top.y-end.y>1099);
+ assert.ok(Math.abs(end.y-y-13*size(giant()))<.03);
+ assert.equal(a.air.wind,1);
+ boss.pose.z=-4000;
+ approach(player,boss,.05,proj,()=>0);
+ assert.ok(!a.approach.ready&&a.altitude>0);
+ for(const [x,z] of [[site.x,site.z],[7000,-940],[7350,-1025]]){
+   const q={x,z,y:chart.groundAt(x,z).height,travel:0,mount:{a:giant(),riding:true}};
+   for(let i=0;i<300;i++){
+     walkMoth(chart,q,{}, {direction:0,strength:1,run:true},1/30);
+     assert.ok(Number.isFinite(q.x+q.y+q.z));
+     if(!q.mount.stride.cliff)assert.equal(q.y,streets.sample(q.x,q.z,q.y).height);
+   }
+   assert.ok(z-q.z>70,'stalled on slope at '+x);
+ }
+});
+test('Deck steering moves away from the bank, reverses and follows a raised road',()=>{
+ const chart={groundAt:(x,z)=>({height:10,level:z>2?12:undefined,terrain:true}),
+   town:{sample:(x,z,y,g)=>x>4?{town:true,height:11}:g}};
+ const q={x:0,y:10,z:0,travel:0,mount:{a:giant(),riding:true}};
+ for(const direction of [Math.PI,Math.PI/2,0]){
+   for(let i=0;i<100;i++){
+     walkMoth(chart,q,{}, {direction,strength:1},1/60);
+     assert.ok(q.z<=2&&q.mount.stride);
+   }
+ }
+ assert.ok(q.onTown&&q.y===11&&q.x>4&&q.z< -5);
+});
+test('Posarse keeps tracking the moving deck while the touch is held and releases on manual steering',()=>{
+ const a={giant:giant(),walking:false,altitude:250,lat:0,lon:0,heading:0},state={scout:a};
+ const boss={approach:{x:5000.25,y:220,z:800.25},streets:{chart:{groundAt:()=>({height:100,terrain:true})}}};
+ const touch={x:0,y:0,toggle:true,rise:true,bank:0};pilotPin(state,touch,boss);
+ assert.ok(touch.guided&&a.approach.manual&&a.approach.transit===0);
+ const hold={x:0,y:0,rise:true,bank:0};pilotPin(state,hold,boss);assert.ok(hold.guided);
+ a.landing=true;pilotPin(state,{x:1,y:0},boss);assert.ok(!a.approach&&!a.landing);
+});

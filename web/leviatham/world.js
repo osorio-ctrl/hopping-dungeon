@@ -310,7 +310,7 @@ export function worldBoss(C,scene,water,env){
  const centres=vectors(),tangents=vectors(),dorsals=vectors();
  const localSpine=new Float32Array(count*16);
  let drawFluid=false,observer,boardingPoint,delta=0;
- let station,distance,exterior,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0,attention=0;
+ let station,distance,exterior,descent,cmd,loading,populate,visible=false,beat=0,clock=0,disposed=false,utc=0,attention=0;
  const ink=inkSurface(C,scene),sheet=cutSheet(C,scene.context,1,128,96);
  let grid,hull,lastMs,lag=0,rider,shadowTime=-Infinity,shadowTexture;
  function attach(spine,p){
@@ -667,7 +667,7 @@ export function worldBoss(C,scene,water,env){
      }
      // A low fly-by should see the same hills as a passenger. Resolve
      // the camera against the bent spine, independently of player contact.
-     exterior=undefined;
+     exterior=descent=undefined;
      if(!rider&&range<18000){
        const eye=localPoint(spine,[along,up,side],streetFrame);
        if(eye&&Math.abs(eye.z)<2350){
@@ -698,7 +698,7 @@ export function worldBoss(C,scene,water,env){
        if(local){
          local.y+=(player.body?.lift||0)-1.4;
          // Use the feet of the ridden animal, not the rider's head.
-         if(!player.scout?.approach||player.scout.approach.time>=30)
+         if(!player.scout?.approach||player.scout.approach.ready)
            boss.touch=hullContact(boss.streets.chart,local,player.scout?.approach?null:previous);
          const height=altitude(p,spine,local);
          if(mount&&!mount.rabbit&&boss.touch){
@@ -716,6 +716,11 @@ export function worldBoss(C,scene,water,env){
          }
          boss.lastFlightHeight=mount?height:undefined;
          boss.approach=local;
+         // Stream the landing meadow before the rider transfers to the deck.
+         // The opaque anatomy would otherwise show through the entire descent.
+         const site=player.scout?.approach?.site;
+         if(mount&&!mount.rabbit&&site&&Math.hypot(local.x-site.x,local.z-site.z)<850&&local.y>site.y-2)
+           descent={x:site.x,z:site.z,clearance:Math.max(0,local.y-site.y)};
        }
      }
      // Keep collision coordinates untouched while the eyes alternate
@@ -796,6 +801,9 @@ export function worldBoss(C,scene,water,env){
      }
      cmd.drawRooms(null,null,frame.commandList);
      frame.commandList.push(inside);
+     if(descent){
+       cmd.gardens.draw(frame.commandList,descent.x,descent.clearance,null,streetView(C,boss,frame),descent,delta);
+     }
      frame.commandList.push(depth,skin);
    }},
    isDestroyed:()=>disposed,destroy(){disposed=true;effects.destroy();ink.destroy();sheet.destroy();cmd?.destroy();}});

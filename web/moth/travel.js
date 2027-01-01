@@ -107,37 +107,50 @@ export function rideMoth(a,dt,input,k,ground){
  for(let left=dt;left>1e-8;){
    const t=Math.min(left,a.walking?1/30:1/90);left-=t;
    if(a.walking){stride(a,t,input,k,sample);continue}
+   if(a.landing){
+     // Fold out of the turn and descend over the requested footprint.
+     // Never keep cruising into a wall while looking for lower ground.
+     a.speed=a.turn=a.launch=0;
+     a.pitch=lag(a.pitch,0,t*7);a.bank=lag(arc(a.bank),0,t*7);
+     const pad=sample(a)+13*k;
+     if(!Number.isFinite(pad))break;
+     const gap=max(0,a.altitude-pad);
+     a.altitude=max(pad,a.altitude-min(92,3+gap*1.55)*t);
+     a.flightFraction=clamp((a.altitude-pad)/(12*k),0,1);
+     if(a.altitude-pad<.05){
+       a.altitude=pad;a.walking=true;a.landing=false;a.pitch=a.bank=a.flightFraction=0;
+       a.groundYaw=a.orbitYaw;a.groundPitch=a.orbitPitch;
+     }
+     continue;
+   }
    pilot.step(t,axis);
    a.heading=pilot.yaw;a.turn=pilot.turn;
    a.bank=-(pilot.lean+pilot.roll);a.pitch=pilot.pitch;
    a.launch=max(0,(a.launch||0)-t);
    const launch=a.launch/1.25;
-   const pace=a.landing?8:(axis.boost?310:input.aim?58:126)*(input.cruise??1);
+   const pace=(axis.boost?310:input.aim?58:126)*(input.cruise??1);
    a.speed=lag(a.speed,pace*(1-launch),t*4);
    const next=relative(a,a.speed*cos(a.pitch)*t),floor=sample(next)+13*k;
    if(!Number.isFinite(floor))break;
-   const vz=a.landing?-min(92,12+max(0,a.altitude-floor)*1.2):sin(a.pitch)*a.speed+launch*64;
+   const vz=sin(a.pitch)*a.speed+launch*64;
    let support=floor;
    if(floor>a.altitude+max(1,t*105)){
      // A cliff can stop horizontal flight. Gain clearance without warping
-     // to its summit, or settle at the foot of the wall when landing.
+     // to its summit.
      a.speed*=exp(-t*8);
      // At a tile seam the uphill sample may exist before the one
      // under our feet. Never inject NaN into the mounted world frame.
      support=sample(a)+13*k;
      if(!Number.isFinite(support))break;
-     a.altitude=max(support,a.altitude+(a.landing?-30:75)*t);
+     a.altitude=max(support,a.altitude+75*t);
    }else{
      Object.assign(a,next);a.altitude=max(floor,a.altitude+vz*t);
    }
    const gap=a.altitude-support;
    a.flightFraction=clamp(gap/(12*k),0,1);
-   if(a.landing&&gap<.05){
-     a.walking=true;a.landing=false;a.speed=a.turn=0;a.pitch=a.bank=0;
-     a.groundYaw=a.orbitYaw;a.groundPitch=a.orbitPitch;
-   }
+
  }
- a.bend=a.walking?null:pilot.spine.links;
+ a.bend=a.walking||a.landing?null:pilot.spine.links;
  a.vertical=dt?(a.altitude-z0)/dt:0;
  const pad=sample(a)+13*k;
  if(Number.isFinite(pad))a.floor=pad;
