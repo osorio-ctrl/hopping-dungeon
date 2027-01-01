@@ -127,7 +127,7 @@ vec3 shafts(vec3 col,vec3 ray,float depth,float sun,float direct){
   float len=min(dist,44.);
   float sum=0.;
   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-  for(int j=0;j<12;j++){
+  for(int j=0;j<int(hdSamples.w);j++){
     float t=(float(j)+jitter)*len/12.;
     vec3 q=canopyEye+dir*t;
     float inside=(1.-smoothstep(11.,29.,q.z))*(1.-smoothstep(34.,53.,length(q.xy)));

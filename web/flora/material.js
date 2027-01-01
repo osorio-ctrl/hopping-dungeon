@@ -14,7 +14,6 @@ in vec3 point;
 in vec4 pigment;
 in vec4 root;
 in vec4 traits;
-flat out float treeCut;
 in vec4 spray;
 in vec4 touchPoint;
 in vec3 leafTilt;
@@ -38,7 +37,6 @@ out vec3 woodPoint;
 out vec3 lightDir;
 void main(){
   if(caveEye.w>0.&&caveOpen(mat3(czm_model)*(root.xyz-czm_inverseModelView[3].xyz))){gl_Position=vec4(2.,2.,2.,1.);return;}
-  treeCut=traits.y<0.?1.:0.;
   float angle=traits.x,part=pigment.w;
   bool detached=traits.z>=4.;
   erosion=detached?traits.w:(traits.z>=0.&&traits.z<1.5&&traits.w< -2.?-2.-traits.w:0.);

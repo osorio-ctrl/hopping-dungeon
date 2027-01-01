@@ -2,10 +2,13 @@
 // Reuse the final scene depth and colour, including models with custom shaders.
 const slots=Array.from({length:5},(_,i)=>i);
 export function localLights(C,scene){
-  const uniforms={localCount:0},position=new C.Cartesian3();
+  const uniforms={localCount:0,localPos:[],localFlux:[]},position=new C.Cartesian3();
   for(const i of slots){
-    uniforms['localPos'+i]=new C.Cartesian4();
-    uniforms['localFlux'+i]=new C.Cartesian4();
+    uniforms.localPos[i]=new C.Cartesian4();
+    uniforms.localFlux[i]=new C.Cartesian4();
+    // Preserve inspection by slot without registering duplicate GPU uniforms.
+    Object.defineProperty(uniforms,'localPos'+i,{value:uniforms.localPos[i]});
+    Object.defineProperty(uniforms,'localFlux'+i,{value:uniforms.localFlux[i]});
   }
   function emit(q,z,r,color,power){
     if(!(power>.001)||!Number.isFinite(z)||uniforms.localCount>=slots.length)return;
@@ -13,15 +16,15 @@ export function localLights(C,scene){
     C.Cartesian3.subtract(position,scene.camera.positionWC,position);
     if(C.Cartesian3.magnitudeSquared(position)>(250+r)**2)return;
     const i=uniforms.localCount++;
-    C.Cartesian4.fromElements(position.x,position.y,position.z,r,uniforms['localPos'+i]);
-    C.Cartesian4.fromElements(...color,power,uniforms['localFlux'+i]);
+    C.Cartesian4.fromElements(position.x,position.y,position.z,r,uniforms.localPos[i]);
+    C.Cartesian4.fromElements(...color,power,uniforms.localFlux[i]);
   }
   return {uniforms,emit,clear(){uniforms.localCount=0},get full(){return uniforms.localCount>=slots.length}};
 }
 
 export const pointSource=`
 uniform float localCount;
-${slots.map(i=>'uniform vec4 localPos'+i+',localFlux'+i+';').join('\n')}
+uniform vec4 localPos[5],localFlux[5];
 // Trace contact shadows in screen space. Reject distant foreground geometry
 // and fade at screen edges where the depth buffer ends.
 float transmissionTo(vec3 p,vec3 delta){
@@ -60,6 +63,7 @@ vec3 nearbyLight(vec3 p,vec3 plane){
   vec3 normal=plane/max(length(plane),1.e-16);
   if(dot(normal,p)>0.)normal=-normal;
   vec3 sum=vec3(0.);
-  ${slots.map(i=>'if(localCount>'+i+'.5)sum+=illuminatePoint(p,normal,localPos'+i+',localFlux'+i+');').join('\n')}
+  // A uniform loop keeps one copy of the shadow trace in the compiled shader.
+  for(int i=0;i<int(localCount);i++)sum+=illuminatePoint(p,normal,localPos[i],localFlux[i]);
   return sum;
 }`;

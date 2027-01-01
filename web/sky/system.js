@@ -43,6 +43,7 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const lakeNormal=new V();
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:(mobile?'#define HD_LIGHT_MOBILE\n':'')+lightSource,
     uniforms:{
+      hdSamples:new D(8,mobile?3:4,mobile?4:5,12),
       inRoom:()=>!!(state.deck?.v7?.room||state.deck?.crown?.room),
       mountDistance:()=>state.deck?.mount?.riding?state.deck.arm||0:state.scout?.giant?state.scout.range||0:0,
       insideHull:()=>!!scene.v7Hidden,...receivers,...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),bubbleMap:()=>scene.bubbleMap||scene.context.defaultTexture,caveAmbient:()=>scene.caves?.dark??0,waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,combatWater:()=>scene.combatWater||0,deepView:()=>scene.boss?.tracking?1:0,

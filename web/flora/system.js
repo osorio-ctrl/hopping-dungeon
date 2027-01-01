@@ -1,4 +1,3 @@
-import {sightLine,markTrees} from './sight.js';
 import {plantLoot} from '../items/yields.js';
 import {gustUniforms} from '../weather/gust-map.js';
 import {branchMotion} from './branches.js';
@@ -515,19 +514,15 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       if(!enabled||scene.onLeviathan)return;
       // Wind is animated in the shader. Reuse uploaded roots for a stationary camera.
       wood.draw(state);
-      const toLocal=p=>C.Matrix4.multiplyByPoint(current.inverse,p,new C.Cartesian3());
-      const ray=scene.treeTarget?sightLine(toLocal(scene.camera.positionWC),toLocal(scene.treeTarget)):null;
       for(const [id,e] of pieces){
         const b=e.part;
-        if(b.tree&&markTrees(ray,b.blocks,b.packed,1))b.instances.copyFromArrayView(b.packed);
         upload(b,id);state.commandList.push(b.draw);
       }
       const changed=view.update(current.frame,state.cullingVolume.planes);
       for(const [key,b] of batches){
         if(changed||dirtyRoots)compact(b);
         const count=b.draw.instanceCount;
-        const marked=key>=0&&b.tree&&markTrees(ray,b.blocks,b.packed,count);
-        if(count&&(marked||changed||dirtyRoots))b.instances.copyFromArrayView(b.packed.subarray(0,count*8));
+        if(count&&(changed||dirtyRoots))b.instances.copyFromArrayView(b.packed.subarray(0,count*8));
         upload(b);
         const {draw}=b;
         if(!draw.instanceCount)continue;

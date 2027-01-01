@@ -1,6 +1,6 @@
 import {drop} from '../items/yields.js';
 import {portalHeader} from '../caves/portal.js';
-import {apertureHeader,apertureMap} from '../mage/visibility.js';
+import {obstacleHeader,apertureMap} from '../mage/visibility.js';
 import {closest,carve,notch,journal} from '../combat/carve.js';
 import {corners,faces,quad} from '../blocks.js';
 import {harvestLog,splinters} from '../combat/harvest.js';
@@ -35,7 +35,7 @@ void main(){
   gl_Position=czm_projection*eye;
 }`;
 const fragmentShaderSource=`
-${apertureHeader}
+${obstacleHeader}
 
 ${shadeHeader}
 ${shadeSource}

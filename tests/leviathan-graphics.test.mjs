@@ -44,3 +44,24 @@ test('world retries context creation on a fresh canvas but never swallows shader
   const shader=new Error('WebGL fragment shader failed to compile');
   await assert.rejects(openWorld(()=>{throw shader},assert.fail,assert.fail),e=>e===shader);
 });
+
+import {meadowView} from '../web/leviatham/streetView.js';
+test('only fully enclosed terraces omit their internal walls, even after excavation',()=>{
+  const roots=new Float32Array(16*16*6);
+  for(let i=0;i<256;i++)roots.set([i%16+.5,5,Math.floor(i/16)+.5,1,0,-1],6*i);
+  const mesh={points:new Float32Array([-.5,-1,-.5,1,1,1,35,0,0,0,2])};
+  const p={mesh,roots,instances:256,revision:0};
+  const caps=new Float32Array(roots.length),v=meadowView(p,caps);
+  v.update();
+  assert.equal(v.capCount,196);
+  assert.equal(v.count,60);
+  roots[6*34+3]=0;
+  p.revision++;
+  v.update();
+  assert.equal(v.capCount,191);
+  assert.equal(v.count,64);
+  assert.equal(v.update(),false);
+  const full=meadowView(p);
+  full.update();
+  assert.equal(full.count,255);
+});

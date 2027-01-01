@@ -34,10 +34,8 @@ export function landVertex(globe,fixed=null){
  out vec4 detail;
  flat out int kind;
  ${plantWind}
- ${globe?'flat out float treeCut;':''}
  void main(){
    kind=${fixed??"int(tone.w)"};
-   ${globe?'treeCut=kind==0&&placement.y==-1.25?1.:0.;':''}
    if((kind==0||kind==9)&&base.w<0.){gl_Position=vec4(2.,2.,2.,1.);return;}
    float angle=placement.x;
    mat2 rotation=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
@@ -188,7 +186,7 @@ export function landVertex(globe,fixed=null){
  }`;
 }
 
-export function landFragment(globe){
+export function landFragment(globe,fixed=null){
  return `
  uniform sampler2D leafSheet,waterTile,townSheet;
  uniform bool localDeckSea;
@@ -197,7 +195,7 @@ export function landFragment(globe){
  ${globe?shadeHeader+shadeSource+'in vec3 deckFromEye;uniform float clock;':'out vec4 frag;'}
  in vec3 tint,chart,surfaceView;
  in vec4 detail;
- flat in int kind;
+ ${fixed===0?'const int kind=0;':fixed===35?'const int kind=3;':'flat in int kind;'}
  ${optics}
  ${foamVolume}
  ${glazing}
@@ -339,7 +337,7 @@ export function landFragment(globe){
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    float opacity=kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
-   if(kind==0&&treeHole())discard;
+   if((kind==0||kind==8||kind==9)&&treeHole())discard;
    if(kind<30)col*=groundShadow(deckFromEye);
    out_FragColor=vec4(col,opacity);`:`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);

@@ -1,4 +1,3 @@
-import {sightLine,markTrees} from '../flora/sight.js';
 import {nearReef} from './lakeReef.js';
 import {meadows} from './meadow.js';
 import {londonDeck,drawTown} from './londonDeck.js';
@@ -183,7 +182,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    if(!p.meadow&&!p.town)return shaderProgram;
    const kind=p.town?34:p.mesh.points[6];
    if(!programs.has(kind))programs.set(kind,C.ShaderProgram.fromCache({context,
-     vertexShaderSource:landVertex(true,kind),fragmentShaderSource:landFragment(true),attributeLocations:attributes}));
+     vertexShaderSource:landVertex(true,kind),fragmentShaderSource:landFragment(true,kind),attributeLocations:attributes}));
    return programs.get(kind);
  }
  const sheet=new C.Texture({context,source:{arrayBufferView:leafPixels(),width:1024,height:1024},
@@ -201,6 +200,9 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  if(cuts)layers.push(cuts.batch);
  const uniformMap={...uniforms,deckWind:()=>scene.globe.material.uniforms.airWind,meadowCenter:()=>center,localDeckSea:()=>sea.active,insideLake:()=>!!scene.diveDepth&&roomEye.x>0.,roomEye:()=>roomEye,townSheet:()=>signs,leafSheet:()=>sheet,waterTile:()=>tile};
  const renderState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
+ // Meadow solids use site.xzy, so their outward winding is reversed.
+ const terrainState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:true}});
+ const solidState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:true,face:C.CullFace.FRONT},...foliageStencil(C)});
  const plantState=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false},...foliageStencil(C)});
  // The distant lake is a continuous surface. Give it a depth sample
  // before drawing the skin, town and atmosphere. Spray stays translucent.
@@ -224,9 +226,14 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    const vertexArray=new C.VertexArray({context,indexBuffer,attributes:layout(p.motor||p.town||p.fragments).map(([n,offset],index)=>({
      index,vertexBuffer:buffer(index>2?instances:mesh.points,index>2?p.motor||plant||p.meadow||p.fragments:p.dynamic),componentDatatype:C.ComponentDatatype.FLOAT,
      componentsPerAttribute:n,offsetInBytes:offset*4,strideInBytes:index>2?(p.motor||p.town||p.fragments?motorStride*4:24):44,instanceDivisor:index>2?1:0}))});
-   const cmd=new C.DrawCommand({vertexArray,shaderProgram:program(p),uniformMap,modelMatrix,boundingVolume,renderState:translucentWater(p)?waterState:plant?plantState:renderState,
+   const cmd=new C.DrawCommand({vertexArray,shaderProgram:program(p),uniformMap,modelMatrix,boundingVolume,renderState:translucentWater(p)?waterState:p.meadow&&mesh.points[6]===35?terrainState:p.meadow&&mesh.solids?solidState:plant?plantState:renderState,
      pass:C.Pass.OPAQUE,count:indexBuffer?mesh.indices.length:mesh.points.length/11,instanceCount:p.town?p.instances:roots.length/6});
-   return {p,cmd,tiles,runs:[],meadow:p.meadow?meadowView(p):null,plants:plant?instances:null,x:Infinity,y:Infinity,z:Infinity};
+   let caps;
+   if(p.meadow&&mesh.points[6]===35&&!p.caps){
+     const indices=new Uint32Array([...mesh.indices.slice(12,18),...mesh.indices.slice(24,30)]);
+     caps=upload({...p,caps:true,roots:new Float32Array(roots.length),mesh:{points:mesh.points.slice(),indices}});
+   }
+   return {p,cmd,tiles,runs:[],caps,meadow:p.meadow&&!p.caps?meadowView(p,caps?.p.roots):null,plants:plant?instances:null,x:Infinity,y:Infinity,z:Infinity};
  };
  // Interior instance buffers are uploaded only for districts reached
  // by this camera. Their compact collision index stays available on CPU.
@@ -253,15 +260,6 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        q?.v7?.column?Math.max(distance,Math.abs(q.y-q.v7.datum)):q?distance:exterior?.clearance??distance);
      if(!q?.v7)cuts?.update(dt,focus);
      center.x=active.center[0];center.y=active.center[1];
-     let ray=null;
-     if(q?.frame&&scene.treeTarget){
-       const inverse=C.Matrix4.inverseTransformation(q.frame,new C.Matrix4());
-       const localPoint=point=>{
-         const v=C.Matrix4.multiplyByPoint(inverse,point,new C.Cartesian3());
-         return {x:q.x+v.x,y:q.z-v.y,z:q.y+(q.treeLift||0)+v.z};
-       };
-       ray=sightLine(localPoint(scene.camera.positionWC),localPoint(scene.treeTarget));
-     }
      if(q?.v7&&rock?.cmd)list.push(rock.cmd);
      for(const batch of q?.v7?localView:batches){
        if(batch.p.town&&!drawTown(batch.p,station,distance,q))continue;
@@ -272,9 +270,15 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        if(p.count===0||p.instances===0)continue;
        if(batch.meadow){
          const refreshed=batch.meadow.update(visible,q);
-         const tree=active.trees.includes(p)||active.distant.includes(p);
-         const changed=tree&&markTrees(ray,p.mesh.solids,batch.meadow.data,batch.meadow.count,true);
-         if(refreshed||changed){
+         if(batch.caps&&batch.meadow.capCount){
+           const {cmd:flat,p:layer}=batch.caps;
+           if(refreshed){
+             flat.instanceCount=batch.meadow.capCount;
+             buffers.get(layer.roots).copyFromArrayView(layer.roots.subarray(0,flat.instanceCount*6));
+           }
+           list.push(flat);
+         }
+         if(refreshed){
            cmd.instanceCount=batch.meadow.count;
            if(cmd.instanceCount)buffers.get(p.roots).copyFromArrayView(batch.meadow.data.subarray(0,cmd.instanceCount*6));
          }
@@ -323,7 +327,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      }
    },
    destroy(){
-     for(const {cmd} of [...batches,...localView])cmd?.vertexArray.destroy();
+     for(const {cmd,caps} of [...batches,...(localView??[])]){cmd?.vertexArray.destroy();caps?.cmd.vertexArray.destroy()}
      flow.deck?.destroy();sea.destroy();for(const s of programs.values())s.destroy();shaderProgram.destroy();tile.destroy();sheet.destroy();signs.destroy();
    }
  };

@@ -23,9 +23,20 @@ void main(){
  float ca=props.x,sa=props.y;
  mat=int(props.z+.5);
  vec3 tangent=vec3(ca,0.,sa),norm=vec3(-sa,0.,ca);
- vec3 pt=vert*dim;
+ // Exteriors are closed, back-face culled boxes. Select the visible
+ // sign of each axis, keeping winding and UVs. Interiors deform all six.
+ vec3 corner=vert,face=nn;
+ if(clipMode<.5){
+   vec3 e=czm_inverseModelView[3].xyz;
+   vec3 d=vec3(e.x,e.z,-e.y)-anchor;
+   if(dot(vec3(dot(d,tangent),d.y,dot(d,norm)),nn)<0.){
+     corner*=2.*nn.zxy-1.;
+     face=-nn;
+   }
+ }
+ vec3 pt=corner*dim;
  vec3 w=anchor+tangent*pt.x+norm*pt.z+vec3(0.,pt.y,0.);
- local=bias+pt;side=nn;uvw=vert;
+ local=bias+pt;side=face;uvw=corner;
  float cut=props.w;
  if(clipMode>.5&&cut!=0.){
    float before=dot(norm,eye);
@@ -36,7 +47,7 @@ void main(){
      if(dot(delta,eye.xz)>.45&&crossView<2.0+dim.x*.5)w.y=min(.36,w.y*.065);
    }
  }
- c=rgb;normal=tangent*nn.x+norm*nn.z+vec3(0.,nn.y,0.);p=w;
+ c=rgb;normal=tangent*face.x+norm*face.z+vec3(0.,face.y,0.);p=w;
  gl_Position=czm_modelViewProjection*vec4(w.x,-w.z,w.y,1.);
 }
 `;
@@ -51,7 +62,7 @@ const float unit=.043,edge=0.;
 ${globalThis.V7Light.shader}
 float hash(vec2 v){vec3 a=fract(vec3(v.xyx)*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 void main(){
- if(switches.z<.5&&hdForeground(mageWindow))discard;
+ if(hdForeground(mageWindow))discard;
  vec3 n=normalize(normal);
  vec2 f=abs(side.y)>.5?local.xz:abs(side.x)>.5?local.zy:local.xy;
  vec2 q=floor(f/.043),uv=f/.043;
@@ -109,9 +120,10 @@ void main(){
  out_FragColor=vec4(base,mat==5?.52:1.);
 }`;
 const cube=[];
-for(let i=0;i<3;i++)for(let s of [-1,1])for(let [a,b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
+for(let s of [1,-1])for(let i=0;i<3;i++)for(let [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
  const p=[0,0,0],n=[0,0,0];n[i]=s;p[i]=s/2;p[(i+1)%3]=a/2;p[(i+2)%3]=b*s/2;cube.push(...p,...n)
 }
+const cubeIndices=new Uint16Array(Array.from({length:6},(_,i)=>[0,1,2,0,2,3].map(j=>4*i+j)).flat());
 const unitCube=new Float32Array(cube);
 export function intact(rec,level){
  if(rec.fall||rec.changed)return false;
@@ -159,6 +171,48 @@ export function gabineteView(C,scene,source=liveCabinet){
  function release(slot){
    slot.cmd?.vertexArray.destroy();slot.texture?.destroy();
  }
+ // Keep the simulation and the glazing order intact. Reject only complete
+ // exterior boxes, using conservative bounds in the moving deck frame.
+ function upload(slot,live,inside){
+   const data=V7Light.ordered(live);
+   if(inside){slot.ib.copyFromArrayView(data);return}
+   const bounds=[];
+   for(let i=0;i<data.length;i+=16*32){
+     let a=Infinity,b=Infinity,c=Infinity,d=-Infinity,e=-Infinity,f=-Infinity;
+     const end=Math.min(data.length,i+16*32);
+     for(let j=i;j<end;j+=16){
+       const x=data[j],y=data[j+1],z=data[j+2],r=(Math.abs(data[j+3])+Math.abs(data[j+5]))*.5,h=Math.abs(data[j+4])*.5;
+       a=Math.min(a,x-r);b=Math.min(b,y-h);c=Math.min(c,z-r);
+       d=Math.max(d,x+r);e=Math.max(e,y+h);f=Math.max(f,z+r);
+     }
+     bounds.push({i,end,x:(a+d)/2,y:-(c+f)/2,z:(b+e)/2,r:Math.hypot(d-a,e-b,f-c)*.5+.05});
+   }
+   slot.groups={data,bounds,visible:new Float32Array(data.length)};
+ }
+ const worldBounds=new C.BoundingSphere();
+ function submit(slot,volume){
+   const {cmd,groups}=slot;
+   if(!groups)return cmd.instanceCount>0;
+   const {data,bounds,visible}=groups;
+   const scale=M.getMaximumScale(cmd.modelMatrix);
+   let changed=false;
+   for(const g of bounds){
+     V.fromElements(g.x,g.y,g.z,worldBounds.center);
+     M.multiplyByPoint(cmd.modelMatrix,worldBounds.center,worldBounds.center);
+     worldBounds.radius=g.r*scale;
+     const show=volume.computeVisibility(worldBounds)!==C.Intersect.OUTSIDE;
+     if(g.show!==show){g.show=show;changed=true}
+   }
+   if(changed){
+     let end=0;
+     for(const g of bounds)if(g.show){
+       visible.set(data.subarray(g.i,g.end),end);end+=g.end-g.i;
+     }
+     if(end)slot.ib.copyFromArrayView(visible.subarray(0,end));
+     cmd.instanceCount=end/16;
+   }
+   return bounds.length>0&&cmd.instanceCount>0;
+ }
  function gpu(slot,inside){
    const {data,volume:f}=slot;
    if(programFailed)throw Error('Cabinet shader unavailable');
@@ -175,13 +229,14 @@ export function gabineteView(C,scene,source=liveCabinet){
      // not take down the world render loop.
      vb=C.Buffer.createVertexBuffer({context:ctx,typedArray:unitCube,usage:C.BufferUsage.STATIC_DRAW});
      ib=C.Buffer.createVertexBuffer({context:ctx,sizeInBytes:slot.reserve||slot.kit.out.byteLength,usage:C.BufferUsage.DYNAMIC_DRAW});
-     ib.copyFromArrayView(V7Light.ordered(slot.kit.live));
-     va=new C.VertexArray({context:ctx,attributes:[...attributes(vb,[3,3],0,0),...attributes(ib,[3,3,3,4,3],2,1)]});
+     slot.ib=ib;upload(slot,slot.kit.live,inside);
+     va=new C.VertexArray({context:ctx,indexBuffer:C.Buffer.createIndexBuffer({context:ctx,typedArray:cubeIndices,
+       indexDatatype:C.IndexDatatype.UNSIGNED_SHORT,usage:C.BufferUsage.STATIC_DRAW}),attributes:[...attributes(vb,[3,3],0,0),...attributes(ib,[3,3,3,4,3],2,1)]});
      const grid=new C.Cartesian4(...f.grid),base=new C.Cartesian4(...f.origin,f.step),switches=new V(1,1,inside?1:0);
-     slot.ib=ib;slot.grid=grid;slot.base=base;slot.switches=switches;
+     slot.grid=grid;slot.base=base;slot.switches=switches;
      slot.texture=new C.Texture({context:ctx,flipY:false,source:{width:f.width,height:f.height,arrayBufferView:f.bytes},
        sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR,magnificationFilter:C.TextureMagnificationFilter.LINEAR})});
-     return new C.DrawCommand({vertexArray:va,shaderProgram:shader,renderState:rs,pass:C.Pass.OPAQUE,cull:false,count:36,instanceCount:slot.kit.live.length/16,
+     return new C.DrawCommand({vertexArray:va,shaderProgram:shader,renderState:rs,pass:C.Pass.OPAQUE,cull:false,count:inside?36:18,instanceCount:slot.kit.live.length/16,
        uniformMap:{...apertureMap(scene),avatar:()=>avatar,eye:()=>eye,clipMode:()=>inside?1:0,night:()=>night,lit:()=>lit,radianceMap:()=>slot.texture,volumeGrid:()=>grid,volumeBase:()=>base,switches:()=>switches}})
    }catch(e){
      slot.texture?.destroy();slot.texture=null;
@@ -274,7 +329,7 @@ export function gabineteView(C,scene,source=liveCabinet){
          slot.reserve=live.byteLength*1.5;
          slot.cmd=gpu(slot,level!=null);
         }
-        slot.ib.copyFromArrayView(V7Light.ordered(live));slot.cmd.instanceCount=live.length/16;kit.redraw=false;
+        upload(slot,live,slot.inside);slot.cmd.instanceCount=live.length/16;kit.redraw=false;
         if(kit.relight()||slot.lightDirty){
          slot.lightDirty=false;const data=damaged(kit.lighting());
          if(worker){slot.id=++serial;worker.postMessage({id:slot.id,data,inside:slot.inside,sun})}
@@ -296,7 +351,8 @@ export function gabineteView(C,scene,source=liveCabinet){
        if(level!=null&&night<1&&f.sunlight(sun))slot.texture.copyFrom({source:{width:f.width,height:f.height,arrayBufferView:f.bytes}});
        const [x,h,z]=rec.m.originXYZ,y=h+(level==null?0:rec.m.floors[level].base);
        slot.cmd.modelMatrix=M.multiplyByTranslation(matrix,new V(x,-z,y),slot.cmd.modelMatrix||new M());
-       list.push(slot.cmd);active.add(rec.m.plotId);
+       if(submit(slot,scene.frameState.cullingVolume))list.push(slot.cmd);
+       active.add(rec.m.plotId);
      }
    }
    // Evict resources as the player changes floor or walks across the city.

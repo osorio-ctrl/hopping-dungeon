@@ -37,7 +37,7 @@ vec3 aerialLight(vec3 col,vec4 cloud,vec3 ray,float depth,float alt,out float di
   if(alt>band.x||depth<.025)return col;
   float reach=min(min(9.,depth),(band.x-alt)/max(.0001,dot(v,up)));
   float T=0.;
-  for(int i=0;i<8;i++){
+  for(int i=0;i<int(hdSamples.x);i++){
     vec2 xy=start+stepXY*(reach*(float(i)+.5)/8.);
     T+=transmittance(xy);
   }
@@ -72,7 +72,7 @@ float ambientVisibility(float distanceKm,vec3 ray){
 #else
   const int pairs=4;
 #endif
-  for(int i=0;i<pairs;i++){
+  for(int i=0;i<int(hdSamples.y);i++){
     float a=float(i)*1.2000;
     float r=clamp(i%2==0?.145:.56,1.22*px,px*12.);
     vec2 du=vec2(cos(a),sin(a))*r/(px*czm_viewport.zw);
@@ -95,7 +95,7 @@ float sunContact(vec3 worldOffset,float metres,float facing){
 #else
   const int steps=5;
 #endif
-  for(int i=1;i<=steps;i++){
+  for(int i=1;i<=int(hdSamples.z);i++){
     float t=float(i)/float(steps);
     float stepM=footprint*2.+1.75*t*t;
     vec3 q=p+l*stepM;

@@ -9,6 +9,8 @@ import {common} from './volume.js';
 // Surface models are evaluated only inside their projected sphere.
 export const lightSource=common+whaleLight+`
 uniform sampler2D colorTexture;
+// Runtime ray counts avoid driver expansion of nested texture reads.
+uniform vec4 hdSamples;
 uniform float diveDepth,caveAmbient;
 uniform bool insideHull,inRoom;
 uniform float mountDistance;

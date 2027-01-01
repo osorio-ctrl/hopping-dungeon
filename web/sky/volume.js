@@ -209,8 +209,8 @@ void main(){
   vec3 light=vec3(0.);
   float mu=max(dot(rd,beam.xyz),0.);
   float kind=band.w;
-  for(int i=0;i<38;i++){
-    if(float(i)>=count||T<.018)break;
+  for(int i=0;i<int(min(38.,count));i++){
+    if(T<.018)break;
     float u=(float(i)+.13+.74*jitter)/count;
     float t=start+(end-start)*mix(u,u*u,adapt);
     float ds=stepKm*mix(1.,2.*u,adapt);

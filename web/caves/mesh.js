@@ -1,10 +1,30 @@
-import {apertureHeader} from '../mage/visibility.js';
+import {obstacleHeader} from '../mage/visibility.js';
 import {attachRim} from './rim.js';
 // Emit the exposed boundary of the air volume. Neighbouring galleries
 // share an opening rather than intersecting opaque tubes.
 export function shell(net,sample){
   const {step,cells,rand,marine}=net;
-  const vertices=[],indices=[],edges=[];
+  // Emit directly into upload storage. Avoid repeatedly growing two
+  // boxed arrays and converting millions of numbers on the arrival frame.
+  let v=new Float32Array(Math.max(96,cells.size*144)),iBuf=new Uint32Array(v.length/4);
+  let vi=0,ii=0;
+  const edges=[];
+  const vertices={
+    get length(){return vi},
+    push(x,y,z,m,l,t){
+      if(vi+6>v.length){const next=new Float32Array(v.length*2);next.set(v);v=next}
+      v[vi++]=x;v[vi++]=y;v[vi++]=z;v[vi++]=m;v[vi++]=l;v[vi++]=t;
+    }
+  };
+  const indices={
+    push(a,b,c,d,e,f,g,h,j,k,l,m){
+      if(ii+12>iBuf.length){const next=new Uint32Array(iBuf.length*2);next.set(iBuf);iBuf=next}
+      iBuf[ii++]=a;iBuf[ii++]=b;iBuf[ii++]=c;iBuf[ii++]=d;iBuf[ii++]=e;iBuf[ii++]=f;
+      if(g!==undefined){
+        iBuf[ii++]=g;iBuf[ii++]=h;iBuf[ii++]=j;iBuf[ii++]=k;iBuf[ii++]=l;iBuf[ii++]=m;
+      }
+    }
+  };
   let drips=0,columns=0,pools=0,breakdown=0;
   const axes=[[1,0,1],[-1,0,-1],[0,1,1024],[0,-1,-1024]];
   for(const c of cells.values()){
@@ -98,7 +118,7 @@ export function shell(net,sample){
     c.spire=rise;c.pendant=h;c.radius=w*.63;
   }
   const refresh=attachRim(edges,step,vertices,indices,sample);
-  return {refresh,vertices:new Float32Array(vertices),indices:new Uint32Array(indices),drips,columns,pools,breakdown};
+  return {refresh,vertices:v.subarray(0,vi),indices:iBuf.subarray(0,ii),drips,columns,pools,breakdown};
 }
 
 export const vertex=`
@@ -118,7 +138,7 @@ void main(){
   layer=detail.z<0.?vec3(detail.x,.08,.3):detail;
 }`;
 export const fragment=`
-${apertureHeader}
+${obstacleHeader}
 uniform float floorOffset;
 uniform vec4 sectionLens;
 in vec3 stone,eye;

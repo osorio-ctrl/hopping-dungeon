@@ -1,5 +1,6 @@
 // Local Earth vegetation in the whale's moving X/Y/Z frame. Only the
 // bounded close-up buffers change when crossing a 16 m survey cell.
+import {indexTriangles} from '../instances.js';
 import {rings,hills,reach} from './hills.js';
 import {shoots} from '../grass/shoots.js';
 import {plantBuffer} from '../grass/plants.js';
@@ -43,7 +44,10 @@ function plant(id,capacity,far=false){
    // unused material channel of these solid voxel plants.
    points[i+7]=points[i+6];points[i+8]=-6;points[i+6]=0;
  }
- if(!far)return patch(spec.name,{points,solids},capacity);
+ if(!far){
+   const mesh=indexTriangles(points,11);
+   return patch(spec.name,{points:mesh.vertices,indices:new Uint32Array(mesh.indices),solids},capacity);
+ }
  // Share eight corners per block in the outer foliage mesh. The local
  // plants keep the original separate faces and full occlusion shading.
  const vertices=[],indices=[];

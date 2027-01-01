@@ -1,4 +1,4 @@
-import {apertureHeader,apertureMap} from '../mage/visibility.js';
+import {obstacleHeader,apertureMap} from '../mage/visibility.js';
 // All equipment, including the swept edge and the projectile, is specified
 // in the same right-handed east, north, up frame measured in metres.
 import {arrowColors} from './quiver.js';
@@ -220,7 +220,7 @@ export function weaponRenderer(C,scene,capacity=9800,radius=420,casts=true,occlu
    componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:index*12}))});
  const shaderProgram=C.ShaderProgram.fromCache({context,attributeLocations:{position:0,tint:1},
    vertexShaderSource:'in vec3 position;in vec3 tint;out vec3 rgb;void main(){rgb=tint;gl_Position=czm_modelViewProjection*vec4(position,1.);}',
-   fragmentShaderSource:(occluder?apertureHeader:'')+`in vec3 rgb;void main(){
+   fragmentShaderSource:(occluder?obstacleHeader:'')+`in vec3 rgb;void main(){
      ${occluder?'if(hdForeground(mageWindow))discard;':''}
      out_FragColor=vec4(rgb,1.);}`});
  const command=new C.DrawCommand({vertexArray,shaderProgram,uniformMap:occluder?apertureMap(scene):undefined,pass:C.Pass.OPAQUE,

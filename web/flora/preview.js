@@ -16,11 +16,11 @@ export function specimen(canvas){
     gl.deleteShader(shader);
   }
   compile(gl.VERTEX_SHADER,`
-    const mat4 czm_model=mat4(1.);
+    const mat4 czm_model=mat4(1.),czm_inverseModelView=mat4(1.);
     uniform mat4 czm_modelView,czm_projection;
     uniform mat3 czm_viewRotation;
     `+vertexShaderSource);
-  compile(gl.FRAGMENT_SHADER,'out vec4 out_FragColor;\n'+fragmentShaderSource);
+  compile(gl.FRAGMENT_SHADER,'out vec4 out_FragColor; const mat4 czm_inverseProjection=mat4(1.); const vec4 czm_viewport=vec4(1.);\n'+fragmentShaderSource);
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);

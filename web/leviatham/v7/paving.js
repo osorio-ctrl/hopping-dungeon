@@ -68,13 +68,23 @@ export function sections(path,w){
 // point on a wall rather than drawing a drive through the building.
 export function frontage(p,paths,blocked){
  let best=42,out;
+ // Each path is tested against the same four points on each wall.
+ // Reject whole segments by a conservative lower bound before ray tests.
+ const samples=[];
+ let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+ for(let j=0;j<p.foot.length;j++){
+   const a=p.foot[j],b=p.foot[(j+1)%p.foot.length];
+   x0=min(x0,a[0]);x1=max(x1,a[0]);z0=min(z0,a[1]);z1=max(z1,a[1]);
+   for(const f of [.5,0,.25,.75])samples.push(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f);
+ }
  for(const t of paths){
   if(t.kind||t.vertical||t.guide||t.frontage||Math.abs(t.y-p.floor)>10)continue;
-  for(let j=0;j<p.foot.length;j++){
-   const a=p.foot[j],b=p.foot[(j+1)%p.foot.length];
-   for(const f of [.5,0,.25,.75]){
-    const x=a[0]+(b[0]-a[0])*f,z=a[1]+(b[1]-a[1])*f;
+  if(min(t.x,t.x+t.dx)>x1+best||max(t.x,t.x+t.dx)<x0-best||
+     min(t.z,t.z+t.dz)>z1+best||max(t.z,t.z+t.dz)<z0-best)continue;
+  for(let j=0;j<samples.length;j+=2){
+    const x=samples[j],z=samples[j+1];
     const u=offset(t,x,z),dx=t.x+u*t.dx-x,dz=t.z+u*t.dz-z;
+    if(dx*dx+dz*dz>best*best)continue;
     const len=hypot(dx,dz),dy=(t.tread??t.y)+u*(t.rise??t.dy)-p.floor;
     if(len>=best||abs(dy)>max(1.25,len*.55))continue;
     let clear=true;
@@ -82,7 +92,6 @@ export function frontage(p,paths,blocked){
     if(!clear)continue;
     best=len;
     out={x,z,y:p.floor,dx,dz,len,dy,width:2.25,walk:true,approach:true,frontage:true};
-   }
   }
  }
  return out;

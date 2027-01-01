@@ -108,13 +108,25 @@ export function localPlants(p,q,output){
 // Cull contiguous blocks of the instance stream in the moving chart. No
 // per-root test in the frame loop and no edits to world/collision data.
 // Conservative margins cover the bent spine, plant sway and blade cards.
-export function meadowView(p){
+export function meadowView(p,caps=null){
  const {roots,mesh}=p;
  const rock=mesh.points[6]===35;
  let extent=0;
  for(let i=0;i<mesh.points.length;i+=11)
    extent=Math.max(extent,Math.hypot(mesh.points[i],mesh.points[i+1],mesh.points[i+2]));
  const spread=rock?extent:extent*1.5+.2;
+ // The terrain generator writes full 16 m tiles in row order. Keep all
+ // boundary walls, steps and holes. A column surrounded on all four
+ // sides by coincident columns needs only its top and bottom.
+ const width=caps?Math.round(16/(2*Math.abs(mesh.points[0]))):0;
+ let capCount=0;
+ function enclosed(k){
+   const n=k/6,i=n%width,j=Math.floor(n/width)%width;
+   if(!i||!j||i===width-1||j===width-1)return false;
+   const y=roots[k+1],h=roots[k+3],row=width*6;
+   return roots[k-5]===y&&roots[k+7]===y&&roots[k-row+1]===y&&roots[k+row+1]===y&&
+     roots[k-3]>=h&&roots[k+9]>=h&&roots[k-row+3]>=h&&roots[k+row+3]>=h;
+ }
  const data=new Float32Array(roots.length),parts=[];
  // Reorder the render copy only. Keep the encounter, harvest and
  // collision arrays in generation order. Cap along X/Z to avoid a
@@ -128,13 +140,16 @@ export function meadowView(p){
    const cells=new Map();
    const cell=rock?Math.max(8,extent*6):blades?8:24;
    for(let k=0;k<p.instances*6;k+=6){
-     const id=Math.floor(roots[k]/cell)*65536+Math.floor(roots[k+2]/cell);
+     // A missing terrace is rejected in the vertex shader too. Remove
+     // it here so empty columns cannot inflate bounds down to altitude 0.
+     if(rock&&!(roots[k+3]>0))continue;
+     const id=2*(Math.floor(roots[k]/cell)*65536+Math.floor(roots[k+2]/cell))+(caps&&enclosed(k)?1:0);
      let indices=cells.get(id);
      if(!indices){indices=[];cells.set(id,indices)}
      indices.push(k);
    }
    let end=0;
-   for(const indices of cells.values()){
+   for(const [id,indices] of cells){
      const begin=end;
      for(const index of indices)for(let j=0;j<6;j++)packed[end++]=roots[index+j];
      let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
@@ -144,12 +159,12 @@ export function meadowView(p){
        z0=Math.min(z0,z-r);z1=Math.max(z1,z+r);
        y0=Math.min(y0,y-(rock?size:r));y1=Math.max(y1,y+(rock?0:r));
      }
-     parts.push({begin,end,x:(x0+x1)*.5,y:(y0+y1)*.5,z:(z0+z1)*.5,
+     parts.push({begin,end,cap:id&1,x:(x0+x1)*.5,y:(y0+y1)*.5,z:(z0+z1)*.5,
        r:2+.69*Math.hypot(x1-x0,y1-y0,z1-z0)+Math.max(0,Math.abs(x1-x0)-48)*.6,seen:undefined});
    }
  }
  return {
-   data,get count(){return count},
+   data,get count(){return count},get capCount(){return capCount},
    update(visible,q){
      let changed=revision!==p.revision;
      const trim=!!q&&!rock&&q.x>0;
@@ -163,7 +178,9 @@ export function meadowView(p){
      if(!changed)return false;
      lastX=trim?q.x:Infinity;lastZ=trim?q.z:Infinity;
      let n=0;
+     capCount=0;
      for(const a of parts)if(a.seen){
+       if(a.cap){caps.set(packed.subarray(a.begin,a.end),capCount*6);capCount+=(a.end-a.begin)/6;continue}
        if(!trim){data.set(packed.subarray(a.begin,a.end),n);n+=a.end-a.begin;continue}
        for(let i=a.begin;i<a.end;i+=6){
          const limit=-packed[i+5],d2=(packed[i]-q.x)**2+(packed[i+2]-q.z)**2;

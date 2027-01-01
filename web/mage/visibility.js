@@ -7,10 +7,11 @@ ${probeGrid}
 uniform sampler2D hdCover;
 uniform vec4 hdBody,hdGroundPlane;
 bool hdForeground(vec4 focus){
-  if(focus.z<=0.||min(hdBody.z,hdBody.w)<=0.||gl_FragCoord.w*focus.w<=1.)return false;
+  if(focus.z<=0.||min(hdBody.z,hdBody.w)<=0.||gl_FragCoord.w*(focus.w)<=1.)return false;
   float opacity=texelFetch(hdCover,ivec2(0),0).r;
   if(opacity<=0.)return false;
-  vec2 delta=(gl_FragCoord.xy-focus.xy)/focus.z;
+  float radius=min(focus.z,max(.23*czm_viewport.w,hdBody.w*3.15));
+  vec2 delta=(gl_FragCoord.xy-hdBody.xy)/radius;
   float r2=dot(delta,delta);
   if(r2>=1.)return false;
   // A foreground pixel still must lie ABOVE the actual supporting floor.
@@ -24,26 +25,12 @@ bool hdForeground(vec4 focus){
   float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
   return threshold<opacity*(1.-smoothstep(.49,1.,r2));
 }`;
-// Keep legacy shader callers source-compatible without allowing a scene
-// depth sample to cut terrain, grass, creatures or equipment.
+// Creatures, loose fragments and equipment are not foreground scenery.
 export const apertureHeader='uniform vec4 mageWindow;\nbool hdForeground(vec4 focus){return false;}';
-// One screen-space test for every layer of a selected tree. Holes in
-// overlapping leaves and the back of the trunk must line up pixel for pixel.
-export const treeAperture=`
-${probeGrid}
-uniform sampler2D hdCover;
-uniform vec4 hdBody;
-flat in float treeCut;
-bool treeHole(){
-  if(treeCut<.5||mageWindow.z<=0.)return false;
-  vec2 d=(gl_FragCoord.xy-mageWindow.xy)/mageWindow.z;
-  float r2=dot(d,d);
-  if(r2>=1.||hdBody.z<=0.||hdProbe(gl_FragCoord.xy,hdBody))return false;
-  float fade=texelFetch(hdCover,ivec2(0),0).r;
-  if(fade<=0.)return false;
-  float noise=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
-  return noise<fade*(1.-smoothstep(.49,1.,r2));
-}`;
+// Test each surviving foreground pixel, including overlapping crowns and
+// branches off the central ray. Depth keeps foliage behind the avatar intact.
+export const obstacleHeader='uniform vec4 mageWindow;\n'+apertureSource;
+export const treeAperture=apertureSource+'\nbool treeHole(){return hdForeground(mageWindow);}';
 const disabledBody={x:0,y:0,z:0,w:0};
 export const apertureMap=scene=>({
   ...portalMap(scene.globe.material.uniforms),
@@ -60,14 +47,16 @@ function occlusionFrame(C,scene,u,state,depth){
   const body=scene.mageOcclusionBody,plane=scene.mageOcclusionPlane;
   // placeWindow has already cleared the body probe. Keep the focal plane
   // and foliage silhouette live even when the circular cutaway is disabled.
-  if(!body||!plane||scene.foregroundFade===false||state.deck?.v7?.room||state.deck?.crown?.room||state.scout?.giant||state.deck?.mount?.riding)return;
+  if(!body||!plane||scene.foregroundFade===false||state.scout||state.deck?.mount?.riding||state.deck?.escort||state.dead)return;
   const {camera,drawingBufferWidth:w,drawingBufferHeight:h}=scene;
   const proj=camera.frustum.projectionMatrix,cut=u.mageWindow;
-  const scale=state.scout?.giant?Math.max(1,depth*.065):1;
-  const extent=state.deck?1.66:1.34;
-  body.x=cut.x;body.y=cut.y;
-  body.z=Math.max(5,Math.min(cut.z*.6,scale*.63*w*proj[0]/(2*depth)));
-  body.w=Math.max(7,Math.min(cut.z*.8,scale*extent*h*proj[5]/(2*depth)));
+  // mageWindow follows the upper body. Centre the test on the torso and keep
+  // the footprint inside the silhouette instead of sampling the surroundings.
+  if(cut.x<0||cut.x>w||cut.y<0||cut.y>h)return;
+  const px=h*proj[5]/(2*depth),swim=state.body?.swimming;
+  body.x=cut.x;body.y=cut.y+(swim||state.deck?.focus?0:.18)*px;
+  body.z=Math.max(3,Math.min(cut.z*.38,.40*px));
+  body.w=Math.max(4,Math.min(cut.z*.56,(swim ? .42 : .93)*px));
   const V=C.Cartesian3,f=state.deck?.frame;
   const up=f?V.fromElements(f[8],f[9],f[10],new V()):V.normalize(camera.positionWC,new V());
   C.Cartesian4.fromElements(V.dot(up,camera.rightWC),V.dot(up,camera.upWC),

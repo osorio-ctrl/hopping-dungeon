@@ -8,11 +8,15 @@ test('only actual body coverage opens the aperture, with hysteresis',()=>{
  assert.equal(coverThreshold(0,31),false);
  assert.equal(coverThreshold(2,31),false);
  assert.equal(coverThreshold(6,31),false);
- assert.equal(coverThreshold(9,31),true);
- assert.equal(coverThreshold(5,31,true),true);
+ assert.equal(coverThreshold(9,31),false);
+ assert.equal(coverThreshold(5,31,true),false);
  assert.equal(coverThreshold(2,31,true),false);
+ assert.equal(coverThreshold(24,35),false);
+ assert.equal(coverThreshold(25,35),true);
+ assert.equal(coverThreshold(24,35,true),true);
+ assert.equal(coverThreshold(23,35,true),false);
  assert.match(coverShader,/czm_windowToEyeCoordinates\(czm_viewport.xy\+screen\/size\*czm_viewport.zw,d\)/);
- assert.match(coverShader,/subjectBody.xy\+offset\*subjectBody.zw/);
+ assert.match(coverShader,/subjectBody.xy\+uv\*subjectBody.zw/);
  assert.match(coverShader,/dot\(groundPlane,vec4\(p,1.\)\)<=.12/);
  assert.match(apertureSource,/dot\(hdGroundPlane,vec4\(eye,1.\)\)<=.12/);
 });
@@ -32,6 +36,13 @@ test('moving deck projects a tight body probe inside the broad aperture and uses
    assert.ok(cut.w<10&&cut.w>9.8);
    const feet=M.multiplyByPoint(frame,new V(0,0,-2),new V()),eye=M.multiplyByPoint(camera.viewMatrix,feet,new V());
    assert.ok(Math.abs(p.x*eye.x+p.y*eye.y+p.z*eye.z+p.w)<.001);
+   for(const mode of ['map','free','scout','dead']){
+     placeWindow(C,scene,u,{...state,[mode]:true},NaN,true);
+     assert.equal(b.z,0,mode);
+   }
+   scene.foregroundFade=false;
+   placeWindow(C,scene,u,state,NaN,true);
+   assert.equal(b.z,0);
    placeWindow(C,scene,u,state,NaN,false);
    assert.equal(b.z,0);assert.equal(cut.z,0);
  }

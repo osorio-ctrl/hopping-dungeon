@@ -1,4 +1,4 @@
-import {apertureMap,apertureHeader} from '../mage/visibility.js';
+import {apertureMap,obstacleHeader} from '../mage/visibility.js';
 import {portalHeader} from '../caves/portal.js';
 import {shadeMap,shadeSource,shadeHeader} from '../mage/shadows.js';
 import {bedUniforms,bedCut,bedCuts} from '../fauna/den-view.js';
@@ -56,7 +56,7 @@ void main(){
   bedFromEye=mat3(czm_model)*(p-czm_inverseModelView[3].xyz);
   gl_Position=czm_modelViewProjection*vec4(p,1.);
 }`;
-const fs=apertureHeader+`
+const fs=obstacleHeader+`
 ${portalHeader}
 ${shadeHeader}
 ${shadeSource}

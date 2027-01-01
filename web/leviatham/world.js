@@ -1,6 +1,6 @@
 import {hullBatches} from './voxelHull.js';
 import {localPoint,contact as hullContact} from './traversal.js';
-import {apertureHeader,apertureMap} from '../mage/visibility.js';
+import {obstacleHeader,apertureMap} from '../mage/visibility.js';
 import {chooseAttack,sheltered} from './tactics.js';
 import {changeArena,arsenal,ramContact,start,steer,resolve,encounter,travel,stepArena,advance,clearArena,geo} from './battle.js';
 import {phenomena} from './phenomena.js';
@@ -124,7 +124,7 @@ void main(){
  #endif
 }`;
 const fragment=`
-${apertureHeader}
+${obstacleHeader}
 in vec4 paint;
 in vec3 edges;
 in float deckHeight;
