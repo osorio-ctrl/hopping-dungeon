@@ -1,4 +1,8 @@
 import './gabinete/light.js';
+import './gabinete/interaction.js';
+import {SPH} from '../../water/sph.js';
+import {ignite,burn,flameAlpha} from '../../magic/combustion.js';
+const native={SPH,ignite,burn,flameAlpha};
 import {liveCabinet,crownCabinet,compatible,voxelRuns} from './gabinete.js';
 
 // Same instance layout, palette and material patterns as the portable V7 cabinet.
@@ -117,13 +121,16 @@ export function gabineteView(C,scene,source=liveCabinet){
  const lit=new V(-.61,.51,.61),up=new V(),sun=[lit.x,lit.y,lit.z];
  let night=0,worker,serial=0;
  function prepare(slot,data,inside){
-   slot.data=data;
+   slot.data=data;slot.inside=inside;
    if(worker!==false&&typeof Worker!=='undefined'){
      try{
        if(!worker){
          worker=new Worker(new URL('./gabinete/light.js',import.meta.url));
          worker.onmessage=({data:{id,volume}})=>{
-           for(const entry of states.values())if(entry.id===id)entry.volume=V7Light.restore(volume);
+           for(const entry of states.values())if(entry.id===id){
+            if(entry.cmd)entry.refresh=V7Light.restore(volume);
+            else entry.volume=V7Light.restore(volume);
+           }
          };
          worker.onerror=()=>{
            worker.terminate();worker=false;
@@ -154,12 +161,13 @@ export function gabineteView(C,scene,source=liveCabinet){
      // Initialise the actual program here; a failed optional detail shader must
      // not take down the world render loop.
      vb=C.Buffer.createVertexBuffer({context:ctx,typedArray:unitCube,usage:C.BufferUsage.STATIC_DRAW});
-     ib=C.Buffer.createVertexBuffer({context:ctx,typedArray:V7Light.ordered(data),usage:C.BufferUsage.STATIC_DRAW});
+     ib=C.Buffer.createVertexBuffer({context:ctx,typedArray:V7Light.ordered(slot.kit.out),usage:C.BufferUsage.DYNAMIC_DRAW});
      va=new C.VertexArray({context:ctx,attributes:[...attributes(vb,[3,3],0,0),...attributes(ib,[3,3,3,4,3],2,1)]});
      const grid=new C.Cartesian4(...f.grid),base=new C.Cartesian4(...f.origin,f.step),switches=new V(1,1,inside?1:0);
+     slot.ib=ib;slot.grid=grid;slot.base=base;slot.switches=switches;
      slot.texture=new C.Texture({context:ctx,flipY:false,source:{width:f.width,height:f.height,arrayBufferView:f.bytes},
        sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR,magnificationFilter:C.TextureMagnificationFilter.LINEAR})});
-     return new C.DrawCommand({vertexArray:va,shaderProgram:shader,renderState:rs,pass:C.Pass.OPAQUE,cull:false,count:36,instanceCount:data.length/16,
+     return new C.DrawCommand({vertexArray:va,shaderProgram:shader,renderState:rs,pass:C.Pass.OPAQUE,cull:false,count:36,instanceCount:slot.kit.out.length/16,
        uniformMap:{eye:()=>eye,clipMode:()=>inside?1:0,night:()=>night,lit:()=>lit,radianceMap:()=>slot.texture,volumeGrid:()=>grid,volumeBase:()=>base,switches:()=>switches}})
    }catch(e){
      slot.texture?.destroy();slot.texture=null;
@@ -175,16 +183,19 @@ export function gabineteView(C,scene,source=liveCabinet){
    (rec.p.station!=null?crownCabinet:source).model(rec.m.plotId).then(model=>{
      if(dead||states.get(key)!==slot)return;
      if(!model||!compatible(rec.m,model))throw Error('V7 cabinet footprint mismatch '+rec.m.plotId);
-     prepare(slot,voxelRuns(model,{interior:level!=null,level:level??0}),level!=null)
+     const pins=[],data=voxelRuns(model,{interior:level!=null,level:level??0,pins});
+     const floor=rec.m.floors[level??0];
+     const kit=slot.kit=V7Kit.create(data,pins,floor.usage??={},level==null?null:floor.scene,native);
+     kit.tick(0);prepare(slot,kit.lighting(),level!=null)
    }).catch(e=>{slot.error=true;console.warn('Cabinet detail unavailable:',e)});
    return slot
  }
  function render(q,list,matrix){
    const v=q.v7||q.crown,active=new Set(),selected=[];
    if(!v.cave&&!v.route){
-     if(v.room&&intact(v.room,v.level))selected.push([v.room,v.level]);
+     if(v.room&&!v.room.changed&&!v.room.fall)selected.push([v.room,v.level]);
      else if(!v.room){
-       const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&intact(r)&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<(v.dorsal?118:65));
+       const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&!r.changed&&!r.fall&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<(v.dorsal?118:65));
        candidates.sort((a,b)=>Math.hypot(a.p.center[0]-q.x,a.p.center[1]-q.z)-Math.hypot(b.p.center[0]-q.x,b.p.center[1]-q.z));
        if(v.dorsal)candidates.sort((a,b)=>Number(['house','shop'].includes(a.p.kind))-Number(['house','shop'].includes(b.p.kind)));
        for(const r of candidates.slice(0,v.dorsal?5:2))selected.push([r,null])
@@ -198,6 +209,7 @@ export function gabineteView(C,scene,source=liveCabinet){
      const along=j=>(dir.x*matrix[j]+dir.y*matrix[j+1]+dir.z*matrix[j+2])/Math.hypot(matrix[j],matrix[j+1],matrix[j+2]);
      lit.x=sun[0]=along(0);lit.y=sun[1]=along(8);lit.z=sun[2]=-along(4);
    }
+   v.kits=[];
    eye.x=v.eye[0];eye.z=v.eye[1];
    for(const [rec,level] of selected){
      const slot=request(rec,level);
@@ -206,6 +218,27 @@ export function gabineteView(C,scene,source=liveCabinet){
        delete slot.data;
      }
      if(slot.cmd&&!slot.error){
+       const kit=slot.kit;
+       v.kits.push({rec,kit,level});
+       if(kit.redraw){
+        slot.ib.copyFromArrayView(V7Light.ordered(kit.out));kit.redraw=false;
+        if(kit.relight()){
+         const data=kit.lighting();
+         if(worker){slot.id=++serial;worker.postMessage({id:slot.id,data,inside:slot.inside,sun})}
+         else slot.refresh=V7Light.bake(data,slot.inside,sun);
+        }
+       }
+       slot.switches.x=Number(kit.store.lit);
+       if(slot.refresh){
+        const f=slot.volume=slot.refresh;slot.refresh=null;
+        const source={width:f.width,height:f.height,arrayBufferView:f.bytes};
+        if(f.width===slot.texture.width&&f.height===slot.texture.height)slot.texture.copyFrom({source});
+        else{
+         const sampler=slot.texture.sampler;
+         slot.texture.destroy();slot.texture=new C.Texture({context:ctx,source,flipY:false,sampler});
+        }
+        C.Cartesian4.fromArray(f.grid,0,slot.grid);C.Cartesian4.fromElements(...f.origin,f.step,slot.base);
+       }
        const f=slot.volume;
        if(level!=null&&night<1&&f.sunlight(sun))slot.texture.copyFrom({source:{width:f.width,height:f.height,arrayBufferView:f.bytes}});
        const [x,h,z]=rec.m.originXYZ,y=h+(level==null?0:rec.m.floors[level].base);

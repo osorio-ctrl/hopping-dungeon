@@ -11,6 +11,21 @@ export function atlasControls(C,scene,state,query){
  document.body.append(root);
  const [toggle,go,back,down,up,out,fall]=root.querySelectorAll('button'),panel=root.querySelector('section'),label=root.querySelector('div'),sel=root.querySelector('select'),filter=root.querySelector('input');
  let load,sim,dest=[],drawer,mouse,attempted,opening=false,last;
+ const hands=document.createElement('div');
+ hands.innerHTML='<button type="button"></button><button type="button">›</button><button type="button">Lanzar</button>';
+ root.append(hands);
+ const [use,more,toss]=hands.children;
+ let choice=0;
+ const active=()=>state.deck?.v7||state.deck?.crown;
+ use.onclick=()=>active()?.operate(choice);
+ toss.onclick=()=>active()?.operate(0,true);
+ more.onclick=()=>{choice=(choice+1)%Math.max(1,active()?.actions?.length||0)};
+ window.addEventListener('keydown',e=>{
+  if(root.hidden||hands.hidden||!panel.hidden||e.repeat||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+  if(!['KeyF','KeyG','KeyR'].includes(e.code))return;
+  e.stopImmediatePropagation();e.preventDefault();
+  if(e.code==='KeyF')use.click();else if(e.code==='KeyR')more.click();else if(!toss.hidden)toss.click();
+ },true);
  function options(){
  const q=filter.value.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
  sel.replaceChildren(...[...(scene.dorsalCity?.destinations||[]),...dest].filter(([id,name])=>(id+' '+name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(q)).map(([id,title])=>new Option(title,id)))
@@ -122,6 +137,15 @@ export function atlasControls(C,scene,state,query){
  for(let b of [up,down,fall,out])b.hidden=!inside;
  up.disabled=!inside||v.level>=inside.m.floors.length-1;down.disabled=!inside||!v.level;
  back.hidden=!v||v.dorsal;
+ }
+ const host=active(),actions=host?.actions||[],held=host?.carry;
+ hands.hidden=!panel.hidden||!actions.length&&!held;
+ if(!hands.hidden){
+  choice%=Math.max(1,actions.length);
+  const o=actions[choice]?.o;
+  const label=held?'Soltar '+held.o.name:(o.type==='item'?'Tomar ':o.type==='switch'?'':o.state.on?'Cerrar ':'Abrir ')+o.name;
+  use.textContent='F · '+label;more.hidden=!!held||actions.length<2;more.textContent='R · '+(choice+1)+'/'+actions.length;
+  toss.hidden=!held;
  }
  if(!v||v.dorsal)return;
  v.step(dt,v.input);v.input=null;

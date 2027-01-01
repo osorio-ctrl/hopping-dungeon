@@ -60,6 +60,7 @@ aside.open{display:flex;position:absolute;bottom:51px;left:0;right:0;height:68dv
 <div id="sheet"><button id="prev" data-i="left"></button><button id="toggle">Ver catálogo</button><button id="next" data-i="right"></button></div>
 <aside><div id="summary"><div class="line"><span class="tag" id="stamp"></span><div id="swatch"></div></div><h2 id="name"></h2><button id="sign" hidden style="float:right;font-size:12px;background:#e9e5d5;padding:6px 8px"></button><div id="usage"></div><div id="stats"></div></div>
 <div id="details" hidden><select id="floor" aria-label="Nivel"></select><select id="room" aria-label="Habitación"></select></div>
+<div id="handles" hidden style="display:flex;gap:5px"><select id="handle" aria-label="Pieza interactiva" style="min-width:0;flex:1"></select><button id="operate">Usar</button><button id="locate" title="Ver de cerca">◎</button></div>
 <div id="tools" hidden><button id="wall">Muros en corte</button><button id="furn">Ver mobiliario</button><button id="stored">Contenido guardado</button></div>
 <div class="line"><strong id="heading">Catálogo</strong><span id="counter"></span></div>
 <label class="search"><span data-i="search"></span><input id="search" placeholder="Nombre, código o producto" autocomplete="off"></label>
@@ -70,6 +71,8 @@ aside.open{display:flex;position:absolute;bottom:51px;left:0;right:0;height:68dv
 window.onerror=(m,s,l,c,e)=>{if(typeof window.LIB==='undefined'&&String(m).includes('INDEX'))return;document.getElementById('load').hidden=false;document.getElementById('load').textContent='No se pudo abrir el visor. '+m+' · '+l}
 window.onunhandledrejection=e=>window.onerror(e.reason.message)
 </script>
+<script src="native.js"></script>
+<script src="interaction.js"></script>
 <script src="light.js"></script>
 <script src="crown/catalogo.js"></script>
 <script src="datos/catalogo.js" onerror="document.getElementById('load').textContent='Extrae el ZIP completo y abre Abrir.html junto a la carpeta datos.'"></script>
@@ -296,15 +299,56 @@ $('azimuth').onclick=()=>{
  if(night)$('sun').click()
  update(true)
 }
-let litBatch,field,bulbs=1,rays=1
+let litBatch,field,bulbs=1,rays=1,assembly,still
+const roomsState=new Map()
+function setupKit(){
+ const id=selected[0]+'-'+(mode===2?piece:mode===0?0:floor)
+ if(!roomsState.has(id))roomsState.set(id,{})
+ assembly?.releaseGrip()
+ assembly=V7Kit.create(batch.slice(0,-16),pins,roomsState.get(id))
+ assembly.tick(0)
+ bulbs=Number(assembly.store.lit);$('bulbs').classList.toggle('on',!!bulbs);$('operate').textContent='Usar'
+ still=batch.slice(-16)
+ const list=assembly.choices,select=$('handle')
+ select.replaceChildren(...list.map((o,i)=>new Option((i+1)+' · '+o.name,i)))
+ $('handles').hidden=!list.length
+ $('handles').style.display=list.length?'flex':'none'
+ $('locate').onclick=()=>{
+   const o=list[+select.value]
+   orbit=[o.x,o.y+o.h/2,o.z];size=Math.max(3.6,o.h*1.05)
+   yaw=o.tag?Math.PI-o.a+.3:yaw;pitch=.38;update(true)
+ }
+ $('operate').onclick=()=>{
+  const o=list[+select.value]
+  if(assembly.grip)assembly.drop()
+  else assembly.use(o)
+  if(o.type==='switch'){bulbs=Number(assembly.store.lit);$('bulbs').classList.toggle('on',!!bulbs)}
+  $('operate').textContent=assembly.grip?'Soltar':'Usar'
+  update()
+ }
+ uploadKit()
+}
+function uploadKit(){
+ batch.length=assembly.out.length+16
+ for(let i=0;i<assembly.out.length;i++)batch[i]=assembly.out[i]
+ for(let i=0;i<16;i++)batch[assembly.out.length+i]=still[i]
+ count=batch.length/16
+ if(gl){
+   gl.bindBuffer(gl.ARRAY_BUFFER,instances)
+   gl.bufferData(gl.ARRAY_BUFFER,V7Light.ordered(batch),gl.DYNAMIC_DRAW)
+ }else softRuns=V7Light.ordered(assembly.out)
+ if(assembly.relight())litBatch=null
+ update(true)
+}
 function lighting(){
  if(litBatch===batch)return field.sunlight(light[2])
- field=V7Light.bake(batch,mode===1,light[2],mode===2)
+ field=V7Light.bake(assembly?.lighting()||batch,mode===1,light[2],mode===2)
  litBatch=batch
  return true
 }
 for(const id of ['bulbs','rays'])$(id).onclick=()=>{
  const flag=id==='bulbs'?(bulbs=1-bulbs):(rays=1-rays)
+ if(assembly&&id==='bulbs')assembly.store.lit=!!bulbs
  $(id).classList.toggle('on',!!flag);$(id).setAttribute('aria-pressed',!!flag);update()
 }
 // Offline fallback for devices that deny a WebGL2 context.
@@ -398,6 +442,7 @@ function draw(){if(gl)drawGPU();else software()}
 function update(shadow=false){dirty=true;shadowDirty||=shadow}
 let ts=performance.now()
 function tick(t){const dt=Math.min(.1,(t-ts)/1000);ts=t;if(rotating){yaw+=.28*dt;update(mode===1)}if(wind)update()
+ if(assembly?.tick(dt))uploadKit();
  if(count&&dirty)draw();requestAnimationFrame(tick)}
 function resize(){
  const k=Math.min(2,devicePixelRatio);canvas.width=Math.max(1,canvas.clientWidth*k);canvas.height=Math.max(1,canvas.clientHeight*k);update()
@@ -434,6 +479,7 @@ function box(x,y,z,w,h,d,ca,sa,tint,mat,cut,bx=0,by=0,bz=0){
  batch.push(x,y,z,w,h,d,(col>>16&255)/255,(col>>8&255)/255,(col&255)/255,ca,sa,mat,cut,bx,by,bz)
 }
 function paste(k,x,y,z,w,h,d,a,tag,color){
+  const from=batch.length;
  let prefab=lib[k]
  if(!prefab)throw Error('Pieza ausente '+k)
  let [sx,sy,sz,parts]=prefab,ca=Math.cos(a),sa=Math.sin(a)
@@ -443,20 +489,6 @@ function paste(k,x,y,z,w,h,d,a,tag,color){
   parts=[rim(0,32.75,79,65.5),rim(0,105.25,79,9.5),rim(-34.5,83,10,35),rim(34.5,83,10,35),...parts.slice(1)];
  }
  let step=unit
- let tiny=parts.length>600&&Math.max(w,h,d)<1.9&&mode!==2
- if(tiny){
-  const addr=k+':mini',old=lib[addr]
-  if(!old){
-   const cells=new Map(),nx=16,ny=12,nz=8;
-   for(const [x1,y1,z1,w1,h1,d1,c,m] of parts){
-   const xx=Math.round(x1/sx*nx),yy=Math.round(y1/sy*ny),zz=Math.round(z1/sz*nz)
-   const key=xx*100+yy,other=cells.get(key)
-   if(!other||Math.abs(zz)>=Math.abs(other[2]))cells.set(key,[xx,yy,0,1,1,Math.max(1,Math.abs(zz)*2+1),c,m])
-   }
-   lib[addr]=[nx,ny,nz,[...cells.values()]]
-  }
-  ;[sx,sy,sz,parts]=lib[addr]
- }
  let X=w/sx/step,Y=h/sy/step,Z=d/sz/step
  for(let j=0;j<parts.length;j++){
  const [i,v,k,wx,hy,dz,t,m]=parts[j]
@@ -465,13 +497,26 @@ function paste(k,x,y,z,w,h,d,a,tag,color){
  let dx=(l+u*.5)*step,dy=(b+hh*.5)*step,off=(back+dd*.5)*step
  box(x+ca*dx-sa*off,y+dy,z+sa*dx+ca*off,u*step,hh*step,dd*step,ca,sa,t==='*'?color||colors['@']:colors[t]||t,m,tag,dx,dy,off)
  }
+  globalThis.V7Kit?.pin(pins,from,batch.length,k,x,y,z,w,h,d,a,tag);
+  if(k==='door'&&tag===1){
+   const c=Math.cos(a),s=Math.sin(a),u=w*.5+.52,r=-.24;
+   const X=x+c*u-s*r,Z=z+s*u+c*r;
+   box(X,y+2.16,Z,.31,.47,.12,c,s,'c69d5b',7,tag);
+   box(X+s*.1,y+2.19,Z-c*.1,.12,.19,.1,c,s,'fff2cc',3,tag);
+   globalThis.V7Kit?.pin(pins,batch.length-16,batch.length,'switch',X,y+2,Z,.3,.4,.2,a,tag);
+  }
 }
-let storage=false,pickTargets=[],instance=null
+let pins=[];let storage=false,pickTargets=[],instance=null
 function assemble(groups){
  for(const [x,z,a,tag,base,objects] of groups){
   if(!objects.length)continue
   const ca=Math.cos(a),sa=Math.sin(a)
-  for(const [k,i,j,r,w,h,d,c] of objects){
+  if(tag===2){
+    for(const [key,i,j,r,w,h] of objects)if(key==='wood'&&j>80&&h<=6&&w>35){
+     paste('door',(x+i*ca)*unit,0,(z+i*sa)*unit,(w-5)*unit,j*unit,.24,a,2);
+    }
+   }
+   for(const [k,i,j,r,w,h,d,c] of objects){
   let y=mode===1?j:j+base
   if(mode===0&&k==='curtains')continue
   if(mode===1&&tag===1&&(r*unit>.29||k.startsWith('flor')||k.startsWith('awning')))continue
@@ -516,7 +561,7 @@ function addRef(x,y,z,a){
 }
 function objectSize(k){return instance?.slice(4,7)||inv[k]?.slice(1,4)||(k==='rug'?[3.7,.043,2.7]:lib[k].slice(0,3).map(n=>n*unit))}
 function inspectModel(){
- batch=[];items=[];pickTargets=[];room=-1;let lower=0;const p=selected
+ batch=[];pins=[];items=[];pickTargets=[];room=-1;let lower=0;const p=selected
  colors={'@':p[5][0],'+':p[5][1],'#':p[5][2],'%':p[5][3]}
  if(mode===2){
  let a=objectSize(piece)
@@ -561,6 +606,7 @@ function inspectModel(){
  count=batch.length/16+1
  box(center[0],lower-.14,center[2],Math.max(800,radius*34),.22,Math.max(800,radius*34),1,0,0xfff1db,12,0)
  if(gl)gl.bindBuffer(gl.ARRAY_BUFFER,instances);if(gl)gl.bufferData(gl.ARRAY_BUFFER,globalThis.V7Light?.ordered(batch)??new Float32Array(batch),gl.STATIC_DRAW)
+ if(globalThis.V7Kit)setupKit()
  update(true);refreshPanel()
 }
 function home(){

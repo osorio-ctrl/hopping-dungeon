@@ -54,7 +54,7 @@ function scene(m,f,station=0){
  }
  function valid(x,z,r=.96,y=0,skip=null){
  if(net?(x<r||x>m.L-r||abs(z)>m.w/2-r):!inside(x,z,m.footprint))return false
- for(let b of solids)if(!b.dead&&b!==skip&&y<b.y+b.h-.1&&y+3.5>b.y+.05&&hit(b,x,z,r))return false
+ for(let b of solids)if(!b.dead&&!b.held&&b!==skip&&y<b.y+b.h-.1&&y+3.5>b.y+.05&&hit(b,x,z,r))return false
  return true
  }
  function sample(x,z,y){return {height:valid(x,z,.96,y)?0:Infinity,ceiling:clear}}
@@ -129,7 +129,7 @@ function openingView(s,q,room){
  return view
 }
 function contact(s,q,phys,dir){
- for(let b of s.things)if(b.mobile&&!b.dead&&b.meta?.collision!==false&&b.y<3.4&&hit(b,q.x,q.z,1.08)){
+ for(let b of s.things)if(b.mobile&&!b.held&&!b.dead&&b.meta?.collision!==false&&b.y<3.4&&hit(b,q.x,q.z,1.08)){
  let a=sin(dir),d=-cos(dir)
  if((b.x-q.x)*a+(b.z-q.z)*d<=0)continue
  return phys.push(b,a,d,1.7)?b:null
@@ -144,7 +144,7 @@ function physical(s){
  }
  for(let b of s.blocks)if(!b.mobile)register(b)
  function push(o,dx,dz,power=4){
- if(!o||o.dead||!o.mobile)return false
+ if(!o||o.dead||o.held||!o.mobile)return false
  if(!moving.includes(o)){o.vx=0;o.vz=0;o.vy=0;moving.push(o)}
  o.vx+=dx*power;o.vz+=dz*power;o.vy+=min(2,power*.29)
  if(!o.freed){
@@ -181,7 +181,7 @@ function physical(s){
  steps++
  if(engine.bits.length)engine.step(dt,null)
  for(let i=moving.length-1;i>=0;i--){
- let o=moving[i];if(o.dead){moving.splice(i,1);continue}
+ let o=moving[i];if(o.dead||o.held){moving.splice(i,1);continue}
  let drag=Math.exp(-dt*2.85);o.vx*=drag;o.vz*=drag;o.vy-=15*dt
  let r=min(.95,max(.1,min(o.w,o.d)/2)),x=o.x+o.vx*dt,z=o.z+o.vz*dt
  let allow=s.net?x>r&&x<s.m.L-r&&abs(z)<s.m.w*.5-r:inside(x,z,s.m.footprint)

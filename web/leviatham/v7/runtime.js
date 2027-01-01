@@ -155,7 +155,13 @@ export function session(data){
  data.focus(q.x,q.y,q.z,key,v.surface);
  updateNear()
  }
+ function resetUse(){
+  for(const {kit} of v.kits||[])kit.releaseGrip();
+  v.kits=[];v.actions=[];v.carry=null;
+  if(state.body){state.body.houseHand=null;state.body.housePalm=null}
+ }
  function teleport(x,y,z){
+ resetUse();
  v.revision++;
  Object.assign(q,{x,y,z,inside:false,placed:true,flank:0,wall:null,dive:0,lake:undefined,sink:0,submerged:false,onTown:false});
  state.body=locomotion();focus();
@@ -226,7 +232,13 @@ export function session(data){
  }
  for(let p of v.cave?[]:v.near){
  const rec=loaded.get(p.id);
- if(!rec||rec.fall||abs(y-p.floor)>8||!Trial.inside(x,z,p.foot))continue;
+ if(!rec||rec.fall||abs(y-p.floor)>8)continue;
+ if(!Trial.inside(x,z,p.foot)){
+  for(const {rec:r,kit} of v.kits||[])if(r===rec){
+   for(const o of kit.choices)if(o.type==='door'&&V7Kit.touches(V7Kit.rect(o,o.state.t),x-rec.m.originXYZ[0],z-rec.m.originXYZ[2],.96))return {height:Infinity}
+  }
+  continue;
+ }
  const m=rec.m,f=m.floors[0];
  return {height:f.scene.valid(x-m.originXYZ[0],z-m.originXYZ[2])?p.floor:Infinity,ceiling:p.floor+m.clear}
  }
@@ -260,12 +272,27 @@ export function session(data){
  if(!rec||rec.fall)return;
  rec.fall=Trial.collapse(rec.m);rec.fall.remove(0,1e6);
  if(rec===v.room){
- v.room=null;v.cut=false;
+ resetUse();v.room=null;v.cut=false;
  state.body.lift+=max(0,q.y-rec.p.floor);state.body.vy=min(0,state.body.vy||0);
  q.y=rec.p.floor;v.falling=rec;v.hold={...state.follow,time:0}
  }
  }
+ function interactions(dt){
+  v.actions=[];v.carry=null;
+  for(const {kit,rec,level} of v.kits||[]){
+   if(rec.fall||rec.changed||(v.room?rec!==v.room||level!==v.level:level!=null))continue;
+   const m=rec.m,f=m.floors[level??0];
+   const p={x:q.x-m.originXYZ[0],z:q.z-m.originXYZ[2],heading:state.bearing??state.heading,body:state.body};
+   if(kit.tick(dt,p))kit.redraw=true;
+   const r=kit.takeRelease();
+   if(r)f.phy?.push(r.b,r.dx,r.dz,r.power);
+   if(kit.grip)v.carry={kit,o:kit.grip,p,f};
+   for(const o of kit.nearby(p))if(level!=null||o.type==='door')v.actions.push({o,kit,p,f});
+  }
+  v.actions.sort((a,b)=>a.o.distance-b.o.distance);
+ }
  function step(dt,input={}){
+ interactions(dt);
  input??={};
  if(v.route)v.surface.step(q,dt,input);
  clock+=dt;
@@ -277,7 +304,7 @@ export function session(data){
  }
  if(v.room){
  const m=v.room.m,a=q.x-m.originXYZ[0],b=q.z-m.originXYZ[2];
- if(!Trial.inside(a,b,m.footprint)){v.room=null;v.cut=false}
+ if(!Trial.inside(a,b,m.footprint)){resetUse();v.room=null;v.cut=false}
  else if(input.strength)Trial.contact(m.floors[v.level].scene,{x:a,z:b},m.floors[v.level].phy,input.direction)
  }
  for(let rec of loaded.values()){
@@ -300,7 +327,10 @@ export function session(data){
  function start(player,id){
  state=player;q=state.deck;if(!boarded(q))return;
  gate={x:q.x,y:q.y,z:q.z,inside:q.inside,dive:q.dive,lake:q.lake};
- v={revision:0,get mode(){return this.room?'planta':this.cave?'cueva':this.route?'red':'ciudad'},chart:data.chart,loaded,enter,hit,fall,leave,goto,sample,step,eye:[0,1],
+ v={revision:0,actions:[],operate(i=0,launch=false){
+  if(v.carry)return v.carry.kit.drop(v.carry.p,launch);
+  const a=v.actions[i];return !!a&&a.kit.use(a.o,a.p)
+ },get mode(){return this.room?'planta':this.cave?'cueva':this.route?'red':'ciudad'},chart:data.chart,loaded,enter,hit,fall,leave,goto,sample,step,eye:[0,1],
  stationEnd(){if(v.route)teleport(...v.surface.landing(true))},
  station(end){
  if(!v.route)return;

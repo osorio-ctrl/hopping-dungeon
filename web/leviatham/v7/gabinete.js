@@ -53,9 +53,9 @@ export function compatible(m,{p,record}){
    m.footprint.length===record[0].length&&m.footprint.every(([x,z],i)=>hypot(x-record[0][i][0],z-record[0][i][1])<1e-5)&&
    Math.abs(m.pitch-p[11])<.05;
 }
-// Placement, palette, small-object reduction and row-merged slabs taken
+// Placement, palette, object spans and row-merged slabs taken
 // from the original cabinet scene. Emit the original instance stride.
-export function voxelRuns(model,{interior=false,level=0,storage=false}={}){
+export function voxelRuns(model,{interior=false,level=0,storage=false,pins=[]}={}){
  const {p,record,lib}=model;
  const [P,fronts,extra,layers,rooms]=record,colors={'@':p[5][0],'+':p[5][1],'#':p[5][2],'%':p[5][3]};
  let batch=[];
@@ -64,24 +64,13 @@ export function voxelRuns(model,{interior=false,level=0,storage=false}={}){
   batch.push(x,y,z,w,h,d,(col>>16&255)/255,(col>>8&255)/255,(col&255)/255,ca,sa,mat,cut,bx,by,bz);
  }
  function paste(k,x,y,z,w,h,d,a,tag,color){
+  const from=batch.length;
   let [sx,sy,sz,parts]=lib[k],ca=cos(a),sa=sin(a);
  // Earlier catalogues have a full wooden slab behind both panes.
  if(k==='door'&&parts[0][4]===110){
   const rim=(x,y,w,h)=>[x,y,0,w,h,7,'@',2];
   parts=[rim(0,32.75,79,65.5),rim(0,105.25,79,9.5),rim(-34.5,83,10,35),rim(34.5,83,10,35),...parts.slice(1)];
  }
-  if(parts.length>600&&max(w,h,d)<1.9){
-   const addr=k+':mini';
-   if(!lib[addr]){
-    const cells=new Map(),nx=16,ny=12,nz=8;
-    for(const [x1,y1,z1,w1,h1,d1,c,m] of parts){
-     const xx=round(x1/sx*nx),yy=round(y1/sy*ny),zz=round(z1/sz*nz),key=xx*100+yy,other=cells.get(key);
-     if(!other||Math.abs(zz)>=Math.abs(other[2]))cells.set(key,[xx,yy,0,1,1,max(1,Math.abs(zz)*2+1),c,m]);
-    }
-    lib[addr]=[nx,ny,nz,[...cells.values()]];
-   }
-   [sx,sy,sz,parts]=lib[addr];
-  }
   const X=w/sx/unit,Y=h/sy/unit,Z=d/sz/unit;
   for(const [i,v,k,wx,hy,dz,t,m] of parts){
    const l=round((i-wx*.5)*X),b=round((v-hy*.5)*Y),back=round((k-dz*.5)*Z);
@@ -89,10 +78,23 @@ export function voxelRuns(model,{interior=false,level=0,storage=false}={}){
    const dx=(l+u*.5)*unit,dy=(b+hh*.5)*unit,off=(back+dd*.5)*unit;
    box(x+ca*dx-sa*off,y+dy,z+sa*dx+ca*off,u*unit,hh*unit,dd*unit,ca,sa,t==='*'?color||colors['@']:colors[t]||t,m,tag,dx,dy,off);
   }
+  globalThis.V7Kit?.pin(pins,from,batch.length,k,x,y,z,w,h,d,a,tag);
+  if(k==='door'&&tag===1){
+   const c=Math.cos(a),s=Math.sin(a),u=w*.5+.52,r=-.24;
+   const X=x+c*u-s*r,Z=z+s*u+c*r;
+   box(X,y+2.16,Z,.31,.47,.12,c,s,'c69d5b',7,tag);
+   box(X+s*.1,y+2.19,Z-c*.1,.12,.19,.1,c,s,'fff2cc',3,tag);
+   globalThis.V7Kit?.pin(pins,batch.length-16,batch.length,'switch',X,y+2,Z,.3,.4,.2,a,tag);
+  }
  }
  function assemble(groups){
   for(const [x,z,a,tag,base,objects] of groups){
    const ca=cos(a),sa=sin(a);
+   if(tag===2){
+    for(const [key,i,j,r,w,h] of objects)if(key==='wood'&&j>80&&h<=6&&w>35){
+     paste('door',(x+i*ca)*unit,0,(z+i*sa)*unit,(w-5)*unit,j*unit,.24,a,2);
+    }
+   }
    for(const [k,i,j,r,w,h,d,c] of objects){
     const y=interior?j:j+base;
     if(!interior&&k==='curtains')continue;

@@ -414,6 +414,13 @@ export function pose(C,actor,rig,hair=hairDynamics()){
        limb(m,world,23,hand,[.5,-.85,-.18],[0,1,0]);
      }else if(!controlled&&body?.linePose)linePose(m,world,twist,leg,body.linePose,restHip,focus.bearing??0);
      else if(!controlled)hold(m,world,focus.tool,swimDraw);
+     const handPose=body?.houseHand;
+     if(!controlled&&handPose){
+       const delta=handPose.bearing-(focus.bearing??0);
+       const goal=[-.25-.39*sin(delta),handPose.height/scale,.47*cos(delta)];
+       const palm=pos(world(14)),weight=handPose.weight;
+       limb(m,world,11,palm.map((n,j)=>n+(goal[j]-n)*weight),[-.5,-.7,-.24],[0,1,0]);
+     }
      if(!controlled)transitionStance(focus.tool,dt,swimDraw,touchdown);
      else{previousMode='grip';stanceJoints.forEach((i,j)=>solved[j].set(m[i]))}
      const preview=body||{speed:action==='Run'?6.4:action==='Walk'?2.45:action==='Swim'?2:0,
@@ -429,6 +436,7 @@ export function pose(C,actor,rig,hair=hairDynamics()){
        const [x,y,z]=pos(world(i));
        joints[i]=[(lateral*s*x+c*z)*scale,(-lateral*c*x+s*z)*scale,y*scale];
      }
+     if(body)body.housePalm=body.houseHand?joints[14]:null;
      const hands={left:socket(pos(world(26))),right:socket(pos(world(14)))};
      return {contacts,hands,joints,eyes,staff:false,emitters:[],wind:[local[0],local[2]]};
    }
