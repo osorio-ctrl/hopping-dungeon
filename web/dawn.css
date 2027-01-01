@@ -290,3 +290,11 @@ body :is(#moves,#flightLift) button:is(:active,.held,[aria-pressed=true],#jump){
  #atlas.whale:not(.large){width:98px}
  #atlas.whale:not(.large) .a-status{font-size:10px;max-width:136px}
 }
+#atlas button.a-steps{
+ position:absolute;z-index:3;transform:translate(-50%,-50%);justify-content:center;
+ width:44px;height:44px;padding:0;border-radius:50%;background:var(--belt-bg,#0c202de8);
+ border:1px solid var(--edge);box-shadow:0 3px 10px #0006;backdrop-filter:blur(9px);opacity:1
+}
+#atlas .a-steps svg{fill:currentColor;stroke-width:1}
+#atlas .a-steps[aria-pressed=true]{border-color:var(--gold)}
+#atlas button.a-steps[hidden]{display:none}

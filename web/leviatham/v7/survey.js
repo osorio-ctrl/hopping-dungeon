@@ -42,7 +42,7 @@ export async function survey(raw,withFootpaths=true){
    for(let i=1;i<r.path.length;i++){
      const [x,y,z]=r.path[i-1],[u,v,w]=r.path[i],dx=u-x,dz=w-z,len=hypot(dx,dz);
      if(!Number.isFinite(y+v)||len<=.02&&abs(y-v)<.02)continue;
-     if(r.walk){const k=[x,y,z,u,v,w].join('/');if(seenWalks.has(k))continue;seenWalks.add(k)}
+     if(!r.kind){const k=[[x,y,z],[u,v,w]].map(a=>a.map(v=>v.toFixed(3)).join('/')).sort().join('|');if(seenWalks.has(k))continue;seenWalks.add(k)}
      const seg={vertical:len<=.02,walk:r.walk,guide:r.guide,x,y,z,dx,dz,dy:v-y,len,width:r.width||4,kind:r.kind,id:r.id};
      roads.push(seg);
      const keys=new Set(),n=max(1,Math.ceil(len/8));

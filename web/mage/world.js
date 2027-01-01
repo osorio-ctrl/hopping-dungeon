@@ -131,8 +131,8 @@ export function mage(C,scene,query,widget,inLake){
     const body=detached?{...state.body,speed:0,sink:0,turnRate:0,turnIntent:0}:
       swimmingNow||range<=playRange&&!free&&!menu.value?state.body:null;
     const motion=body?.action||(water?'Swim':moving?'Run':'Idle');
-    const seated=state.scout?.seated||state.deck?.escort;
-    const action=swimmingNow?'Swim':state.portrait||seated?'Sit':menu.value||motion;
+    const seated=state.scout?.seated||state.deck?.escort||state.deck?.mount?.riding;
+    const action=seated?'Sit':swimmingNow?'Swim':state.portrait?'Sit':menu.value||motion;
     const base=surface+(body?.lift??0);
     const immersion=body?.immersionBlend??(water&&action==='Swim'?1:0);
     const height=base+.025-.805*immersion-(seated?.79:0);
@@ -159,6 +159,7 @@ export function mage(C,scene,query,widget,inLake){
     if(!actor.show)return false;
     if(state.deck?.frame){
       C.Matrix4.clone(state.deck.frame,frame);
+      if(state.deck.mount?.riding)C.Matrix4.multiplyByTranslation(frame,new C.Cartesian3(0,0,state.deck.mount.seat),frame);
       // The chart follows the feet at chest depth. Align the swimming
       // rig to the same waterline as the ocean, leaving collision intact.
       if(state.deck.escort)C.Matrix4.multiplyByTranslation(frame,new C.Cartesian3(0,0,-.79),frame);

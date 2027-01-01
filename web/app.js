@@ -1,4 +1,6 @@
 import {meals} from './leviatham/v7/meals.js';
+import {pilotPin,walkPin,approach,globePoint} from './passage.js';
+import {size as preySize} from './moth/range.js';
 import {atlasControls} from './leviatham/v7/controls.js';
 import {boarded,lens,tight} from './leviatham/v7/runtime.js';
 import {outsideMenus} from './outside-menus.js';
@@ -423,6 +425,7 @@ async function boot(){
   function unboard(){
     if(!state.deck)return;
     const old=state.deck.home;
+    delete state.routePin;
     if(state.deck.restoreTown)setTown(false);
     delete state.deck;Object.assign(state,old);
     state.body=locomotion();rig={};walking=null;goal=Math.log(state.range);
@@ -529,11 +532,22 @@ async function boot(){
     if(state.deck){unboard();if(menu.open)menu.toggle();return}
     if(boss.dead)return;
     const offset=action?nextPassage(Date.now(),action):watching?.offset||0;
+    const pilot=touch&&state.scout?.seated&&state.scout.giant?state.scout:null;
     endScout();watching=null;flight.toggle(false);stopControls();dome.ui.reset();delete state.map;
+    delete state.routePin;walking=null;
     const {lon,lat,range,heading,tilt,walkZ,travel}=state;
     state.deck={...passenger(offset),x:4256,z:886,home:{lon,lat,range,heading,tilt,walkZ,travel},travel:.188};
     const q=state.deck;
     if(touch)Object.assign(q,touch,{placed:true});
+    if(pilot){
+      const a=pilot.giant,k=preySize(a);
+      delete state.returnFromMount;delete state.supportFrame;delete state.perch;
+      delete a.leap;
+      q.travel=pilot.heading-(boss.pose.heading||0)-Math.PI/2;
+      q.mount={a,riding:true,seat:a.rabbit?Math.max(8*k,walkZ-a.z):13*k+(pilot.seatHeight??8*k),
+        range:Math.max(85*k,pilot.range||0),x:q.x,y:q.y,z:q.z};
+      a.heading=q.travel;
+    }
     else if(zone){
       q.visit=zone;
       if(zone==='london'){q.london=true;q.restoreTown=!townEnabled;setTown(true)}
@@ -950,6 +964,8 @@ async function boot(){
       const pace=1-.62*(state.tool?.aim||0);
       const aiming=state.tool?.focused;
       if(strength)walking=null;
+      const auto=walkPin(state,input,strength>.08||input.jump||input.dive||input.rise);
+      if(auto){walking=null;direction=auto.yaw;strength=1;remaining=auto.d}
       if(walking){
         const east=state.deck?walking.x-state.deck.x:wrap(walking.lon-state.lon)*Math.cos(state.lat*rad)*111195;
         const north=state.deck?state.deck.z-walking.z:(walking.lat-state.lat)*111195;
@@ -966,7 +982,9 @@ async function boot(){
           return false;
         }
         const stride={...input,canGrip:hasArm(state,'L')&&hasArm(state,'R'),direction,strength,remaining,
-          climbAxis:walking?undefined:clamp(y,-1,1),run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace};
+          climbAxis:walking||auto?undefined:clamp(y,-1,1),run:input.run||keys.has('shift'),mobility:mobility(state),factor:terrainState.speed*1.48*pace};
+          const mount=state.deck.mount;
+          if(mount?.riding)stride.factor*=mount.a.rabbit?2.8:3.5;
           if(state.deck.v7)state.deck.v7.input=stride;
           const moved=state.deck.v7?.ride?0:strideOnDeck(state.deck.v7||boss.streets,state.deck,state.body,stride,dt);
         if(walking&&(!moved||remaining<=state.body.speed*dt+.05))walking=null;
@@ -1038,7 +1056,7 @@ async function boot(){
         delay>25?.55:delay>12?.9:1.35;
     }
     const realDt=Math.max(0,(t-last)/1000);last=t;
-    if(adaptive&&playing&&!first&&!document.hidden){
+    if(adaptive&&inGame()&&!first&&!document.hidden){
       const next=adaptive(t,realDt*1000);
       if(next!==block){block=next;pixelSize()}
     }
@@ -1091,13 +1109,16 @@ async function boot(){
     if(state.scout){
       const input=pad.read();
       state.body.speed=0;
-      equipment.pet.step(boss.frozen||menu.open||help.open?0:dt,{
+      const controls={
         x:clamp(input.x+axis('d','a')+axis('arrowright','arrowleft'),-1,1),
         y:clamp(input.y+axis('w','s')+axis('arrowup','arrowdown'),-1,1),
         toggle:input.jump,rise:input.rise||keys.has('e'),dive:input.dive||keys.has('q'),
         bank:axis('e','q'),trick:input.trick||state.scout.trick,
-        land:keys.has('c'),boost:keys.has('shift')
-      });
+        land:keys.has('c'),boost:keys.has('shift')||state.scout.turbo
+      };
+      const running=!boss.frozen&&!menu.open&&!help.open&&!first;
+      if(running)pilotPin(state,controls,boss);
+      equipment.pet.step(running?dt:0,controls);
       if(state.scout)state.scout.trick=null;
     }
     if(playing&&!state.deck&&!state.scout&&!boss.frozen&&!menu.open&&!help.open)scene.carrots?.step(state,dt);
@@ -1113,6 +1134,9 @@ async function boot(){
       if(!state.deck)boardCity(null,entry);
     }
     boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0),fighting&&!first?state:null,dt,!!watching?.boss);boss.tracking=false;
+    if(state.scout?.approach&&!boss.frozen&&!menu.open&&!help.open&&!first){
+      approach(state,boss,dt,(p,enu)=>globePoint(C,p,enu),ground);
+    }
     state.follow=playing&&!first?lens(follow(dt),state,dt,scene.sectionEarth||state.deck?.v7?.cut):null;
     if(state.follow&&state.deck?.v7?.hold){
       const h=state.deck.v7.hold,k=Math.min(1,h.time/1.6);
@@ -1274,7 +1298,7 @@ async function boot(){
     cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
     if(!state.deck){
       boss.draw(fighting?state:null,dt);
-      if(boss.touch&&playing&&!first&&!menu.open)boardCity(null,boss.touch);
+      if(boss.touch&&(playing||riding()&&!boss.touch.flank)&&!first&&!menu.open)boardCity(null,boss.touch);
     }
     battle.camera(boss,camera);
     if(playing&&!state.deck&&!state.free&&!state.scout&&!boss.frozen)giants.shock.apply(camera);
@@ -1372,7 +1396,7 @@ async function boot(){
     if(!ready||state.deck){field.dens.clear();fauna.hideNests()}
     if(rider)fauna.deckTick(localObserver(rider),rider.y+state.body.lift+.025,rider.wildlife,t,view.utc,dome.info.shared.beam,rider.frame);
     const animalsReady=!!interior||ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
-    if(ready&&!interior)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk);
+    if((ready||state.scout?.giant||state.deck?.mount)&&!interior)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],fighting&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // Keep the player's floor if the scout or DEV camera evicts the local tile.

@@ -195,7 +195,7 @@ export function installDawn(env){
    if(pet.phase!=='away'&&!state.scout?.giant)add('pet',pet.contactPoints[0]||state.scout||state,'Giyerno');
    return marks;
  }
- const chart=installChart({...env,markers,expand:()=>open('map'),close:back});
+ const chart=installChart({...env,markers,expand:()=>open('map'),close:back,resume:()=>display('play')});
  function display(next){
    stopDrag();
    panel.dataset.page=next;

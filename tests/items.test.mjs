@@ -19,13 +19,14 @@ test('every collectible is solid and the coral palette matches the reef',()=>{
  assert.equal(new Set(Array.from({length:7},(_,i)=>describe('coral:'+i).tone)).size,7);
 });
 test('forests retain species, ghosts and wildlife have different yields',()=>{
- const ids=[];receive((q,id)=>ids.push(id));
+ const ids=[],coins=[];receive((q,id,count)=>(id==="coin"?coins:ids).push(id==="coin"?count:id));
  for(const r of [.12,.29,.6])plantLoot({},10,true,true,1,r);
  plantLoot({},10,true,false);plantLoot({},19,false,true);plantLoot({},27,false,true);
  assert.deepEqual(ids,['leaf:10','treeSeed:10','wood','bush:19','cactus:27']);
  assert.ok(describe(ids[0]).name.includes('Ceiba'));
  creatureLoot({},null,{},true);creatureLoot({},{body:'bird'},{});
  creatureLoot({},{body:'fish'},{});creatureLoot({},{body:'whale'},{});
+ assert.deepEqual(coins,[1,1,1,1,1,1,3,1,1,1]);
  assert.deepEqual(ids.slice(5),['bone','heart','ectoplasm','bone','heart','feather','bone','heart','scale','bone','heart','leather']);
 });
 test('sea cuts separate coral, vegetation, rocks and sand',()=>{
@@ -37,7 +38,7 @@ test('sea cuts separate coral, vegetation, rocks and sand',()=>{
    cuts.strike({...point(origin,x,0),z:-8},.1,'sword',()=>-10);
  }
  cuts.strike({...origin,z:-10},.1,'arrow',()=>-10);
- assert.deepEqual(ids,['coral:2','kelp:3','stone','stone']);
+ assert.deepEqual(ids,['coin','coral:2','coin','kelp:3','coin','stone','stone']);
 });
 test('ore is on walkable wall faces at valid depths and cannot be mined twice',()=>{
  const removed=new Set(),history={remaining:id=>Number(!removed.has(id)),cut:id=>removed.add(id)};
@@ -78,3 +79,4 @@ test('individual throws and stack throws conserve units even through bounces and
  pool.tick(1/60,{...point(p,0,1),z:p.z},floor);
  assert.equal(pool.items.length,0);assert.equal(stock().wood,7);
 });
+

@@ -78,6 +78,7 @@ export function marineCuts(){
      record({...point(origin,(cut[0]+cut[3])/2,(cut[1]+cut[4])/2),z:level+(cut[5]+cut[2])/2,
        span:cut.slice(3).map((a,k)=>a-cut[k])});
      const material=hit.box[7]||1;
+     drop(q,'coin',1,'reef');
      drop(q,!hit.box[6]?'stone':material>=10?'coral:'+(material-10):'kelp:'+(material-1),1,'reef');
      return hit.box[6]?'leaf':'stone';
    }

@@ -1,3 +1,4 @@
+import {drop} from '../../items/yields.js';
 import {rideAlong,stopId} from './connections.js';
 import {building} from './survey.js';
 import {Trial} from './sim.js';
@@ -146,7 +147,8 @@ function routeSurface(route){
  const o=scene.blocks.find(o=>!o.dead&&o.role!=='piso'&&y-p.y+r>=o.y&&y-p.y-r<o.y+o.h&&Trial.hit(o,p.s,p.z,r));
  if(!o)return false;
  if(probe)return true;
- return o.mobile?phy.push(o,o.x-p.s,o.z-p.z):phy.strike(o,r,p.s,y-p.y,p.z)
+ scene.onBreak=()=>drop({x,y:-z,z:y},'coin',1);
+ return phy.strike(o,r,p.s,y-p.y,p.z)
  },sample(x,z,alt){
  const p=project(x,z,alt),wet=channel&&abs(channel.z-p.z)<channel.d*.5;
  const y=p.y-(wet?.48:0);
@@ -182,9 +184,36 @@ export function session(data){
   }
   return [...ids].map(line)
  }
- function load(p){
+ // Prepare in distance order, one outstanding plan. Never overwrite an
+ // already interactive house with a stale result from an earlier visit.
+ let worker,busy=false,pending=[];
+ function streamPlans(){
+   if(!worker||busy)return;
+   while(pending.length){
+     const p=pending.shift();
+     if(loaded.has(p.id))continue;
+     try{worker.postMessage(p);busy=true;break}
+     catch{worker.terminate();worker=null;break}
+   }
+ }
+ if(typeof Worker!=='undefined'){
+   try{
+     worker=new Worker(new URL('./building-worker.js',import.meta.url),{type:'module'});
+     worker.onmessage=({data:result})=>{
+       busy=false;
+       const p=v?.near.find(t=>t.id===result.id);
+       if(p&&!loaded.has(p.id)){
+         load(p,result.model);
+         v.revision++;
+       }
+       streamPlans();
+     };
+     worker.onerror=()=>{worker?.terminate();worker=null;busy=false;pending=[]};
+   }catch{worker=null}
+ }
+ function load(p,plan){
  if(!loaded.has(p.id)){
- const m=building(p),a={p,m,seen:new Set(),tris:triangles(m.footprint)};
+ const m=plan||building(p),a={p,m,seen:new Set(),tris:triangles(m.footprint)};
  for(let f of m.floors)f.scene=Trial.scene(m,f);
  loaded.set(p.id,a)
  }
@@ -202,7 +231,18 @@ export function session(data){
  v.nodes=data.transit?.near(q.x,q.y,q.z,95)||[];
  v.roofs??=new Map();
  
- if(!v.room&&(!v.ride||!v.cut))for(let p of v.near)if(abs(p.floor-q.y)<55&&hypot(p.center[0]-q.x,p.center[1]-q.z)<(data.dorsal?120:68))load(p)
+ if(!v.room&&(!v.ride||!v.cut)){
+   const reach=data.dorsal?120:68;
+   const distance=p=>hypot(p.center[0]-q.x,p.center[1]-q.z);
+   pending=[];
+   for(const p of v.near){
+     if(loaded.has(p.id)||abs(p.floor-q.y)>=55)continue;
+     const d=distance(p);
+     if(d<(worker?Math.max(23,hypot(p.w||0,p.d||0)*.5+10):reach))load(p);
+     else if(worker&&d<reach+85)pending.push(p);
+   }
+   pending.sort((a,b)=>distance(a)-distance(b));streamPlans();
+ }
  }
  function focus(){
  const key=v.route?.id||v.cave?.net.site.id||v.place;
@@ -262,7 +302,7 @@ export function session(data){
  if(!boarded(q))return;
  v.hold=v.falling=v.ride=null;v.prev=null;
  if(id==='lomo'||id==='sitio-0'){
- delete q.v7;Object.assign(q,gate);state.body=locomotion();
+ delete q.v7;Object.assign(q,gate);if(v.natural)q.reentry=true;state.body=locomotion();
  if(id==='sitio-0'){
  const [x,y,z]=data.atlas.sites[0].at;
  Object.assign(q,{x,y,z,inside:false,dive:0,lake:undefined,submerged:false})
@@ -346,16 +386,31 @@ export function session(data){
   if(s.hit(x,y,z,r,clock,probe)){if(!probe)v.revision++;return true}
  }
  for(let p of v.near){
- const rec=loaded.get(p.id);if(!rec||rec.fall)continue;
+ const rec=loaded.get(p.id)||(!probe&&abs(p.floor-y)<55&&hypot(x-p.center[0],z-p.center[1])<r+max(15,p.w||0,p.d||0)?load(p):null);
+ if(!rec||rec.fall)continue;
  const m=rec.m,[u,h,w]=m.originXYZ;
  for(let f of m.floors){
  const l=y-h-f.base;
  if(l< -r||l>m.clear+r)continue;
- let b=f.scene.blocks.find(b=>!b.dead&&!b.stored&&!b.held&&l+r>b.y&&l-r<b.y+b.h&&Trial.hit(b,x-u,z-w,r));
+ const localX=x-u,localZ=z-w;
+ let b,closest=Infinity;
+ for(const o of f.scene.blocks){
+   if(o.dead||o.stored||o.held||o.retracted||l+r<=o.y||l-r>=o.y+o.h||!Trial.hit(o,localX,localZ,r))continue;
+   if(probe)return true;
+   const d=hypot(localX-o.x,localZ-o.z,l-o.y-o.h/2);
+   if(d<closest){closest=d;b=o}
+ }
  if(!b)continue;
  if(probe)return true;
  v.revision++;
  const phy=f.phy??=Trial.physical(f.scene);
+ f.scene.onBreak=o=>{
+   // Wall subdivisions share one reward, never farm fragments of a cut.
+   const id=o.isWall?String(o.id).split('-')[0]:o;
+   const paid=f.scene.paid??=new Set();
+   if(paid.has(id))return;
+   paid.add(id);drop({x,y:-z,z:y},'coin',1);
+ };
  if(phy.strike(b,max(.62,r),x-u,l,z-w)){
  rec.changed=true;rec.damage=(rec.damage||0)+1;
  if(phy.collapse&&f.k===0)fall(rec)
@@ -613,6 +668,22 @@ export function session(data){
   v.dorsal=true;v.place='surface';v.level=0;
   v.land=(x,y,z)=>{v.room=v.hold=v.falling=null;v.level=0;v.cut=false;v.prev=null;v.place='surface';teleport(x,y,z)};
   focus();return v
+ }
+ // A natural descent has no destination id. A dry gallery receives
+ // the remaining vertical momentum through the normal gravity solver.
+ if(id==='dive'){
+   v.place='calle';
+   data.focus(q.x,q.y,q.z,v.place);
+   const g=data.chart.sample(q.x,q.z),gap=q.y-g.height;
+   if(!Number.isFinite(gap)||gap<0||gap>36||g.ceiling<q.y+2.35)return false;
+   const water=Math.max(g.height,(g.level??-Infinity)-chest);
+   state.body.lift=max(0,q.y-water);
+   state.body.vy=-min(6,max(0,q.sink||0));
+   q.y-=state.body.lift;
+   q.lake=g.level;q.dive=max(0,water-q.y);q.inside=false;q.sink=0;
+   q.submerged=state.body.swimming=q.dive>0;
+   Object.defineProperty(q,'v7',{value:v,configurable:true});focus();
+   v.natural=true;return true;
  }
  Object.defineProperty(q,'v7',{value:v,configurable:true});goto(id);if(q.v7)step(0);
  }

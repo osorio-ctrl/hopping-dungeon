@@ -285,6 +285,7 @@ export function rubble(C,scene,inLake,field,ground){
       if(damage){
         const cut=notch(hit.at,b.r,damage);
         const rest=carve(boxes,cut);
+        if(!rest.length)drop(q,'coin',1,id);
         drop(q,'stone',1,id);
         const row=group.data.slice(i,i+8);
         group.data[i+3]=0;changedStones=true;

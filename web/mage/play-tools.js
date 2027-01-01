@@ -434,7 +434,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      if(!state.scout?.giant)assist.reset();
      selector.show(false);pipe.show();belt.show(false);blade=prior=null;return}
    const {deck,body}=state;
-   const lift=deck?.escort?-.79:swimLift(deck,body.immersionBlend||0);
+   const lift=deck?.mount?.riding?deck.mount.seat:deck?.escort?-.79:swimLift(deck,body.immersionBlend||0);
    const z=deck?deck.y+body.lift+.025+lift:character.debug.height;
    const previous=origin;
    origin=deck?{x:deck.x,y:-deck.z,z}:{lon:state.lon,lat:state.lat,z};

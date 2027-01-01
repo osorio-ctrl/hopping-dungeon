@@ -103,7 +103,7 @@ export function rideMoth(a,dt,input,k,ground){
    a.bank=-(pilot.lean+pilot.roll);a.pitch=pilot.pitch;
    a.launch=max(0,(a.launch||0)-t);
    const launch=a.launch/1.25;
-   const pace=a.landing?8:axis.boost?310:input.aim?58:126;
+   const pace=a.landing?8:(axis.boost?310:input.aim?58:126)*(input.cruise??1);
    a.speed=lag(a.speed,pace*(1-launch),t*4);
    const next=relative(a,a.speed*cos(a.pitch)*t),floor=sample(next)+13*k;
    if(!Number.isFinite(floor))break;

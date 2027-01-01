@@ -128,10 +128,14 @@
      if(door?.bar){s.bar=door.bar;Object.assign(s.bar,rect(o,s.t));if(s.bar.dead)s.consumed=true}
      if(!s.bar){s.bar=rect(o,s.t);s.bar.leaf=o.type!=='window'}
      if(!scene.solids.includes(s.bar)&&!door?.bar)scene.solids.push(s.bar);
-     if(o.type==='window'&&scene.blocks&&!scene.blocks.includes(s.bar))scene.blocks.push(s.bar)
+     if(scene.blocks&&!scene.blocks.includes(s.bar))scene.blocks.push(s.bar)
      o.bar=s.bar;
     }
     air.push(o);
+   }else if(!b&&scene?.blocks&&['cloth','switch','fan','tap','stove','oven'].includes(o.type)){
+    // Fixtures are targetable without creating new movement blockers.
+    o.bar=s.bar??=rect(o,0);
+    if(!scene.blocks.includes(o.bar))scene.blocks.push(o.bar);
    }
    if(['tap','oven','stove'].includes(o.type))fixtures.push(o);
   }
@@ -211,6 +215,10 @@
    }
    for(const o of choices){
     const s=o.state;
+    if(o.bar?.dead||o.body?.dead){
+      if(!o.broken){o.broken=true;s.consumed=true;s.on=false;next=changed=true}
+      continue;
+    }
     if(o.type==='item'){
      if(o===grip){
       const d=p?.body?.housePalm;
@@ -226,7 +234,7 @@
      if(s.velocity>.001){s.t=(s.t+s.velocity*dt)%(2*PI);next=true}
      continue;
     }
-    if(o.bar?.dead){if(!s.consumed){s.consumed=true;next=changed=true}continue}
+
     if(o.lastPose!==s.t){next=true;o.lastPose=s.t}
     const goal=s.on?(o.type==='door'?(s.sign||-1)*Math.PI:o.type==='window'?1.28:1):0;
     if(abs(goal-s.t)+abs(s.velocity)<.0005)continue;
@@ -237,7 +245,7 @@
      const rate=o.type==='cloth'?6:o.type==='door'?9:11;
      s.velocity+=((goal-s.t)*rate*rate-1.82*rate*s.velocity)*h;
      const t=s.t+s.velocity*h;
-     if(o.bar){
+     if(o.bar&&o.type!=='cloth'){
       const b=rect(o,t);
       if(p&&b.y<3.511&&touches(b,p.x,p.z,.96)&&!touches(o.bar,p.x,p.z,.96)){
        s.velocity*=-.08;s.on=!s.on;break;
@@ -246,7 +254,7 @@
      }
      s.t=t;
     }
-    if(abs(goal-s.t)+abs(s.velocity)<.0005){s.t=goal;s.velocity=0;if(o.bar)Object.assign(o.bar,rect(o,s.t));settled=true}
+    if(abs(goal-s.t)+abs(s.velocity)<.0005){s.t=goal;s.velocity=0;if(o.bar&&o.type!=='cloth')Object.assign(o.bar,rect(o,s.t));settled=true}
     else anim=true;
     next=true;
    }
@@ -269,7 +277,7 @@
     const s=o.state,t=s.t,b=o.body;
     const pos=s.pos||b&&[b.x,b.y,b.z];
     const tap=o.type==='tap'&&o.k.includes('Grifo'),cold=(o.type==='oven'||o.type==='stove')&&!s.on;
-    if(!t&&!pos&&!b?.dead&&!s.consumed&&!tap&&!cold)continue;
+    if(!t&&!pos&&!b?.dead&&!o.bar?.dead&&!s.consumed&&!tap&&!cold)continue;
     for(let i=o.start;i<o.end;i+=16){
      if(b?.stored||b?.dead||o.bar?.dead||s.consumed||o===api.kitchen?.knife&&api.kitchen.state.stroke>0){out[i+3]=out[i+4]=out[i+5]=0;continue}
      if(pos){out[i]+=pos[0]-o.x;out[i+1]+=pos[1]-o.y;out[i+2]+=pos[2]-o.z}

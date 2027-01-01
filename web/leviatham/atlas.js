@@ -6,20 +6,21 @@ import {belowHull} from './tactics.js';
 const {min,max,abs,round,hypot,PI}=Math;
 const clamp=(v,a,b)=>max(a,min(b,v));
 const lake={id:'lake',name:'Lago',x:7310,z:-339,y:948,color:'#6ce7ff'};
+const harbour={id:'harbour',name:'Descenso a la ciudad',x:7310,y:-416,z:-780,color:'#83ffd5'};
 const core={...heart,id:'heart',name:'Corazón',color:'#ff8294'};
 const metres=d=>d<1000?round(d)+' m':(d/1000).toFixed(2).replace('.',',')+' km';
 export function landmarks(chart){
  const city=townEnabled&&chart?.town?.spawn;
- if(city&&chart.town.destinations)return [core,lake,...chart.town.towns.map(t=>({...t.arrival,name:t.name,id:'D'+t.i,icon:t.icon,color:t.icon==='temple'?'#fff1a5':'#ffcd98'}))];
+ if(city&&chart.town.destinations)return [core,lake,harbour,...chart.town.towns.map(t=>({...t.arrival,name:t.name,id:'D'+t.i,icon:t.icon,color:t.icon==='temple'?'#fff1a5':'#ffcd98'}))];
  return city?[core,{x:city.x,y:city.y,z:city.z,id:'city',name:'Londres',color:'#ffda91'},lake]:[core,lake];
 }
 
 // Changes of layer always go through the actual opening in the dorsal lake.
 // Distances are relative to the current waypoint, not global Earth coordinates.
 export function bearingTo(q,destination){
- const inside=belowHull(q);
+ const inside=belowHull(q)||!!(q.v7&&!q.v7.dorsal);
  const goal=destination??(inside?core:lake);
- const via=goal.id!=='lake'&&inside!==(goal.id==='heart');
+ const via=goal.id!=='harbour'&&goal.id!=='lake'&&inside!==(goal.id==='heart');
  const next=via?lake:goal;
  const horizontal=hypot(next.x-q.x,next.z-q.z);
  const dy=next.y-q.y;
@@ -135,9 +136,10 @@ export function whaleAtlas(){
    }
    if(mark)selected=selected===mark?null:mark;
    else reset();
+   return !!mark;
  }
  function draw(c,w,h,q,chart,open){
-   const inside=belowHull(q),places=landmarks(chart);
+   const inside=belowHull(q)||!!(q.v7&&!q.v7.dorsal),places=landmarks(chart);
    if(passenger!==q){reset();selected=null;passenger=q;miniZoom=1}
    if(chart!==source||inside!==layer||cityOn!==townEnabled){
      source=chart;layer=inside;cityOn=townEnabled;image=chart?.sample?relief(chart,inside):null;
@@ -176,7 +178,8 @@ export function whaleAtlas(){
      if(!open&&p.id!==next.id)continue;
      if(!open){
        const dx=u-w/2,dy=v-h/2,k=min(1,w*.37/(hypot(dx,dy)||1));
-       icon(c,p,w/2+dx*k,h/2+dy*k,3.6,false);continue;
+       icon(c,p,w/2+dx*k,h/2+dy*k,3.6,false);
+       targets.push({id:p.id,x:w/2+dx*k,y:h/2+dy*k});continue;
      }
      if(u<0||v<0||u>w||v>h)continue;
      const side=p.icon?(p.z>0?1:-1):p.id==='city'?1:-1;
@@ -207,5 +210,8 @@ export function whaleAtlas(){
    if(!open)return label+'\n'+metres(distance)+(cue?(cue.length>12?'\n':'  ·  ')+cue:'');
    return [label,metres(distance),cue].filter(Boolean).join('  ·  ');
  }
- return {draw,magnify,pan,choose,reset};
+ return {draw,magnify,pan,choose,reset,selection(){
+   const at=targets.find(t=>t.id===selected),mark=landmarks(source).find(p=>p.id===selected);
+   if(at&&mark)return {at,mark};
+ }};
 }

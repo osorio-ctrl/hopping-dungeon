@@ -13,6 +13,14 @@ export function stock(){
 function save(bag){
  try{gameStore().setItem(slot,JSON.stringify(bag));return true}catch{return false}
 }
+// Both purchases and cooking commit to the same per-save inventory.
+export function trade(cook=false){
+ const bag=stock(),key=cook&&bag.provisions?'provisions':'coin';
+ if(!Number.isSafeInteger(bag[key])||bag[key]<1)return false;
+ if(!--bag[key])delete bag[key];
+ if(!cook)bag.provisions=(bag.provisions||0)+1;
+ return save(bag);
+}
 function position(q){return q.x==null?q:{...point(zero,q.x,q.y),z:q.z}}
 export function pickups(random=Math.random){
  const items=[],locks=new Map();
@@ -117,6 +125,11 @@ export function drops(C,scene,state,ground,field,boss,lakeAt,toast){
  function floor(p,b){
    if(b.deck){
      const [x,y]=offset(zero,p);
+     const v=state.deck?.v7;
+     if(v){
+       const h=v.sample(x,-y,b.z).height;
+       return Number.isFinite(h)?h:state.deck.y;
+     }
      return boss.streets?.chart?.groundAt(x,-y)?.height;
    }
    const room=field.caves?.locate(p,b.z+.1);

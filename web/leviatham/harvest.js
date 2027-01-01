@@ -181,15 +181,15 @@ export function harvest(chart,meadow){
      const at=local(a,x,y,z),rr=r/a.size;
      if(a.p===grass){
        if(at[2]<-rr||at[2]>.72+rr||hypot(at[0]-.09,at[1]-.05)>.26+rr)continue;
-       drop({x,y:-z,z:y},'grass',1,'deck-grass');
+       drop({x,y:-z,z:y},'coin',1,'deck-grass');drop({x,y:-z,z:y},'grass',1,'deck-grass');
        a.mark={gone:true};soft='leaf';
      }else{
        const original=a.log?a.boxes:solids(a),boxes=a.boxes??original;
        const hit=plantContact(boxes,at,rr);
        if(!hit)continue;
        const leaf=!!hit.box[6],q={x,y:-z,z:y};
-       if(a.reef)drop(q,'stone',1,'deck-reef');
-       else if(herbs.includes(a.p))drop(q,'flower',1,address(a));
+       if(a.reef){drop(q,'coin',1,address(a));drop(q,'stone',1,'deck-reef')}
+       else if(herbs.includes(a.p)){drop(q,'coin',1,address(a));drop(q,'flower',1,address(a))}
        else plantLoot(q,undefined,a.tree,leaf,address(a));
        if(a.log){
          kickWood(a.log,Math.max(0,Math.min(1,at[2])),[v[0],-v[1],v[2]]);

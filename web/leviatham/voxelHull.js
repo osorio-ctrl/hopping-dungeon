@@ -71,6 +71,22 @@ export function dorsal(model){
      holes[i]=water;top[i]=base[i]=0;
    }
  }
+ // Distance to an actual water cell, shared by the foot probe and the
+ // renderer. Keep the surveyed rock and hydraulic openings unchanged.
+ const shore=new Float32Array(n*m).fill(192),datum=new Float32Array(n*m);
+ for(let i=0;i<top.length;i++){
+   if(!top[i]&&!holes[i])continue;
+   const y=holes[i]||surface(x0+(i%n+.5)*step,z0+(floor(i/n)+.5)*step);
+   if(holes[i]||y>top[i]){shore[i]=0;datum[i]=y}
+ }
+ for(const d of [1,-1])for(let i=d===1?0:top.length-1;i>=0&&i<top.length;i+=d){
+   if(!top[i]||!shore[i])continue;
+   for(const k of [d,d*n,d*(n+1),d*(n-1)]){
+     if(abs(i%n-(i-k)%n)>1)continue;
+     const r=shore[i-k]+(abs(k)===1||abs(k)===n?step:step*Math.SQRT2);
+     if(r<shore[i]){shore[i]=r;datum[i]=datum[i-k]}
+   }
+ }
  const mesh=localTerraces(grid,top,rgb,base);
  // Keep the underside of the island visible below the near detail patch.
  for(let i=mesh.points.length/2+10;i<mesh.points.length;i+=11)mesh.points[i]=1;
@@ -122,14 +138,22 @@ export function dorsal(model){
    if(!h)return 0;
    const u=(x-x0)/step-.5,v=(z-z0)/step-.5;
    const a=floor(u),b=floor(v),t=u-a,r=v-b,k=b*n+a;
-   if(a<0||a>=n-1||b<0||b>=m-1||!top[k]||!top[k+1]||!top[k+n]||!top[k+n+1])return h;
-   const e=(top[k]*(1-t)+top[k+1]*t)*(1-r)+(top[k+n]*(1-t)+top[k+n+1]*t)*r;
+   if(a<0||a>=n-1||b<0||b>=m-1)return h;
+   const mix=(p,q,s,l)=>(p*(1-t)+q*t)*(1-r)+(s*(1-t)+l*t)*r;
+   const value=j=>top[j]||holes[j]||h;
+   let e=mix(value(k),value(k+1),value(k+n),value(k+n+1));
+   if(datum[i]&&shore[i]<192){
+     const d=max(0,mix(shore[k],shore[k+1],shore[k+n],shore[k+n+1])-8);
+     const beach=datum[i]+d*.18+max(0,d-18)*.83;
+     if(e>datum[i]&&d<148)e=min(e,beach+max(0,d-95)**2*.14);
+     if(d<12&&shore[i])e=min(e,datum[i]+d*.18);
+   }
    // Preserve the cavity roof, the outer rim and civil engineering clearances.
    if(chart.town?.grade){
      const pad=chart.town.grade(x,z,e);
      if(pad!==undefined&&surface(x,z)===undefined)return max(base[i]+fine,pad);
    }
-   if(e>h&&chart.town?.reserved(x,z,.4))return h;
+   if(!datum[i]&&e>h&&chart.town?.reserved(x,z,.4))return h;
    const delta=e>968&&!chart.town?.reserved(x,z,3)?detail(x,z):0;
    return max(base[i]+fine,terraceHeight(e+delta,fine));
  }
@@ -140,7 +164,7 @@ export function dorsal(model){
  }
  function pigment(x,z){
    const i=cell(x,z)*3;
-   if(abs(top[i/3]-948)<4&&[0,16,-16].some(d=>surface(x+d,z)===948||surface(x,z+d)===948))return [.94,.81,.55];
+   if(datum[i/3]&&shore[i/3]<=32||abs(top[i/3]-948)<4&&[0,16,-16].some(d=>surface(x+d,z)===948||surface(x,z+d)===948))return [.94,.81,.55];
    return [rgb[i],rgb[i+1],rgb[i+2]];
  }
  // Projectile queries require rock only. Avoid probing water, the hull

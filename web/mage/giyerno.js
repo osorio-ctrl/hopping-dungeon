@@ -484,7 +484,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
          speed:b.speed,moving:b.speed>.01});
        a.zoom+=((a.zoomGoal??1)-a.zoom)*(1-exp(-dt*9));
      }else if(dt&&!(b.stiffUntil>performance.now())){
-       rideMoth(a,dt,{...input,aim:tool.down},k,ground);
+       if(!input.guided)rideMoth(a,dt,{...input,aim:tool.down},k,ground);
      }
      if(!b.rabbit)followMothSeat(state,a.seatHeight??8*k);
      // The animal remains the central subject. The manual zoom factor
@@ -505,7 +505,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    if(a.giant){
      const b=a.giant,k=size(b),height=b.rabbit?b.z+20*k+(bodyBase(b)-b.z)*.68:a.altitude;
      const z=follow(a,'giantHeight',height,a.viewDt||0,5);
-     const dist=max(4.5,a.range);
+     const dist=max((b.rabbit?36:82)*k,a.range);
      // Lock-on and draw never focus the tiny rider or cut the wings.
 
      const q=destination(a.lon,a.lat,heading+PI,dist),base=ground(...q);

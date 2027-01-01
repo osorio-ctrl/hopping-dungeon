@@ -62,7 +62,7 @@ function shade(c,v){
 export function meadows(chart){
  if(!chart)return {layers:[],update(){},center:[-20000,0]};
  const town=chart.town??=londonDeck(chart);
- const land=rings.map(([inner,step,r])=>patch('Terrazas '+step,boxes(step),4*(r*r-(step===4?0:inner*inner))/(step*step)));
+ const land=rings.map(([inner,step,r])=>patch('Terrazas '+step,boxes(step),4*(r*r-(step===2?0:inner*inner))/(step*step)));
  const terrain=hills(chart,land,hash,shade);
  const ground=land[0];
  const grass=patch('Prado',blades(),74000);

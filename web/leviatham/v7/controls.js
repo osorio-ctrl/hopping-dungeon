@@ -1,3 +1,5 @@
+import {stock,trade} from '../../items/world.js';
+import {chest} from '../../mage/wading.js';
 import './gabinete/tracks.js';
 import './gabinete/replays.js';
 import {townEnabled,setTown} from '../townSwitch.js';
@@ -14,6 +16,21 @@ export function atlasControls(C,scene,state,query){
  const [toggle,go,back,down,up,out,fall]=root.querySelectorAll('button'),panel=root.querySelector('section'),label=root.querySelector('div'),sel=root.querySelector('select'),filter=root.querySelector('input');
  let load,sim,dest=[],drawer,mouse,attempted,opening=false,last;
  const kitchen=V7Kitchen.interfaceFor();
+ const market={stock,pay:()=>trade(true)};
+ const mountButton=document.createElement('button');
+ mountButton.hidden=true;root.append(mountButton);
+ mountButton.onclick=()=>{
+   const m=state.deck?.mount;
+   if(m&&!mountButton.hidden){m.riding=!m.riding;delete state.routePin}
+ };
+ const buy=document.createElement('button');
+ buy.hidden=true;root.append(buy);
+ buy.onclick=()=>{if(!buy.hidden&&trade())balance()};
+ function balance(){
+   const bag=stock();
+   buy.disabled=!bag.coin;
+   buy.textContent='Ingredientes · 1 corona  ('+(bag.coin||0)+' disponibles · '+(bag.provisions||0)+' lotes)';
+ }
  const hands=document.createElement('div');
  hands.innerHTML='<button type="button"></button><button type="button">›</button><button type="button">Lanzar</button>';
  root.append(hands);
@@ -162,7 +179,14 @@ export function atlasControls(C,scene,state,query){
  root.hidden=!boarded(q)||!state.started||state.dead||!!state.map||!!state.free;
  root.style.display=root.hidden?'none':'flex';
  const roomKit=v?.room&&v.kits?.find(e=>e.rec===v.room&&e.level===v.level)?.kit;
+ if(roomKit)roomKit.market=market;
  const station=roomKit?.kitchen;
+ const mount=q?.mount;
+ mountButton.hidden=!mount||!!v?.room||(!mount.riding&&Math.hypot(q.x-mount.x,q.z-mount.z,q.y-mount.y)>14);
+ if(!mountButton.hidden)mountButton.textContent=mount.riding?'Desmontar':mount.a.rabbit?'Montar conejo':'Montar polilla';
+ const shop=v?.room?.p;
+ buy.hidden=!shop||!panel.hidden||!(shop.group===1||/tienda|mercado|panader|pescader|fruter|comercio|almacén/i.test(shop.use));
+ if(!buy.hidden&&(!buy.textContent||performance.now()>(buy.next||0))){balance();buy.next=performance.now()+400}
  const canCook=station&&[station.board,station.hob,station.oven,station.sink].some(o=>o&&Math.hypot(q.x-v.room.m.originXYZ[0]-o.x,q.z-v.room.m.originXYZ[2]-o.z)<7);
  mapButton.hidden=!q?.inside||!!v||!panel.hidden;
  kitchen.tick(canCook?roomKit:null,state,state.started&&!state.dead&&!state.free&&!state.map&&panel.hidden);
@@ -174,8 +198,28 @@ export function atlasControls(C,scene,state,query){
    attempted=true;boot('D5')
  }
  if(query.has('atlas7')&&!attempted){attempted=true;boot(query.get('atlas7')||'barrio-5')}
- if(q.inside&&q.y< -390&&!v&&!opening){opening=true;boot('sitio-1')}
- if(!q.inside&&!v)opening=false;
+ if(q.inside&&!v){
+   if(!load&&!opening){
+     opening=true;prepare().catch(e=>{label.textContent=e.message;console.error(e)});
+   }
+   if(q.reentry&&q.sink>.25)delete q.reentry;
+   if(sim&&q.y< -270&&!q.reentry){
+     sim.data.chart.connect(scene.v7Lake);
+     if(sim.start(state,'dive')){
+       if(state.routePin?.id==='harbour')delete state.routePin;
+       return;
+     }
+   }
+ }else {opening=false;delete q.reentry}
+ if(v?.natural&&!v.room&&!v.ride&&!v.cave&&v.input?.rise){
+   const chart=scene.dorsalCity?.sim?.data.chart;
+   const roof=chart?.interior(q.x,q.z),level=chart?.groundAt(q.x,q.z).level;
+   if(roof&&roof.height<=q.y&&roof.ceiling>q.y+3&&level>q.y+chest){
+     q.y+=state.body.lift;state.body.lift=state.body.vy=0;
+     delete q.v7;Object.assign(q,{inside:true,lake:level,dive:level-chest-q.y,sink:0,reentry:true});
+     state.body.holdDepth=true;return;
+   }
+ }
  travelPanel(v);
  if(v?.ride)hands.hidden=true;
  const inside=v?.room,status=inside?inside.p.id+' · '+inside.m.floors[v.level].name:v?.cave?'Cueva':v?.route?.name||'Leviathan · V7';

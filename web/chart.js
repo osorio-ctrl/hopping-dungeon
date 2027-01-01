@@ -40,7 +40,7 @@ function stamp(ctx,kind,x,y,size,tame){
    for(const [i,j,n] of [[0,0,2],[3,0,2],[0,1,5],[1,2,3],[2,3,1]])ctx.fillRect(x+(6+i)*size,y+(j-2)*size,n*size,size);
  }
 }
-export function installChart({state,boss,data,lakes,residentHeight,markers,expand,close}){
+export function installChart({state,boss,data,lakes,residentHeight,markers,expand,close,resume=close}){
  const root=document.createElement('section');root.id='atlas';root.setAttribute('aria-label','Mapa del mundo');
  root.innerHTML='<div class="a-frame"><canvas role="button" tabindex="0" aria-label="Ampliar mapa"></canvas><div class="a-compass">N</div><div class="a-ruler"></div></div><div class="a-status" role="status"></div>';
  document.body.append(root);
@@ -50,6 +50,29 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
  const exit=document.createElement('button');
  exit.type='button';exit.className='a-exit';exit.textContent='×';exit.setAttribute('aria-label','Cerrar mapa');
  exit.onclick=close;root.append(exit);
+ const steps=document.createElement('button');
+ steps.type='button';steps.className='a-steps';steps.hidden=true;
+ steps.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate(-13 9 18)"><path d="M6 21C0 7 13 6 12 15l-1 6zM6 25h5v2q-2 4-5 0z"/></g><g transform="translate(32 -6) scale(-1 1) rotate(-13 9 18)"><path d="M6 21C0 7 13 6 12 15l-1 6zM6 25h5v2q-2 4-5 0z"/></g></svg>';
+ root.append(steps);
+ let selected;
+ function placeSteps(at,mark){
+   selected=mark;steps.hidden=!at||!mark;
+   if(steps.hidden)return;
+   const active=!!state.routePin&&identity(state.routePin)===identity(mark);
+   if(active)state.routePin=mark;
+   steps.title=active?'Detener marcha':'Seguir · '+mark.name;
+   steps.setAttribute('aria-label',steps.title);steps.setAttribute('aria-pressed',String(active));
+   steps.style.left=clamp(at.x,20,w-20)+'px';
+   steps.style.top=clamp(at.y-41,open?23:0,h-22)+'px';
+ }
+ steps.onpointerdown=e=>e.stopPropagation();
+ steps.onclick=e=>{
+   e.stopPropagation();
+   if(steps.getAttribute('aria-pressed')==='true')delete state.routePin;
+   else state.routePin=selected;
+   if(open)resume();
+   paint();
+ };
  let aboard=false;
  function syncLayer(){
    const local=!!state.deck;
@@ -73,7 +96,7 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
  function save(){
    try{gameStore().setItem(key,JSON.stringify(pins));return true}catch{return false}
  }
- const pos=()=>({lon:state.lon,lat:state.lat});
+ const pos=()=>({lon:state.scout?.lon??state.lon,lat:state.scout?.lat??state.lat});
  let open=false,center=pos(),miniScale=.018,span=miniScale,follow=true;
  const rasters=[];
  let w=0,h=0,base=null,task=null,refresh=0,again=0,drawn=[],notice=0;
@@ -165,6 +188,7 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
    syncLayer();
    if(aboard){
      const msg=whale.draw(ctx,w,h,state.deck,boss?.streets?.chart,open);
+     const s=whale.selection();placeSteps(s?.at,s?.mark);
      if(status.textContent!==msg)status.textContent=msg;
      return;
    }
@@ -179,6 +203,7 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
    const all=marks();
    const live=all.find(a=>identity(a)===target?.key);
    if(live&&target)target.mark=live;
+   if(state.routePin)state.routePin=all.find(a=>identity(a)===identity(state.routePin))||state.routePin;
    for(const a of all){
      let [x,y]=pr.pixel(a);
      const tame=a.kind==='pet'||a.kind.startsWith('tame');
@@ -187,6 +212,8 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
      const kind=a.kind==='tameRabbit'?'rabbit':a.kind==='tameMoth'?'moth':a.kind;
      stamp(ctx,kind,x,y,size,tame);drawn.push({...a,x,y});
    }
+   const at=target&&drawn.find(a=>identity(a)===target.key);
+   placeSteps(at,target?.mark);
    if(target){
      const [tx,ty]=pr.pixel(target.mark),dx=tx-w/2,dy=ty-h/2,r=Math.hypot(dx,dy);
      ctx.save();ctx.strokeStyle='#ffdb91';ctx.lineWidth=2;ctx.shadowColor='#0a111c';ctx.shadowBlur=3;
@@ -248,6 +275,7 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
    const pin=hit(...xy(e),true);
    if(!pin)return;
    if(target?.key===pin.ref)target=null;
+   if(state.routePin?.ref===pin.ref)delete state.routePin;
    pins.splice(pin.index,1);save();tell('Marca eliminada');paint();
  };
  canvas.onpointerdown=e=>{
@@ -275,8 +303,8 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
    if(!ptr.delete(e.pointerId)||dragged)return;
    const [x,y]=xy(e),p=view().point(x,y);
    if(state.deck){
-     if(!open)expand();
-     else{whale.choose(x,y);paint()}
+     if(whale.choose(x,y)||open)paint();
+     else expand();
      return;
    }
    const mark=hit(x,y);
@@ -288,7 +316,7 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
    if(!open){expand();return}
    if(Math.abs(p.lat)>90)return;
    if(pins.length>=200){tell('Elimina un pin para añadir otro');return}
-   pins.push(p);tell(save()?'Pin '+pins.length+' guardado':'Pin guardado solo en esta sesión');paint();
+   pins.push(p);target={key:p,mark:{...p,ref:p,kind:'pin',name:'Pin '+pins.length}};tell(save()?'Pin '+pins.length+' guardado':'Pin guardado solo en esta sesión');paint();
  };
  canvas.onkeydown=e=>{
    if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!open)expand();else close()}

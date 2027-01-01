@@ -176,7 +176,10 @@ function physical(s){
  if(!b||b.dead)return false
  if(b.stored||b.held)return false
  radius=min(12,max(.62,radius))
- if(b.mobile&&(b.meta?.breakable===false||radius<1.1)){
+ // Small contacts shove the prop. A repeated blow or a heavy impact
+ // goes through the city's existing fracture and fragment pipeline.
+ if(b.mobile&&radius<1.1&&!b.bruised){
+  b.bruised=true
   const d=max(.05,hypot(b.x-px,b.z-pz))
   return push(b,(b.x-px)/d,(b.z-pz)/d,min(8,3+radius))
  }
@@ -186,7 +189,7 @@ function physical(s){
  if(o.dead||o.held||o.stored||o.role==='piso'||o.role==='bóveda')continue
  let near=hit(o,px,pz,radius)&&o.y<=py+radius&&o.y+o.h>=py-radius
  if(!near)continue
- if(o.mobile&&o!==b){push(o,(o.x-px)/radius,(o.z-pz)/radius);continue}
+ if(o.mobile&&o!==b&&radius<1.1){push(o,(o.x-px)/radius,(o.z-pz)/radius);continue}
  if(o.isWall){
  const cut=(px-o.x)*o.c+(pz-o.z)*o.s
  const left=max(-o.w/2,cut-radius),right=min(o.w/2,cut+radius)
@@ -204,6 +207,7 @@ function physical(s){
  retain(left,right,high,o.y+o.h-high)
  }
  o.dead=true
+ s.onBreak?.(o)
  }
  for(const o of s.things)if(o.parent&&!o.dead&&!o.freed&&s.things.some(t=>t.id===o.parent&&t.dead)){
   o.stored=false;o.mobile=true;push(o,.4,.1,1)

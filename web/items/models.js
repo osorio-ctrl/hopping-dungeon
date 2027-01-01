@@ -2,7 +2,7 @@ import {biomes} from '../flora/catalog.js';
 
 export const ores=['iron','copper','gold','diamond','emerald','ruby','lapis'];
 export const labels={
- wood:'Tronco',stone:'Piedra',iron:'Hierro',copper:'Cobre',gold:'Oro',diamond:'Diamante',
+ coin:'Corona del Leviatán',provisions:'Ingredientes de mercado',wood:'Tronco',stone:'Piedra',iron:'Hierro',copper:'Cobre',gold:'Oro',diamond:'Diamante',
  emerald:'Esmeralda',ruby:'Rubí',lapis:'Lapislázuli',leaf:'Hoja',treeSeed:'Semilla de árbol',
  grass:'Semillas de césped',bush:'Semillas de arbusto',flower:'Flor',kelp:'Semillas de alga',
  coral:'Coral',cactus:'Cactus',bone:'Hueso',heart:'Corazón',feather:'Pluma',scale:'Escamas',
@@ -10,7 +10,7 @@ export const labels={
 };
 const reefs=['naranja','rosa','violeta','turquesa','dorado','salmón','índigo'];
 const polyps=[0xff450e,0xff1559,0xc42eff,0x12f0ff,0xffc20f,0xff6b4f,0x6b59ff];
-const colors={iron:0xa9a9bd,copper:0xf47737,gold:0xffb926,diamond:0x67e6ff,
+const colors={coin:0xffc943,provisions:0xdd8940,iron:0xa9a9bd,copper:0xf47737,gold:0xffb926,diamond:0x67e6ff,
  emerald:0x26e6a3,ruby:0xf53463,lapis:0x385bdf,crystal:0xb1fcff};
 const cache=new Map();
 export function describe(id){
@@ -33,7 +33,19 @@ export function model(id){
  const box=(x,y,z,w,d,h,c)=>boxes.push([x,y,z,w,d,h,c]);
  const cube=(x,y,z,s,c)=>box(x,y,z,s,s,s,c);
  const green=tone||0x73b937;
- if(key==='wood'){
+ if(key==='coin'){
+   // Bevel, milled edge and raised diamond on both faces.
+   for(let i=-5;i<=5;i++){
+     const w=Math.floor(Math.sqrt(29-i*i))*2+1;
+     box(0,0,i+5.5,w,1.8,1,i>1?0xffe489:i%2?0xffc63d:0xf3a218);
+     if(w>4&&Math.abs(i)<5)box(0,0,i+5.5,w-2,2.1,1,0xda8218);
+     if(Math.abs(i)<=3)box(0,0,i+5.5,7-2*Math.abs(i),2.5,1,i>0?0xfff1a6:0xffc63d);
+   }
+ }else if(key==='provisions'){
+   box(0,0,3,9,6,6,0xbd7738);
+   for(const i of [-1,1])box(0,0,3+i*2,9.5,6.5,.7,0x713719);
+   cube(-2,0,6,3.6,0xd44426);cube(2,0,6,4,0x70ad42);
+ }else if(key==='wood'){
    for(const [x,z] of [[-2.3,2],[2.3,2],[0,5.8]]){
      box(x,0,z,4.2,9,2.4,0x98512d);box(x,0,z,2.6,9,4.1,0xb86731);
      for(const s of [-1,1]){

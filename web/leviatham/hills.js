@@ -1,6 +1,6 @@
 // All rings start on survey boundaries. Only load the new strip as the
 // viewpoint crosses a tile. Each LOD samples the same physical height field.
-export const rings=[[0,.5,48],[48,2,144],[144,4,320],[320,8,640]];
+export const rings=[[0,.5,64],[64,1,144],[144,2,288],[288,4,640]];
 export const reach=rings.at(-1)[2];
 const {abs,min,max,floor}=Math, sides=[[1,0],[-1,0],[0,1],[0,-1]];
 export function hills(chart,layers,hash,shade){

@@ -128,6 +128,7 @@ export function wildView(C,scene,mobile){
       },
       submit(frame){
         draw.instanceCount=v.u.coverage.y>0?data.length/16:core;
+        draw.cull=!v.u.piloted;draw.occlude=!v.u.piloted;
         draw.modelMatrix=v.matrix;frame.commandList.push(draw);
       },
       destroy(){for(const a of arrays)a.destroy();for(const b of buffers)b.destroy()}
@@ -157,7 +158,7 @@ export function wildView(C,scene,mobile){
     const jobs=[];
     const camera=scene.camera;
     const frustum=camera.frustum.computeCullingVolume(camera.positionWC,camera.directionWC,camera.upWC);
-    for(const {a,s,d,fade,base,piloted} of list){
+    for(const {a,s,d,fade,base,piloted,platform} of list){
       keep.add(a.id);
       const v=live.get(a.id)||start(a),{u,spine,back}=v;
       v.survey=s;
@@ -205,7 +206,7 @@ export function wildView(C,scene,mobile){
         const frames=v.frames=back.step(dt,a.clock,{spine,air:a.air,pitch:u.pitch,lean:u.bank},a.mode==='walk'&&a.air<.05,u.sleep);
         for(let i=0;i<28;i++)V.fromArray(frames,3*i,u.frames[i]);
       }
-      if(base&&v.shell){
+      if(base&&!platform&&v.shell){
         // Follow the same animated crown voxel through pitch, yaw and wingbeats.
         const data=v.shell.data;
         if(v.seat==null){
@@ -226,12 +227,12 @@ export function wildView(C,scene,mobile){
         const dx=r*u.bearing.y+z*u.bearing.x,dy=z*u.bearing.y-r*u.bearing.x;
         C.Matrix4.multiplyByTranslation(base,new V(-dx*k,-dy*k,-h*k-.015),v.matrix);
       }
-      v.opacity=base?1:Math.min(1,v.opacity+dt*.58);
-      C.Cartesian2.fromElements(v.opacity*fade,clamp((4200-d)/1700,0,1),u.coverage);
+      v.opacity=base||piloted?1:Math.min(1,v.opacity+dt*.58);
+      C.Cartesian2.fromElements(piloted?1:v.opacity*fade,piloted?1:clamp((4200-d)/1700,0,1),u.coverage);
       active.push(v);
     }
     // Oldest due pose first so low frame rates cannot starve distant herds.
-    jobs.sort((a,b)=>b.priority-a.priority);
+    jobs.sort((a,b)=>b.v.u.piloted-a.v.u.piloted||b.priority-a.priority);
     for(const {a,v,d} of jobs.slice(0,worker?2:1)){
       v.interval=(mobile?1.5:1)*(d<1500?.055:d<4500?.105:.21);
       v.next=a.clock+v.interval;v.pending=true;

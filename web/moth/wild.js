@@ -75,6 +75,30 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     // Terrain can be ready before the habitat maps finish decompressing.
     // Wait before seeding or moving herds so food() has a valid lookup.
     const scout=player.scout,owned=scout?.giant;
+    // Keep one live pose and one clock through region swaps and boarding.
+    // Neither the habitat worker nor the wild AI owns a piloted transfer.
+    const q=player.deck,m=q?.mount;
+    if(m&&!m.a.dead){
+      const a=m.a,k=size(a);
+      if(!q.frame)return;
+      const dx=m.x-q.x,dy=q.z-m.z,dz=m.y-q.y-player.body.lift;
+      const d=Math.hypot(dx,dy,dz);
+      const base=C.Matrix4.multiplyByTranslation(q.frame,new C.Cartesian3(dx,dy,dz+(a.rabbit?0:13*k)),new C.Matrix4());
+      const geo=C.Cartographic.fromCartesian(C.Matrix4.getTranslation(base,new C.Cartesian3()));
+      const speed=m.riding?player.body.speed||0:0;
+      a.clock+=dt;a.time+=dt;a.phase+=dt*speed/(4*k);
+      Object.assign(a,{lon:geo.longitude*180/Math.PI,lat:geo.latitude*180/Math.PI,z:geo.height,
+        speed,air:0,vz:0,east:0,north:0,turn:0,heading:m.riding?q.travel:a.heading,
+        mode:speed>.05?'walk':'idle',swimming:m.riding&&q.submerged});
+      const s={lon:a.lon,lat:a.lat,r:200,grid:new Float32Array(81).fill(a.z-(a.rabbit?0:13*k))};
+      view.tick(!q.v7?.room&&d<2000?[{a,s,d,fade:1,base,platform:true,piloted:m.riding}]:[],beam);
+      all=[a];wind.clear();return;
+    }
+    if(owned&&scout.approach&&!owned.dead){
+      syncPilotedMoth(owned,scout,dt);
+      view.tick([{a:owned,s:mountSurvey(owned,scout),d:scout.range,fade:1,piloted:true}],beam);
+      all=[owned];wind.clear();return;
+    }
     if(!flora.lookup||p.range>20500||Math.abs(p.lat)>73){
       const q=player.deck;
       if(owned&&!owned.rabbit&&!owned.dead){

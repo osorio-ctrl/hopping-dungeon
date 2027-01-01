@@ -21,6 +21,7 @@ import {shadowPass} from './shadow.js';
 import {inkSurface} from './inkSurface.js';
 import {gardenGlobe} from './landRenderer.js';
 import {gazeAt,moveIris,toWhaleFrame} from './gaze.js';
+import {size as preySize} from '../moth/range.js';
 import {migratingSpine,count} from './motion.js';
 import {organs,fins,lighting} from './appearance.js';
 import {jawShader,jawPoint} from './jaw.js';
@@ -641,10 +642,20 @@ export function worldBoss(C,scene,water,env){
      C.Matrix4.multiplyByPoint(inverse,target,target);
      observer=toWhaleFrame(target,course);
      if(player&&!rider&&!player.dead&&!player.free&&(!player.scout||player.scout.seated)&&!player.map&&range<20000&&boss.streets.chart){
-       const local=localPoint(spine,observer,streetFrame);
+       const mount=player.scout?.giant;
+       let local=localPoint(spine,observer,streetFrame);
+       if(mount){
+         const a=player.scout;
+         C.Cartesian3.fromDegrees(a.lon,a.lat,a.altitude,C.Ellipsoid.WGS84,target);
+         C.Matrix4.multiplyByPoint(inverse,target,target);
+         local=localPoint(spine,toWhaleFrame(target,course),streetFrame);
+         if(local)local.y+=1.4-(mount.rabbit?0:13*preySize(mount));
+       }
        if(local){
          local.y+=(player.body?.lift||0)-1.4;
-         boss.touch=hullContact(boss.streets.chart,local,previous);
+         // Use the feet of the ridden animal, not the rider's head.
+         if(!player.scout?.approach||player.scout.approach.time>=30)
+           boss.touch=hullContact(boss.streets.chart,local,player.scout?.approach?null:previous);
          boss.approach=local;
        }
      }

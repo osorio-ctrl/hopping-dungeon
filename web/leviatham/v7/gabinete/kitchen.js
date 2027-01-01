@@ -75,6 +75,7 @@ function make(kit){
    if(recipe()[2]!=='C'&&!stove)return false;
    if(!sink||sink.body?.dead||board.body?.dead||arg&&!Object.hasOwn(pantry,arg))return false;
    if((!knife||knife.body?.dead)&&[...recipe()[3]+(arg||'')].some(cuttable))return false;
+   if(kit.market&&!kit.market.pay())return false;
    Object.assign(s,{extra:arg||'',phase:'lavar',elapsed:0,wash:0,cuts:0,ingredients:'',scrub:0});
    s.tray=trayPosition();
    if(sink&&!sink.state.on)kit.use(sink);
@@ -173,7 +174,7 @@ function make(kit){
   }
   return i;
  }
- return {board,sink,hob,oven,knife,state,action,tick,paint,recipe,target,strokes,appliance};
+ return {get market(){return kit.market},board,sink,hob,oven,knife,state,action,tick,paint,recipe,target,strokes,appliance};
 }
 const css=`
 .v7cook{position:fixed;z-index:160;bottom:16px;right:16px;width:min(324px,calc(100vw - 32px));padding:14px;box-sizing:border-box;background:#102a2df5;color:#f9efd4;border:1px solid #b99e6b;border-radius:15px;box-shadow:0 8px 36px #00131545;font:13px/1.45 system-ui;max-height:80vh;overflow:auto}
@@ -194,7 +195,8 @@ function interfaceFor(preview=false){
  for(const el of [panel,tray])for(const evt of ['pointerdown','wheel','touchstart'])el.addEventListener(evt,e=>e.stopPropagation());
  function refresh(){
   const K=kitchen,s=K?.state,r=K?.recipe();
-  const signature=[r?.[0],r?.[1],s?.phase,bag.length,!!K].join('/');
+  const wallet=K?.market?.stock();
+  const signature=[wallet?.coin,wallet?.provisions,r?.[0],r?.[1],s?.phase,bag.length,!!K].join('/');
   if(signature!==revision){
    revision=signature;panel.replaceChildren();
    function line(t,tag='div'){const e=document.createElement(tag);e.textContent=t;panel.append(e);return e}
@@ -216,7 +218,8 @@ function interfaceFor(preview=false){
      if(!K.sink)line('Falta un grifo en esta planta.');
      else if(!K.oven&&r[2]==='H')line('Necesitas un horno. Prueba la panadería V0030.');
      else if(!K.appliance()&&r[2]!=='C')line('Necesitas una cocina.');
-     else button('Sacar y lavar',()=>run('start',extra.value),true);
+     else if(wallet&&!wallet.provisions&&!wallet.coin)line('Faltan ingredientes. Consigue una corona cazando o recolectando.');
+     else button(wallet?(wallet.provisions?'Usar ingredientes y lavar':'Comprar y lavar · 1 corona'):'Sacar y lavar',()=>run('start',extra.value),true);
     }
     if(s.phase==='tabla')button('Cortar',()=>run('cut'),true);
     if(s.phase==='listo')button(tech[r[2]],()=>run('heat'),true);
