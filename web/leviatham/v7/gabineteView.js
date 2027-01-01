@@ -1,4 +1,6 @@
 import './gabinete/light.js';
+import './gabinete/food.js';
+import './gabinete/kitchen.js';
 import './gabinete/interaction.js';
 import {SPH} from '../../water/sph.js';
 import {ignite,burn,flameAlpha} from '../../magic/combustion.js';
@@ -161,13 +163,14 @@ export function gabineteView(C,scene,source=liveCabinet){
      // Initialise the actual program here; a failed optional detail shader must
      // not take down the world render loop.
      vb=C.Buffer.createVertexBuffer({context:ctx,typedArray:unitCube,usage:C.BufferUsage.STATIC_DRAW});
-     ib=C.Buffer.createVertexBuffer({context:ctx,typedArray:V7Light.ordered(slot.kit.out),usage:C.BufferUsage.DYNAMIC_DRAW});
+     ib=C.Buffer.createVertexBuffer({context:ctx,sizeInBytes:slot.kit.out.byteLength,usage:C.BufferUsage.DYNAMIC_DRAW});
+     ib.copyFromArrayView(V7Light.ordered(slot.kit.live));
      va=new C.VertexArray({context:ctx,attributes:[...attributes(vb,[3,3],0,0),...attributes(ib,[3,3,3,4,3],2,1)]});
      const grid=new C.Cartesian4(...f.grid),base=new C.Cartesian4(...f.origin,f.step),switches=new V(1,1,inside?1:0);
      slot.ib=ib;slot.grid=grid;slot.base=base;slot.switches=switches;
      slot.texture=new C.Texture({context:ctx,flipY:false,source:{width:f.width,height:f.height,arrayBufferView:f.bytes},
        sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR,magnificationFilter:C.TextureMagnificationFilter.LINEAR})});
-     return new C.DrawCommand({vertexArray:va,shaderProgram:shader,renderState:rs,pass:C.Pass.OPAQUE,cull:false,count:36,instanceCount:slot.kit.out.length/16,
+     return new C.DrawCommand({vertexArray:va,shaderProgram:shader,renderState:rs,pass:C.Pass.OPAQUE,cull:false,count:36,instanceCount:slot.kit.live.length/16,
        uniformMap:{eye:()=>eye,clipMode:()=>inside?1:0,night:()=>night,lit:()=>lit,radianceMap:()=>slot.texture,volumeGrid:()=>grid,volumeBase:()=>base,switches:()=>switches}})
    }catch(e){
      slot.texture?.destroy();slot.texture=null;
@@ -221,7 +224,7 @@ export function gabineteView(C,scene,source=liveCabinet){
        const kit=slot.kit;
        v.kits.push({rec,kit,level});
        if(kit.redraw){
-        slot.ib.copyFromArrayView(V7Light.ordered(kit.out));kit.redraw=false;
+        slot.ib.copyFromArrayView(V7Light.ordered(kit.live));slot.cmd.instanceCount=kit.live.length/16;kit.redraw=false;
         if(kit.relight()){
          const data=kit.lighting();
          if(worker){slot.id=++serial;worker.postMessage({id:slot.id,data,inside:slot.inside,sun})}

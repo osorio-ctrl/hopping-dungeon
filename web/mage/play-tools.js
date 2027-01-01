@@ -443,6 +443,16 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    setFrame(frame);warning(dt);loot.draw(dt,frame,origin);
    const shift=previous?relative(origin,previous):[0,0,0];
    const wind=deck?[0,0,0]:[state.air?.u||0,state.air?.v||0,state.air?.w||0];
+   if(!deck&&state.foodShot?.pos){
+    const p=relative(origin,state.foodShot.pos);
+    mesh.segment(p,add(p,[0,0,.26]),.34,.34,0xed8d46);
+   }
+   if(!deck&&state.mealFlash){
+    const p=relative(origin,state.mealFlash.q);
+    if(state.mealFlash.hot)fx.fire(p,2);
+    else for(let i=0;i<16;i++)fx.zap(add(p,[.38*Math.sin(i*7),.3*Math.cos(i*2),i*1.2]));
+    state.mealFlash=null;
+   }
    fx.draw(dt,frame,shift,wind);
    if(deck){
      garden.mesh.clear();cargo.mesh.clear();gardenAt=null;
@@ -474,6 +484,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    if(line.held||line.crossing){blade=prior=null}
    else if(tool.id==='sword'){
      const next=heldSword(hands,heading,tool.guardMix,tool);
+     next.scale=state.swordScale||1;
+     if(next.scale!==1)next.tip=add(next.hand,next.axis,1.99*next.scale);
      if(tool.block||tool.guardMix>.01)blade=prior=null;
      const speed=prior?hypot(tool.x-prior.x,tool.y-prior.y)/max(.001,dt):0;
      if(blade&&!tool.flip&&speed>.87&&!delay){
@@ -514,6 +526,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
        const wired=fire.type==='rope'||fire.type==='taser';
        if(tool.air&&line.held)line.reset();
        const a=shot(add(rest,launch,arrowRest),launch,fire.draw,tool.air&&!wired);
+       if(!wired&&state.bowScale>1)a.v=a.v.map(x=>x*state.bowScale);
        if(a.mounted&&!deck&&fire.lock===boss&&boss.pose)a.host={...boss.pose};
        scene.foley?.('bow',fire.draw,0,{local:rest});
        a.type=fire.type;a.target=fire.type==='seek'?fire.lock:null;

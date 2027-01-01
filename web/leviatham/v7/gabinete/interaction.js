@@ -51,12 +51,13 @@
      if(o.type==='tap'){
       if(n>=fluid.capacity)continue;
       const i=n++,f=fluid;
-      f.x[i]=o.x;f.z[i]=o.z-o.d*.325;f.y[i]=o.y+o.h*.74;
-      f.u[i]=0;f.v[i]=-1.3;f.w[i]=-.35;
+      f.x[i]=o.x+sin(o.a)*o.d*.325;f.z[i]=o.z-cos(o.a)*o.d*.325;f.y[i]=o.y+o.h*.74;
+      f.u[i]=sin(o.a)*.35;f.v[i]=-1.3;f.w[i]=-cos(o.a)*.35;
       f.bowl??=new Float32Array(f.capacity);f.bowl[i]=max(.045,o.y+.045);
      }else if(fire.length<72){
       const h=o.y+o.h*(o.type==='oven'?.4:1);
-      fire.push(ignite(Math.random,{x:o.x,y:o.z+(o.type==='oven'?o.d*.59:0),z:h},.18));
+      const front=o.type==='oven'?o.d*.59:0;
+      fire.push(ignite(Math.random,{x:o.x-sin(o.a)*front,y:o.z+cos(o.a)*front,z:h},.18));
      }
     }
     if(n){
@@ -92,7 +93,10 @@
  }
  function create(base,parts,store={},scene=null,native=globalThis.V7Native){
   const states=store.states??=new Map(),air=[],fixtures=[],moves=[];
-  const raw=new Float32Array(base),out=new Float32Array(raw.length+168*16);
+  const raw=new Float32Array(base);
+  const hasBoard=parts.some(o=>/Tabla de corte|Encimera|Mesa de amasado/.test(o.k));
+  const out=new Float32Array(raw.length+(168+(hasBoard?3800:0))*16);
+  let used=raw.length;
   out.set(raw);
   const physics=dynamics(native);
   let dirty=true,settled=false,changed=false,grip=null,reach=0,last=null,release=null,blend=0;
@@ -118,11 +122,11 @@
    }
    if(['tap','oven','stove'].includes(o.type))fixtures.push(o);
   }
-  const choices=parts.filter(o=>o.type);
+  const choices=parts.filter(o=>o.type&&!o.state.consumed);
   function nearby(p){
    const result=[];
    for(const o of choices){
-    if(o.body?.dead||o===grip)continue;
+    if(o.body?.dead||o.state.consumed||o===grip)continue;
     const q=o.body||o.bar||o;
     o.distance=hypot(q.x-p.x,q.z-p.z);
     // A sink can be behind a full-width counter. The valve is reachable
@@ -134,7 +138,7 @@
    return result.sort((a,b)=>a.distance-b.distance);
   }
   function use(o,p){
-   if(!o||o.body?.dead||!choices.includes(o))return false;
+   if(!o||o.body?.dead||o.state.consumed||!choices.includes(o))return false;
    if(p&&!nearby(p).includes(o))return false;
    const s=o.state;
    if(o.type==='item'){
@@ -153,12 +157,31 @@
    if(!grip)return false;
    const o=grip,b=o.body;
    if(b){
-    const h=p.heading,x=p.x+sin(h)*1.46,z=p.z-cos(h)*1.46;
-    if(!scene.valid(x,z,min(.52,max(b.w,b.d)*.5),1.95,b))return false;
+    const r=min(.52,max(b.w,b.d)*.5);
+    const h=(launch?[0]:[0,.55,-.55,1.1,-1.1,1.7,-1.7]).map(a=>p.heading+a)
+      .find(a=>[.36,.74,1.1,1.46].every(d=>scene.valid(p.x+sin(a)*d,p.z-cos(a)*d,r,1.95,b)));
+    if(h==null)return false;
+    const x=p.x+sin(h)*1.46,z=p.z-cos(h)*1.46;
     Object.assign(b,{x,z,y:2.02,held:false});
     release={b,dx:sin(h),dz:-cos(h),power:launch?8:.14};
    }
    o.state.on=false;grip=null;dirty=true;return true
+  }
+  function snack(){
+   if(!grip)return null;
+   const n=grip.name;
+   if(/^(Botella de leche|Tarro de yogur|Vaso de agua|Café)$/.test(n))return ['Beber',/Café/.test(n)?2:1];
+   if(/^(Tomate|Manzana|Fruta|Queso|Pan|Zanahoria|Pera|fruit|loaf|carrot|pie)$/i.test(n))return ['Comer',/Queso|Pan|loaf/i.test(n)?9:0];
+   return null;
+  }
+  function consume(player){
+   const info=snack();
+   if(!info||player&&!player.serveMeal?.({dish:grip.name,effects:[[info[1],.25,12]]}))return false;
+   const o=grip;
+   api.releaseGrip();
+   o.state.consumed=true;
+   if(o.body)o.body.dead=true;
+   return true;
   }
   function tick(dt,p){
    let next=dirty||physics.count>0,anim=false;
@@ -218,6 +241,7 @@
      o.lastX=b.x;o.lastY=b.y;o.lastZ=b.z;o.wasDead=b.dead;next=true
     }
    }
+   if(api.kitchen?.tick(dt))next=true;
    if(next)paint();
    dirty=false;
    if(settled&&!anim){changed=true;settled=false}
@@ -229,9 +253,9 @@
     const s=o.state,t=s.t,b=o.body;
     const pos=s.pos||b&&[b.x,b.y,b.z];
     const tap=o.type==='tap'&&o.k.includes('Grifo'),cold=(o.type==='oven'||o.type==='stove')&&!s.on;
-    if(!t&&!pos&&!b?.dead&&!tap&&!cold)continue;
+    if(!t&&!pos&&!b?.dead&&!s.consumed&&!tap&&!cold)continue;
     for(let i=o.start;i<o.end;i+=16){
-     if(b?.dead){out[i+3]=out[i+4]=out[i+5]=0;continue}
+     if(b?.dead||s.consumed||o===api.kitchen?.knife&&api.kitchen.state.stroke>0){out[i+3]=out[i+4]=out[i+5]=0;continue}
      if(pos){out[i]+=pos[0]-o.x;out[i+1]+=pos[1]-o.y;out[i+2]+=pos[2]-o.z}
      if(cold&&raw[i+11]===6){
       out[i+11]=7;out[i+6]*=.27;out[i+7]*=.26;out[i+8]*=.25;
@@ -259,6 +283,8 @@
     }
    }
    physics.paint(out,raw.length);
+   used=raw.length+physics.count*16;
+   if(api.kitchen)used=api.kitchen.paint(out,used)||used;
   }
   function lighting(){
    const a=out.slice(0,raw.length);
@@ -267,10 +293,12 @@
     virtual.push(o.x,o.y+o.h/2,o.z,o.w,o.h,.05,1,1,1,cos(o.a),sin(o.a),5,1,0,0,0);
    const data=new Float32Array(a.length+virtual.length);data.set(a);data.set(virtual,a.length);return data;
   }
-  return {parts,choices,nearby,store,physics,out,raw,tick,use,drop,lighting,get grip(){return grip},
+  const api={get live(){return out.subarray(0,used)},parts,choices,nearby,store,physics,out,raw,tick,use,drop,lighting,get grip(){return grip},
    releaseGrip(){if(grip){if(grip.body)grip.body.held=false;delete grip.state.pos;grip.state.on=false;grip=null;dirty=true}blend=reach=0},
-   takeRelease(){const r=release;release=null;return r},
+   snack,consume,takeRelease(){const r=release;release=null;return r},
    relight(){const r=changed;changed=false;return r}};
+  if(hasBoard)api.kitchen=globalThis.V7Kitchen?.make(api);
+  return api;
  }
  globalThis.V7Kit={create,pin,rect,touches};
 })();

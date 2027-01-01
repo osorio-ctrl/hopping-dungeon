@@ -146,7 +146,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
   }
   for(const a of actors){
     const s=species[a.kind],{dx,dy,d}=delta(observer,a);
-    if(a.den||a.stiffUntil>performance.now())continue;
+    if(a.den||a.stiffUntil>performance.now()||a.mealStatus?.id===12)continue;
     if(d>78&&!a.ragdoll&&!a.dead)continue;
     if(a.dead){
       a.corpseAge=(a.corpseAge||0)+dt;
@@ -220,6 +220,7 @@ export function contacts(actors,observer,player,dt,utc,ground,field,stones=[],tr
       const floor=player.walkZ+(player.body.lift||0);
       const level=clamp(z,floor+.18,floor+2.9);
       const span=Math.hypot(q.d,level-z),reach=.85+s.size*worldScale*(s.body==='bird'?.34:.56);
+      if([13,14].includes(a.mealStatus?.id))continue;
       const annoyed=a.huntPlayer||a.retaliate>0||(q.d<r+.64&&!s.chick&&a.action!=='dormir');
       threaten(a,s,player,dt,annoyed,span,reach,bearing,(index,at)=>{
         const n=Math.sin(bearing),c=Math.cos(bearing);

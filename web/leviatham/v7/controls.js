@@ -11,10 +11,14 @@ export function atlasControls(C,scene,state,query){
  document.body.append(root);
  const [toggle,go,back,down,up,out,fall]=root.querySelectorAll('button'),panel=root.querySelector('section'),label=root.querySelector('div'),sel=root.querySelector('select'),filter=root.querySelector('input');
  let load,sim,dest=[],drawer,mouse,attempted,opening=false,last;
+ const kitchen=V7Kitchen.interfaceFor();
  const hands=document.createElement('div');
  hands.innerHTML='<button type="button"></button><button type="button">›</button><button type="button">Lanzar</button>';
  root.append(hands);
  const [use,more,toss]=hands.children;
+ const eat=document.createElement('button');
+ hands.append(eat);
+ eat.onclick=()=>active()?.carry?.kit.consume(state);
  let choice=0;
  const active=()=>state.deck?.v7||state.deck?.crown;
  use.onclick=()=>active()?.operate(choice);
@@ -102,6 +106,10 @@ export function atlasControls(C,scene,state,query){
  const q=state.deck,v=q?.v7;
  root.hidden=!boarded(q)||!state.started||state.dead||!!state.map||!!state.free;
  root.style.display=root.hidden?'none':'flex';
+ const roomKit=v?.room&&v.kits?.find(e=>e.rec===v.room&&e.level===v.level)?.kit;
+ const station=roomKit?.kitchen;
+ const canCook=station&&[station.board,station.hob,station.oven,station.sink].some(o=>o&&Math.hypot(q.x-v.room.m.originXYZ[0]-o.x,q.z-v.room.m.originXYZ[2]-o.z)<7);
+ kitchen.tick(canCook?roomKit:null,state,state.started&&!state.dead&&!state.free&&!state.map&&panel.hidden);
  if(root.hidden){panel.hidden=true;return}
  if(q.requestAtlas){delete q.requestAtlas;attempted=true;boot('V0891')}
  if(!attempted&&!query.has('atlas7')&&!query.has('zona')&&!query.has('maniobra')&&
@@ -143,7 +151,10 @@ export function atlasControls(C,scene,state,query){
  if(!hands.hidden){
   choice%=Math.max(1,actions.length);
   const o=actions[choice]?.o;
-  const label=held?'Soltar '+held.o.name:(o.type==='item'?'Tomar ':o.type==='switch'?'':o.state.on?'Cerrar ':'Abrir ')+o.name;
+  const label=held?'Soltar '+held.o.name:(o.type==='item'?'Tomar ':o.type==='switch'?'Alternar ':['stove','oven','fan'].includes(o.type)?o.state.on?'Apagar ':'Encender ':o.state.on?'Cerrar ':'Abrir ')+o.name;
+  const snack=held?.kit.snack();
+  eat.hidden=!snack;
+  if(snack)eat.textContent=snack[0];
   use.textContent='F · '+label;more.hidden=!!held||actions.length<2;more.textContent='R · '+(choice+1)+'/'+actions.length;
   toss.hidden=!held;
  }

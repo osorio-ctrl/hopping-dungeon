@@ -32,7 +32,8 @@ export function locomotion(){
 // Heights are relative to the current support, so refining the mesh under a
 // stationary actor cannot trigger a fall. Only horizontal travel changes support.
 export function advance(body,place,input,dt,sample){
-  const gravity=input.gravity??earthGravity;
+  const meal=body.nutrition;
+  const gravity=(input.gravity??earthGravity)*(meal?.feather&&body.vy<0?Math.max(.25,1-.64*meal.feather):1);
   const start=sample(place.lon,place.lat);
   if(!body.ragdoll&&!Number.isFinite(start.height))return false;
   body.reach=null;
@@ -70,7 +71,7 @@ export function advance(body,place,input,dt,sample){
     body.stroke=0;
     if(!body.lift&&!body.roll)body.grace=.1;
     if(body.buffer&&body.grace){
-      body.vy=launch*Math.sqrt(factor);
+      body.vy=launch*Math.sqrt(factor)*(1+.42*(meal?.jump||0));
       body.grace=body.buffer=0;
     }else if(input.dodge&&!body.cooldown&&!body.lift&&!body.vy){
       body.roll=rollTime;body.cooldown=.86;body.grace=0;
@@ -79,6 +80,7 @@ export function advance(body,place,input,dt,sample){
   }
   const burst=body.roll||body.stroke;
   let speed=(water?(input.run?3.8:2.05):(input.run?6.4:2.45))*strength*(input.factor??1);
+  if(meal)speed*=1+(water?.74*meal.swim:.42*meal.speed);
   if(burst){
     direction=body.direction;
     speed=body.roll?11.7:9.1;
@@ -168,6 +170,10 @@ export function advance(body,place,input,dt,sample){
         break;
       }
     }
+    if(meal?.float&&!water&&!body.ragdoll&&!body.ledge){
+      body.vy+=((1.6+meal.float*1.7-body.lift)*17-7*body.vy+gravity)*t;
+    }
+    if(meal?.feather)body.vy=Math.max(body.vy,-5.5/Math.max(.5,meal.feather));
     if(body.lift>0||body.vy){
       body.lift+=body.vy*t-.5*gravity*t*t;
       body.vy-=gravity*t;

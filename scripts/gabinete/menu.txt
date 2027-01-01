@@ -1,0 +1,195 @@
+Argentina|Empanada salteña:Hhbao|Locro:Gmpx|Milanesa:Fbeh
+Bolivia|Salteña:Hhcao|Silpancho:Fbrae|Sopa de maní:Gbna
+Brasil|Feijoada:Gxpo|Moqueca:Gfkt|Pão de queijo:Hqye
+Chile|Pastel de choclo:Hmbec|Cazuela:Gcma|Humita:Bmo
+Colombia|Bandeja paisa:Gxpre|Ajiaco:Gcam|Arepa con queso:Fmq
+Ecuador|Encebollado:Gfyo|Llapingachos:Faqo|Bolón de verde:Fvq
+Guyana|Pepperpot:Gbyj|Cook-up rice:Grxk|Cassava pone:Hykz
+Paraguay|Chipa:Hyqe|Sopa paraguaya:Hmqo|Vorí vorí:Gcmq
+Perú|Ceviche:CfLi|Lomo saltado:Fbato|Papa a la huancaína:Baqi
+Surinam|Pom:HcTL|Moksi alesi:Grxp|Saoto:Gceg
+Uruguay|Chivito:Fbheq|Torta frita:Fhz|Pascualina:Hheg
+Venezuela|Pabellón criollo:Gbxrv|Hallaca:Bmcpb|Cachapa:Fmqe
+Belice|Rice and beans:Grxk|Hudut:Gfvk|Fry jacks:Fhd
+Costa Rica|Gallo pinto:Frxo|Olla de carne:Gbay|Patacones:Fvi
+El Salvador|Pupusa de frijol:Fmxq|Yuca frita:Fyg|Tamales de pollo:Bmcg
+Guatemala|Pepián:Gctnj|Kak'ik:Gcti|Fiambre:Cpgq
+Honduras|Baleada:Fhxq|Sopa de caracol:Gskv|Montuca:Bmc
+México|Tacos al pastor:Fmpu|Pozole:Gmpi|Chiles en nogada:Gibnu
+Nicaragua|Vigorón:Bypg|Nacatamal:Bmpr|Indio viejo:Gbmt
+Panamá|Sancocho:Gcyg|Carimañola:Fyb|Arroz con guandú:Grxk
+Canadá|Poutine:Faqb|Tourtière:Hhpb|Tarta de mantequilla:Hhez
+Estados Unidos|Gumbo:Gcsro|Pan de maíz:Hmed|Tarta de manzana:Hhuz
+Antigua y Barbuda|Fungee:Bmg|Pepperpot:Gpgx|Ducana:Bukz
+Bahamas|Ensalada de caracol:CsLt|Cracked conch:Fs he|Peas n rice:Grxt
+Barbados|Cou-cou:Bmg|Pez volador frito:FfhL|Macaroni pie:HPqe
+Cuba|Ropa vieja:Gbto|Moros y cristianos:Grxo|Yuca con mojo:ByL
+Dominica|Sopa de callaloo:Ggks|Cangrejo relleno:Hshg|Bakes:Fhz
+Granada|Oil down:G Bkp|Sopa de calabaza:Gukj|Helado de nuez moscada:Cdjz
+Haití|Griot:FpLo|Soup joumou:GbuP|Diri ak pwa:Grxo
+Jamaica|Ackee con bacalao:Fuft|Pollo jerk:Hcij|Patty:Hhbj
+República Dominicana|Mangú:Bvo|La bandera:Grxc|Habichuelas con dulce:Gxdz
+San Cristóbal y Nieves|Bacalao guisado:Gfto|Johnny cakes:Fhz|Pastel de coco:Hhkz
+Santa Lucía|Green fig con bacalao:Bvfo|Accra:Ffhg|Pan de cacao:Hhjz
+San Vicente y las Granadinas|Fruta de pan asada:H Bf|Callaloo:Ggk|Bolas de coco:Ckz
+Trinidad y Tobago|Doubles:Fhxj|Pelau:Gcrx|Aloo pie:Fhaj
+Albania|Tavë kosi:HlUe|Byrek:Hhqg|Fërgesë:Gtqi
+Alemania|Sauerbraten:Gbjo|Kartoffelpuffer:Faeo|Brezel:Hhj
+Andorra|Trinxat:Fagp|Escudella:GpxP|Trucha de río:Ffp
+Austria|Wiener Schnitzel:Fbeh|Apfelstrudel:Hhun|Kaiserschmarrn:Fhed
+Bélgica|Mejillones con patatas:Gsao|Gofre de Lieja:Fhez|Carbonade:Gboh
+Bielorrusia|Draniki:Faeo|Machanka:Gphd|Kolduny:Fab
+Bosnia y Herzegovina|Ćevapi:Fblo|Burek de carne:Hhbo|Bosanski lonac:Gbag
+Bulgaria|Banitsa:Hhqe|Ensalada shopska:Ctqg|Tarator:CUgn
+Chequia|Svíčková:Gbdg|Bramboráky:Fahg|Koláče:Hhuq
+Croacia|Pašticada:Gbuo|Peka de pulpo:Hsa|Štrukli:Hhq
+Dinamarca|Smørrebrød de arenque:Chfo|Frikadeller:Fpeo|Flæskesteg:Hpj
+Eslovaquia|Bryndzové halušky:Baqp|Kapustnica:GgpM|Zemiakové placky:Fah
+Eslovenia|Potica:Hhnz|Jota:Gxga|Štruklji:Bhqe
+España|Paella valenciana:Grcx|Tortilla de patata:Faeo|Gazpacho:Cthg
+Estonia|Mulgipuder:Gap|Verivorst:Hpg|Kama:ChUd
+Finlandia|Lohikeitto:Gfad|Karjalanpiirakka:Hhrd|Korvapuusti:Hhjz
+Francia|Ratatouille:GEto|Quiche lorraine:Hhep|Crêpe de limón:FheL
+Grecia|Musaka:HEbd|Spanakopita:Hhgq|Tzatziki:CUg
+Hungría|Gulyás:Gbaj|Lángos:Fhq|Paprikás:Gcdj
+Irlanda|Irish stew:Glao|Colcannon:Bagd|Soda bread:HhU
+Islandia|Kjötsúpa:Glag|Plokkfiskur:Gfad|Skyr con bayas:CUu
+Italia|Risotto de setas:GrMq|Pizza margherita:Hhtq|Pasta carbonara:BPpeq
+Letonia|Guisantes grises:Gxpo|Sklandrausis:Hhag|Pīrāgi:Hhpo
+Liechtenstein|Käsknöpfle:Bheqo|Ribel:Fmd|Tarta de pera:Hhu
+Lituania|Cepelinai:Bab|Šaltibarščiai:CUeg|Kibinai:Hhlo
+Luxemburgo|Judd mat gaardebounen:Gpx|Gromperekichelcher:Faeg|Bouneschlupp:Gxap
+Macedonia del Norte|Tavče gravče:Hxti|Ajvar:HEi|Pastrmajlija:Hhp
+Malta|Pastizzi:Hhq|Ftira:Hhto|Aljotta:Gftg
+Moldavia|Mămăligă:Bmq|Plăcintă:Hhqg|Zeamă:GcPg
+Mónaco|Barbajuan:Fhgq|Fougasse monégasque:Hhnj|Socca:Hxo
+Montenegro|Kačamak:Bmaq|Priganice:FhH|Buzara:Gstg
+Noruega|Fårikål:Glg|Fiskesuppe:Gfdg|Lefse:Fahd
+Países Bajos|Stamppot:Bagp|Poffertjes:Fhed|Erwtensoep:Gxpa
+Polonia|Pierogi:Bhaq|Bigos:GgpM|Placki ziemniaczane:Fae
+Portugal|Bacalhau à Brás:Ffae|Caldo verde:Gagp|Pastel de nata:Hhedz
+Reino Unido|Fish and chips:Ffah|Shepherd’s pie:Hlag|Yorkshire pudding:Hhed
+Rumanía|Sarmale:Ggpr|Mici:Fblj|Papanași:Fhqu
+Rusia|Pelmeni:Bhb p|Blini:Fhed|Sopa de col:Ggbo
+San Marino|Torta tre monti:Hhnz|Piadina:Fhq|Passatelli:Bhqe
+Serbia|Pljeskavica:Fbpo|Gibanica:Hhqe|Prebranac:Hxo
+Suecia|Köttbullar:Fbpd|Gravlax:Cfgz|Kanelbulle:Hhjz
+Suiza|Fondue:Bqh|Rösti:Fa o|Raclette:Hqa
+Ucrania|Borsch:Gbgat|Varenyky de cereza:Bhu|Deruny:Fae
+Vaticano|Fettuccine alla papalina:FPpeq|Ñoquis a la romana:Hhdq|Saltimbocca:Fbpg
+Afganistán|Kabuli pulao:Grlun|Mantu:BhbU|Bolani:Fhag
+Arabia Saudita|Kabsa:Grcj|Jareesh:Ghdc|Maamoul:HhD
+Armenia|Khorovats:Hpo|Dolma:Ggrb|Lavash:Hhj
+Azerbaiyán|Plov:Grlu|Qutab:Fhg|Dovga:GUgr
+Baréin|Machboos:Grcj|Muhammar:GrDz|Balaleet:BPez
+Bangladés|Hilsa con mostaza:Gfj|Khichuri:Grxj|Pitha:B rkz
+Bután|Ema datshi:Giq|Kewa datshi:Gaqi|Arroz rojo:Brg
+Brunéi|Ambuyat:BYf|Nasi katok:Fcri|Kelupis:Brk
+Camboya|Amok de pescado:Bfkj|Lok lak:FbtL|Kuy teav:GPpg
+Catar|Machbous de cordero:Grlj|Harees:Ghl|Luqaimat:FhD
+China|Jiaozi:B hpg|Mapo tofu:Gxbi|Arroz frito de Yangzhou:Frep
+Chipre|Halloumi a la plancha:FqL|Kleftiko:HlaL|Koupepia:Ggrb
+Corea del Norte|Naengmyeon:CPbe|Mandu:Bhp g|Bindaetteok:Fxg
+Corea del Sur|Bibimbap:Frgei|Kimchi:Cgi|Tteokbokki:Gri
+Emiratos Árabes Unidos|Thareed:Ghlg|Balaleet emiratí:FPezj|Khuzi:Hlrn
+Filipinas|Adobo:Gcoj|Sinigang:Gpug|Lumpia:Fhpg
+Georgia|Khachapuri:Hhqe|Khinkali:Bhbj|Lobio:Gxog
+India|Masala dosa:Frxa|Chana masala:Gxtj|Biryani de pollo:Grcj
+Indonesia|Nasi goreng:Frej|Rendang:Gbkj|Gado-gado:Bgnx
+Irak|Masgouf:HftL|Kleicha:HhDj|Dolma iraquí:Ggrl
+Irán|Ghormeh sabzi:Gglx|Tahdig:Fra|Fesenjān:Gcnu
+Israel|Shakshuka:Ftei|Sabich:FheE|Ensalada israelí:CtgL
+Japón|Onigiri:BrSf|Tempura:Fshg|Okonomiyaki:Fheg
+Jordania|Mansaf:GlUr|Maqluba:GrEc|Falafel:Fxg
+Kazajistán|Beshbarmak:BbloP|Baursak:Fhd|Kuyrdak:Flao
+Kirguistán|Kuurdak:Fla|Lagman:GPbg|Boorsok:Fhdz
+Kuwait|Machboos de pescado:Grfj|Mutabbaq samak:Ffrj|Gers ogaily:Hhej
+Laos|Larb:FcgL|Tam mak hoong:CuiL|Khao niao:Brg
+Líbano|Tabulé:ChgtL|Kibbeh:Fhln|Manakish:Hhj
+Malasia|Nasi lemak:Brkfi|Laksa:GPsk|Satay:Hcn
+Maldivas|Mas huni:Cfko|Garudhiya:GfL|Bis keemiya:Fhfe
+Mongolia|Buuz:Bhl|Khuushuur:Fhbo|Tsuivan:FPlg
+Myanmar|Mohinga:GPfx|Lahpet thoke:Cgn|Shan noodles:B Pct
+Nepal|Dal bhat:Grx|Momo:B hcg|Sel roti:Fruz
+Omán|Shuwa:Hlj|Mashuai:HfrL|Halwa omaní:Gznj
+Pakistán|Nihari:Gbhj|Chapli kebab:Fbti|Saag:Ggj
+Palestina|Musakhan:Hhcoj|Maftoul:Ghxc|Knafeh:Hhqz
+Singapur|Arroz con pollo de Hainan:Bcrg|Chilli crab:Fsti|Kaya toast:Hhek
+Siria|Kibbeh al horno:Hhlo|Fattoush:Chtg|Muhammara:Cnih
+Sri Lanka|Hoppers:Frke|Kottu:Fhge|Parippu:Gxkj
+Tailandia|Pad thai:FPsne|Tom yum:GsLi|Mango sticky rice:Brku
+Tayikistán|Qurutob:ChUo|Oshi palav:Grbo|Sambusa:Hhl
+Timor Oriental|Batar da’an:Gmxu|Ikan sabuko:HfiL|Bibinka:Hrkz
+Turkmenistán|Dograma:Bhl o|Ichlekli:Hhlo|Unaş:GPx
+Turquía|Menemen:Fte i|Mantı:BhbU|Pide:Hhbq
+Uzbekistán|Osh:Grbo|Somsa:Hhlo|Chuchvara:Ghb
+Vietnam|Phở:GPbg|Bánh mì:Chpg|Gỏi cuốn:Crs g
+Yemen|Saltah:Gbgt|Bint al sahn:HheH|Fahsa:Gljo
+Argelia|Cuscús de verduras:Bhhg|Chorba:Gltx|Makroud:FhDH
+Angola|Moamba de galinha:Gcg j|Calulu:Gfg|Funge:Byg
+Benín|Amiwo:Gmtc|Akassa:Bmg|Pâte con salsa de maní:Gmn
+Botsuana|Seswaa:Gbo|Bogobe:Bhd|Morogo:Ggo
+Burkina Faso|Riz gras:Grtc|Tô:Bmg|Babenda:Ggnr
+Burundi|Isombe:Gyn|Mukeke:HfL|Ibiharage:Gxo
+Cabo Verde|Cachupa:Gmxp|Pastel de atún:Fhf|Cuscuz de maíz:Bmz
+Camerún|Ndolé:Ggnb|Poulet DG:Gcv|Eru:Ggy
+Chad|Daraba:Ggn|Boule:Bmg|Kisra:Fhj
+Comoras|Langosta a la vainilla:Gskj|Mataba:Gyk|Pilao:Grcj
+Congo|Pollo moambé:Gcj|Saka-saka:Gyg|Chikwangue:Byg
+Costa de Marfil|Attiéké con pescado:Byf|Kedjenou:Gct|Aloco:Fv i
+Egipto|Koshari:GrxPt|Ful medames:GxL|Taameya:Fxg
+Eritrea|Zigni:Gbti|Injera:Fhj|Shiro:Gxj
+Esuatini|Sishwala:Gmx|Emasi emabele:BhU|Slaai:Cun
+Etiopía|Doro wat:Gcej|Misir wat:Gxi|Tibs:Fljo
+Gabón|Poulet nyembwe:Gco|Pescado en hojas:Bfg|Plátano frito:Fv
+Gambia|Domoda:Gbnt|Benachin:Grft|Yassa de pollo:GcLo
+Ghana|Jollof:Grti|Waakye:Brx|Kelewele:Fvj
+Guinea|Poulet yassa guineano:GcLo|Salsa de hojas de yuca:Gyn|Riz au gras:Grtb
+Guinea-Bisáu|Caldo de mancarra:Gcn|Arroz de pescado:Grf|Camarones con ajo:Fsj
+Guinea Ecuatorial|Pepesup:Gfi|Pollo con cacahuete:Gcn|Yuca hervida:By
+Kenia|Ugali:Bm|Sukuma wiki:Fgto|Nyama choma:Hbl
+Lesoto|Papa de maíz:Bm|Motoho:Bh|Likhobe:Gmx
+Liberia|Palava sauce:Ggf|Arroz de palma:Grf|Pan de arroz:Hrvz
+Libia|Bazín:Bhlt|Mbakbaka:GPtl|Asida:BhH
+Madagascar|Romazava:Gb g|Ravitoto:Gyp|Koba:Brnv
+Malaui|Nsima:Bm|Chambo:Hft|Kachumbari:CtoL
+Malí|Tigadèguèna:Gbnt|Lahoh:Fh|Fakoye:Glg
+Marruecos|Tajín de pollo:GcuL|Harira:Gxtg|Pastela:Hhcn
+Mauricio|Dholl puri:Fhx|Rougaille:Gto|Mine frit:FPeg
+Mauritania|Thieboudienne:Grft|Mechoui:Hlj|Lakh:Bhd
+Mozambique|Matapa:Gykn|Camarones piri piri:Hsi|Pãozinho:Hh
+Namibia|Kapana:Fbj|Oshifima:Bh|Potjiekos:Gbag
+Níger|Dambou:Brg|Paté de mijo:Bh|Ragoût de chèvre:Glto
+Nigeria|Egusi:Gngb|Suya:Hbnj|Moi moi:Bxi
+República Centroafricana|Kanda:Gbnt|Gozo:By|Guiso de hojas:Ggn
+República Democrática del Congo|Poulet à la moambé:Gco|Pondu:Gyg|Liboké de poisson:Bfo
+Ruanda|Isombe ruandés:Gyn|Ibihaza:Gux|Brochetas de cabra:Hlo
+Santo Tomé y Príncipe|Calulu de pescado:Gfg|Feijoada de palma:Gxp|Banana con coco:Gvk
+Senegal|Ceebu jën:Grft|Maafé de pollo:Gcn|Thiakry:BhU
+Seychelles|Kari koko:Gfk|Ladob:Gvkz|Pwason griye:Hfj
+Sierra Leona|Cassava leaf stew:Gyf|Groundnut stew:Gb n|Arroz jollof:Grt
+Somalia|Bariis iskukaris:Grlj|Canjeero:Fh|Sambusa de res:Fhb
+Sudáfrica|Bobotie:Hbej|Bunny chow:Ghxj|Chakalaka:Ggxi
+Sudán|Ful sudanés:Gxo|Gorasa:Fh|Kisra de sorgo:Fhj
+Sudán del Sur|Kisra con guiso:Fhg|Asida de sorgo:Bh|Bamia:Ggtb
+Tanzania|Chipsi mayai:Fae|Pilau:Grbj|Wali wa nazi:Brk
+Togo|Akoumé:Bm|Fufu de plátano:Byv|Ablo:Brm
+Túnez|Brik:Fhef|Lablabi:Gxh|Cuscús de pescado:Bhf
+Uganda|Matoke:Bv|Rolex:Fheg|Luwombo:Bcn
+Yibuti|Skoudehkaris:Grlj|Lahoh de Yibuti:Fh|Fah-fah:Glg
+Zambia|Nshima:Bm|Ifisashi:Ggn|Chikanda:Gnj
+Zimbabue|Sadza:Bm|Dovi:Gcn|Muriwo unedovi:Ggn
+Australia|Meat pie:Hhbo|Lamington:Hhkz|Barramundi a la plancha:FfL
+Fiyi|Kokoda:CfkL|Palusami:Hkg|Lovo de pollo:HcT
+Islas Marshall|Chukuchuk:Brk|Fruta de pan al horno:HB|Pescado con coco:Gfk
+Islas Salomón|Poi de taro:BT|Pescado al fuego:Hf|Pudín de yuca:Hyk
+Kiribati|Palusami de Kiribati:Hkg|Atún al coco:Cfk|Fruta de pan hervida:BB
+Micronesia|Pescado de arrecife:HfL|Taro al coco:BTk|Panapén asado:HB
+Nauru|Pescado en costra de coco:Ffk|Arroz con coco:Brk|Plátano frito nauruano:Fvk
+Nueva Zelanda|Hāngī:Hca|Pavlova:Hezu|Buñuelos de mejillón:Fs he
+Palaos|Taro cocido:BT|Sopa de pescado palauana:Gfk|Pan de mandioca:Hyk
+Papúa Nueva Guinea|Mumu:HpvT|Kaukau al coco:Hak|Saksak:BYkv
+Samoa|Oka i'a:CfkL|Pani popo:Hhk|Fa'alifu:BTk
+Tonga|ʻOta ʻika:CfkL|Lu pulu:Hbgk|Faikakai:Bhkz
+Tuvalu|Pulaka horneada:HT|Pescado con crema de coco:Cfk|Pan de fruta con coco:GBk
+Vanuatu|Laplap:Hykg|Tuluk:Hyp|Simboro:BTg

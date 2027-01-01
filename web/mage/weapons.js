@@ -141,9 +141,9 @@ export function weaponMesh(capacity=9800){
      vertices[used++]=r;vertices[used++]=g;vertices[used++]=b;
    }
  }
- function sword({hand,axis}){
+ function sword({hand,axis,scale=1}){
    const side=unit(cross(axis,up)),n=unit(cross(side,axis));
-   const at=(f,w=0)=>add(add(hand,axis,f),side,w);
+   const at=(f,w=0)=>add(add(hand,axis,f>.28?f*scale:f),side,w);
    segment(at(-.49),at(.25),.116,.108,0x4b3029,n);
    for(let i=0;i<5;i++)segment(at(-.28+.094*i),at(-.249+.094*i),.129,.122,0x967046,n);
    segment(at(-.57),at(-.46),.16,.15,0xefbd64,n);

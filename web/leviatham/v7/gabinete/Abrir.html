@@ -72,6 +72,8 @@ window.onerror=(m,s,l,c,e)=>{if(typeof window.LIB==='undefined'&&String(m).inclu
 window.onunhandledrejection=e=>window.onerror(e.reason.message)
 </script>
 <script src="native.js"></script>
+<script src="food.js"></script>
+<script src="kitchen.js"></script>
 <script src="interaction.js"></script>
 <script src="light.js"></script>
 <script src="crown/catalogo.js"></script>
@@ -300,7 +302,7 @@ $('azimuth').onclick=()=>{
  update(true)
 }
 let litBatch,field,bulbs=1,rays=1,assembly,still
-const roomsState=new Map()
+const roomsState=new Map(),kitchenUI=V7Kitchen.interfaceFor(true)
 function setupKit(){
  const id=selected[0]+'-'+(mode===2?piece:mode===0?0:floor)
  if(!roomsState.has(id))roomsState.set(id,{})
@@ -310,6 +312,9 @@ function setupKit(){
  bulbs=Number(assembly.store.lit);$('bulbs').classList.toggle('on',!!bulbs);$('operate').textContent='Usar'
  still=batch.slice(-16)
  const list=assembly.choices,select=$('handle')
+ const eat=$('snack')||document.createElement('button')
+ eat.id='snack';eat.hidden=true;$('handles').append(eat)
+ eat.onclick=()=>{if(assembly.consume()){select.options[+select.value].disabled=true;update()}}
  select.replaceChildren(...list.map((o,i)=>new Option((i+1)+' · '+o.name,i)))
  $('handles').hidden=!list.length
  $('handles').style.display=list.length?'flex':'none'
@@ -329,14 +334,15 @@ function setupKit(){
  uploadKit()
 }
 function uploadKit(){
- batch.length=assembly.out.length+16
- for(let i=0;i<assembly.out.length;i++)batch[i]=assembly.out[i]
- for(let i=0;i<16;i++)batch[assembly.out.length+i]=still[i]
+ const live=assembly.live
+ batch.length=live.length+16
+ for(let i=0;i<live.length;i++)batch[i]=live[i]
+ for(let i=0;i<16;i++)batch[live.length+i]=still[i]
  count=batch.length/16
  if(gl){
    gl.bindBuffer(gl.ARRAY_BUFFER,instances)
    gl.bufferData(gl.ARRAY_BUFFER,V7Light.ordered(batch),gl.DYNAMIC_DRAW)
- }else softRuns=V7Light.ordered(assembly.out)
+ }else softRuns=V7Light.ordered(live)
  if(assembly.relight())litBatch=null
  update(true)
 }
@@ -442,6 +448,14 @@ function draw(){if(gl)drawGPU();else software()}
 function update(shadow=false){dirty=true;shadowDirty||=shadow}
 let ts=performance.now()
 function tick(t){const dt=Math.min(.1,(t-ts)/1000);ts=t;if(rotating){yaw+=.28*dt;update(mode===1)}if(wind)update()
+ kitchenUI.tick(mode===1?assembly:null,null,mode===1&&!storage);
+ if(assembly){
+  const snack=assembly.snack(),e=$('snack')
+  e.hidden=!snack
+  if(snack&&e.textContent!==snack[0])e.textContent=snack[0]
+  const t=assembly.grip?'Soltar':'Usar'
+  if($('operate').textContent!==t)$('operate').textContent=t
+ }
  if(assembly?.tick(dt))uploadKit();
  if(count&&dirty)draw();requestAnimationFrame(tick)}
 function resize(){

@@ -212,7 +212,7 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
   for(const row of active){
     const {a,c,k,x,y}=row,s=species[a.kind];
     if(a.wound)mend(a,step);
-    if(a.stiffUntil>performance.now()){a.huntPlayer=false;continue}
+    if(a.stiffUntil>performance.now()||a.mealStatus?.id===12){a.huntPlayer=false;continue}
     a.huntPlayer=false;
     if(a.dead||a.ragdoll){
       const dest=cells.get(cellAt(a.lon,a.lat).key);
@@ -637,6 +637,12 @@ export function simulate(records,observer,utc,step,ground,player=observer,batch=
     const dz=clamp(alt-a.alt,-dt*rate,dt*rate);
     a.alt+=dz;
     if(s.water)a.pitch=dry||s.bottom||passive||s.id==='seahorse'||s.id==='leafy-seadragon'?0:clamp(dz/Math.max(.01,dt*(a.speed+.8)),-.48,.48);
+    if(a.mealStatus?.id===13||a.mealStatus?.id===14){
+      a.huntPlayer=false;a.attack=null;a.retaliate=0;
+      const rival=a.mealStatus.rival;
+      heading=rival?toward(a,rival):a.heading+Math.sin(3*a.mealStatus.remaining);
+      v=rival?pace*1.7:pace*.19;
+    }
     if(a.attack?.hostile){v=0;a.speed=0}
     if(v>0&&arrival===Infinity&&action!=='volver al agua')heading=Math.atan2(Math.sin(heading)+avoidX,Math.cos(heading)+avoidY);
     if(a.block>0&&!passive&&v>0){heading=a.detour;a.block-=dt;v=pace*.48;}

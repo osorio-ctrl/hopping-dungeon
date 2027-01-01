@@ -1,3 +1,4 @@
+import {meals} from './leviatham/v7/meals.js';
 import {atlasControls} from './leviatham/v7/controls.js';
 import {boarded,lens,tight} from './leviatham/v7/runtime.js';
 import {outsideMenus} from './outside-menus.js';
@@ -458,6 +459,7 @@ async function boot(){
     }
     menu.toggle();
   },ground);
+  const mealTick=meals(state,fauna,field,stepHeight);
   const localFauna=residents();
   const wounds=combat(C,scene,mobile,state,field,terrainState,fauna,boss,scree,lakes,stepHeight,()=>{if(state.deck){Object.assign(state.deck,passenger(state.deck.offset));state.body=locomotion()}else go(state.lon,state.lat)});
   equipment=playTools(C,scene,state,character,flora,scree,boss,wounds,ground,field,fauna,lakes.contains,rotate);
@@ -1070,6 +1072,7 @@ async function boot(){
       if(!watching)flight.step(dt,keys.has('shift'));
     }else state.range=Math.exp(zoomStep(Math.log(state.range),goal,dt));
     const playing=inGame(),fighting=playing||riding();
+    if(playing&&!state.map&&!state.free)mealTick(dt);
     if(!playing){
       walking=null;
       if(followRig.arm!=null)followRig={};

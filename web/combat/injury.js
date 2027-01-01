@@ -121,6 +121,8 @@ export function contact(a,q,radius=Infinity,travel=[0,0,0],cache){
 }
 export function damage(a,hit,power=1,impulse=[0,0,0]){
   if(!hit||a.dead||!(power>0))return false;
+  if(a.mealGuard)power*=Math.max(.42,1-a.mealGuard);
+  if(a.mealStatus?.id===11)power*=1+a.mealStatus.n*.62;
   const {frame,cell}=hit,{grid:g,emit,scale}=frame;
   if(a.wound)reconcile(a,g);
   const w=a.wound??={holes:new Set(),queue:[],lost:{},heart:true,version:0};
