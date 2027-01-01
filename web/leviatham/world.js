@@ -529,6 +529,14 @@ export function worldBoss(C,scene,water,env){
    draw(player,dt){
      if(boss.stiffUntil>performance.now())dt=0;
      rider=player?.deck;boss.touch=null;
+     if(rider?.v7?.hub||rider?.hubReturn&&rider.v7&&!rider.v7.dorsal){
+       // The atlas uses the last stationary transform as a coordinate system.
+       // Only its own local terrain and rooms advance between connections.
+       station=rider.x;distance=player.range;delta=dt;
+       visible=false;drawFluid=false;boss.crest=0;
+       ink.hide();cmd?.gardens.sea.hide();
+       return;
+     }
      const previous=boss.approach;boss.approach=null;
      drawFluid=false;ink.hide();cmd?.gardens.sea.hide();boss.spine=null;
      if(cmd)cmd.gardens.flow.stats.surfaceParticles=0;
@@ -692,6 +700,12 @@ export function worldBoss(C,scene,water,env){
        // Compile without submitting uniforms before the first texture exists.
        void (variant||draw).shaderProgram.vertexAttributes;
      }
+   }
+   if(rider?.hubReturn&&rider.v7&&!rider.v7.dorsal&&cmd&&frame.passes.render){
+     const v=rider.v7;
+     if(!v.room&&!v.cave&&(!v.route||v.route.kind==='Puente')&&(!v.ride||!v.cut))
+       cmd.gardens.draw(frame.commandList,station,distance,rider,streetView(C,boss,frame),null,delta);
+     return;
    }
    if(boss.visible&&cmd&&frame.passes.render){
      if(!rider&&frame.cullingVolume.computeVisibility(cmd.boundingVolume)===C.Intersect.OUTSIDE)return;

@@ -4,21 +4,14 @@ import {chest} from '../mage/wading.js';
 
 export function visit(q,chart,body){
  const zone=q.visit;
+ if(zone==='lift'&&chart.landing){
+   const {x,y,z}=chart.landing;
+   Object.assign(q,{x,y,z:z-14,travel:Math.PI});return true;
+ }
  if(zone==='inside'){
-   const h=chart.groundAt(7310,-339),room=chart.interior(7310,-339);
-   const y=Math.min(room.ceiling-18,Math.max(room.height+25,(h.level??948)-62));
-   Object.assign(q,{x:7310,z:-339,y,lake:h.level??948,inside:true,dive:(h.level??948)-chest-y,sink:0});
-   // Place the diver beside a real colony with enough clearance for a camera.
-   const roots=chart.reef?.find(p=>p.internal&&p.rock)?.roots;
-   let best=Infinity;
-   for(let i=0;roots&&i<roots.length;i+=6){
-     const x=roots[i],y=roots[i+1]+7,z=roots[i+2]+14;
-     const d=Math.hypot(x-7310,y-360,z);
-     if(y>800||d>=best)continue;
-     const room=chart.interior(x,z);
-     if(!Number.isFinite(room.height)||y<room.height+3||y>room.ceiling-6)continue;
-     best=d;Object.assign(q,{x,y,z,dive:q.lake-chest-y});
-   }
+   const x=7310,z=-670,h=chart.groundAt(x,z),level=h.level??948;
+   const y=Math.max(h.height+2,level-22);
+   Object.assign(q,{x,z,y,lake:level,inside:false,dive:level-chest-y,sink:0,submerged:true});
    body.holdDepth=true;return true;
  }
  if(zone==='shore'){

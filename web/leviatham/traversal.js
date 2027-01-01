@@ -1,3 +1,4 @@
+import {landing} from './station.js';
 import {buoyancy} from '../anywater/depth.js';
 import {footing,chest} from '../mage/wading.js';
 import {dot,sub} from './geometry.js';
@@ -13,6 +14,8 @@ export function pad(chart,q,x,z){
    if(!Number.isFinite(room.height)||room.height>q.y||room.ceiling<q.y+2.35)return {height:Infinity};
    return {...room,height:q.y,water:true,level:q.lake,column:q.lake-room.height};
  }
+ if(chart.landing&&abs(x-landing.x)<6.44&&abs(z-landing.z)<5.02&&
+    (abs(x-landing.x)>1.98||z>landing.z-3.56))return {height:Infinity,blocked:true};
  const street=chart.town?.sample(x,z,q.y,h);
  if(street?.blocked||street?.town)return street;
  if(h.level===undefined||h.height>=h.level)return street??h;

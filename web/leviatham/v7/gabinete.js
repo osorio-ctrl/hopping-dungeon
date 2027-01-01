@@ -74,9 +74,12 @@ export function voxelRuns(model,{interior=false,level=0,storage=false,contents=f
   parts=[rim(0,32.75,79,65.5),rim(0,105.25,79,9.5),rim(-34.5,83,10,35),rim(34.5,83,10,35),...parts.slice(1)];
  }
   const X=w/sx/unit,Y=h/sy/unit,Z=d/sz/unit;
-  for(const [i,v,k,wx,hy,dz,t,m] of parts){
-   const l=round((i-wx*.5)*X),b=round((v-hy*.5)*Y),back=round((k-dz*.5)*Z);
-   const u=max(1,round((i+wx*.5)*X)-l),hh=max(1,round((v+hy*.5)*Y)-b),dd=max(1,round((k+dz*.5)*Z)-back);
+  for(const [i,v,depth,wx,hy,dz,t,m] of parts){
+   const l=round((i-wx*.5)*X),b=round((v-hy*.5)*Y),back=round((depth-dz*.5)*Z);
+   const u=max(1,round((i+wx*.5)*X)-l),hh=max(1,round((v+hy*.5)*Y)-b),dd=max(1,round((depth+dz*.5)*Z)-back);
+   // The original display model includes a single giant grass slab
+   // and its foundation per garden. The playable terrain owns both.
+   if(k==='surreyGarden'&&u*unit>16&&dd*unit>34&&hh*unit<.6)continue;
    const dx=(l+u*.5)*unit,dy=(b+hh*.5)*unit,off=(back+dd*.5)*unit;
    box(x+ca*dx-sa*off,y+dy,z+sa*dx+ca*off,u*unit,hh*unit,dd*unit,ca,sa,t==='*'?color||colors['@']:colors[t]||t,m,tag,dx,dy,off);
   }

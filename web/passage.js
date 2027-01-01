@@ -12,8 +12,8 @@ export function walkPin(state,input,manual){
  if(!p)return;
  if(manual||!!q!==(p.x!=null)||state.dead){delete state.routePin;return}
  const goal=q&&p.id!=='harbour'?bearingTo(q,p).next:p;
- if(q&&p.id==='harbour'&&!q.v7&&hypot(p.x-q.x,p.z-q.z)<8){
-   input.dive=true;input.run=true;return;
+ if(q&&goal.id==='harbour'&&!q.v7&&hypot(goal.x-q.x,goal.z-q.z)<12){
+   delete state.routePin;return;
  }
  const {d,yaw}=course(q||state,goal);
  if(q&&goal.id==='lake'&&d<20){

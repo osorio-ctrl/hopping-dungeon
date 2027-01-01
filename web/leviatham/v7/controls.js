@@ -1,7 +1,7 @@
+import {concourse} from '../concourse.js';
 import {objectActions} from './objectActions.js';
 import {beltIcon} from '../../mage/toolbelt.js';
 import {stock,trade,buyItem} from '../../items/world.js';
-import {chest} from '../../mage/wading.js';
 import './gabinete/tracks.js';
 import './gabinete/replays.js';
 import {townEnabled,setTown} from '../townSwitch.js';
@@ -16,7 +16,7 @@ export function atlasControls(C,scene,state,query){
  root.innerHTML='<style>@media(max-height:565px) and (min-width:510px){#v7Control{bottom:146px!important}}#v7Control:has(section:not([hidden])){bottom:10px!important;flex-direction:column-reverse}#v7Control:has(section:not([hidden])) .v7-mount{display:none}#v7Control section :is(button,select,input,a),#v7toggle{display:inline-block;box-sizing:border-box;position:static;background:#0d252bdc;color:inherit;font:inherit;border:1px solid #ebc47e66;border-radius:9px;margin:2px;padding:9px;text-decoration:none;max-width:240px}#v7Control [hidden]{display:none!important}#v7Control section{border-radius:12px;padding:7px;background:#081a20ee;max-width:270px;max-height:59vh;overflow:auto}</style><button id="v7toggle">Leviathan · V7</button><section hidden><div></div><input placeholder="Código o destino"><select aria-label="Destino"></select><br><button>Ir</button><button>Volver al lomo</button><br><button>Salir del edificio</button><br><button>Probar derrumbe</button><br><a href="./leviatham/v7/atlas.html" target="_blank" rel="noopener">Consultar atlas V7</a><br><a href="./leviatham/v7/gabinete/Abrir.html" target="_blank" rel="noopener">Gabinete de arquitectura V7</a></section>';
  document.body.append(root);
  const [toggle,go,back,out,fall]=root.querySelectorAll('button'),panel=root.querySelector('section'),label=root.querySelector('div'),sel=root.querySelector('select'),filter=root.querySelector('input');
- let load,sim,dest=[],drawer,mouse,attempted,opening=false,last;
+ let load,sim,dest=[],drawer,mouse,attempted,last;
  const kitchen=V7Kitchen.interfaceFor();
  const market={stock,buyItem,pay:()=>trade(true)};
  const markers=objectActions(C,scene,state,kitchen);
@@ -67,16 +67,17 @@ export function atlasControls(C,scene,state,query){
  label.textContent='Leyendo el atlas…';go.disabled=true;
  try{
  const ticket=++busy;
+ if(id&&scene.dorsalCity?.destinations.some(t=>t[0]===id)){
+   if(!townEnabled)setTown(true);
+   scene.dorsalCity.travel(state,id);
+   panel.hidden=true;sel.blur();filter.blur();last=null;return;
+ }
  if(!sim)await prepare();
  if(ticket!==busy)return;
  sim.data.chart.connect(scene.v7Lake);
  if(!id)options();
  if(id&&state.deck===rider&&boarded(rider)){
- if(scene.dorsalCity?.destinations.some(t=>t[0]===id)){
-   if(!townEnabled)setTown(true);
-   scene.dorsalCity.travel(state,id);
-   panel.hidden=true;sel.blur();filter.blur();last=null;return;
- }
+ if(rider.v7?.hub)rider.v7.goto();
  if(rider.v7?.dorsal){
    rider.v7.leave();delete rider.v7;
  }
@@ -133,11 +134,18 @@ export function atlasControls(C,scene,state,query){
  for(const event of ['pointerdown','wheel','keydown'])window.addEventListener(event,resume,{capture:true,passive:true});
  scene.primitives.add({update(frame){
  const q=state.deck;
- if(!frame.passes.render||!boarded(q)||!(q.v7||q.subcity||q.crown&&!q.inside&&townEnabled&&q.crown.near.length)||!q.frame||state.free||state.map)return;
+ if(q?.v7?.hub||!frame.passes.render||!boarded(q)||!(q.v7||q.subcity||q.crown&&!q.inside&&townEnabled&&q.crown.near.length)||!q.frame||state.free||state.map)return;
  drawer??=roomView(C,scene);drawer.render(q.subcity&&!q.v7?{...q,v7:q.subcity}:q,frame.commandList,state,Math.min(.1,scene.v7dt||.016))
  },isDestroyed:()=>false,destroy(){drawer?.destroy()}});
+ const stationTick=concourse(C,scene,state,boot);
  function tick(dt){
  scene.v7dt=dt;
+ if(stationTick(dt,state.started)){
+   root.hidden=panel.hidden=true;root.style.display='none';journey.hidden=true;
+   markers.update(null,false,false);kitchen.tick(null,state,false);
+   scene.v7Hidden=true;scene.globe.show=false;
+   return;
+ }
  scene.dorsalCity?.tick(state,dt);
  const tool=state.tool;
  if(mouse&&['bow','sword','shield'].includes(tool?.id)&&!tool.tracking&&(scene.sectionEarth||state.deck?.v7?.cut)){
@@ -172,29 +180,7 @@ export function atlasControls(C,scene,state,query){
    attempted=true;boot('D5')
  }
  if(query.has('atlas7')&&!attempted){attempted=true;boot(query.get('atlas7')||'barrio-5')}
- if(q.inside&&!v){
-   if(!load&&!opening){
-     opening=true;prepare().catch(e=>{opening=false;label.textContent=e.message;console.error(e)});
-   }
-   if(q.reentry&&q.sink>.25)delete q.reentry;
-   if(sim){
-     sim.data.chart.connect(scene.v7Lake);
-     if(!q.subcity)Object.defineProperty(q,'subcity',{value:sim.start(state,'column'),configurable:true});
-     if(q.subcity.descend(!q.reentry)){
-       if(state.routePin?.id==='harbour')delete state.routePin;
-       return;
-     }
-   }
- }else {opening=false;delete q.reentry;delete q.subcity}
- if(v?.natural&&!v.room&&!v.ride&&!v.cave&&v.input?.rise){
-   const chart=scene.dorsalCity?.sim?.data.chart;
-   const roof=chart?.interior(q.x,q.z),level=chart?.groundAt(q.x,q.z).level;
-   if(roof&&roof.height<=q.y&&roof.ceiling>q.y+3&&level>q.y+chest){
-     q.y+=state.body.lift;state.body.lift=state.body.vy=0;
-     delete q.v7;Object.assign(q,{inside:true,lake:level,dive:level-chest-q.y,sink:0,reentry:true});
-     state.body.holdDepth=true;return;
-   }
- }
+ // The upper lake has its own bed. Only the station changes worlds.
  travelPanel(v);
 
  const inside=v?.room,status=inside?inside.p.id+' · '+inside.m.floors[v.level].name:v?.cave?'Cueva':v?.route?.name||'Leviathan · V7';

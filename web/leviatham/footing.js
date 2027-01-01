@@ -1,3 +1,4 @@
+import {landing} from './station.js';
 import {walkMoth} from '../moth/deck.js';
 import {zoomBlend} from '../world.js';
 import {londonDeck} from './londonDeck.js';
@@ -213,16 +214,16 @@ export function strideOnDeck(map,q,body,input,dt){
 export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  const q=state.deck,h=state.follow?.heading??state.heading,range=state.follow?.range??state.range;
  pitch=state.follow?.pitch??pitch;
- const base=streetFrame(boss.spine,q.x,q.y,q.z);
+ const isolated=q.v7?.hub,base=isolated?null:streetFrame(boss.spine,q.x,q.y,q.z);
  const V=C.Cartesian3,M=C.Matrix4;
  const transform=v=>V.fromArray(courseVector(boss.pose,v));
- const local=M.fromRotationTranslation(MToRotation(),transform(base.pos));
+ const local=isolated?null:M.fromRotationTranslation(MToRotation(),transform(base.pos));
  function MToRotation(){
    const m=new C.Matrix3();
    [base.X,mul(base.Z,-1),base.Y].forEach((axis,i)=>C.Matrix3.setColumn(m,i,transform(axis),m));
    return m;
  }
- const world=M.multiply(boss.chart,local,new M());
+ const world=isolated?M.multiplyByTranslation(q.v7.anchor,new V(q.x-landing.x,landing.z-q.z,0),new M()):M.multiply(boss.chart,local,new M());
  const foot=M.getTranslation(world,new V()),g=C.Cartographic.fromCartesian(foot);
  state.lon=g.longitude*180/Math.PI;state.lat=g.latitude*180/Math.PI;state.walkZ=g.height;
  if(!q.escort)deckImmersion(q,state.body,q.seaLevel??0,g.height,dt);

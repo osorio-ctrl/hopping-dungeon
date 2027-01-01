@@ -294,8 +294,8 @@ async function boot(){
   const battle=battleWorld(scene,field,state,ground,data,lakes,water,flora,scree);
   const boss=scene.boss=worldBoss(C,scene,water,battle);
   const atlasTick=atlasControls(C,scene,state,query);
-  // Start before play so an encounter does not pay for city construction.
-  const preflight=Promise.allSettled([boss.prepare(),atlasTick.prepare()]);
+  // Prepare the exterior now. The interior atlas loads on the first connection.
+  const preflight=Promise.allSettled([boss.prepare()]);
   // A volume transfer belongs to a single local sea solver.
   field.toShore=(q,m,u=0,v=0)=>{
     if(!boss.receive(q,m,u,v))shore.receive(q,m,u,v);
@@ -550,7 +550,7 @@ async function boot(){
       q.visit=zone;
       if(zone==='london'){q.london=true;q.restoreTown=!townEnabled;setTown(true)}
       if(zone==='skin'){q.x=7310;q.flank=1}
-      if(zone==='shore')q.travel=Math.PI;
+      if(zone==='shore'||zone==='lift')q.travel=Math.PI;
     }
     else if(query.get('zona')==='londres'){q.london=true;q.travel=Math.PI/2}
     else if(query.get('zona')==='lago')Object.assign(q,{x:7310,z:-339});
@@ -596,6 +596,7 @@ async function boot(){
       return;
     }
     boardCity(null,null,zone);
+    if(zone==='lift'){state.tilt=10;state.range=17;zoom(Math.log(17))}
     if(zone==='escort'){
       state.heading=state.deck.travel=0;state.range=58;zoom(Math.log(58));state.tilt=10;
       belt.select(2);equipment.selector.select(0);
@@ -1155,11 +1156,17 @@ async function boot(){
       const entry=state.boardFromLine;delete state.boardFromLine;
       if(!state.deck)boardCity(null,entry);
     }
-    boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0),fighting&&!first?state:null,dt,!!watching?.boss);boss.tracking=false;
+    const separateLevel=state.deck?.v7?.hub||!!(state.deck?.hubReturn&&state.deck.v7&&!state.deck.v7.dorsal);
+    if(!separateLevel)boss.locate(Date.now()-clockLag+(state.deck?.offset||watching?.offset||0),fighting&&!first?state:null,dt,!!watching?.boss);
+    boss.tracking=false;
     if(state.scout?.approach&&!boss.frozen&&!menu.open&&!help.open&&!first){
       approach(state,boss,dt,(p,enu)=>globePoint(C,p,enu),ground);
     }
     state.follow=playing&&!first?lens(follow(dt),state,dt,scene.sectionEarth||state.deck?.v7?.cut):null;
+    if(state.follow&&state.deck?.v7?.hub){
+      const cut=state.deck.v7.cut,pitch=cut?.48:Math.max(-.09,Math.min(1.37,state.tilt*rad-.10));
+      Object.assign(state.follow,{pitch,lookPitch:pitch-(cut?.035:.108),range:cut?15:Math.min(30,Math.max(8,state.range*1.18))});
+    }
     if(state.follow&&state.deck?.v7?.hold){
       const h=state.deck.v7.hold,k=Math.min(1,h.time/1.6);
       for(const a of ['pitch','lookPitch','range','heading'])if(Number.isFinite(h[a]))state.follow[a]=h[a]*(1-k)+state.follow[a]*k;
@@ -1367,13 +1374,13 @@ async function boot(){
     const combatWater=state.deck?.inside||state.deck?.escort||boss.visible&&(boss.provoked||scene.bowFocus===boss);
     scene.combatWater=(scene.combatWater||0)+(+!!combatWater-(scene.combatWater||0))*(1-Math.exp(-dt*3));
     profile?.mark('movement, camera and Leviathan simulation');
-    terrainState.step(dt,observer);
+    if(!separateLevel)terrainState.step(dt,observer);
     lakes.update(state.deck?{lon,lat,range:earthRange}:observer);
     observer.lake=lakes.contains(lon,lat);
     climate.tick(observer,floor,t);
     const earth=state.deck?{...observer,range:earthRange}:observer;
-    shore.tick(earth,h,t);
-    if(Number.isFinite(h)){
+    if(!separateLevel)shore.tick(earth,h,t);
+    if(!separateLevel&&Number.isFinite(h)){
       const basin=interior?interior.basin:caves.basin&&!state.deck&&!state.map&&(probe?.basin||caves.basin.near()&&
         (caves.locate(earth,state.walkZ)||caves.locate(sampleEye,geo.height)))?caves.basin:null;
       if(basin)water.tick({...earth,lake:true,basin},basin.level,t,probe?.basin?probe:null);
@@ -1384,9 +1391,9 @@ async function boot(){
     if(state.free)state.free.immersion=eyeDepth;
     const rider=state.deck;
     scene.onLeviathan=!!rider;
-    if(rider)rider.wildlife=rider.frame&&boss.streets?.chart&&boarded(rider)&&!rider.inside&&!rider.v7?.room&&(!rider.v7?.route||rider.v7.route.kind==='Puente')?
+    if(rider)rider.wildlife=!rider.v7?.hub&&rider.frame&&boss.streets?.chart&&boarded(rider)&&!rider.inside&&!rider.v7?.room&&(!rider.v7?.route||rider.v7.route.kind==='Puente')?
       localFauna(rider.v7?.chart||boss.streets.chart,rider,boss.frozen?0:dt,t,view.utc,mobile):[];
-    boss.drawWater(dome.info.shared,t,state.body);
+    if(!separateLevel)boss.drawWater(dome.info.shared,t,state.body);
     mat.uniforms.submerged=eyeDepth;
     const lakeHere=lakes.contains(lon,lat);
     // On the whale the camera follows the valley at a few metres, even when
@@ -1421,7 +1428,7 @@ async function boot(){
     if(!ready||state.deck){field.dens.clear();fauna.hideNests()}
     if(rider)fauna.deckTick(localObserver(rider),rider.y+state.body.lift+.025,rider.wildlife,t,view.utc,dome.info.shared.beam,rider.frame);
     const animalsReady=!!interior||ready&&!state.deck&&fauna.tick(observer,floor,t,view.utc,dome.info.shared.beam,state,first,dt);
-    if((ready||state.scout?.giant||rider?.mount||rider?.inside||rider?.v7)&&!interior)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk,realDt);
+    if(!rider?.v7?.hub&&(ready||state.scout?.giant||rider?.mount||rider?.inside||rider?.v7)&&!interior)giants.tick(observer,dt,view.utc,dome.info.shared.beam,state,dome.info.shared.solarDisk,realDt);
     escortTick(boss,ready&&!first&&!state.deck?fauna.actors:[],fighting&&!first?state:null,
       a=>({h:ground(a.lon,a.lat)}),dt,view.utc);
     // Keep the player's floor if the scout or DEV camera evicts the local tile.

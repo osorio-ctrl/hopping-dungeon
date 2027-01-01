@@ -72,10 +72,10 @@ test('calling never spawns or teleports and a travelling moth survives region sw
  assert.equal(pets.sync([cell]).animals.length,0);
  assert.equal(cell.animals[0],a);
 });
-test('dev diver and escort use local moving coordinates',()=>{
- const chart={groundAt:()=>({level:948}),interior:()=>({height:-700,ceiling:700}),side:()=>940};
+test('lake dive stays above the new bed and escort uses local moving coordinates',()=>{
+ const chart={groundAt:()=>({level:948,height:921}),interior:()=>assert.fail('no shaft through lake'),side:()=>940};
  const q={visit:'inside'},b={};visit(q,chart,b);
- assert.ok(q.inside&&q.dive>32&&q.y<700&&b.holdDepth);
+ assert.ok(!q.inside&&q.submerged&&q.dive>0&&q.y===926&&b.holdDepth);
  const d={visit:'escort'};visit(d,chart,b);
  for(let i=0;i<180;i++)flyBeside(d,chart,{x:0,y:1,rise:true,dive:false,boost:true},1/60);
  assert.equal(d.z,1007);assert.ok(d.y>530&&Number.isFinite(d.x));

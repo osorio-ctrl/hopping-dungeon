@@ -1,5 +1,6 @@
 // Local Earth vegetation in the whale's moving X/Y/Z frame. Only the
 // bounded close-up buffers change when crossing a 16 m survey cell.
+import {dockFloor} from './station.js';
 import {indexTriangles} from '../instances.js';
 import {rings,hills,reach} from './hills.js';
 import {shoots} from '../grass/shoots.js';
@@ -80,10 +81,18 @@ export function meadows(chart){
  let generation=0;
  const center=[-20000,0],chunks=new Map();
  let enabled,lastMode,idle=false;
+ function dryGrass(x,z){
+   if(chart.landing&&dockFloor(x,z))return false;
+   if(chart.surface(x,z)!==undefined)return false;
+   return town.lawn?.(x,z)??!town.occupied(x,z,.12);
+ }
  function lawn(cx,cz,sparse=1){
    const heights=new Float32Array(17*17);
-   for(let i=0;i<289;i++)heights[i]=chart.elevation(cx*16+i%17,-cz*16-floor(i/17))||NaN;
-   const points=plantBuffer({cx,cy:cz,tier:2,heights,sparse},noise,(x,y)=>town.occupied(x,-y)||chart.surface(x,-y)!==undefined);
+   for(let i=0;i<289;i++){
+     const y=chart.elevation(cx*16+i%17,-cz*16-floor(i/17));
+     heights[i]=y?y-(chart.vault?chart.datum:0)+(chart.vault?100:0):NaN;
+   }
+   const points=plantBuffer({cx,cy:cz,tier:2,heights,sparse},noise,(x,y)=>!dryGrass(x,-y));
    for(let k=0;k<points.length;k+=11)points[k+2]=chart.elevation(points[k],-points[k+1]);
    points.sparse=sparse;
    return points;
@@ -111,10 +120,11 @@ export function meadows(chart){
  // deterministic subset remains visible across the entire back.
  const grove=[];
  function permanent(i,j){return i%24===0&&j%24===0&&hash(i,j,35)<.23}
+ function hypotDock(x,z){return Math.hypot(x-chart.landing.x,z-chart.landing.z)}
  function tree(i,j){
    const x=i+hash(i,j,33),z=j+hash(i,j,34);
    const h=chart.sample(x,z);
-   if(!h.terrain||h.level!==undefined||town.reserved(x,z,4))return;
+   if(!h.terrain||h.level!==undefined||town.reserved(x,z,4)||chart.landing&&hypotDock(x,z)<36)return;
    return {x,z,y:h.height,size:5.4*(1+hash(i,j,39)*.92),angle:hash(i,j,43)*6.28,type:floor(hash(i,j,37)*3)};
  }
  if(!chart.vault)for(let i=240;i<12400;i+=24)for(let j=-1944;j<1952;j+=24){
@@ -190,8 +200,8 @@ export function meadows(chart){
      const d=Math.sqrt(r)-12;
      if(herb<=d&&tuft<=d)continue;
      const h=terrain.height(x,z);
-     if(!h||town.occupied(x,z,.4)||chart.surface(x,z)!==undefined)continue;
-     const scale=1+hash(i,j,39)*.92,angle=hash(i,j,43)*6.28;
+     if(!h||!dryGrass(x,z))continue;
+     const scale=(town.lawn?.(x,z)?.54:1)*(1+hash(i,j,39)*.92),angle=hash(i,j,43)*6.28;
      // The extra 200 marks tufts that grow in beyond the close grass.
      if(tuft>20&&tuft>d)root(tussocks,x,h-.035,z,scale*.68,angle,-200-tuft);
      if(herb>d&&herb){

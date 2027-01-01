@@ -60,9 +60,32 @@ export function crown(chart){
    }
    return 0;
  }
+ function garden(t,x,z){
+   const u=x-t.x,v=z-t.z,a=abs(u);
+   // Keep the original central walk, cross paths, entrance and lanterns.
+   if(a>80||abs(v)>62||a<27&&v>9&&v<41)return false;
+   if(abs(u+7.81)<6.7&&v<12||abs(v+10)<3.7&&a<72||
+      abs(v-5)<4.2&&a<33||abs(v-46)<2.7&&a<72||abs(a-26)<2.7&&v<15)return false;
+   return !t.plots.some(p=>Trial.inside(x,z,p.foot));
+ }
+ function lawn(x,z){
+   if(!townEnabled)return;
+   const t=find(x,z);
+   if(!t)return;
+   if(t.icon==='temple')return garden(t,x,z);
+   if(t.icon==='wheel'&&z<t.z+12&&abs(x-t.x)<35)return false;
+   if(pavement(t.streets,x,z,t.y,.18)||kerb(t,x,z))return false;
+   return !t.plots.some(p=>Trial.inside(x,z,p.foot));
+ }
  function paving(x,z,y){
    if(!townEnabled)return 0;
    const t=find(x,z);if(!t)return 0;
+   if(t.icon==='temple'){
+     const u=abs(x-t.x),v=abs(z-t.z);
+     if(abs(abs(u-50)-11)<9.5&&abs(v-24.5)<19&&
+       (abs(abs(u-50)-11)>9||abs(v-24.5)>18.5))return 2;
+     return 0;
+   }
    const road=pavement(t.streets,x,z,y);
    return road?(road.d>-.52?2:1):kerb(t,x,z);
  }
@@ -155,6 +178,6 @@ export function crown(chart){
  }
  const destinations=[...towns.slice().sort((a,b)=>Number(b.i===5)-Number(a.i===5)).map(t=>['D'+t.i,'Lomo · '+t.name]),
    ...plots.map(p=>[p.id,p.id+' · '+p.use])];
- return {plots,towns,spawn,nearest,paving,occupied:(x,z,r)=>townEnabled&&reserved(x,z,r),reserved,grade,hit,
+ return {plots,towns,spawn,nearest,paving,lawn,occupied:(x,z,r)=>townEnabled&&reserved(x,z,r),reserved,grade,hit,
   layers:[],tiles:[],portals:[],edges:[],sample,travel,tick,sim,destinations};
 }

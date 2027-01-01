@@ -260,7 +260,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        q?.v7?.column?Math.max(distance,Math.abs(q.y-q.v7.datum)):q?distance:exterior?.clearance??distance);
      if(!q?.v7)cuts?.update(dt,focus);
      center.x=active.center[0];center.y=active.center[1];
-     if(q?.v7&&rock?.cmd)list.push(rock.cmd);
+     if(q?.v7&&!q.hubReturn&&rock?.cmd)list.push(rock.cmd);
      for(const batch of q?.v7?localView:batches){
        if(batch.p.town&&!drawTown(batch.p,station,distance,q))continue;
        const district=batch.p.district;
@@ -296,7 +296,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
          });
          continue;
        }
-       if(p.name==='lakeReef'&&(!q||distance>p.until||(!p.internal&&(q.y<810||q.y>1040))))continue;
+       if(p.name==='lakeReef'&&(!q||p.internal&&!q.inside||distance>p.until||(!p.internal&&(q.y<810||q.y>1040))))continue;
        if(q&&plants){
          const reef=p.name==='lakeReef';
          if(batch.change!==p.change||(batch.x-q.x)**2+(batch.z-q.z)**2+(reef?(batch.y-q.y)**2:0)>=18**2){

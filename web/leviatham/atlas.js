@@ -6,7 +6,7 @@ import {belowHull} from './tactics.js';
 const {min,max,abs,round,hypot,PI}=Math;
 const clamp=(v,a,b)=>max(a,min(b,v));
 const lake={id:'lake',name:'Lago',x:7310,z:-339,y:948,color:'#6ce7ff'};
-const harbour={id:'harbour',name:'Descenso a la ciudad',x:7310,y:-416,z:-780,color:'#83ffd5'};
+import {landing as harbour} from './station.js';
 const core={...heart,id:'heart',name:'Corazón',color:'#ff8294'};
 const metres=d=>d<1000?round(d)+' m':(d/1000).toFixed(2).replace('.',',')+' km';
 export function landmarks(chart){
@@ -15,18 +15,18 @@ export function landmarks(chart){
  return city?[core,{x:city.x,y:city.y,z:city.z,id:'city',name:'Londres',color:'#ffda91'},lake]:[core,lake];
 }
 
-// Changes of layer always go through the actual opening in the dorsal lake.
+// The station connects the two maps.
 // Distances are relative to the current waypoint, not global Earth coordinates.
 export function bearingTo(q,destination){
  const inside=belowHull(q)||!!(q.v7&&!q.v7.dorsal);
  const goal=destination??(inside?core:lake);
  const via=goal.id!=='harbour'&&goal.id!=='lake'&&inside!==(goal.id==='heart');
- const next=via?lake:goal;
+ const next=via||goal.id==='harbour'?harbour:goal;
  const horizontal=hypot(next.x-q.x,next.z-q.z);
  const dy=next.y-q.y;
  let cue=abs(dy)>12?(dy>0?'↑ ':'↓ ')+metres(abs(dy)):'';
  if(next.id==='lake'&&horizontal<60&&!inside)cue='Sumérgete';
- if(next.id==='lake'&&inside&&!q.inlet&&horizontal>60)cue='Busca la abertura';
+ if(next.id==='harbour'&&horizontal<20)cue='Entra al ascensor';
  if(next.id==='heart'&&q.inlet&&q.y>100)cue='Desciende ↓ '+metres(q.y);
  return {next,goal,via,dy,horizontal,cue,distance:hypot(horizontal,dy)};
 }
@@ -167,7 +167,30 @@ export function whaleAtlas(){
    else reset();
    return !!mark;
  }
+function hubMap(c,w,h,q,open){
+ const scale=min(w,h)/128;
+ c.save();c.fillStyle='#071d2b';c.fillRect(0,0,w,h);
+ c.translate(w/2,h/2);c.scale(scale,scale);c.translate(0,43);
+ c.fillStyle='#143747';c.fillRect(-49,-88,98,94);
+ c.strokeStyle='#9e8357';c.lineWidth=1;c.strokeRect(-49,-88,98,94);
+ c.fillStyle='#51808a';c.fillRect(-6,-81,12,80);c.fillRect(-37,-51,74,10);
+ c.fillStyle='#ebad63';
+ for(const s of [-1,1])for(const z of [-26,-48,-70])c.fillRect(s*21-7,z-3,14,6);
+ c.fillStyle='#71e5eb';c.fillRect(-6,-5,12,10);c.fillRect(-42,-85,84,5);
+ c.beginPath();c.arc(0,-46,9,0,2*PI);c.fill();
+ c.fillStyle='#fff0d6';c.font='bold 5px system-ui';c.textAlign='center';
+ c.fillText('METRO',0,-90);c.fillText('LAGO',0,12);
+ if(open){
+   c.fillText('Londres',-31,-90);c.fillText('Puerto',31,-90);
+   c.fillText('Frutas',-22,-35);c.fillText('Pan',22,-35);c.fillText('Corazón',0,-58);
+ }
+ c.translate(q.x-harbour.x,q.z-harbour.z);c.rotate(q.travel||0);
+ c.strokeStyle='#09111a';c.fillStyle='#fff3bd';c.lineWidth=1.2;
+ c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2);c.lineTo(-4,4);c.closePath();c.fill();c.stroke();c.restore();
+ return open?'Plaza Abisal · Ascensor al lago y conexiones de metro':'';
+}
  function draw(c,w,h,q,chart,open){
+   if(q.v7?.hub){targets=[];return hubMap(c,w,h,q,open)}
    const inside=belowHull(q)||!!(q.v7&&!q.v7.dorsal),places=landmarks(chart);
    if(passenger!==q){reset();selected=null;passenger=q;miniZoom=1}
    if(chart!==source||inside!==layer||cityOn!==townEnabled){
