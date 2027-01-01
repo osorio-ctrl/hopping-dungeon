@@ -136,8 +136,9 @@ async function boot(){
       $('message').textContent='Reintentando la conexión gráfica…';
     });
   const {scene}=widget,{camera,globe,canvas}=scene;
-  // Temporary opt-in while evaluating the wider third-person camera.
-  scene.foregroundFade=query.get('degrade')==='1';
+  // Keep the old full-scene depth mask off, including on mounts.
+  scene.foregroundFade=false;
+  scene.treeFade=query.get('degrade')!=='0';
   scene.screenSpaceCameraController.enableInputs=false;
   scene.screenSpaceCameraController.enableCollisionDetection=false;
   const sky=C.Color.fromCssColorString('#9ac8e2'),space=C.Color.fromCssColorString('#060d23');

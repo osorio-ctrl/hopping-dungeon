@@ -1,3 +1,4 @@
+import {sightLine,markTrees} from '../flora/sight.js';
 import {nearReef} from './lakeReef.js';
 import {meadows} from './meadow.js';
 import {londonDeck,drawTown} from './londonDeck.js';
@@ -243,6 +244,15 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        q?.v7?.column?Math.max(distance,Math.abs(q.y-q.v7.datum)):q?distance:exterior?.clearance??distance);
      if(!q?.v7)cuts?.update(dt,focus);
      center.x=active.center[0];center.y=active.center[1];
+     let ray=null;
+     if(q?.frame&&scene.treeTarget){
+       const inverse=C.Matrix4.inverseTransformation(q.frame,new C.Matrix4());
+       const localPoint=point=>{
+         const v=C.Matrix4.multiplyByPoint(inverse,point,new C.Cartesian3());
+         return {x:q.x+v.x,y:q.z-v.y,z:q.y+(q.treeLift||0)+v.z};
+       };
+       ray=sightLine(localPoint(scene.camera.positionWC),localPoint(scene.treeTarget));
+     }
      for(const batch of q?.v7?localView:batches){
        if(batch.p.town&&!drawTown(batch.p,station,distance,q))continue;
        const district=batch.p.district;
@@ -251,7 +261,10 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
        const {p,cmd,plants,tiles,runs}=batch;
        if(p.count===0||p.instances===0)continue;
        if(batch.meadow){
-         if(batch.meadow.update(visible,q)){
+         const refreshed=batch.meadow.update(visible,q);
+         const tree=active.trees.includes(p)||active.distant.includes(p);
+         const changed=tree&&markTrees(ray,p.mesh.solids,batch.meadow.data,batch.meadow.count,true);
+         if(refreshed||changed){
            cmd.instanceCount=batch.meadow.count;
            if(cmd.instanceCount)buffers.get(p.roots).copyFromArrayView(batch.meadow.data.subarray(0,cmd.instanceCount*6));
          }

@@ -1,7 +1,7 @@
 import {gustShader} from '../weather/gust-map.js';
 import {plantWind} from './wind.js';
 import {portalHeader} from '../caves/portal.js';
-import {apertureHeader} from '../mage/visibility.js';
+import {treeAperture} from '../mage/visibility.js';
 import {brushingSource} from './contact.js';
 import {optics} from './optics.js';
 import {plants} from '../magic/surface.js';
@@ -14,6 +14,7 @@ in vec3 point;
 in vec4 pigment;
 in vec4 root;
 in vec4 traits;
+flat out float treeCut;
 in vec4 spray;
 in vec4 touchPoint;
 in vec3 leafTilt;
@@ -37,6 +38,7 @@ out vec3 woodPoint;
 out vec3 lightDir;
 void main(){
   if(caveEye.w>0.&&caveOpen(mat3(czm_model)*(root.xyz-czm_inverseModelView[3].xyz))){gl_Position=vec4(2.,2.,2.,1.);return;}
+  treeCut=traits.y<0.?1.:0.;
   float angle=traits.x,part=pigment.w;
   bool detached=traits.z>=4.;
   erosion=detached?traits.w:(traits.z>=0.&&traits.z<1.5&&traits.w< -2.?-2.-traits.w:0.);
@@ -45,7 +47,7 @@ void main(){
   vec3 p=point;
   vec4 traceGround=detached?vec4(0.):traceSpell(root.xy-focus.xy);
   float size=root.w*visibility*(1.-smoothstep(.18,.77,traceGround.y));
-  if((size<1.9&&!detached&&uprootedByCrab(root.xy-focus.xy)) || traceGround.x<-.09 || size<.01 || (dry && part>.5) || (part==2. && traits.y<.902)){
+  if((size<1.9&&!detached&&uprootedByCrab(root.xy-focus.xy)) || traceGround.x<-.09 || size<.01 || (dry && part>.5) || (part==2. && abs(traits.y)<.902)){
     gl_Position=vec4(2.,2.,2.,1.);
     return;
   }
@@ -93,14 +95,15 @@ void main(){
   float passLight=part>.5?(1.-${optics.skin})*exp(-opticalDepth):0.;
   float back=max(0.,dot(normalize(pos-eyeLocal),sun));
   facet=vec3(sky,passLight,back*back*back*passLight);
-  leafColor=pigment.rgb*traits.y;
+  leafColor=pigment.rgb*abs(traits.y);
   if(part==1.)leafColor*=mix(vec3(.76,.95,1.05),vec3(1.16,1.09,.83),sky);
   if(!detached&&spellFocus.z>.5)leafColor+=fireLight(pos.xy-focus.xy+spellFocus.xy)*(.29/(1.+abs(pos.z-root.z)*.36));
   if(dry)leafColor=mix(leafColor,vec3(.31,.26,.215),.35);
   gl_Position=czm_projection*ec;
 }`;
 export const fragmentShaderSource=`
-${apertureHeader}
+uniform vec4 mageWindow;
+${treeAperture}
 
 flat in float erosion;
 in vec3 leafColor;
@@ -124,6 +127,6 @@ void main(){
     col*=1.+contrast*(fleck-.5)*.32;
     col+=vec3(.043,.052,.009)*contrast*step(.87,fleck)*facet.x;
   }
-  if(hdForeground(mageWindow))discard;
+  if(treeHole())discard;
   out_FragColor=vec4(col,1.);
 }`;

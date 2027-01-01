@@ -1,3 +1,4 @@
+import {sightLine,markTrees} from './sight.js';
 import {plantLoot} from '../items/yields.js';
 import {gustUniforms} from '../weather/gust-map.js';
 import {branchMotion} from './branches.js';
@@ -66,7 +67,7 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     const blocks=vertices.blocks;
     const lobes=blocks.slice().sort((a,b)=>area(b)-area(a));
     const highest=part=>blocks.filter(b=>b[6]===part).sort((a,b)=>b[2]+.5*b[5]-a[2]-.5*a[5])[0];
-    return {draw,instances,contacts,slots:new Map(),sent:[],blocks,vertices,canopy:highest(1),flower:highest(2),crown:lobes.slice(0,16),tuft:lobes.slice(0,3)};
+    return {tree,draw,instances,contacts,slots:new Map(),sent:[],blocks,vertices,canopy:highest(1),flower:highest(2),crown:lobes.slice(0,16),tuft:lobes.slice(0,3)};
   }
   function release(key){
     batches.get(key).draw.vertexArray.destroy();
@@ -96,7 +97,6 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       if(x*x+y*y<110*110&&b.ids)b.slots.set(b.ids[i/8],n/8);
       for(let j=0;j<8;j++)out[n++]=src[i+j];
     }
-    if(n)b.instances.copyFromArrayView(out.subarray(0,n));
     b.draw.instanceCount=n/8;
   }
   let current,pending,revision=0,terrainRevision=-1,dirtyRoots=false;
@@ -156,7 +156,8 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
     a.boxes=boxes;
     if(!boxes.length){b.gone?.add(i);cuts.cut(id,1);edits.save(id,null);return}
     const part=batch(plantGeometry(boxes),1,a.tree);
-    part.instances.copyFromArrayView(b.roots.subarray(i,i+8));
+    part.packed=b.roots.slice(i,i+8);
+    part.instances.copyFromArrayView(part.packed);
     part.draw.instanceCount=1;part.draw.modelMatrix=current.frame;
     pieces.set(id,{part,boxes,b});
   }
@@ -514,10 +515,19 @@ export function vegetation(C,scene,mobile,shift,inLake,field){
       if(!enabled||scene.onLeviathan)return;
       // Wind is animated in the shader. Reuse uploaded roots for a stationary camera.
       wood.draw(state);
-      for(const [id,e] of pieces){upload(e.part,id);state.commandList.push(e.part.draw)}
+      const toLocal=p=>C.Matrix4.multiplyByPoint(current.inverse,p,new C.Cartesian3());
+      const ray=scene.treeTarget?sightLine(toLocal(scene.camera.positionWC),toLocal(scene.treeTarget)):null;
+      for(const [id,e] of pieces){
+        const b=e.part;
+        if(b.tree&&markTrees(ray,b.blocks,b.packed,1))b.instances.copyFromArrayView(b.packed);
+        upload(b,id);state.commandList.push(b.draw);
+      }
       const changed=view.update(current.frame,state.cullingVolume.planes);
-      for(const b of batches.values()){
+      for(const [key,b] of batches){
         if(changed||dirtyRoots)compact(b);
+        const count=b.draw.instanceCount;
+        const marked=key>=0&&b.tree&&markTrees(ray,b.blocks,b.packed,count);
+        if(count&&(marked||changed||dirtyRoots))b.instances.copyFromArrayView(b.packed.subarray(0,count*8));
         upload(b);
         const {draw}=b;
         if(!draw.instanceCount)continue;

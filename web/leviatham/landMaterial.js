@@ -2,7 +2,7 @@ import {spillVertex,spillFragment} from './spill.js';
 import {scale as townScale} from './londonDeck.js';
 import {reach} from './hills.js';
 import {shadeHeader,shadeSource} from '../mage/shadows.js';
-import {apertureHeader} from '../mage/visibility.js';
+import {treeAperture} from '../mage/visibility.js';
 import {scarShader} from './scars.js';
 import {foamVolume} from '../water/aeration.js';
 import {openings,glazing} from './glazing.js';
@@ -30,8 +30,10 @@ export function landVertex(globe,fixed=null){
  out vec3 tint,chart,surfaceView;
  out vec4 detail;
  flat out int kind;
+ ${globe?'flat out float treeCut;':''}
  void main(){
    kind=${fixed??"int(tone.w)"};
+   ${globe?'treeCut=kind==0&&placement.y==-1.25?1.:0.;':''}
    if((kind==0||kind==9)&&base.w<0.){gl_Position=vec4(2.,2.,2.,1.);return;}
    float angle=placement.x;
    mat2 rotation=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
@@ -183,7 +185,7 @@ export function landFragment(globe){
  ${optics}
  ${foamVolume}
  ${glazing}
- ${globe?'uniform vec3 roomEye;uniform bool insideLake;'+scarShader+apertureHeader:''}
+ ${globe?'uniform vec3 roomEye;uniform bool insideLake;'+scarShader+'uniform vec4 mageWindow;'+treeAperture:''}
  ${brickwork}
  void main(){
    ${globe?'if(((kind>=8&&kind<=9&&detail.w==7.)||(kind>=10&&kind<30))&&missingCity(chart))discard;':''}
@@ -203,10 +205,6 @@ export function landFragment(globe){
      vec3 face=cross(dFdx(chart),dFdy(chart));
      vec3 N=face*inversesqrt(max(dot(face,face),1e-18));
      if(dot(V,N)<0.)N=-N;
-     ${globe?`
-     // The near meadow, voxel cliffs and every London facade share one
-     // cutaway. Leave horizontal ground at/below the rider's feet intact.
-     if((roomEye.x<=0.||chart.y>roomEye.y+.08||abs(N.y)<.55)&&hdForeground(mageWindow))discard;`:''}
      if(kind==3){
      vec3 weight=pow(abs(N),vec3(4.));
      weight/=dot(weight,vec3(1.));
@@ -306,8 +304,7 @@ export function landFragment(globe){
    }else if(kind==7)col+=vec3(.25,.22,.15)*sin(detail.w*26.-clock*9.);
    float opacity=kind==5||kind==32?.91:kind==30?crestAlpha:1.;
    ${globe?`
-   if(kind==33&&hdForeground(mageWindow))discard;
-   if((kind<3||kind==6)&&hdForeground(mageWindow))discard;
+   if(kind==0&&treeHole())discard;
    if(kind<30)col*=groundShadow(deckFromEye);
    out_FragColor=vec4(col,opacity);`:`
    float fog=clamp((length(surfaceView)-range*.8)/max(480.,range*.78),0.,1.);

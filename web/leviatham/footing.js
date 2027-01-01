@@ -228,7 +228,8 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  if(mount&&(!mount.riding||q.v7||q.inside))delete mount.stride;
  const saddle=mount?.riding?mount.seat:0;
  if(mount?.riding)Object.assign(mount,{x:q.x,y:q.y+state.body.lift,z:q.z});
- q.frame=M.multiplyByTranslation(world,new V(0,0,state.body.lift+.025),new M());
+ q.treeLift=state.body.lift+.025;
+ q.frame=M.multiplyByTranslation(world,new V(0,0,q.treeLift),new M());
  const vista=q.crown?.vista;
  if(vista&&!q.v7&&!q.wall&&!q.flank&&!q.escort&&!q.inside&&townEnabled){
    const {x,y,z,heading,tilt,radius}=vista;

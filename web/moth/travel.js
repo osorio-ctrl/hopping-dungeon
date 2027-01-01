@@ -108,16 +108,20 @@ export function rideMoth(a,dt,input,k,ground){
    const next=relative(a,a.speed*cos(a.pitch)*t),floor=sample(next)+13*k;
    if(!Number.isFinite(floor))break;
    const vz=a.landing?-min(92,12+max(0,a.altitude-floor)*1.2):sin(a.pitch)*a.speed+launch*64;
+   let support=floor;
    if(floor>a.altitude+max(1,t*105)){
      // A cliff can stop horizontal flight. Gain clearance without warping
      // to its summit, or settle at the foot of the wall when landing.
      a.speed*=exp(-t*8);
-     const base=sample(a)+13*k;
-     a.altitude=max(base,a.altitude+(a.landing?-30:75)*t);
+     // At a tile seam the uphill sample may exist before the one
+     // under our feet. Never inject NaN into the mounted world frame.
+     support=sample(a)+13*k;
+     if(!Number.isFinite(support))break;
+     a.altitude=max(support,a.altitude+(a.landing?-30:75)*t);
    }else{
      Object.assign(a,next);a.altitude=max(floor,a.altitude+vz*t);
    }
-   const gap=a.altitude-(sample(a)+13*k);
+   const gap=a.altitude-support;
    a.air=clamp(gap/(12*k),0,1);
    if(a.landing&&gap<.05){
      a.walking=true;a.landing=false;a.speed=a.turn=0;a.pitch=a.bank=0;
@@ -125,7 +129,10 @@ export function rideMoth(a,dt,input,k,ground){
    }
  }
  a.vertical=dt?(a.altitude-z0)/dt:0;
- a.floor=sample(a)+13*k;
+ const pad=sample(a)+13*k;
+ if(Number.isFinite(pad))a.floor=pad;
+ else if(!Number.isFinite(a.floor))a.floor=a.altitude-12*k;
+ if(!Number.isFinite(a.air))a.air=a.walking?0:1;
  if(!a.walking)a.moving=true;
  const key=a.walking?'groundYaw':'orbitYaw';
  a[key]=(a[key]??heading)+arc(a.heading-heading);

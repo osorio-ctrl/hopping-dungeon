@@ -24,7 +24,22 @@ bool hdForeground(vec4 focus){
   float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
   return threshold<opacity*(1.-smoothstep(.49,1.,r2));
 }`;
-export const apertureHeader='uniform vec4 mageWindow;\n'+apertureSource;
+// Keep legacy shader callers source-compatible without allowing a scene
+// depth sample to cut terrain, grass, creatures or equipment.
+export const apertureHeader='uniform vec4 mageWindow;\nbool hdForeground(vec4 focus){return false;}';
+// One screen-space test for every layer of a selected tree. Holes in
+// overlapping leaves and the back of the trunk must line up pixel for pixel.
+export const treeAperture=`
+flat in float treeCut;
+bool treeHole(){
+  if(treeCut<.5||mageWindow.z<=0.)return false;
+  vec2 d=(gl_FragCoord.xy-mageWindow.xy)/mageWindow.z;
+  float r2=dot(d,d);
+  if(r2<=.49)return true;
+  if(r2>=1.)return false;
+  float noise=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
+  return noise<1.-smoothstep(.49,1.,r2);
+}`;
 const disabledBody={x:0,y:0,z:0,w:0};
 export const apertureMap=scene=>({
   ...portalMap(scene.globe.material.uniforms),
@@ -57,6 +72,7 @@ function occlusionFrame(C,scene,u,state,depth){
 export function placeWindow(C,scene,u,state,surface,visible){
   const cut=u.mageWindow;
   cut.z=0;
+  if(scene)scene.treeTarget=null;
   if(scene?.mageOcclusionBody)scene.mageOcclusionBody.z=scene.mageOcclusionBody.w=0;
   if(!visible||state.free||state.map)return;
   const {drawingBufferWidth:w,drawingBufferHeight:h,canvas}=scene;
@@ -74,20 +90,23 @@ export function placeWindow(C,scene,u,state,surface,visible){
     cut.y=h*.5*(1+(inFront?eye.y*proj[5]/depth:0));
     cut.z=Math.max(apertureRadius(w,h,true),3.75*h*proj[5]/(2*depth));
     cut.w=depth-.08;
+    if(scene.treeFade&&inFront)scene.treeTarget=focus;
     scene.mageLens=lensDepth(depth);
     u.mageFloor.x=0;
     u.mageFloor.y=state.deck.cameraHeight;
     occlusionFrame(C,scene,u,state,depth);
     return;
   }
-  const target=state.scout||state;
+  const seated=state.scout?.seated&&Number.isFinite(state.walkZ);
+  const target=seated?state:state.scout||state;
   if(!state.scout&&(state.range>120||!Number.isFinite(surface)))return;
-  const z=state.scout?target.altitude:surface+(state.body.lift||0)+(state.body.swimming?.55:1.46);
+  const z=seated?state.walkZ+1.46:state.scout?target.altitude:surface+(state.body.lift||0)+(state.body.swimming?.55:1.46);
   const center=C.Cartesian3.fromDegrees(target.lon,target.lat,z);
   const screen=C.SceneTransforms.worldToWindowCoordinates(scene,center);
   if(!screen)return;
   const depth=-C.Matrix4.multiplyByPoint(scene.camera.viewMatrix,center,new C.Cartesian3()).z;
   if(depth<.4)return;
+  if(scene.treeFade)scene.treeTarget=center;
   cut.x=screen.x*w/canvas.clientWidth;
   cut.y=h-screen.y*h/canvas.clientHeight;
   cut.z=apertureRadius(w,h);

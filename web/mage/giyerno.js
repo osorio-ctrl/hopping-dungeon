@@ -15,6 +15,28 @@ import {frameLook} from './bow-tracking.js';
 import {airPose,aerobatics,scoutOrigin} from './giyerno-air.js';
 const {sin,cos,sqrt,abs,min,max,exp,hypot,PI}=Math;
 
+// Sweep the segment behind the mount, not just the terrain below the
+// camera endpoint. As the boom rises its horizontal reach shortens.
+export function mountPitch(a,z,heading,dist,desired,ground){
+ const azimuth=heading+PI,step=dist/48;
+ let elevation=clamp(-desired,-1.53,1.53);
+ for(let i=1;i<=48;i++){
+   const end=dist*cos(elevation),r=min(i*step,end);
+   const h=ground(...destination(a.lon,a.lat,azimuth,r));
+   if(Number.isFinite(h)){
+     const clearance=h+5-z;
+     // For an uphill edge budget the unsampled portion of the interval.
+     const near=clearance>0?max(.5,r-step):r;
+     elevation=max(elevation,Math.atan2(clearance,near));
+   }
+   if(r>=end)break;
+ }
+ // Apply collision constraints immediately and release only the extra tilt.
+ const extra=max(0,elevation+desired);
+ a.boomLift=max(extra,(a.boomLift||0)*exp(-5*(a.viewDt??0)));
+ return clamp(desired-a.boomLift,-1.565,1.53);
+}
+
 // White underfur, black guard hairs on ears, primaries and tail.
 // Coordinates: lateral, forward, height relative to the chest.
 export function rabbit(mesh,origin,yaw,beat,fold,roll=0,pitch=0,scale=1,rig=null,tips=null){
@@ -510,10 +532,8 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
      const dist=max((b.rabbit?36:82)*k,a.range);
      // Lock-on and draw never focus the tiny rider or cut the wings.
 
-     const q=destination(a.lon,a.lat,heading+PI,dist),base=ground(...q);
-     const ceiling=Math.asin(clamp((z-(Number.isFinite(base)?base:0)-5)/dist,-1,1));
      const centre=V.fromDegrees(a.lon,a.lat,z);
-     const pitch=min(ceiling,(a.viewPitch??0)-.18);
+     const pitch=mountPitch(a,z,heading,dist,(a.viewPitch??0)-.18,ground);
      cam.lookAt(centre,new C.HeadingPitchRange(heading,pitch,dist));
      // Keep the saddle and wing tips in frame while sharing the shot.
      const look=frameLook(tool.tracking,heading,-pitch,dist,cam.frustum.fovy);

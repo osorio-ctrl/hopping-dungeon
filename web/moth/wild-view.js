@@ -1,5 +1,4 @@
 import {vertex} from './grip.js';
-import {apertureHeader,apertureMap} from '../mage/visibility.js';
 import {deformation} from './render.js';
 import {MothBack,Steering} from './steering.js';
 import {poseState,poseJob} from './wild-pose.js';
@@ -44,15 +43,16 @@ float sampleFloor(vec2 q){
   vec3 local=vec3(yaw*p.xz,p.y)*scaleMetres;
   float contactHeight=mix(-13.,0.,isRabbit);
   float weight=(1.-smoothstep(contactHeight,contactHeight+13.,p.y))*(1.-flight);
-  float support=sampleFloor(local.xy);
-  if(piloted<.5||isRabbit>.5)local.z=max(support,local.z+mix(dot(grade,local.xy),support-contactHeight*scaleMetres,weight));
+  if(piloted<.5||isRabbit>.5){
+    float support=sampleFloor(local.xy);
+    local.z=max(support,local.z+mix(dot(grade,local.xy),support-contactHeight*scaleMetres,weight));
+  }
   surfaceNormal=mat3(czm_model)*vec3(yaw*n.xz-grade*n.y,n.y);
   color=ao*pigment.rgb;
   fine=(id==3||id==7)?1.:0.;
   gl_Position=czm_modelViewProjection*vec4(local,1.);
 }`;
 const fs=`
-${apertureHeader}
 in vec3 surfaceNormal;
 in vec3 color;
 flat in float fine;
@@ -60,9 +60,10 @@ uniform vec4 lightDir;
 uniform vec2 coverage;
 uniform float piloted;
 void main(){
-  if(piloted<.5&&hdForeground(mageWindow))discard;
-  float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
-  if(mask>=coverage.x*mix(1.,coverage.y,fine))discard;
+  if(piloted<.5){
+    float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
+    if(mask>=coverage.x*mix(1.,coverage.y,fine))discard;
+  }
   float sun=max(0.,dot(normalize(surfaceNormal),lightDir.xyz));
   float lit=clamp(lightDir.w,.13,1.);
   vec3 light=vec3(.4,.48,.62)*(.59+.64*lit)+vec3(.65,.57,.45)*sun*lit;
@@ -144,7 +145,6 @@ export function wildView(C,scene,mobile){
       bearing:new C.Cartesian2(),footprint:new V(),heights:vectors(27),coverage:new C.Cartesian2()};
     const uniformMap=Object.fromEntries(Object.keys(u).map(key=>[key,()=>u[key]]));
     uniformMap.lightDir=()=>light;
-    Object.assign(uniformMap,apertureMap(scene));
     const v={u,uniformMap,spine,back:new MothBack(),bounds:new C.BoundingSphere(),
       matrix:new C.Matrix4(),next:a.clock,opacity:0,last:a.clock,rig:{},interval:.1};
     live.set(a.id,v);return v;
