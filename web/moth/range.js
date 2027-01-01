@@ -345,7 +345,7 @@ export function syncPilotedMoth(a,pilot,dt=0){
   a.mountedPitch=pilot.pitch||0;a.mountedBank=pilot.bank||0;
   a.cliff=pilot.cliff?{...pilot.cliff}:null;
   a.swimming=false;a.east=a.north=0;
-  a.air=pilot.walking?0:pilot.air??1;a.phase+=dt*a.speed/(16*size(a));
+  a.air=pilot.walking?0:pilot.flightFraction??1;a.phase+=dt*a.speed/(16*size(a));
 }
 export function mountSurvey(a,pilot){
   const h=a.rabbit?a.z:Number.isFinite(pilot.floor)?pilot.floor-13*size(a):a.z-13*size(a);
@@ -358,6 +358,8 @@ export function step(c,a,ctx,dt){
   const {land,others,blocked}=ctx;
   const v=ctx.cache.get(a)??{next:0,think:0};
   ctx.cache.set(a,v);
+  // Older saves made mid-flight could store the local weather in place of wing extension.
+  if(!a.rabbit&&!Number.isFinite(a.air))a.air=a.mode==='fly'||a.mode==='migrate'?1:0;
   const k=size(a),wasAir=a.air;
   const pilot=ctx.pilot,manual=pilot?.giant===a,manualMoth=manual&&!a.rabbit;
   if(!a.rabbit&&recallStep(a,ctx,v,k,dt,survey,mountSurvey))return;

@@ -42,7 +42,7 @@ export function stride(a,dt,input,k,sample){
  const r=13*k;
  a.speed=lag(a.speed,input.y*(input.boost||a.turbo?10:6)*k,dt*9);
  a.moving=abs(a.speed)>.08||abs(input.x)>.05;
- a.air=0;
+ a.flightFraction=0;
  a.bank=lag(a.bank,0,dt*7);
  if(a.cliff){cliffStep(a,dt,input,r,sample);return}
  a.turn=lag(a.turn,input.x*1.35,dt*7);
@@ -82,6 +82,7 @@ export function stride(a,dt,input,k,sample){
 
 // The bestiary integrates angles in model space. Keep its angular dynamics
 // and manoeuvres, but sweep in world metres and land against the live DEM.
+// The scout doubles as the weather observer. Its air field holds local wind.
 export function rideMoth(a,dt,input,k,ground){
  const sample=p=>max(0,ground(p.lon,p.lat));
  const z0=a.altitude,heading=a.heading;
@@ -130,7 +131,7 @@ export function rideMoth(a,dt,input,k,ground){
      Object.assign(a,next);a.altitude=max(floor,a.altitude+vz*t);
    }
    const gap=a.altitude-support;
-   a.air=clamp(gap/(12*k),0,1);
+   a.flightFraction=clamp(gap/(12*k),0,1);
    if(a.landing&&gap<.05){
      a.walking=true;a.landing=false;a.speed=a.turn=0;a.pitch=a.bank=0;
      a.groundYaw=a.orbitYaw;a.groundPitch=a.orbitPitch;
@@ -141,7 +142,7 @@ export function rideMoth(a,dt,input,k,ground){
  const pad=sample(a)+13*k;
  if(Number.isFinite(pad))a.floor=pad;
  else if(!Number.isFinite(a.floor))a.floor=a.altitude-12*k;
- if(!Number.isFinite(a.air))a.air=a.walking?0:1;
+ if(!Number.isFinite(a.flightFraction))a.flightFraction=a.walking?0:1;
  if(!a.walking)a.moving=true;
  const key=a.walking?'groundYaw':'orbitYaw';
  a[key]=(a[key]??heading)+arc(a.heading-heading);

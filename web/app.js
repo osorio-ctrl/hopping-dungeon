@@ -1317,7 +1317,10 @@ async function boot(){
         if(state.aimView)state.aimView.pitch-=correction;
       }
     }
-    cameraPath(!!state.scout,dt,first||(!playing&&!state.scout));
+    // The giant moth can be hundreds of metres away and facing the rider.
+    // Start on its tracking camera instead of sweeping past it during takeoff.
+    const mountingMoth=state.scout?.giant&&!state.scout.giant.rabbit;
+    cameraPath(!!state.scout,dt,first||mountingMoth||(!playing&&!state.scout));
     if(!state.deck){
       boss.draw(fighting?state:null,dt);
       if(boss.touch&&(playing||riding()&&!boss.touch.flank)&&!first&&!menu.open)boardCity(null,boss.touch);

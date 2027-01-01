@@ -93,7 +93,14 @@ test('rider and rendered moth remain attached across takeoff, unavailable DEM ti
  for(let i=0;i<600;i++){
    const input={x:i>100&&i<190?.6:0,y:i>100&&i<190?.6:0,toggle:i===0||i===300};
    rideMoth(pilot,1/60,input,k,()=>100);
+   // In the globe, climate.tick writes weather to the scout before the herd advances.
+   const weather=pilot.air={u:2,v:-1,w:0,temp:14};
    step(c,a,ctx,1/60);
+   assert.equal(pilot.air,weather);
+   assert.ok(Number.isFinite(a.air)&&a.air>=0&&a.air<=1);
+   if(i===0)assert.ok(a.air>0&&a.air<1);
+   if(i===150)assert.equal(a.air,1);
+   if(pilot.walking)assert.equal(a.air,0);
    assert.ok(followMothSeat(player));
    assert.ok(player.scout.seated&&cache.get(a).s);
    assert.ok(delta(a,pilot).d<1e-8&&a.z===pilot.altitude);
