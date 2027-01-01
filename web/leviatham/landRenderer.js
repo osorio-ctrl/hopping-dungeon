@@ -239,8 +239,8 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      if(q?.v7&&!local){local=meadows(q.v7.chart);localView=local.layers.map(upload)}
      const active=q?.v7?local:meadow;
      if(q?.v7&&localZone!==q.v7.chart.zone){localZone=q.v7.chart.zone;local.update(0,0,false)}
-     active.update(focus?.x??station,focus?.z??0,!!focus&&!focus.inside&&!focus.flank,
-       q?distance:exterior?.clearance??distance);
+     active.update(focus?.x??station,focus?.z??0,!!focus&&(!focus.inside||q?.v7?.column)&&!focus.flank,
+       q?.v7?.column?Math.max(distance,Math.abs(q.y-q.v7.datum)):q?distance:exterior?.clearance??distance);
      if(!q?.v7)cuts?.update(dt,focus);
      center.x=active.center[0];center.y=active.center[1];
      for(const batch of q?.v7?localView:batches){

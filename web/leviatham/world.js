@@ -697,6 +697,11 @@ export function worldBoss(C,scene,water,env){
      const [inside,depth,skin]=cmd.commands;
      if(rider?.placed&&!rider.wall&&!rider.flank&&!rider.escort){
        const list=frame.commandList;
+       if(rider.subcity&&!rider.v7){
+         list.push(inside);
+         cmd.gardens.draw(list,station,distance,{...rider,v7:rider.subcity},streetView(C,boss,frame),null,delta);
+         return;
+       }
        if(rider.v7){
          if(!rider.v7.room&&!rider.v7.cave&&(!rider.v7.route||rider.v7.route.kind==='Puente')&&(!rider.v7.ride||!rider.v7.cut)){
            list.push(inside);

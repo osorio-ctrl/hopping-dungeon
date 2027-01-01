@@ -27,7 +27,10 @@ export function whistle(C,scene,state,tool,pet){
    highlight(rail,selected,true);
    label.textContent=animals[selected][0];
  }
+ const indoors=()=>!!(state.deck?.inside||state.deck?.v7?.room||state.deck?.crown?.room||
+   state.deck?.v7&&!state.deck.v7.dorsal);
  function call(free=false){
+   if(indoors())return;
    dialog.hidden=true;
    if(!selected){if(free)pet.leave();else pet.call();return}
    if(state.deck)return toast('Llama a tus compañeros desde tierra firme');
@@ -92,6 +95,10 @@ export function whistle(C,scene,state,tool,pet){
    title.textContent=subject.rabbit?'Conejo':'Polilla';dialog.hidden=false;return true;
  }
  function tick(dt){
+   if(indoors()){
+     list.hidden=dialog.hidden=note.hidden=hearts.hidden=true;
+     subject=stroke=null;until=0;delete state.body.caress;return;
+   }
    note.hidden=performance.now()>=until;
    if(!state.scout&&!state.dead&&stroke){
      const p=herd.contact.closest(state,stroke.a.id);
@@ -114,8 +121,8 @@ export function whistle(C,scene,state,tool,pet){
    hearts.style.top=clamp(px?.y??innerHeight*.32,96,innerHeight-90)+'px';
  }
  function show(x,y){
-   list.hidden=x==null||tool.id!=='flute';
-   if(x==null||!['none','flute'].includes(tool.id)||subject?.dead)dialog.hidden=true;
+   list.hidden=indoors()||x==null||tool.id!=='flute';
+   if(indoors()||x==null||!['none','flute'].includes(tool.id)||subject?.dead)dialog.hidden=true;
    if(!list.hidden){
      list.style.left=clamp(x+Math.min(133,innerWidth*.18),0,innerWidth-124)+'px';
      list.style.top=clamp(y,97,innerHeight-97)+'px';

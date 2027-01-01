@@ -231,11 +231,12 @@ export function session(data){
  return loaded.get(p.id)
  }
  function updateNear(){
- v.near=[...data.nearby(q.x,q.z,620)].filter(p=>abs(p.floor-q.y)<(data.dorsal?340:155));
- v.plazas=data.plazas?[...data.plazas(q.x,q.z,320)].filter(p=>abs(p.floor-q.y)<70):[];
+ const level=v.column?v.datum:q.y;
+ v.near=[...data.nearby(q.x,q.z,620)].filter(p=>v.column?p.floor<=q.y+55&&p.floor>=level-230:abs(p.floor-q.y)<(data.dorsal?340:155));
+ v.plazas=data.plazas?[...data.plazas(q.x,q.z,320)].filter(p=>abs(p.floor-level)<70):[];
  v.links=[...data.links(q.x,q.z,395)].filter(t=>{
   const d=t.vertical?0:min(1,max(0,((q.x-t.x)*t.dx+(q.z-t.z)*t.dz)/(t.len*t.len)));
-  return (abs(t.y-q.y+d*t.dy)<(t.guide?38:115)||t.vertical&&(q.y-t.y)*(q.y-t.y-t.dy)<=0)
+  return (abs(t.y-level+d*t.dy)<(t.guide?38:115)||t.vertical&&(q.y-t.y)*(q.y-t.y-t.dy)<=0)
      &&(!(t.walk||t.guide)||hypot(t.x-q.x+d*t.dx,t.z-q.z+d*t.dz)<112);
  });
  v.lines=nearbyLines();
@@ -707,19 +708,44 @@ export function session(data){
  }
  // A natural descent has no destination id. A dry gallery receives
  // the remaining vertical momentum through the normal gravity solver.
- if(id==='dive'){
+ if(id==='column'||id==='dive'){
    v.place='calle';
+   // Keep the original swimmer and moving hull until reaching a real
+   // V7 surface. Draw the atlas at its own altitude during the descent.
+   v.column=true;
+   v.descend=allow=>{
+    if(allow&&land())return true;
+    const last=v.prev;
+    if(!last||hypot(last.x-q.x,last.z-q.z)>16||abs(last.y-q.y)>25){
+     const lots=data.nearby(q.x,q.z,620);
+     let score=Infinity,level=q.y;
+     for(const p of lots){
+      const dy=q.y-p.floor;
+      if(dy< -48)continue;
+      const d=hypot(p.center[0]-q.x,p.center[1]-q.z,dy);
+      if(d<score){score=d;level=p.floor}
+     }
+     v.datum=level;v.prev={x:q.x,y:q.y,z:q.z};
+     updateNear();
+    }
+    data.focus(q.x,v.datum,q.z,'column-'+Math.round(v.datum/32));
+    return false;
+   };
+   if(id==='column'){v.descend(false);return v}
+   return land();
+ }
+ function land(){
    data.focus(q.x,q.y,q.z,v.place);
    const g=data.chart.sample(q.x,q.z),gap=q.y-g.height;
-   if(!Number.isFinite(gap)||gap<0||gap>36||g.ceiling<q.y+2.35)return false;
+   if(!Number.isFinite(gap)||gap<0||gap>36&&!(g.level>=q.y)||g.ceiling<q.y+2.35)return false;
    const water=Math.max(g.height,(g.level??-Infinity)-chest);
    state.body.lift=max(0,q.y-water);
    state.body.vy=-min(6,max(0,q.sink||0));
    q.y-=state.body.lift;
    q.lake=g.level;q.dive=max(0,water-q.y);q.inside=false;q.sink=0;
    q.submerged=state.body.swimming=q.dive>0;
-   Object.defineProperty(q,'v7',{value:v,configurable:true});focus();
-   v.natural=true;return true;
+   v.natural=true;v.column=false;v.prev=null;delete q.subcity;
+   Object.defineProperty(q,'v7',{value:v,configurable:true});focus();return true;
  }
  Object.defineProperty(q,'v7',{value:v,configurable:true});goto(id);if(q.v7)step(0);
  }

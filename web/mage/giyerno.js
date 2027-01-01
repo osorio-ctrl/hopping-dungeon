@@ -504,7 +504,9 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    const heading=a.viewHeading??a.heading;
    if(a.giant){
      const b=a.giant,k=size(b),height=b.rabbit?b.z+20*k+(bodyBase(b)-b.z)*.68:a.altitude;
-     const z=follow(a,'giantHeight',height,a.viewDt||0,5);
+     // The flight view already follows vertical velocity. A second spring
+     // trails a boosted climb by hundreds of metres and loses the mount.
+     const z=b.rabbit?follow(a,'giantHeight',height,a.viewDt||0,5):clamp(a.viewHeight??height,height-2*k,height+2*k);
      const dist=max((b.rabbit?36:82)*k,a.range);
      // Lock-on and draw never focus the tiny rider or cut the wings.
 

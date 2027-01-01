@@ -59,7 +59,7 @@ export function roomView(C,scene){
  k=last.t+((hide?0:1)-last.t)*(1-Math.exp(-dt*21));
  if(Math.abs(k-Number(!hide))>.001)fading=true;else k=Number(!hide);
  cut.set(key,{hide,t:k});H*=k;by=Y+b.y*k;
- if(k<.012)continue;
+ if(b.y===0)H=max(.32,H);else if(k<.012)continue;
  }
  const color=b.leaf?0x794829:b.skin?0x9c4f38:0xd6bf98;
  box(bx,by,bz,b.w,H,d,color,b.a);

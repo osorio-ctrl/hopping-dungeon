@@ -124,8 +124,8 @@
   store.lit??=true;
   const matched=new Set();
   for(const o of parts){
-   // Only the playable cutaway exempts the entrance leaf from wall clipping.
-   if(scene&&!scene.exterior&&o.tag===1&&o.type==='door'){
+   // Keep closed sliding panels legible even in a cutaway.
+   if(scene&&!scene.exterior&&(o.type==='door'||o.type==='slide')){
     for(let i=o.start;i<o.end;i+=16)raw[i+12]=out[i+12]=0;
    }
    const id=o.k+'@'+[o.x,o.y,o.z].map(x=>Math.round(x/.043)).join(',');
@@ -137,7 +137,13 @@
    });
    o.body=b;
    if(b){
+    // Keep interaction targets on the moved display. Vertex offsets
+    // still use the immutable original home of the rendered assembly.
     matched.add(b);moves.push(o);
+    if(!b.freed&&(b.x!==b.home?.[0]||b.z!==b.home?.[2])&&b.home){
+     o.baseX=o.x;o.baseZ=o.z;
+     o.x=b.x;o.z=b.z;
+    }
     if(b.displayOnly)o.type=b.forSale?'sale':null;
     else if(b.purchased||!o.type&&b.meta?.pickup&&b.mobile)o.type='item';
     if(o.type==='item'&&!b.mobile)o.type=null;
@@ -149,6 +155,7 @@
      const door=scene.doors?.find(d=>Math.abs(o.y)<.15&&Math.hypot(d.center[0]-o.x,d.center[1]-o.z)<.12);
      if(door?.bar){s.bar=door.bar;Object.assign(s.bar,rect(o,s.t));if(s.bar.dead)s.consumed=true}
      if(!s.bar){s.bar=rect(o,s.t);s.bar.leaf=o.type!=='window'}
+     if(o.type==='window')s.bar.walkThrough=true;
      if(!scene.solids.includes(s.bar)&&!door?.bar)scene.solids.push(s.bar);
      if(scene.blocks&&!scene.blocks.includes(s.bar))scene.blocks.push(s.bar)
      o.bar=s.bar;
@@ -160,6 +167,19 @@
     if(!scene.blocks.includes(o.bar))scene.blocks.push(o.bar);
    }
    if(['tap','oven','stove'].includes(o.type))fixtures.push(o);
+  }
+  // Pair by original opening, not the centre of a swinging sash.
+  const curtains=parts.filter(o=>o.type==='cloth');
+  for(const o of air)if(o.type==='window'){
+   let best=1.05;
+   for(const c of curtains){
+    const d=hypot(c.x-o.x,c.z-o.z,c.y-o.y);
+    if(d<best&&abs(cos(c.a-o.a))>.995){best=d;o.curtain=c}
+   }
+  }
+  function covered(o){
+   const c=o.curtain;
+   return !!c&&!c.bar?.dead&&!c.state.consumed&&c.state.t>=.93;
   }
   const choices=parts.filter(o=>o.type&&!o.state.consumed);
   function nearby(p){
@@ -306,6 +326,9 @@
      o.wasStored=b.stored;o.lastX=b.x;o.lastY=b.y;o.lastZ=b.z;o.wasDead=b.dead;next=true
     }
    }
+   for(const o of air)if(o.curtain&&o.shaded!==covered(o)){
+    o.shaded=covered(o);next=changed=true;
+   }
    if(api.kitchen?.tick(dt))next=true;
    if(next)paint();
    dirty=false;
@@ -318,16 +341,20 @@
     const s=o.state,t=s.t,b=o.body;
     const pos=s.pos||b&&[b.x,b.y,b.z];
     const tap=o.type==='tap'&&o.k.includes('Grifo'),cold=(o.type==='oven'||o.type==='stove')&&!s.on;
-    if(!t&&!pos&&!b?.dead&&!o.bar?.dead&&!s.consumed&&!tap&&!cold)continue;
+    if(!o.shaded&&!t&&!pos&&!b?.dead&&!o.bar?.dead&&!s.consumed&&!tap&&!cold)continue;
     for(let i=o.start;i<o.end;i+=16){
      if(b?.stored||b?.dead||o.bar?.dead||s.consumed||o===api.kitchen?.knife&&api.kitchen.state.stroke>0){out[i+3]=out[i+4]=out[i+5]=0;continue}
-     if(pos){out[i]+=pos[0]-o.x;out[i+1]+=pos[1]-o.y;out[i+2]+=pos[2]-o.z}
+     if(pos){out[i]+=pos[0]-(o.baseX??o.x);out[i+1]+=pos[1]-o.y;out[i+2]+=pos[2]-(o.baseZ??o.z)}
      if(cold&&raw[i+11]===6){
       out[i+11]=7;out[i+6]*=.27;out[i+7]*=.26;out[i+8]*=.25;
      }
      if(tap){
       out[i]=2*o.x-raw[i];out[i+2]=2*o.z-raw[i+2];
       out[i+9]*=-1;out[i+10]*=-1;continue
+     }
+     if(o.shaded&&raw[i+11]===5){
+      out[i+11]=4;
+      for(let k=6;k<=8;k++)out[i+k]*=.4;
      }
      if(!t)continue;
      const u=raw[i+13],v=raw[i+15],ca=cos(o.a),sa=sin(o.a);
@@ -360,8 +387,15 @@
   function lighting(){
    const a=out.slice(0,raw.length);
    const virtual=[];
-   for(const o of air)if(abs(o.state.t)>.2&&o.tag===1)
-    virtual.push(o.x,o.y+o.h/2,o.z,o.w,o.h,.05,1,1,1,cos(o.a),sin(o.a),5,1,0,0,0);
+   for(const o of air){
+    if(covered(o)){
+     // Solid backing in the light volume spans gaps between pleats.
+     // This also seals the opening when the glass swings out of the wall.
+     for(let i=o.start;i<o.end;i+=16)if(a[i+11]===5)a[i+11]=4;
+     virtual.push(o.x,o.y+o.h/2,o.z,o.w+.14,o.h+.14,.31,0,0,0,cos(o.a),sin(o.a),4,0,0,0,0);
+    }else if(abs(o.state.t)>.2&&o.tag===1&&!o.bar?.dead)
+     virtual.push(o.x,o.y+o.h/2,o.z,o.w,o.h,.05,1,1,1,cos(o.a),sin(o.a),5,1,0,0,0);
+   }
    const data=new Float32Array(a.length+virtual.length);data.set(a);data.set(virtual,a.length);return data;
   }
   const api={get live(){return out.subarray(0,used)},parts,choices,nearby,store,physics,out,raw,tick,use,drop,lighting,get grip(){return grip},

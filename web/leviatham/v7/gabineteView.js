@@ -28,11 +28,11 @@ void main(){
  float cut=props.w;
  if(clipMode>.5&&cut!=0.){
    float before=dot(norm,eye);
-   if(clipMode>1.5||cut<1.5&&before>.015)w.y=min(.18,w.y*.024);
+   if(clipMode>1.5||cut<1.5&&before>.015)w.y=min(.32,w.y*.055);
    else if(cut>1.5){
      vec2 delta=anchor.xz-avatar.xz;
      float crossView=abs(dot(delta,vec2(-eye.z,eye.x)));
-     if(dot(delta,eye.xz)>.45&&crossView<2.0+dim.x*.5)w.y=min(.24,w.y*.045);
+     if(dot(delta,eye.xz)>.45&&crossView<2.0+dim.x*.5)w.y=min(.36,w.y*.065);
    }
  }
  c=rgb;normal=tangent*nn.x+norm*nn.z+vec3(0.,nn.y,0.);p=w;
@@ -195,7 +195,7 @@ export function gabineteView(C,scene,source=liveCabinet){
      const pins=[],data=voxelRuns(model,{interior:level!=null,level:level??0,contents:true,pins,stair:level!=null&&rec.m.floors[level].stair});
      const floor=rec.m.floors[level??0];
      const kit=slot.kit=V7Kit.create(data,pins,floor.usage??={},level==null?{doors:floor.scene.doors,solids:floor.scene.solids,blocks:floor.scene.blocks,things:[],exterior:true}:floor.scene,native);
-     kit.tick(0);prepare(slot,kit.lighting(),level!=null)
+     kit.tick(0);prepare(slot,carveRuns(kit.lighting(),rec.m,level),level!=null)
    }).catch(e=>{slot.error=true;console.warn('Cabinet detail unavailable:',e)});
    return slot
  }
@@ -230,14 +230,14 @@ export function gabineteView(C,scene,source=liveCabinet){
        if(slot.damage!==rec.damage){slot.damage=rec.damage;slot.kit.redraw=true;slot.lightDirty=true}
      }
      if(slot.data&&slot.volume&&!slot.error){
-       try{slot.cmd=gpu(slot,level!=null)}catch(e){slot.error=true;console.warn('Cabinet GPU unavailable:',e)}
+       try{slot.cmd=gpu(slot,level!=null);if(level!=null)slot.kit.redraw=true}catch(e){slot.error=true;console.warn('Cabinet GPU unavailable:',e)}
        delete slot.data;
      }
      if(slot.cmd&&!slot.error){
        const kit=slot.kit;
        
        if(kit.redraw){
-        const damaged=data=>rec.damage?carveRuns(data,rec.m,level):data;
+        const damaged=data=>rec.damage||rec.m.floors[level]?.scene.openings?.length?carveRuns(data,rec.m,level):data;
         const live=damaged(kit.live);
         if(live.byteLength>slot.ib.sizeInBytes){
          slot.cmd.vertexArray.destroy();slot.texture.destroy();

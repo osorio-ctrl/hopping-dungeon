@@ -89,12 +89,13 @@ export function wildView(C,scene,mobile){
   const box=buffer(corners());
   box.vertexArrayDestroyable=false;
   let worker,destroyed=false,light;
+  let serial=0;
   function receive({data}){
     const v=live.get(data.id);
-    if(v){v.pending=false;v.ready=data}
+    if(v&&data.job===v.job){v.pending=false;v.ready=data}
   }
   try{
-    worker=new Worker(new URL('./wild-worker.js',import.meta.url),{type:'module'});
+    worker=new Worker(new URL('./wild-worker.js?v=2',import.meta.url),{type:'module'});
     worker.onmessage=receive;
     worker.onerror=()=>{
       worker.terminate();worker=null;
@@ -168,9 +169,16 @@ export function wildView(C,scene,mobile){
       spine.links[2]+=a.glance||0;
       spine.links[5]+=(a.glance||0)*.36;
       const k=u.scaleMetres=size(a);
-      const p=V.fromDegrees(a.lon,a.lat,a.z,undefined,v.bounds.center);
+      const p=base?C.Matrix4.getTranslation(base,v.bounds.center):V.fromDegrees(a.lon,a.lat,a.z,undefined,v.bounds.center);
       v.bounds.radius=(a.rabbit?91:115)*k;
       if(!piloted&&frustum.computeVisibility(v.bounds)===C.Intersect.OUTSIDE)continue;
+      // Mounting before a worker reply must not produce an empty frame.
+      // Rebuild once on the main thread, then resume the streamed poses.
+      if(piloted&&!a.rabbit&&!v.body&&!v.ready?.body){
+        v.job=++serial;v.pending=false;
+        v.ready=poseJob({...a,links:spine.links,body:true,gait:{survey:s,scale:k,yaw:spine.yaw}},v.rig);
+        v.next=a.clock+v.interval;
+      }
       if(v.ready&&(!v.dynamic||u.tween>=1)){
         const pose=v.ready;v.ready=null;
         v.prev=v.pose??pose;v.pose=pose;
@@ -236,12 +244,12 @@ export function wildView(C,scene,mobile){
     for(const {a,v,d} of jobs.slice(0,worker?2:1)){
       v.interval=(mobile?1.5:1)*(d<1500?.055:d<4500?.105:.21);
       v.next=a.clock+v.interval;v.pending=true;
-      const task={...a,body:!a.rabbit&&!v.body,links:v.spine.links};
+      const task={...a,job:v.job=++serial,body:!a.rabbit&&!v.body,links:v.spine.links};
       if(v.u.piloted&&!a.rabbit){
         task.gait={survey:v.survey,scale:v.u.scaleMetres,yaw:v.spine.yaw};
       }
       if(worker)worker.postMessage(task);
-      else receive({data:{id:a.id,...poseJob(task,v.rig)}});
+      else receive({data:{id:a.id,job:task.job,...poseJob(task,v.rig)}});
     }
     for(const [id,v] of live)if(!keep.has(id))release(id,v);
   }

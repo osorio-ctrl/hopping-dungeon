@@ -1,3 +1,4 @@
+import {passages} from './passages.js';
 import {cityDamage} from '../damage.js';
 import {locomotion} from '../../mage/motion.js';
 import {strideOnDeck} from '../footing.js';
@@ -36,10 +37,27 @@ function inside(x,z,q){let ok=false
  for(let i=0,j=q.length-1;i<q.length;j=i++){let [a,b]=q[i],[c,d]=q[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)ok=!ok}return ok}
 function scene(m,f,station=0){
  let net=!!m.parts,blocks=[],solids=[],things=[],doors=[],supports=[]
+ const openings=[]
  let clear=net?m.h:m.clear
  if(!net){
- wall(f,b=>{b.material=b.skin?'ladrillo':'yeso';b.isWall=true;b.id='W'+blocks.length
- blocks.push(coll(b));solids.push(b);if(b.skin&&b.y===0&&b.h>=clear-.05)supports.push(b)})
+ const cuts=passages[m.plotId];
+ // Recess only the partition at a surveyed pinch point. Preserve the
+ // lintel, the outside skin and every functional door in the building.
+ function partition(b,i=0){
+  if(cuts&&!b.skin&&b.y===0)for(;i<cuts.length;i++){
+   const [x,z]=cuts[i],u=x-b.x,v=z-b.z,c=cos(b.a),s=sin(b.a);
+   if(abs(v*c-u*s)>1.43)continue;
+   const d=u*c+v*s,l=max(-b.w/2,d-1.95),r=min(b.w/2,d+1.95);
+   if(r<=l)continue;
+   const piece=(a,e,y,h)=>{if(e-a>.001&&h>.001)partition({...b,x:b.x+c*(a+e)/2,z:b.z+s*(a+e)/2,w:e-a,y,h},i+1)};
+   piece(-b.w/2,l,0,b.h);piece(r,b.w/2,0,b.h);piece(l,r,5.246,b.h-5.246);
+   openings.push({x:b.x+c*(l+r)/2,z:b.z+s*(l+r)/2,c,s,w:r-l+.06,y:0,h:5.246});
+   return;
+  }
+  b.material=b.skin?'ladrillo':'yeso';b.isWall=true;b.id='W'+blocks.length
+ blocks.push(coll(b));solids.push(b);if(b.skin&&b.y===0&&b.h>=clear-.05)supports.push(b)
+ }
+ wall(f,partition)
  doors=f.openings.filter(o=>o.kind!=='ventana')
  for(const o of doors){
   const [x,z]=o.center,[u,v]=o.axis
@@ -55,7 +73,10 @@ function scene(m,f,station=0){
  }
  for(let o of f.objects){
  const stored=o.rel==='dentro'
- let b=coll({...o,stored,home:[o.x,o.y,o.z],a:0,mobile:o.meta.movable||o.meta.body==='dinámico',isObject:true,color:o.meta.color,material:o.meta.material})
+ // Furniture supports loose props and remains destructible. Only loose
+ // items and chairs receive impulses, never a player-sized navigation hull.
+ const loose=/^(Silla|Taburete)\b/.test(o.name)||max(o.w,o.d)<=1.8&&o.h<=2.1&&!/^(Mesa|Mesilla|Estante|Armario|Mostrador)/.test(o.name)
+ let b=coll({...o,walkThrough:true,loose,stored,home:[o.x,o.y,o.z],a:0,mobile:loose&&(o.meta.movable||o.meta.body==='dinámico'),isObject:true,color:o.meta.color,material:o.meta.material})
  if(displays.has(o.id)||displays.has(o.parent)){
   b.displayOnly=true;b.mobile=false
   b.forSale=displays.get(o.parent)==='stock'&&o.rel==='sobre'
@@ -73,7 +94,7 @@ function scene(m,f,station=0){
  }
  function valid(x,z,r=.96,y=0,skip=null){
  if(net?(x<r||x>m.L-r||abs(z)>m.w/2-r):!inside(x,z,m.footprint))return false
- for(let b of solids)if(!b.dead&&!b.stored&&!b.held&&b!==skip&&y<b.y+b.h-.1&&y+3.511>b.y+.05&&hit(b,x,z,r))return false
+ for(let b of solids)if(!b.walkThrough&&!b.dead&&!b.stored&&!b.held&&b!==skip&&y<b.y+b.h-.1&&y+3.511>b.y+.05&&hit(b,x,z,r))return false
  return true
  }
  function sample(x,z,y){return {height:valid(x,z,.96,y)?0:Infinity,ceiling:clear}}
@@ -104,7 +125,7 @@ function scene(m,f,station=0){
  }
  return null
  }
- return {m,f,net,station,clear,blocks,things,solids,doors,supports,valid,sample,spawn}
+ return {m,f,net,station,clear,openings,blocks,things,solids,doors,supports,valid,sample,spawn}
 }
 function agent(x,z){return {x,z,y:0,travel:0,body:G.locomotion()}}
 function walk(s,q,a,dt,power=1,run=false,jump=false){
@@ -121,7 +142,7 @@ function camera(s,q,rig,yaw,pitch,zoom,dt,overview=false){
  let r=out.range,dy=sin(out.angle),dx=sin(yaw)*cos(out.angle),dz=cos(yaw)*cos(out.angle)
  let start=[q.x,out.pivot,q.z],eye=[q.x+dx*r,out.pivot+dy*r,q.z+dz*r],first=r
  for(let b of s.blocks){
- if(b.displayOnly||b.dead||b.h<.18||b.role==='piso')continue
+ if(b.walkThrough||b.stored||b.retracted||b.displayOnly||b.dead||b.h<.18||b.role==='piso')continue
  let u=q.x-b.x,v=q.z-b.z
  if(abs(u)>r+b.bound||abs(v)>r+b.bound)continue
  let lo=.01,hi=first
@@ -221,7 +242,7 @@ function physical(s){
  s.onBreak?.(o)
  }
  for(const o of s.things)if(!o.displayOnly&&o.parent&&!o.dead&&!o.freed&&s.things.some(t=>t.id===o.parent&&t.dead)){
-  o.stored=false;o.mobile=true;push(o,.4,.1,1)
+  o.stored=false;o.mobile=o.loose!==false;push(o,.4,.1,1)
  }
  // Only count the missing cross section, never the entire original wall.
  lost=weight-s.blocks.reduce((n,b)=>n+(b.structural&&!b.dead&&b.y<=1.6&&b.y+b.h>1.6?b.w:0),0)

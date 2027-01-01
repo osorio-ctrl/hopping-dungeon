@@ -1,3 +1,4 @@
+import {walkMoth} from '../moth/deck.js';
 import {zoomBlend} from '../world.js';
 import {londonDeck} from './londonDeck.js';
 import {townEnabled} from './townSwitch.js';
@@ -170,6 +171,11 @@ export function strideOnDeck(map,q,body,input,dt){
      }
      q.townOn=townEnabled;
    }
+   const moved=walkMoth(chart,q,body,input,dt);
+   if(moved!==undefined){
+     if(!q.mount.stride)trim(chart,q,body,input,dt);
+     return moved;
+   }
    const held=climb(chart,q,body,input,dt);
    if(held!==undefined)return held;
  }
@@ -219,6 +225,7 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  q.rotate=(x,y,z)=>{const v=M.multiplyByPointAsVector(q.axes,new V(x,y,z),new V());return [v.x,v.y,v.z]};
  const mount=q.mount;
  if(mount?.riding&&q.v7?.room)mount.riding=false;
+ if(mount&&(!mount.riding||q.v7||q.inside))delete mount.stride;
  const saddle=mount?.riding?mount.seat:0;
  if(mount?.riding)Object.assign(mount,{x:q.x,y:q.y+state.body.lift,z:q.z});
  q.frame=M.multiplyByTranslation(world,new V(0,0,state.body.lift+.025),new M());

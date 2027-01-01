@@ -27,7 +27,7 @@ export function atlasControls(C,scene,state,query){
  mountButton.hidden=true;root.append(mountButton);
  mountButton.onclick=()=>{
    const m=state.deck?.mount;
-   if(m&&!mountButton.hidden){m.riding=!m.riding;delete state.routePin}
+   if(m&&!mountButton.hidden){if(!m.stride?.cliff){m.riding=!m.riding;delete m.stride;delete state.routePin}}
  };
  let choice=0,pendingKitchen='',busy=0;
  const shortcuts=document.createElement('div');panel.insertBefore(shortcuts,filter);
@@ -141,8 +141,8 @@ export function atlasControls(C,scene,state,query){
  for(const event of ['pointerdown','wheel','keydown'])window.addEventListener(event,resume,{capture:true,passive:true});
  scene.primitives.add({update(frame){
  const q=state.deck;
- if(!frame.passes.render||!boarded(q)||!(q.v7||q.crown&&!q.inside&&townEnabled&&q.crown.near.length)||!q.frame||state.free||state.map)return;
- drawer??=roomView(C,scene);drawer.render(q,frame.commandList,state,Math.min(.1,scene.v7dt||.016))
+ if(!frame.passes.render||!boarded(q)||!(q.v7||q.subcity||q.crown&&!q.inside&&townEnabled&&q.crown.near.length)||!q.frame||state.free||state.map)return;
+ drawer??=roomView(C,scene);drawer.render(q.subcity&&!q.v7?{...q,v7:q.subcity}:q,frame.commandList,state,Math.min(.1,scene.v7dt||.016))
  },isDestroyed:()=>false,destroy(){drawer?.destroy()}});
  function tick(dt){
  scene.v7dt=dt;
@@ -182,17 +182,18 @@ export function atlasControls(C,scene,state,query){
  if(query.has('atlas7')&&!attempted){attempted=true;boot(query.get('atlas7')||'barrio-5')}
  if(q.inside&&!v){
    if(!load&&!opening){
-     opening=true;prepare().catch(e=>{label.textContent=e.message;console.error(e)});
+     opening=true;prepare().catch(e=>{opening=false;label.textContent=e.message;console.error(e)});
    }
    if(q.reentry&&q.sink>.25)delete q.reentry;
-   if(sim&&q.y< -270&&!q.reentry){
+   if(sim){
      sim.data.chart.connect(scene.v7Lake);
-     if(sim.start(state,'dive')){
+     if(!q.subcity)Object.defineProperty(q,'subcity',{value:sim.start(state,'column'),configurable:true});
+     if(q.subcity.descend(!q.reentry)){
        if(state.routePin?.id==='harbour')delete state.routePin;
        return;
      }
    }
- }else {opening=false;delete q.reentry}
+ }else {opening=false;delete q.reentry;delete q.subcity}
  if(v?.natural&&!v.room&&!v.ride&&!v.cave&&v.input?.rise){
    const chart=scene.dorsalCity?.sim?.data.chart;
    const roof=chart?.interior(q.x,q.z),level=chart?.groundAt(q.x,q.z).level;

@@ -92,9 +92,10 @@ export function objectActions(C,scene,state,kitchen){
    const m=a.rec.m;
    const b=global(o.bar&&!o.bar.retracted?o.bar:o.body||o,m,a.f.base);
    const toggle=['switch','tap','stove','oven','fan'].includes(o.type);
-   const kind=o.type==='sale'?'sale':o.type==='item'?'item':toggle?o.type==='tap'?'tap':'switch':o.state.on?'close':paths[o.type]?o.type:'door';
+   const open=o.type==='cloth'?!o.state.on:o.state.on;
+   const kind=o.type==='sale'?'sale':o.type==='item'?'item':toggle?o.type==='tap'?'tap':'switch':open?'close':paths[o.type]?o.type:'door';
    const name=o.type==='sale'?'Comprar '+o.name+' · 1 corona':o.type==='item'?'Tomar '+o.name:
-     (toggle?o.state.on?'Apagar ':'Encender ':o.state.on?'Cerrar ':'Abrir ')+o.name;
+     (toggle?o.state.on?'Apagar ':'Encender ':open?'Cerrar ':'Abrir ')+o.name;
    marker(b,kind,name,()=>{
     if(!v.actions.some(t=>t.o===o))return false;
     if(o.type==='slide')o.manual=true;

@@ -4,6 +4,7 @@ export function carveRuns(data,m,level){
  const holes=[];
  for(const f of m.floors){
   if(level!=null&&level!==f.k)continue;
+  if(level!=null&&f.scene.openings)holes.push(...f.scene.openings);
   for(const h of f.scene.scars||[]){
    if(level==null&&!h.skin)continue;
    holes.push({...h,y:h.y+(level==null?f.base:0)});

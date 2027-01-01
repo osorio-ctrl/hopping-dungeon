@@ -110,7 +110,7 @@ function outline(c,view,raster,q,chart,inside,w,h){
  const [x,y]=view.pixel({x:0,z:0});
  c.save();c.translate(x,y);c.rotate(view.angle);c.scale(view.factor,view.factor);
  c.drawImage(raster,-250,-5000,15000,10000);
- const atlas=inside?q.v7?.atlas:chart?.town;
+ const atlas=inside?(q.v7??q.subcity)?.atlas:chart?.town;
  if(atlas&&(inside||townEnabled)){
   const a=view.point(0,0),b=view.point(w,h);
   const radius=max(abs(a.x-b.x),abs(a.z-b.z))*.5+24;

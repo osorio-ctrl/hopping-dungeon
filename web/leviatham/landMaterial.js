@@ -187,7 +187,9 @@ export function landFragment(globe){
  ${brickwork}
  void main(){
    ${globe?'if(((kind>=8&&kind<=9&&detail.w==7.)||(kind>=10&&kind<30))&&missingCity(chart))discard;':''}
-   if(kind==3&&detail.w==0.&&all(lessThan(abs(chart.xz-meadowCenter),vec2(${reach-.001}))))discard;
+   // The coarse top is tagged 0 and its underside 1. The shared rim
+   // interpolates between them. Near columns (2) already seal that drop.
+   if(kind==3&&detail.w<.99999&&all(lessThan(abs(chart.xz-meadowCenter),vec2(${reach-.001}))))discard;
    vec3 col=tint;
    vec3 sun=normalize(vec3(-.48,.82,.38));
    vec3 V=normalize(surfaceView);

@@ -159,7 +159,18 @@ export function mage(C,scene,query,widget,inLake){
     if(!actor.show)return false;
     if(state.deck?.frame){
       C.Matrix4.clone(state.deck.frame,frame);
-      if(state.deck.mount?.riding)C.Matrix4.multiplyByTranslation(frame,new C.Cartesian3(0,0,state.deck.mount.seat),frame);
+      if(state.deck.mount?.riding){
+        // Rotate the saddle about the thorax, not about the contact point.
+        const m=state.deck.mount,tilt=m.stride?.pitch||0,yaw=state.deck.travel;
+        const h=tilt?m.seat-13*mothSize(m.a):0,back=-Math.sin(tilt)*h;
+        C.Matrix4.multiplyByTranslation(frame,new C.Cartesian3(back*Math.sin(yaw),back*Math.cos(yaw),m.seat+h*(Math.cos(tilt)-1)),frame);
+        if(tilt){
+          const R=C.Matrix3,basis=R.fromRotationZ(-yaw);
+          R.multiply(basis,R.fromRotationX(tilt),basis);
+          R.multiply(basis,R.fromRotationZ(yaw),basis);
+          C.Matrix4.multiplyByMatrix3(frame,basis,frame);
+        }
+      }
       // The chart follows the feet at chest depth. Align the swimming
       // rig to the same waterline as the ocean, leaving collision intact.
       if(state.deck.escort)C.Matrix4.multiplyByTranslation(frame,new C.Cartesian3(0,0,-.79),frame);

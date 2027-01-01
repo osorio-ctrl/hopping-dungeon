@@ -36,7 +36,7 @@ function cliffStep(a,dt,input,r,sample){
  }
 }
 
-function stride(a,dt,input,k,sample){
+export function stride(a,dt,input,k,sample){
  const r=13*k;
  a.speed=lag(a.speed,input.y*(input.boost||a.turbo?10:6)*k,dt*9);
  a.moving=abs(a.speed)>.08||abs(input.x)>.05;

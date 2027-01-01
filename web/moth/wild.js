@@ -1,3 +1,4 @@
+import {deckPose} from './deck.js';
 import {gameStore} from '../saves.js';
 import {expedition} from './expedition.js';
 import {companions} from './companions.js';
@@ -91,7 +92,10 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
         speed,air:0,vz:0,east:0,north:0,turn:0,heading:m.riding?q.travel:a.heading,
         mode:speed>.05?'walk':'idle',swimming:m.riding&&q.submerged});
       const s={lon:a.lon,lat:a.lat,r:200,grid:new Float32Array(81).fill(a.z-(a.rabbit?0:13*k))};
-      view.tick(!q.v7?.room&&d<2000?[{a,s,d,fade:1,base,platform:true,piloted:m.riding}]:[],beam);
+      const visible=!q.v7?.room&&d<2000;
+      const local=visible&&!a.rabbit?deckPose(m,q.v7?.chart??scene.boss?.streets?.chart,
+        m.riding&&(q.submerged||q.inside)):{a,s};
+      view.tick(visible?[{...local,d,fade:1,base,platform:true,piloted:m.riding}]:[],beam);
       all=[a];wind.clear();return;
     }
     if(owned&&scout.approach&&!owned.dead){
@@ -134,7 +138,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     }
     const walking=!player.map&&!player.deck&&!player.free&&!player.scout&&!player.dead&&Number.isFinite(player.walkZ);
     const ctx={objective,cache,land,adopt:pets.adopt,pilot:player.scout,depth:scene.waterDepth,carrots:walking?scene.carrots:null,budget:mobile?3:6,food,others:all,utc,blocked,sun,player:walking?player:null,ground};
-    const nearby=cells.filter(c=>distance(c,p)<18000||c.animals.some(a=>a.bonded));
+    const nearby=cells.filter(c=>distance(c,p)<18000||c.animals.some(a=>a.bonded||a===owned));
     if(travel.animals.length)nearby.push(travel);
     const steps=Math.ceil(dt/.04);
     // The tool belt slows the world while choosing a companion. Use active
@@ -144,7 +148,11 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     const list=[];
     const eye=scene.camera.positionCartographic;
     const camera={lon:eye.longitude*180/Math.PI,lat:eye.latitude*180/Math.PI};
+    // Archive restores can provide another object with the same id.
+    // Give the live pilot the sole render slot even on paused AI frames.
+    if(owned&&!owned.rabbit&&!owned.dead)syncPilotedMoth(owned,scout,0);
     for(const a of all){
+      if(owned&&a!==owned&&a.id===owned.id)continue;
       const ridden=a===owned&&!a.rabbit;
       const s=cache.get(a)?.s??(ridden?mountSurvey(a,scout):null);
       if(!s)continue;
