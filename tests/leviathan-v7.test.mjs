@@ -68,16 +68,25 @@ test('Birds use the flight solver and marine residents swim below the local surf
  assert.ok(local(sea,q,.05,800,Date.now()).some(a=>a.alt<0&&a.g.water));
 });
 
-import {railCurve,square,vehicleRide} from '../web/leviatham/v7/rail.js';
+import {square} from '../web/leviatham/v7/rail.js';
+import {vehicleRide} from '../web/leviatham/v7/metro.js';
 import {marketCars,stepCar,coach} from '../web/leviatham/v7/streetCars.js';
-test('All original V7 stations are reachable. Both directions brake to the surveyed endpoint without a shaft',()=>{
- const edges=data.transit.edges.filter(e=>e.type==='Metro');
- assert.equal(edges.length,50);
- const reach=new Set([0]);
- for(let i=0;i<45;i++)for(const {a,b} of edges)if(reach.has(a.station)||reach.has(b.station)){reach.add(a.station);reach.add(b.station)}
- assert.equal(reach.size,45);
+test('Live lines serve only settled islands, the cave towns and the plaza at street grade',()=>{
+ const {stops,edges}=data.rail;
+ assert.equal(stops.size,42);
+ const reach=new Set([stops.get(42)]);
+ for(const n of reach){
+   const [x,y,z]=n.p;
+   assert.ok(n.station===42||data.plots.some(p=>p.district===n.station));
+   data.focus(x,y,z,n.id);
+   assert.equal(data.chart.sample(x,z).height,y);
+   for(const e of n.exits)reach.add(e.to);
+ }
+ assert.equal(reach.size,42);
+ for(let i=0;i<41;i++)assert.ok(reach.has(stops.get(i)));
+ assert.equal([...reach].filter(n=>n.cave).length,20);
  for(const edge of edges){
-   const {samples:p,length,at}=railCurve(edge.path);
+   const {samples:p,length,at}=edge.curve;
    assert.deepEqual(p[0],edge.a.p);assert.deepEqual(p.at(-1),edge.b.p);
    assert.ok(Number.isFinite(length)&&length>0);
    for(let i=1;i<p.length;i++){
@@ -86,27 +95,41 @@ test('All original V7 stations are reachable. Both directions brake to the surve
      assert.ok(d>0&&Math.abs(b[1]-a[1])/d<.14,edge.id);
      if(c)assert.ok(((b[0]-a[0])*(c[0]-b[0])+(b[2]-a[2])*(c[2]-b[2]))/d/Math.hypot(b[0]-c[0],b[2]-c[2])>.98,edge.id);
    }
-   for(const reverse of [false,true]){
-     const to=reverse?edge.a:edge.b,q={},t=vehicleRide(q,{edge,to,reverse});
-     assert.ok(t.vehicle&&!t.step(.01)&&t.s<.001);
-     t.step(t.duration/2-.01);assert.ok(t.s>0&&t.s<length);
-     const opposite=vehicleRide({}, {edge,to:reverse?edge.b:edge.a,reverse:!reverse});
-     opposite.step(t.duration/2);assert.ok(Math.abs(t.position-opposite.position)<1e-5);
-     assert.ok(t.step(t.duration));assert.deepEqual([q.x,q.y,q.z],to.p);
+   for(const n of [edge.a,edge.b]){
+     const q={},t=vehicleRide(q,n.exits.find(e=>e.edge===edge));
+     t.step(5,{});assert.deepEqual([q.x,q.y,q.z],n.p);
+     t.step(2,{climbAxis:1});t.step(2,{});
+     assert.equal(t.velocity,0);
+     assert.ok(Math.abs(t.odometer-24)<.01);
+     const s=t.position;t.step(9);assert.equal(t.position,s);
+     t.step(1,{climbAxis:-1});
+     assert.ok(Math.abs(Math.abs(s-t.position)-4)<.01);
      assert.ok(at(t.position-17).every(Number.isFinite)&&at(t.position+17).every(Number.isFinite));
    }
  }
 });
-test('The market connects to the line and the return trip stops beside the accessible train',()=>{
+test('A driver can pass a station, reverse and get out onto the same street',()=>{
  const [q,v]=start('plaza');
- q.z=square.z+8;
+ q.z=square.z+5;
  const exit=v.suggest(Math.PI/2);
  assert.equal(exit.edge.id,'M1-8');assert.ok(v.depart(exit));
- assert.ok(v.ride.vehicle&&!v.cancelTravel());
- v.step(60);
- assert.equal(v.route.kind,'Estación');assert.equal(v.cut,false);
- assert.ok(v.depart(v.options().find(e=>e.edge===exit.edge)));
- v.step(60);assert.equal(v.place,'plaza');assert.equal(q.y,square.y);assert.equal(v.ride,null);
+ assert.ok(v.ride.vehicle&&!v.cancelTravel()&&!v.cut);
+ v.step(60);assert.equal(v.ride.position,0);
+ const t=v.ride;
+ let i=0;
+ while(t.edge===exit.edge&&i++<1000){
+   const {x,y,z}=q;
+   v.step(.05,{climbAxis:1,strength:1});
+   assert.ok(Math.hypot(q.x-x,q.y-y,q.z-z)<2.001);
+   assert.equal(v,q.v7);
+ }
+ assert.notEqual(t.edge,exit.edge);
+ v.step(3);assert.equal(t.velocity,0);assert.ok(!v.alight());
+ for(let j=0;j<182;j++)v.step(1/60,{climbAxis:-1,strength:1});
+ v.step(3);assert.equal(t.platform()?.station,5);
+ assert.ok(v.alight()&&!v.ride&&!v.route&&!v.cut);
+ assert.equal(q.y,v.sample(q.x,q.z).height);
+ assert.ok(v.options().includes(exit.to.exits.find(e=>e.edge===exit.edge)));
 });
 test('Ground is finite on every neighbourhood grid and the rendered tread equals the collision surface',()=>{
  for(const s of data.infra.stations){
@@ -176,6 +199,33 @@ test('Street colliders hit the visible half-metre column even along parcel edges
    for(let u=-105;u<=105;u+=3)for(let w=-105;w<=105;w+=3){
      const x=Math.floor(a)+u,z=Math.floor(b)+w;
      assert.ok(Math.abs(data.chart.sample(x+.48,z+.48).height-data.chart.elevation(x+.25,z+.25))<.002);
+   }
+ }
+});
+test('Every through service leaves on the opposite side and trains stay parked after a transfer',()=>{
+ for(const line of data.rail.lines)for(let i=1;i<line.length-1;i++){
+   const n=line[i],side=to=>n.exits.find(e=>e.to===to).side;
+   assert.notEqual(side(line[i-1]),side(line[i+1]),n.name);
+ }
+ const [q,v]=start('plaza');
+ q.z=square.z+5;
+ assert.ok(v.depart(v.suggest(Math.PI/2)));
+ v.step(1,{climbAxis:1});v.step(2);
+ const {x,y,z}=q;
+ assert.ok(v.alight());
+ const next=v.options().find(e=>e.edge.line===3);
+ assert.ok(v.depart(next));
+ assert.ok(Math.hypot(x-q.x,y-q.y,z-q.z)<.001);
+});
+test('The actual V7 carriage envelope clears the relocated building footprints',()=>{
+ for(const edge of data.rail.edges){
+   for(let i=0;i<edge.curve.length;i+=2){
+     const [x,y,z]=edge.curve.at(i);
+     for(const p of data.nearby(x,z,4)){
+       if(p.floor>y+7||p.floor+p.spec.height<y)continue;
+       const X=p.foot.map(a=>a[0]),Z=p.foot.map(a=>a[1]);
+       assert.ok(x<Math.min(...X)-3||x>Math.max(...X)+3||z<Math.min(...Z)-3||z>Math.max(...Z)+3,p.id+' on '+edge.id);
+     }
    }
  }
 });

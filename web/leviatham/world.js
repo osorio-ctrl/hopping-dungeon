@@ -136,6 +136,7 @@ in vec3 cityPoint,deckFromEye;
 ${scarShader}
 flat in int deckLayer;
 uniform bool furniture;
+uniform float cabinClearance;
 uniform vec3 visitor;
 uniform float dissolve;
 void main(){
@@ -146,6 +147,7 @@ void main(){
    if(mask<dissolve)discard;
    if(mask-dissolve<.048){out_FragColor=vec4(.14,.84,1.,1.);return;}
  }
+ if(cabinClearance>0.&&distance(cityPoint,visitor)<cabinClearance)discard;
  bool cityLayer=deckLayer==6||(deckLayer>=14&&deckLayer<=20);
  if(cityLayer&&missingCity(cityPoint))discard;
  if(cityLayer&&(visitor.x<=0.||deckHeight>visitor.y+.08)&&hdForeground(mageWindow))discard;
@@ -159,6 +161,7 @@ function buffers(C,scene,model,uniformMap){
  Object.assign(uniformMap,apertureMap(scene),shadeMap(scene.globe.material.uniforms));
  uniformMap.visitor=()=>visitor;
  uniformMap.furniture=()=>false;
+ uniformMap.cabinClearance=()=>0;
  for(let n=0;n<3;n++)for(const s of [-1,1]){
    for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
      const p=[0,0,0],normal=[0,0,0];
@@ -225,6 +228,21 @@ function buffers(C,scene,model,uniformMap){
    // Viewed from the cavity, the actual hull must occlude the exterior.
    pass(shell,skin.length/19,{cull:{enabled:false}})
  ];
+ // Reuse the existing interior and lining buffers with the frozen spine.
+ // A local clearance avoids intersecting the camera inside solid organs.
+ const eye=new C.Cartesian3();
+ let radius=0;
+ const anatomy=[commands[0],commands[3]].map(command=>{
+   const copy=C.DrawCommand.shallowClone(command);
+   copy.uniformMap={...uniformMap,visitor:()=>eye,cabinClearance:()=>radius,
+     clock:()=>0,beat:()=>0,dissolve:()=>0,mantle:()=>0};
+   return copy;
+ });
+ function drawAnatomy(list,q){
+   C.Cartesian3.fromElements(q.x,q.y,q.z,eye);
+   radius=Math.max(48,(q.arm||0)+18);
+   list.push(...anatomy);
+ }
  // Keep structural cutaways, stencil-writing props and glass in draw order.
  const rooms=[0,1,2].map(i=>({data:new Float32Array(19*1024),size:0,capacity:0}));
  let last=[Infinity,Infinity,Infinity];
@@ -279,7 +297,7 @@ function buffers(C,scene,model,uniformMap){
  }
  const gardens=gardenGlobe(C,context,model,uniformMap,modelMatrix,boundingVolume,scene);
  const shadow=shadowPass(C,context,{source:vertex,attributes,draws:commands.slice(0,2)},gardens.island);
- return {commands,props,nearby,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p?.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
+ return {commands,props,nearby,drawAnatomy,drawRooms,drawDebris,gardens,shadow,boundingVolume,modelMatrix,destroy(){model.damage.mask.destroy();debris.vertexArray.destroy();shadow.destroy();for(const r of rooms)r.cmd?.vertexArray.destroy();for(const p of nearby)p.cmd.vertexArray.destroy();for(const p of props)p?.vertexArray.destroy();gardens.destroy();solid.destroy();shell.destroy();shaderProgram.destroy()}};
 }
 export function followPose(p,aspect){
  const heading=p.viewHeading??(p.heading-(p.yaw||0)*.72+2.13);
@@ -758,7 +776,11 @@ export function worldBoss(C,scene,water,env){
    }
    if(rider?.v7&&!rider.v7.hub&&scene.level==='inside'&&cmd&&frame.passes.render){
      const v=rider.v7;
-     if(!v.room&&!v.cave&&(!v.route||v.route.kind==='Puente')&&(!v.ride||!v.cut))
+     if(!v.room&&!v.cut){
+       boss.streets.damage.mask.sync(C,scene.context);
+       cmd.drawAnatomy(frame.commandList,rider);
+     }
+     if(!v.between&&!v.room&&!v.cave&&(!v.route||v.route.kind==='Puente')&&(!v.ride||!v.cut))
        {
           const V=C.Cartesian3,sphere=new C.BoundingSphere();
           const visible=(x,y,z,r)=>{

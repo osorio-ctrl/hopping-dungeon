@@ -1,4 +1,4 @@
-import {survey} from './survey.js?v=174';
+import {survey} from './survey.js?v=176';
 import {meadows} from '../meadow.js';
 import {meadowView} from '../streetView.js';
 const atlas=fetch(new URL('./atlas.html',import.meta.url)).then(r=>r.text()).then(raw=>survey(raw,false));

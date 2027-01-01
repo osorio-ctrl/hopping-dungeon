@@ -408,7 +408,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
    if(mode==='perched')scene.foley?.('pet');
    phase=mode;age=0;state.companion=mode==='away'?null:{perched:mode==='perched'}};
  const main=belt.bar.querySelector('[data-tool="giyerno"]');
- const original=main.innerHTML;
+ const original=main.innerHTML,back=belt.bar.querySelector('[data-tool="return"]');
  function pilot(giant){
    if(giant.dead||state.deck)return;
    if(phase!=='away')leave();
@@ -422,6 +422,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
      groundYaw:heading,orbitYaw:heading,groundPitch:-.46,orbitPitch:-.46,pitch:0,bank:0,beat:0,turn:0,cloud:0,speed:0,range:450,zoom:1};
    const [name,path]=animals[giant.rabbit?1:2];
    belt.bar.ariaLabel='Herramientas de '+name;
+   back.title=back.ariaLabel='Desmontar';
    main.title=main.ariaLabel=name;
    main.innerHTML=beltIcon('<path d="'+path+'"/>');
    screen=headScreen=null;belt.select(0);belt.show(true,innerWidth/2,innerHeight*.14);
@@ -437,6 +438,7 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
        state.returnFromMount={heading:state.heading,height:state.walkZ};
      }
      delete state.scout;screen=headScreen=null;belt.bar.classList.remove('rider');belt.show(false);main.innerHTML=original;belt.bar.ariaLabel='Herramientas de Giyerno';
+     back.title=back.ariaLabel='Volver al Errante';
      main.title=main.ariaLabel='Controlar a Giyerno';return;
    }
    if(state.scout)release={...state.scout};
@@ -545,14 +547,11 @@ export function giyerno(C,scene,state,tool,ground,blocked,lakeAt){
        const r=clamp(scene.canvas.clientHeight*(b.rabbit?25:48)*k/(2*dist*Math.tan(cam.frustum.fovy*.5)),44,innerHeight*.46);
        const head=destination(a.lon,a.lat,b.heading,(b.rabbit?16:24)*k);
        const anchor=project(V.fromDegrees(...head,(b.rabbit?bodyBase(b)+19*k:a.altitude+9*k)));
-       // Use the projected head, not a fixed screen-top rider menu.
-       // The small head hotspot can reveal the fading belt without
-       // stealing aim gestures on the rest of the screen.
+       // Keep the head hotspot for mouse interaction.
        headScreen=anchor?{x:anchor.x,y:anchor.y,r:clamp(r*.24,22,40)}:null;
        screen={x:pt.x,y:pt.y,r};
-       if(anchor)belt.show(true,anchor.x,anchor.y-38);
-       else belt.show(false);
-     }else{screen=headScreen=null;belt.show(false)}
+     }else screen=headScreen=null;
+     belt.show(true,innerWidth/2,Math.max(56,innerHeight*.14));
      return;
    }
    const p=V.fromDegrees(a.lon,a.lat,a.viewHeight??a.altitude);

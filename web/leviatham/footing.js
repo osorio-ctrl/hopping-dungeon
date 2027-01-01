@@ -239,7 +239,10 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  if(q.v7?.inLift){
    h=state.heading;range=15;pitch=.48;
  }
- if(vehicle){
+ if(q.v7?.ride?.vehicle){
+   h=state.heading;pitch=max(.08,min(1.45,state.tilt*Math.PI/180));
+   range=max(34,min(160,state.range*3.45));
+ }else if(vehicle){
    const yaw=q.travel+(q.vehicle ? .38 : .66);
    let delta=(yaw-(q.carYaw??yaw));
    q.carYaw=(q.carYaw??yaw)+Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*5));

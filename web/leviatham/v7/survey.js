@@ -1,3 +1,4 @@
+import {terminals} from './metro.js';
 import {district} from './district.js';
 import {frontage,boundary,feather,pavement,sections,streetGrade} from './paving.js';
 import {footpaths} from './streetPaths.js';
@@ -17,6 +18,9 @@ const clamp=n=>min(1,max(0,n));
 export function building(p){
  return district.architecture(specialise(Fit6.generate({seed:p.id,plot:p,spec:p.spec})));
 }
+// Survey offsets for lots that overlapped the rolling stock clearance.
+// Translate the parcel, cabinet and collision footprint as a single unit.
+const setbacks={"V0016":[-20,42],"V0017":[5,9],"V0051":[-27,12],"V0053":[23,-8],"V0091":[12,-2],"V0122":[43,-47],"V0131":[-4,-4],"V0132":[6,15],"V0134":[15,-6],"V0177":[-24,-27],"V0203":[8,-25],"V0245":[-16,27],"V0246":[6,15],"V0247":[0,2],"V0262":[-2,14],"V0263":[-2,-4],"V0270":[-6,0],"V0273":[-2,42],"V0274":[39,21],"V0275":[-11,-49],"V0339":[6,0],"V0340":[-8,-14],"V0352":[0,22],"V0374":[-91,-16],"V0416":[17,-10],"V0421":[0,-22],"V0429":[6,6],"V0430":[0,12],"V0465":[-11,-5],"V0518":[17,14],"V0519":[12,0],"V0521":[10,2],"V0522":[6,-19],"V0531":[-2,-8],"V0533":[19,6],"V0551":[-3,-10],"V0592":[-6,-17],"V0594":[4,0],"V0601":[-7,-12],"V0618":[-15,-5],"V0620":[6,52],"V0638":[-6,17],"V0679":[-7,7],"V0680":[19,-21],"V0697":[-19,6],"V0703":[7,12],"V0743":[-23,-16],"V0744":[50,20],"V0745":[-7,4],"V0747":[21,41],"V0751":[-25,23],"V0805":[-20,-2],"V0823":[5,-9],"V0855":[-2,0],"V0869":[-17,6],"V0891":[-9,16],"V0892":[3,-3],"V0952":[11,5],"V1026":[-37,-8],"V1034":[-2,0],"V1044":[-30,12],"V1045":[2,-6],"V1046":[3,12],"V1047":[-35,-68],"V1061":[-2,0],"V1098":[-5,3],"V1200":[-3,-14],"V1201":[40,0],"V1208":[17,-14],"V1209":[-3,16],"V1267":[4,-7],"V1336":[5,11],"V1352":[2,-20],"V1356":[-8,-27],"V1357":[30,0],"V1506":[4,0],"V1521":[-3,-3],"V1525":[-9,11],"C0003":[2,16],"C0005":[10,-12],"C0007":[0,4],"C0009":[7,-4],"C0011":[0,-2],"C0013":[-2,-6],"C0017":[0,-4],"C0018":[1,1],"C0019":[-13,6],"C0020":[-4,-7],"C0025":[-3,5],"C0028":[-16,-12],"C0033":[9,5],"C0035":[-2,0],"C0037":[-4,-4],"C0041":[-1,-1],"C0042":[8,-18],"C0046":[-1,-1],"C0047":[-15,-6],"C0051":[2,-4],"C0052":[-13,13],"C0053":[-9,5],"C0054":[2,-8],"C0055":[-5,11],"C0057":[-13,-15],"C0059":[0,-2],"C0061":[2,4],"C0064":[2,8],"C0072":[-11,11],"C0088":[3,5],"C0089":[2,4],"C0090":[13,-9],"C0099":[-2,-4],"C0100":[4,2],"C0105":[3,14],"C0108":[-4,-4],"C0119":[-6,13],"C0121":[-3,10],"C0123":[-3,-5],"C0124":[5,-9],"C0125":[-3,-3],"C0126":[-3,-5],"C0133":[-8,-6],"C0134":[-2,-4],"C0135":[2,4],"C0141":[7,3],"C0148":[9,-11],"C0149":[-2,-8],"C0156":[3,3],"C0157":[-3,-3],"C0159":[3,3],"C0160":[-14,-8],"C0172":[-9,11],"C0178":[10,-10],"C0181":[2,0],"C0182":[13,-6],"C0184":[-9,-5],"C0187":[1,1],"C0189":[5,15],"C0194":[-2,-4],"C0195":[1,1],"C0198":[3,12],"C0200":[-2,-8],"C0208":[-2,-4],"C0209":[3,3],"C0213":[12,-14],"C0219":[-14,-8],"C0223":[0,-2],"C0224":[3,3],"C0227":[12,7],"C0230":[16,0],"C0231":[-11,11],"C0236":[-2,0],"C0237":[-10,3],"C0238":[-14,8],"C0239":[-4,4],"C0251":[-16,-12],"C0252":[-2,-4],"C0253":[0,2],"C0259":[-2,10],"C0263":[0,12],"C0266":[9,13],"C0267":[-4,-7],"C0274":[4,-4],"C0275":[-3,3],"C0280":[2,-4],"C0291":[-4,-4],"C0292":[3,3],"C0297":[3,16],"C0300":[-5,-3],"C0301":[11,11],"C0309":[0,18],"C0310":[15,10],"C0311":[-3,-3],"C0312":[-6,-2],"C0315":[4,2],"C0316":[12,3],"C0321":[12,-3],"C0330":[-24,-11],"C0331":[3,-3],"C0332":[0,2],"C0342":[-13,9],"C0345":[-2,-4],"C0351":[2,8],"M0353":[-23,-16],"M0354":[-36,-43],"M0360":[4,0],"M0361":[57,20],"M0362":[0,2],"M0365":[-6,-2],"M0367":[-16,27],"M0371":[-4,-7],"M0374":[39,-15],"M0379":[0,-4],"M0387":[4,2],"M0394":[-14,3],"M0405":[-2,4],"M0417":[2,8],"M0424":[8,0],"M0436":[5,50],"M0442":[-33,-14],"M0443":[20,25],"M0484":[11,-19],"M0542":[3,-5],"M0693":[-24,5],"M0694":[-30,-5],"M0695":[-14,-8],"M0696":[21,15],"M0699":[-2,0],"M0703":[14,25],"M0704":[4,2],"M0705":[-2,0],"M0708":[39,15],"M0710":[13,5],"M0818":[23,8],"M0820":[-42,2],"M0823":[-2,0],"M0827":[-2,-4],"M0841":[2,6],"M0853":[-29,-8],"M0864":[19,11],"M0985":[-10,3],"M0986":[-4,-4],"M0991":[21,8]};
 export async function survey(raw,withFootpaths=true){
  const [city,caps,water,atlas,infra,spec,A,bytes,...masks]=await atlasData(raw);
  const vault=vaults(A,bytes,masks,atlas);
@@ -30,14 +34,20 @@ export async function survey(raw,withFootpaths=true){
  const transit=connections({city,atlas,extra,infra,routes});
  const publicSpace=new Map(),all=new Set(plots);
  for(let p of [...city.plots,...extra.towns.flatMap(t=>t.plots)]){
-   p.spec??=spec[p.id];const xs=p.parcel.map(a=>a[0]),zs=p.parcel.map(a=>a[1]);
+   p.spec??=spec[p.id];
+   if(setbacks[p.id]){
+     const [u,w]=setbacks[p.id],move=([a,b])=>[a+u,b+w];
+     p.center=move(p.center);p.foot=p.foot.map(move);p.parcel=p.parcel.map(move);
+     p.spec={...p.spec,x:p.spec.x+u,z:p.spec.z+w};
+   }
+   const xs=p.parcel.map(a=>a[0]),zs=p.parcel.map(a=>a[1]);
    for(let x=floor((min(...xs)-10)/16);x<=floor((max(...xs)+10)/16);x++)
    for(let z=floor((min(...zs)-10)/16);z<=floor((max(...zs)+10)/16);z++)group(skirts,x*4096+z,p);
    for(let x=floor(min(...xs)/16);x<=floor(max(...xs)/16);x++)
    for(let z=floor(min(...zs)/16);z<=floor(max(...zs)/16);z++){group(lots,x*4096+z,p);if(!all.has(p))group(publicSpace,x*4096+z,p)};
  }
- const platforms=new Map();
- for(const {top} of transit.stops){
+ const rail=terminals(infra,plots),platforms=new Map();
+ for(const top of rail.stops.values()){
    const [x,y,z]=top.p;
    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)group(platforms,cell(x+16*i,z+16*j),top.p);
  }
@@ -228,6 +238,8 @@ export async function survey(raw,withFootpaths=true){
    // Use the very same cell under both feet, including negative Z.
    x=floor(x*2)*.5+.25;z=floor(z*2)*.5+.25;
    const level=surface(x,z);
+   const pad=rail.nearby(x,plane,z,8);
+   if(pad?.d<=0)return {height:pad.h,base:pad.h-4,terrain:true,ceiling:Infinity};
    const square=abs(x-4600)<53&&z> -767&&z< -690&&abs(plane+384)<8;
    if(square)return {height:-383.7,base:-388,terrain:true,ceiling:Infinity};
    const p=at(x,z,plane);
@@ -242,6 +254,9 @@ export async function survey(raw,withFootpaths=true){
      h=feather(h,s.h,s.d,4);
    if(abs(plane+384)<8)h=feather(h,-383.7,max(abs(x-4600)-53,abs(z+728.5)-38.5),10);
    if(gate&&!border)h=feather(h,gate[1],max(abs(x-gate[0]),abs(z-gate[2]))-5,7);
+   const bed=rail.bed(x,plane,z);
+   if(bed)h=feather(h,bed.h,bed.d-3.6,4.4);
+   if(pad)h=feather(h,pad.h,pad.d,8);
    h=terraceHeight(h,.25)-soil.depth(x,z);
    return {height:h,base:h-4,terrain:true,edge:!!s&&s.d<=0,ceiling:Infinity,level:level>h?level:undefined};
  }
@@ -256,7 +271,7 @@ export async function survey(raw,withFootpaths=true){
      if(a>27&&a<38&&b<8)return 0;
      return a%12<.6||b%12<.6||abs(b-15)<.5?2:1;
    }
-   if(landingAt(x,z,6))return 1;
+   if(rail.nearby(x,y,z))return 1;
    const p=at(x,z,y);
    if(p&&(!all.has(p)&&!/Parque|Jardín|Campo|agua|inmersión|Fuente/.test(p.use)))return 1;
    const street=pavement(paths.get(cell(x,z)),x,z,y);
@@ -274,7 +289,7 @@ export async function survey(raw,withFootpaths=true){
      if(a>27+r&&a<38-r&&b<8-r&&hypot(a-32,b)>r+1&&abs(a-34)>r+1.5)return false;
      return true;
    }
-   if(landingAt(x,z,6+r))return true;
+   if(rail.nearby(x,plane,z,r)||rail.bed(x,plane,z)?.d<4+r)return true;
    const g=sample(x,z);
    if(!Number.isFinite(g.height)||pavement(paths.get(cell(x,z)),x,z,g.height,r))return true;
    for(const p of skirts.get(cell(x,z))||[]){
@@ -319,6 +334,6 @@ export async function survey(raw,withFootpaths=true){
   const data=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
   for(const [i,[a,b,steps,lift]] of data.entries())transit.join('PIE-'+i,[a,...steps,b],lift);
  }
- return {plots,transit,plazas:(x,z,r)=>near(publicSpace,x,z,r),atlas,extra,city,infra,chart,focus,routes,wet,roads,
+ return {plots,rail,transit,plazas:(x,z,r)=>near(publicSpace,x,z,r),atlas,extra,city,infra,chart,focus,routes,wet,roads,
    nearby:(x,z,r)=>[...near(lots,x,z,r)].filter(p=>all.has(p)),links:(x,z,r)=>near(paths,x,z,r)};
 }

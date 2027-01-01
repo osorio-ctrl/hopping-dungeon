@@ -827,7 +827,8 @@ async function boot(){
   });
   const inGame=()=>!state.scout&&!state.free&&!state.map&&state.range<=playRange;
   let objectPress;
-  const weaponTouch=()=>riding()||state.tool?.id==='sword'||state.tool?.id==='bow';
+  const saddleView=()=>riding()||state.deck?.mount?.riding||state.deck?.v7?.ride?.vehicle||state.deck?.vehicle||state.scout;
+  const weaponTouch=()=>!saddleView()&&(state.tool?.id==='sword'||state.tool?.id==='bow');
   resetTouches=touchCamera(canvas,ids=>{
     objectPress=null;tap=null;worldTap.reset();mountPress.reset();mountDrag=null;
     for(const id of ids){pointers.delete(id);dismissDrags.delete(id)}
@@ -849,7 +850,7 @@ async function boot(){
     if(boss.frozen&&(inGame()||riding()))return;
     // Left click/touch on a ridden giant is a candidate shot, not a
     // weapon-down event: movement can still become a camera orbit.
-    if(directRiding()&&e.button===0){
+    if(directRiding()&&e.button===0&&e.pointerType!=='touch'){
       if(mountPress.down(e)){
         canvas.setPointerCapture(e.pointerId);
         pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -862,10 +863,10 @@ async function boot(){
       objectPress={id:e.pointerId,x:e.clientX,y:e.clientY,target,start:e};
       canvas.setPointerCapture(e.pointerId);tap=walking=null;return;
     }
-    if((inGame()||riding())&&equipment.down(e)){tap=walking=null;return}
+    if(!(saddleView()&&e.pointerType==='touch')&&!state.deck?.v7?.ride?.vehicle&&(inGame()||riding())&&equipment.down(e)){tap=walking=null;return}
     canvas.setPointerCapture(e.pointerId);
     if(!pointers.size&&e.button===0)worldTap.down(e);
-    tap=!state.deck?.escort&&!state.scout&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
+    tap=!saddleView()&&!state.deck?.escort&&!state.scout&&!state.free&&!pointers.size&&e.button===0?[e.clientX,e.clientY]:null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   };
   canvas.onpointermove=e=>{

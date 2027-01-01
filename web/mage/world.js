@@ -212,7 +212,7 @@ export function mage(C,scene,query,widget,inLake){
         tool.swordTarget=[(-c*x+s*y)/2.15,z/2.15,(s*x+c*y)/2.15];
       }
       if(tool.id==='bow'&&!tool.block){
-        const pixel=cursorPixel(scene.canvas,direct?null:tool.cursor);
+        const pixel=cursorPixel(scene.canvas,tool.cursor);
         const point=direct?bowTarget(C,scene,frame,pixel,tool.cursorDepth,aim,tool.longShot,(state.scout.giant.rabbit?45:80)*mothSize(state.scout.giant)):
           tool.fire?.target??bowTarget(C,scene,frame,pixel,tool.cursorDepth,bearing,tool.longShot);
         tool.bowTarget=point;

@@ -93,6 +93,8 @@ export function toolbelt(host=document.body,onReturn=null){
  body>.hd-belt{position:fixed}
  .hd-belt.scout{width:174px;z-index:20}
  .hd-belt.scout .tools{right:0}
+ .hd-belt.scout.rider:not([hidden]){opacity:1;pointer-events:auto}
+ .hd-belt.scout.rider button:disabled{opacity:.32}
  .hd-belt.scout:after{display:none}
  .hd-belt[hidden]{display:none!important}
  .hd-belt:not(.show):not(:focus-within){pointer-events:none}

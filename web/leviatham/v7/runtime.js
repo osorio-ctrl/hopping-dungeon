@@ -1,4 +1,5 @@
-import {railCurve,square,atSquare,railExit,vehicleRide,isRail} from './rail.js';
+import {square,atSquare,isRail} from './rail.js';
+import {railExit,vehicleRide,platformFloor} from './metro.js';
 import {fitStairs,reachable} from './stairs.js';
 import {hasArm} from '../../combat/injury.js';
 export function freeArms(state){
@@ -10,7 +11,7 @@ export function freeArms(state){
  return arms;
 }
 import {drop} from '../../items/yields.js';
-import {rideAlong,stopId} from './connections.js';
+import {rideAlong} from './connections.js';
 import {building} from './survey.js';
 import {Trial} from './sim.js';
 import {Network} from './net.js';
@@ -233,8 +234,11 @@ export function session(data){
  }
  function updateNear(){
  const level=v.column?v.datum:!data.dorsal&&data.chart.outdoor&&!v.room&&!v.route?data.chart.layer:q.y;
- if(isRail(v.route)||v.ride?.stationLift){
-   v.near=[];v.lines=[];v.links=[];v.nodes=[];v.plazas=[];pending=[];return;
+ if(v.ride?.vehicle&&v.between){
+   // Between strata keep the real neighbourhoods and rail bed. A full
+   // horizontal survey at the carriage altitude would bury the track.
+   v.near=[...data.nearby(q.x,q.z,630)].filter(p=>abs(p.floor-q.y)<190);
+   v.roofs??=new Map();v.lines=[];v.links=[];v.nodes=[];v.plazas=[];pending=[];return;
  }
  v.near=[...data.nearby(q.x,q.z,data.dorsal?620:1120)].filter(p=>v.column?p.floor<=q.y+55&&p.floor>=level-230:abs(p.floor-level)<(data.dorsal?(q.mount?.riding?760:340):data.chart.outdoor?7:58));
  v.plazas=data.plazas?[...data.plazas(q.x,q.z,320)].filter(p=>abs(p.floor-level)<70):[];
@@ -321,7 +325,7 @@ export function session(data){
  }
  function goto(id){
  if(!boarded(q))return;
- v.hold=v.falling=v.ride=v.arrival=null;v.terrainReady=false;v.prev=null;delete q.vehicle;
+ v.between=false;v.hold=v.falling=v.ride=v.arrival=null;v.terrainReady=false;v.prev=null;delete q.vehicle;
  if(id==='lomo'||id==='sitio-0'){
  delete q.v7;Object.assign(q,gate);if(v.natural)q.reentry=true;state.body=locomotion();
  if(id==='sitio-0'){
@@ -342,8 +346,10 @@ export function session(data){
   if(!enter(b,0,true))teleport(...b.m.originXYZ);
  }
  else if(id.startsWith('acceso-')){
-  const i=Number(id.slice(7)),[x,y,z]=data.infra.stations[i].entry;
-  teleport(x,i>=41?square.y:y,z);
+   const stop=data.rail.stops.get(Number(id.slice(7)));
+   if(!stop)return goto('plaza');
+   const [x,y,z]=stop.p,[dx,dz]=stop.axis;
+   teleport(x-dz*5,y,z+dx*5);
  }
  else if(id.startsWith('org-')){
   const [,j,i]=id.split('-');
@@ -351,15 +357,11 @@ export function session(data){
   teleport(x,y,z)
  }
  else if(route?.kind==='Metro'){
-   const e=data.transit.edges.find(e=>e.id===id);
-   return board({edge:e,to:e.b,reverse:false});
+   const e=data.rail.edges.find(e=>e.id===id);
+   if(!e)return goto('plaza');
+   goto(e.a.id);return board(e.a.exits.find(t=>t.edge===e));
  }
- else if(route?.kind==='Estación'){
-   const station=Number(id.slice(4))-1;
-   const n=data.transit.stops[station].platform;
-   teleport(...n.p);
-   return arrive({edge:{type:'Ascensor'},to:n});
- }
+ else if(route?.kind==='Estación')return goto('acceso-'+(Number(id.slice(4))-1));
  else if(route){
  [v.route,v.surface]=line(id);
  const r=v.route;v.cut=r.kind!=='Puente';
@@ -383,15 +385,8 @@ export function session(data){
  }
  function sample(x,z,y=q.y){
  if(v.ride)return {height:q.y,ceiling:Infinity};
- if(v.route?.kind==='Estación'){
-   const [a,h,b]=v.route.ref.platform;
-   if(v.arrival){
-     const c=railCurve(v.arrival.path),d=v.arrival.b.id===v.place?c.length:0;
-     const l=c.at(d-1),r=c.at(d+1);
-     if(abs((x-a)*(r[2]-l[2])-(z-b)*(r[0]-l[0]))<6.8)return {height:Infinity};
-   }
-   return {height:hypot(x-a,z-b)<19?h:Infinity,ceiling:Infinity};
- }
+ const pad=!v.room&&!v.route&&!v.cave&&data.rail?.nearby(x,y,z);
+ if(pad)return platformFloor(pad);
  if(!v.room&&!v.route&&atSquare(x,q.y,z)&&v.obstacle?.(x-square.x,z-square.z,y-q.y))return {height:Infinity};
  if(v.route&&v.surface.contains(x,z)){
   const g=v.surface.sample(x,z,y);
@@ -512,12 +507,8 @@ export function session(data){
  function options(){
   if(v.ride||v.room||v.cave||!data.transit)return [];
   const result=[],outbound=[];
- if(!v.route&&atSquare(q.x,q.y,q.z)&&hypot(q.x-square.x,q.z-square.z)<19)
-   return data.transit.stops[square.station].platform.exits.filter(e=>e.edge.type==='Metro');
-  if(v.route?.kind==='Estación'){
-   const n=data.transit.stops[Number(v.route.id.slice(4))-1].platform;
-   return n.exits
-  }
+ const pad=!v.route&&data.rail.nearby(q.x,q.y,q.z);
+ if(pad&&abs(pad.u)<=19&&abs(pad.w)<=10&&abs(q.y-pad.h)<1.5)return pad.n.exits;
   const nodes=data.transit.near(q.x,q.y,q.z,14);
   // Room anchors in the atlas are often in the middle of the air column.
   // Board at the floor of that same vault, never from a stacked neighbour.
@@ -530,21 +521,17 @@ export function session(data){
   }
   for(const n of nodes){
    for(const e of n.exits){
+    if(e.edge.type==='Metro'||e.edge.id.startsWith('A-')||e.to.station!=null)continue;
     if(e.edge.type==='Andador'&&e.reverse){if(hypot(q.x-n.p[0],q.z-n.p[2])<=4)outbound.push(e);continue}
     if(['Calle','Andador','Enlace peatonal'].includes(e.edge.type)&&hypot(q.x-n.p[0],q.z-n.p[2])>3)continue;
-    if(e.edge.type==='Metro'&&v.route?.kind!=='Estación'&&abs(q.y-n.p[1])>4)continue;
     result.push(e)
    }
   }
   return result.concat(outbound)
  }
  function suggest(yaw=q.travel){
-  const train=railExit(v,q,yaw);
-   if(train&&!(v.route?.kind==='Estación'&&Math.cos(yaw)<-.82))return train;
-   if(train)return options().find(e=>e.edge.type==='Ascensor')||train;
    const choices=options();
-   const access=choices.find(e=>e.edge.type==='Ascensor'&&e.edge.id.startsWith('A-'));
-   if(access)return access;
+   if(choices[0]?.edge.type==='Metro')return railExit(data.rail.nearby(q.x,q.y,q.z).n,yaw);
    let best=Infinity,choice;
    for(const e of choices){
    const path=e.edge.path,i=e.reverse?path.length-1:0;
@@ -559,7 +546,7 @@ export function session(data){
  }
  function cancelTravel(){
    const t=v.ride;
-   if(!t||t.level!=null||t.vehicle||t.stationLift)return false;
+   if(!t||t.level!=null||t.vehicle)return false;
    v.ride=null;v.input=null;v.prev=null;
    // Keep the tunnel/bridge underfoot. A manual stop is not arrival.
    if(!v.route&&!v.cave){v.place='calle';v.cut=false}
@@ -588,14 +575,14 @@ export function session(data){
   if(exit.edge.type==='Metro'){
     if(q.mount?.riding)q.mount.riding=false;
     v.ride=vehicleRide(q,exit);
-    state.heading=q.travel;state.tilt=18;
+    v.between=false;v.prev=null;
+    state.heading=q.travel+.66;state.tilt=20;
  }else v.ride=rideAlong(q,exit);
-  if(exit.edge.type==='Ascensor'&&exit.edge.id.startsWith('A-'))v.ride.stationLift=true;
- v.place=exit.edge.id;
+  v.place=exit.edge.id;
   if(v.ride.vehicle){
-    v.cave=v.surface=null;v.route=exit.edge.route;v.cut=false;
+    v.cave=v.surface=v.route=null;v.cut=false;
  }else setRoute(exit.edge.route?.id);
-  if(!v.route)v.cut=!['Calle','Andador','Enlace peatonal','A pie','Paseo costal','Plaza','Acceso','Barrio'].includes(exit.edge.type);
+  if(!v.route&&!v.ride.vehicle)v.cut=!['Calle','Andador','Enlace peatonal','A pie','Paseo costal','Plaza','Acceso','Barrio'].includes(exit.edge.type);
   state.body.lift=state.body.vy=state.body.speed=0;state.body.ledge=null;
   q.lake=undefined;q.submerged=false;q.dive=0;v.revision++;focus();return true
  }
@@ -616,35 +603,31 @@ export function session(data){
   }
   return board({edge:{id:top.id,type:'Acceso',path},to:top})
  }
+ function alight(){
+   const t=v.ride,n=t?.vehicle&&t.platform();
+   if(!t?.vehicle)return false;
+   if(abs(t.velocity)>.02){t.braking=true;return false}
+   if(!n)return false;
+   const [dx,dz]=n.axis;
+   const u=(q.x-n.p[0])*dx+(q.z-n.p[2])*dz;
+   n.offset=u;
+   q.x=n.p[0]+u*dx-5*dz;q.z=n.p[2]+u*dz+5*dx;q.y=n.p[1];
+   v.place=n.station===square.station?'plaza':n.id;
+   v.ride=null;v.between=false;v.prev=null;v.revision++;
+   state.body.speed=state.body.vy=state.body.lift=0;
+   focus();return true;
+ }
  function arrive(t){
   const n=t.to;
-  if(t.vehicle){
-    if(n.station===square.station){goto('plaza');q.z=square.z+6;state.heading=Math.PI;focus();return}
-    state.heading=q.travel;state.tilt=19;
-  }
   v.ride=null;v.place=n.id||t.edge.id;
-  setRoute(n.station!=null?stopId(n.station):null);
-  if(n.station!=null){
-    const edge=t.edge.type==='Metro'?t.edge:n.exits.find(e=>e.edge.type==='Metro')?.edge;
-    v.arrival=edge;
-    if(edge){
-      const c=railCurve(edge.path),d=edge.a===n?0:c.length;
-      const a=c.at(d-1),b=c.at(d+1),angle=atan2(b[0]-a[0],a[2]-b[2]);
-      q.x+=8*cos(angle);q.z+=8*sin(angle);state.heading=angle-Math.PI/2;state.tilt=14;
-    }
-  }
-  if(t.stationLift&&n.access!=null){
-    if(n.access===square.station){goto('plaza');return}
-    if(n.access>=41)q.y=square.y;
-    state.tilt=22;
-  }
+  setRoute(null);
   if(n.cavern)v.surface=v.cave=n.cavern;
   if(n.id==='sitio-0'){goto('sitio-0');return}
   if(t.edge.type==='Cloaca'&&t.edge.route.ref.mode!=='acceso')setRoute(t.edge.id);
   v.revision++;v.prev=null;focus();
   if(!v.route&&!v.cave){
    const g=data.chart.sample(q.x,q.z);
-   if(Number.isFinite(g.height)&&(t.stationLift||abs(g.height-q.y)<3))q.y=g.height;
+   if(Number.isFinite(g.height)&&abs(g.height-q.y)<3)q.y=g.height;
    if(g.level>q.y+chest)q.dive=g.level-q.y-chest;
   }
  }
@@ -686,7 +669,19 @@ export function session(data){
  function step(dt,input={}){
  if(v.ride&&input?.strength>.08)cancelTravel();
  if(v.ride){
-  const t=v.ride,oldX=q.x,oldZ=q.z,complete=t.step(dt);
+  const t=v.ride,oldX=q.x,oldZ=q.z,complete=t.step(dt,input);
+  if(t.vehicle){
+    const n=t.position< t.length*.5?t.edge.a:t.edge.b;
+    const along=min(t.position,t.length-t.position);
+    v.place=t.edge.id;
+    const same=Math.round(t.edge.a.p[1]/8)===Math.round(t.edge.b.p[1]/8);
+    const between=!same&&(along>135||abs(q.y-n.p[1])>3.5);
+    if(between!==v.between||!v.prev||hypot(q.x-v.prev.x,q.z-v.prev.z)>38||abs(q.y-v.prev.y)>15){
+      v.prev={x:q.x,y:q.y,z:q.z};v.between=between;
+      if(!between)data.focus(...n.p,n.id);
+      updateNear();v.revision++;
+    }
+  }
   if(t.edge.type==='Calle'||t.edge.type==='A pie'||t.edge.type==='Enlace peatonal'){
     data.focus(q.x,q.y,q.z,v.place);
     const g=data.chart.sample(q.x,q.z);
@@ -750,7 +745,7 @@ export function session(data){
   }
  }
  if(!v.room&&!v.ride&&!v.surface&&!v.route){
- for(let p of v.near)if(abs(p.floor-q.y)<2&&Trial.inside(q.x,q.z,p.foot)){
+ for(let p of v.near)if(abs(p.floor-q.y)<2&&!data.rail?.nearby(q.x,q.y,q.z)&&Trial.inside(q.x,q.z,p.foot)){
  let rec=load(p);if(rec.fall)break;
  v.room=rec;v.cut=true;v.level=0;q.lake=undefined;q.dive=0;q.submerged=false;let f=rec.m.floors[0];f.phy??=Trial.physical(f.scene);break
  }
@@ -788,7 +783,7 @@ export function session(data){
  function start(player,id){
  state=player;q=state.deck;if(!boarded(q))return;
  gate={x:q.x,y:q.y,z:q.z,inside:q.inside,dive:q.dive,lake:q.lake};
- v={atlas:data,revision:0,options,suggest,cancelTravel,depart,lift,climb,passage,approach,actions:[],operate(i=0,launch=false){
+ v={atlas:data,alight,revision:0,options,suggest,cancelTravel,depart,lift,climb,passage,approach,actions:[],operate(i=0,launch=false){
   if(v.carry)return v.carry.kit.drop(v.carry.p,launch);
   const a=v.actions[i];if(!a)return false;
   if(a.o.type==='slide')a.o.manual=true;

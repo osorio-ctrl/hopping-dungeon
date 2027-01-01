@@ -3,7 +3,8 @@ import {lockDepth} from './levels.js';
 import {landing} from './station.js';
 import {locomotion} from '../mage/motion.js';
 import {beltIcon} from '../mage/toolbelt.js';
-import {square,atSquare,railCurve,railExit,isRail} from './v7/rail.js';
+import {square,atSquare} from './v7/rail.js';
+import {parked} from './v7/metro.js';
 import {viaduct} from './v7/viaduct.js';
 import {faces,corners} from '../blocks.js';
 import {apertureMap,obstacleHeader} from '../mage/visibility.js';
@@ -81,7 +82,7 @@ void main(){
 }`;
 
 async function blueprint(){
- const r=await fetch(new URL('./abyss.b64?v=329807f39be6daca',import.meta.url));
+ const r=await fetch(new URL('./abyss.b64?v=fe928e1ae55ae9d7',import.meta.url));
  if(!r.ok)throw Error('Ascensor '+r.status);
  const bytes=Uint8Array.from(atob(await r.text()),c=>c.charCodeAt(0));
  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
@@ -146,24 +147,20 @@ function renderer(C,scene,model){
    }
  }
  
- let track,streetCurve=railCurve([[0,0,0],[150,0,0]]);
+ let track;
  const copies=[];
  function city(q,list,clock){
    const v=q.v7,M=C.Matrix4,V=C.Cartesian3,move=(m,x,y,z)=>M.multiplyByTranslation(m,new V(x,-z,y),new M());
    const world=move(q.frame,-q.x,-q.y-q.treeLift,-q.z);
-   const ride=v.ride?.vehicle?v.ride:null,station=v.route?.kind==='Estación';
-   const plaza=!v.route&&atSquare(q.x,q.y,q.z);
-   if(!ride&&!station&&!plaza&&!v.ride?.stationLift){
-     if(!v.cave&&!v.ride&&!v.route){
-       cut=false;time=clock;let slot=5;
-       for(const n of v.nodes||[]){
-         if(n.access==null||n.access===42)continue;
-         const [a,y,b]=n.p,h=v.chart.sample(a,b).height;
-         if(abs(y-q.y)<18&&Number.isFinite(h))part('entrance',move(world,a,h,b),slot++);
-       }
-     }
-     return;
+   const ride=v.ride?.vehicle?v.ride:null;
+   if(v.route||v.cave||v.ride&&!ride||!v.atlas?.rail)return;
+   const plaza=atSquare(q.x,q.y,q.z);
+   let nearest,dist=Infinity;
+   for(const n of v.atlas.rail.stops.values()){
+     const [x,y,z]=n.p,r=hypot(x-q.x,z-q.z);
+     if(abs(q.y-y)<9&&r<dist){nearest=n;dist=r}
    }
+   if(!ride&&dist>265)return;
    cut=false;time=clock;
    const base=plaza?move(world,square.x,square.y,square.z):world;
    function part(name,matrix,slot){
@@ -171,14 +168,6 @@ function renderer(C,scene,model){
      const cmd=slot==null?source:(copies[slot]??=C.DrawCommand.shallowClone(source));
      cmd.modelMatrix=matrix;list.push(cmd);
    }
-   if(v.ride?.stationLift){
-     cut=true;
-     const cam=M.multiplyByPoint(M.inverseTransformation(q.frame,new M()),scene.camera.positionWC,new V());
-     const r=hypot(cam.x,cam.y)||1;V.fromElements(cam.x/r,0,-cam.y/r,side);
-     part('cabin',q.frame);part('left',q.frame);part('right',q.frame);
-     part('shaft',move(q.frame,0,(-q.y%8)-4,0));return;
-   }
-   let curve=streetCurve,d=0;
    if(plaza){
      part('hall',base);
      for(const car of v.shuttles||[]){
@@ -200,27 +189,26 @@ function renderer(C,scene,model){
      }else if(!(t>0&&abs(t*dx-u)<7&&abs(w+t*dz)<5.9&&t*camera.z<10)){
        part('cabin',lift);part('roof',lift);part('left',move(lift,-2.45,0,0));part('right',move(lift,2.45,0,0));
      }
-     part('platform',base);
-   }else if(ride){
-     curve=ride.curve;d=ride.position;
-   }else{
-     const exit=v.arrival?{edge:v.arrival,reverse:v.arrival.b.id===v.place}:railExit(v,q,q.travel);
-     if(!exit)return;
-     curve=railCurve(exit.edge.path);d=exit.reverse?curve.length:0;
    }
+   const exit=!ride&&(nearest.exits.includes(v.trainChoice)?v.trainChoice:nearest.exits[0]);
+   const edge=ride?.edge||exit.edge,curve=edge.curve;
+   const d=ride?ride.position:parked(exit);
    track??=viaduct(C,scene);
-   track.draw(curve,d,base,list,plaza);
+   track.draw(edge,d,world,list,v);
+   let slot=3;
+   for(const n of v.atlas.rail.stops.values()){
+     const [x,y,z]=n.p;
+     if(hypot(x-q.x,z-q.z)>265||abs(y-q.y)>(v.between?180:9))continue;
+     const r=C.Matrix3.fromRotationZ(-Math.atan2(n.axis[1],n.axis[0]));
+     part('platform',M.multiplyByMatrix3(move(world,x,y,z),r,new M()),slot++);
+   }
    function frame(s,span=3.8){
      const a=curve.at(s-span),b=curve.at(s+span),along=V.normalize(new V(b[0]-a[0],a[2]-b[2],b[1]-a[1]),new V());
      const lateral=V.normalize(V.cross(V.UNIT_Z,along,new V()),new V());
      const up=V.cross(along,lateral,new V()),r=new C.Matrix3();
      [along,lateral,up].forEach((t,i)=>C.Matrix3.setColumn(r,i,t,r));
      const p=new V((a[0]+b[0])/2,-(a[2]+b[2])/2,(a[1]+b[1])/2);
-     return M.multiply(base,M.fromRotationTranslation(r,p),new M());
-   }
-   if(!plaza){
-     if(d<140)part('platform',frame(0),3);
-     if(d>curve.length-140)part('platform',frame(curve.length),4);
+     return M.multiply(world,M.fromRotationTranslation(r,p),new M());
    }
    for(let i=-1;i<=1;i++)part('train',frame(d+12.94*i),i+1);
  }
@@ -366,7 +354,7 @@ export function concourse(C,scene,state,boot){
    if(pending){show('Preparando la conexión…');return !!v?.hub}
    if(!v?.hub){
      if(v&&!v.dorsal){
-        if(isRail(v.route)||v.ride?.stationLift||v.nodes?.some(n=>n.access!=null)||atSquare(q.x,q.y,q.z))load();
+        if(v.atlas?.rail)load();
         if(model&&!v.room&&!v.ride&&!v.route&&atSquare(q.x,q.y,q.z)){
           v.shuttles??=marketCars();
           v.obstacle=obstacle;

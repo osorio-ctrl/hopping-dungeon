@@ -62,7 +62,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  const cargo=weaponRenderer(C,scene,160000,300,true,true);
  const context={state,field,fauna,boss,scene,ground,lakeAt,flora,scree,fx};
  const assist=weaponAssist(C,scene,state,tool);
- const saddle=mountedBow(tool,canvas,toggleFocus,release);
+ const saddle=mountedBow(tool,canvas,toggleFocus,release,fireMounted);
  const pet=giyerno(C,scene,state,tool,ground,airObstacles(flora,scree,boss,fauna),lakeAt);
  const pipe=whistle(C,scene,state,tool,pet);
  const loot=scene.loot=drops(C,scene,state,ground,field,boss,lakeAt,s=>pipe.toast(s));
@@ -159,10 +159,10 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function fireMounted(id){
    if(!canMountedFire()||tool.fire||tool.down&&tool.pointer!==id){cancelMounted(id);return}
    if(tool.id!=='bow')belt.select(2);
-   tool.riderAim=true;tool.cursor=null;tool.touchCursor=true;
+   tool.riderAim=true;tool.touchCursor=true;
    // Resolve the target and hand after the rider has turned this frame,
    // not from the previous frame's (possibly banking) mount position.
-   tool.cursorDepth=cursorDepth(C,scene,cursorPixel(canvas));
+   tool.cursorDepth=cursorDepth(C,scene,cursorPixel(canvas,tool.cursor));
    tool.fire={direct:true,type:tool.ammo,lock:scene.bowFocus,draw:max(.24,tool.pointer===id?tool.pull:0)};
    tool.down=false;tool.held=0;tool.pointer=null;draw=0;
  }
@@ -261,10 +261,11 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
  function cancel(){ropeClick=null;line.input.clear();assist.reset();tool.orbiting=false;draw=0;belt.cancel();blade=prior=null}
  function begin(dt,playing){
    pipe.tick(dt);
-   tool.air=!!(state.scout?.seated||state.deck?.escort);
+   const onDeck=state.deck?.mount?.riding;
+   tool.air=!!(state.scout?.seated||state.deck?.escort||onDeck);
    tool.riderAim=!!(state.scout?.seated&&state.scout.giant);
    tool.longShot=tool.air&&!['taser','rope'].includes(tool.ammo);
-   active=!!playing&&!state.dead&&!state.body.ragdoll&&!state.body.ledge&&(tool.air||state.body.action!=='Sit');
+   active=!!playing&&!state.deck?.v7?.ride?.vehicle&&!state.dead&&!state.body.ragdoll&&!state.body.ledge&&(tool.air||state.body.action!=='Sit');
    if(state.deck!==lastDeck){arrows.length=0;cancel();line.reset();fx.clear();origin=null;lastDeck=state.deck}
    if(!!tool.mounted!==!!state.scout?.giant){
      cancel();tool.mounted=!!state.scout?.giant;
@@ -282,8 +283,8 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    }
    if(!active){selector.show(false);pipe.show();if(state.dead||state.free||state.scout||state.map)line.reset();cancel();tool.aim=tool.aimTime=tool.guardMix=tool.guardMixTime=0;sight.hidden=true;belt.show(false);state.tool=null;return}
    if(tool.id!=='none'&&(!hasArm(state,'R')||!hasArm(state,'L')))belt.select(0);
-   else if(tool.riderAim&&tool.id!=='bow')belt.select(2);
-   if(tool.riderAim){tool.cursor=null;tool.touchCursor=true}
+   else if((tool.riderAim||onDeck)&&tool.id!=='bow')belt.select(2);
+   if(tool.riderAim){if(!tool.bowStick&&!tool.fire)tool.cursor=null;tool.touchCursor=true}
    if(!hasArm(state,'L'))tool.block=false;
    if(serial!==tool.serial){serial=tool.serial;blade=prior=null;delay=0}
    // The same lateral motion projects in opposite directions from the front and back.
@@ -460,7 +461,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
    }
    const head=M.multiplyByPoint(frame,new V(0,0,3.62),new V());
    const pt=C.SceneTransforms.worldToWindowCoordinates(scene,head);
-   belt.show(!tool.mounted,pt?.x,pt?pt.y-40:58);
+   belt.show(!tool.mounted&&!deck?.mount?.riding,pt?.x,pt?pt.y-40:58);
    const feet=C.SceneTransforms.worldToWindowCoordinates(scene,M.multiplyByPoint(frame,new V(0,0,0),new V()));
    if(pt&&feet)hitBox={x:(pt.x+feet.x)*.5,r:max(19,Math.abs(feet.y-pt.y)*.225),top:min(pt.y,feet.y),bottom:max(pt.y,feet.y)};
    pipe.show(pt?.x??innerWidth/2,pt&&feet?(pt.y+feet.y)*.5:innerHeight/2);
@@ -503,7 +504,7 @@ export function playTools(C,scene,state,character,flora,scree,boss,wounds,ground
      // Keep the loaded shaft through the rest during rapid camera turns.
      const string=ready?add(grip,axis,-hypot(...add(nock,grip,-1))):nock;
      mesh.bow(convert(grip),convert(string),convert(axis,true),!tool.fire&&ready,-.14+.68*(body.immersionBlend||0),tool.ammo);
-     const pixel=cursorPixel(canvas,tool.riderAim?null:tool.cursor);
+     const pixel=cursorPixel(canvas,tool.cursor);
      sight.classList.toggle('charging',!!(tool.riderAim&&tool.down));
      sight.style.setProperty('--charge',(.23+tool.pull*.77)*360+'deg');
      if(pixel&&ready&&(!tool.tracking||tool.riderAim)){

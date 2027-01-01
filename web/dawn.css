@@ -258,7 +258,14 @@ body :is(#moves,#flightLift) button:is(:active,.held,[aria-pressed=true],#jump){
 #moves button.saddle{right:4px;bottom:76px;width:60px;height:60px;display:grid;justify-items:center;
  color:var(--belt-gold);background:radial-gradient(circle,#0e192cce 64%,transparent 65%),
  conic-gradient(#ffe4a8 var(--draw,0deg),#fff2 0);touch-action:none;user-select:none}
-#moves button.saddle-draw{right:80px}
+#moves #bowStick{right:70px;bottom:78px;width:clamp(78px,22vw,108px);height:auto;aspect-ratio:1;
+ border-radius:50%;border:1px solid #d4eaff45;background:radial-gradient(circle,#08172a66,#08172a22);
+ padding:0;box-shadow:inset 0 0 0 2px #08172a22;place-items:center;align-content:normal}
+#bowStick i{box-sizing:border-box;display:grid;place-items:center;width:44%;aspect-ratio:1;border-radius:50%;
+ transform:translate(var(--bx,0px),var(--by,0px));pointer-events:none;border:2px solid #f6deb888;
+ background:radial-gradient(circle,#0e192c 60%,transparent 62%),conic-gradient(#ffe4a8 var(--draw,0deg),#fff2 0)}
+#moves #bowStick svg{width:62%;height:62%;fill:none;stroke:currentColor;stroke-width:2.5}
+@media(max-width:365px){#moves #bowStick{right:57px;bottom:96px;width:70px}}
 #moves #focusButton{right:4px;bottom:76px}
 #moves #jump span{display:none}
 #moves #jump svg,#moves #focusButton svg{width:32px;height:32px}

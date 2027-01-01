@@ -153,7 +153,7 @@ export function roomView(C,scene){
  quad(...a,a[2],0x413935)
  }
  }else{
- if(v.chart.outdoor&&!v.cave&&(!v.ride||!v.cut)){
+ if(!v.between&&v.chart.outdoor&&!v.cave&&(!v.ride||!v.cut)){
    const ready=v.terrainReady,x=ready?v.terrainX:Math.round(q.x/16)*16,z=ready?v.terrainZ:Math.round(q.z/16)*16;
    const y=v.chart.layer;
    // Continuous far field with a skirt on the streamed boundary. While
@@ -206,7 +206,7 @@ export function roomView(C,scene){
  exterior=true;
  // Plaza and road materials are part of the terrain, including gardens.
  for(let p of v.near){
- if((underground||v.ride)&&p.floor>q.y+4)continue;
+ if((underground||v.ride&&!v.between)&&p.floor>q.y+4)continue;
  const rec=v.loaded.get(p.id);
  if(p.kind==='wheel'&&!rec?.fall)for(const s of [-1,1])for(let j=0;j<16;j++){
    box(p.center[0]+24*s,p.floor-.12,p.center[1]-2.55-.5*j,7,.25*(j+1),.51,j%2?0xd1b68b:0xe2cba4);

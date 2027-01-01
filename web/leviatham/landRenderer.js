@@ -257,7 +257,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
    const key=[x,z,v.chart.layer,+wide].join('/');
    if(!worker&&!failed){
      try{
-       worker=new Worker(new URL('./v7/land-worker.js?v=174',import.meta.url),{type:'module'});
+       worker=new Worker(new URL('./v7/land-worker.js?v=176',import.meta.url),{type:'module'});
        worker.onmessage=e=>{ready=e.data;busy=false};
        worker.onerror=()=>{worker.terminate();worker=null;failed=true;busy=false};
      }catch{failed=true}

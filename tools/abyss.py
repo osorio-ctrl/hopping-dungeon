@@ -185,50 +185,60 @@ for s in [-1,1]:
             box(x+s*(i-2)*.32,.94,z,.27,.17,4.92,'a46340')
             box(x+s*(.74+.03*i),1.22+.26*i,z,.15,.19,4.92,'8b5232')
         walls.append([x,z,.92,2.46])
-# Victorian station clock, exterior only. No walls across the square.
+# A pair of open iron arcades. Keep the platform edge and the central
+# 6 m passage clear. The rolling stock shares this same rail datum.
 group='platform'
 for side in [-1,1]:
-    x=side*14
-    post(x,5.5,0,8,.43,ink)
-    for y,w,h in [(.6,1,1.2),(1.25,.8,.15),(6.45,.67,.28),(7.9,.84,.42)]:
-        box(x,y,5.5,w,h,w,bronze)
-        box(x,y+h/2,5.5,w,.11,w,gold)
-    lamp(x,8.21,5.5,1.2)
-    box(side*10.5,6.7,5.5,7,.24,.35,ink)
-    for j in range(6):
-        box(side*(13.61-j*.32),5.2+j*.28,5.5,.52,.36,.25,bronze)
-    sign('METRO',side*10,5.71,5.5,3)
-    for j in range(16):
-        l=2*sqrt(1-((j-7.5)/8)**2)
-        box(x,8+(j-7.5)*.17,5.5,l*1.37,.18,.52,gold)
-        box(x,8+(j-7.5)*.15,5.5,l*1.2,.16,.61,cream)
-    for j in range(12):
-        a=j*pi/6
-        box(x+cos(a),8+sin(a),5.87,.125,.16,.1,night)
-    for j in range(7):
-        box(x+j*.095,8+j*.1,5.92,.16,.16,.11,night)
-        box(x-j*.092,8+j*.04,5.92,.16,.16,.11,night)
-    for j in range(-36,37):
-        box(j*.5,.057,side*3.46,.39,.112,.36,'edb147')
-# Free-standing access pavilions sit on the native street pavers.
-group='entrance'
-for side in [-1,1]:
-    x=3.63*side
-    post(x,0,0,6.12,.47,'234139')
-    for y,w,h,c in [(.42,1.04,.84,'796049'),(1.06,.81,.56,'365447'),(1.44,.67,.12,gold),(5.39,.71,.14,gold),(5.67,.83,.45,bronze)]:
-        box(x,y,0,w,h,w,c)
-    for i in range(5):
-        box(x-side*(.4+i*.29),4.58+.28*i,0,.33,.33,.38,'224137')
-    for a in [-1,1]:
-        lamp(x,3.24,.48*a,.95)
-        for j in range(14):
-            box(x,.93,a*(.56+j*.23),.12,1.84,.11,'20443c')
-            box(x,1.83,a*(.56+j*.23),.19,.12,.25,gold)
-        post(x,3.75*a,0,2.09,.34,'24453a')
-        lamp(x,2.2,3.75*a,.64)
-for j in range(5):
-    box(0,5.98+j*.17,0,8.8-.32*j,.18,1.86-.32*j,'294a43' if j%2 else gold)
-for a in [-1,1]:sign('METRO',0,5.23,a*.27,3,a)
+    def bay(x,y,z,w,h,d,c,light=0):box(x,y,side*z,w,h,d,c,light)
+    bay(0,-.24,7.15,42,.53,7.7,'605453')
+    for i in range(42):
+        for j in range(7):
+            bay(i-20.5,.029,4.06+j,.94,.06,.94,['aa927a','b59d83','c1aa8d'][(i+j//2)%3])
+    for i in range(-41,42):
+        bay(i*.5,.084,3.52,.39,.11,.36,'edb147')
+        if i%4==0:bay(i*.5,.086,4.01,.24,.12,.14,night)
+    for x in [-16,-8,0,8,16]:
+        post(x,side*9.25,0,6.65,.4,ink)
+        for y,w,h,c in [(.42,.92,.84,bronze),(1,.72,.32,steel),(1.22,.6,.1,gold),(5.3,.66,.23,bronze),(5.61,.79,.32,jade),(6,1,.31,gold)]:
+            bay(x,y,9.25,w,h,w,c)
+        for t in [-1,1]:
+            for i in range(7):bay(x+t*(.34+i*.23),5.12+i*.19,9.25,.32,.31,.32,ink)
+            bay(x+t*.2,3.3,9.04,.074,3.91,.07,gold)
+        bay(x,6.31,7,.38,.31,7.53,ink)
+        for i in range(10):bay(x,4.89+i*.15,8.97-i*.26,.28,.24,.41,bronze)
+        lamp(x,4.78,side*4.2)
+    for j in range(22):
+        z=3.56+j*.34
+        bay(0,6.48+.09*min(j,21-j),z,35.6,.21,.39,['285954','2d6462','316d6a'][j%3])
+        if j in (0,10,21):bay(0,6.36+.09*min(j,21-j),z,36,.32,.26,gold)
+    for x in [-12,12]:
+        bay(x,1.52,8.4,3.74,3,2.62,wood)
+        for i in range(16):bay(x-1.74+i*.23,1.5,7.08,.17,2.91,.14,'aa533e')
+        for z in [7,9.8]:
+            bay(x,3.77,z,3.53,1.42,.14,'295263')
+            for u in [-1.83,-.9,0,.9,1.83]:bay(x+u,3.58,z,.12,2.42,.2,gold)
+            bay(x,2.82,z,4.4,.19,.97,bronze)
+        for u in [-1,1]:bay(x+u*1.9,2.27,8.4,.21,4.5,3,ink)
+        for i in range(5):bay(x,4.65+i*.18,8.4,4.6-i*.32,.2,3.77-i*.31,red if i%2 else bronze)
+        sign('BILLETES',x,4.61,side*6.6,1,-side)
+    for x in [-4,4]:
+        for k in [-1,1]:
+            for i in [-1,1]:bay(x+k*1.68,.49,8.5+i*.52,.2,.98,.17,ink)
+            bay(x+k*1.68,1.36,8.5,.15,.83,1.47,ink)
+            bay(x+k*1.68,1.81,8.5,.2,.13,1.57,gold)
+        for j in range(5):
+            bay(x,1,7.94+j*.28,4.32,.17,.22,'a15a36')
+            bay(x,1.23+j*.24,9.03+j*.046,4.32,.19,.13,'87452c')
+        for i in range(12):
+            a=i*pi/6
+            bay(x+cos(a)*.64,5.16+sin(a)*.64,4.18,.11,.11,.1,night)
+        for j in range(12):
+            w=1.56*sqrt(1-((j-5.5)/6)**2)
+            bay(x,5.16+(j-5.5)*.13,4.31,w,.14,.19,cream)
+        for j in range(6):
+            bay(x+j*.08,5.16+j*.08,4.15,.12,.12,.1,night)
+            bay(x-j*.07,5.16+j*.035,4.15,.11,.12,.1,night)
+    for s in [-1,1]:sign('VIA',0,5.29,side*4.32+.09*s,2,s)
 # One car on the original character grid. Axles run 7.6 m apart.
 group='train'
 ink='1d2531';red='a82f30';cream='ebd9b0';gold='d4a259'
@@ -282,6 +292,3 @@ path=Path(sys.argv[1]) if len(sys.argv)>1 else Path('web/leviatham/abyss.b64')
 if len(sys.argv)==1 and not path.parent.exists():path=Path(__file__).with_name('abyss.b64')
 path.write_bytes(base64.b64encode(gzip.compress(blob,mtime=0)))
 print({k:len(v)//8 for k,v in G.items()},path.stat().st_size)
-
-
-
