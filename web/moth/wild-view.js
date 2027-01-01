@@ -6,16 +6,15 @@ import {size} from './range.js';
 import {delta} from '../fauna/ecology.js';
 import {clamp} from '../world.js';
 
-const vs=`
+const vertexSource=mounted=>`
 in vec3 corner, face, startPos, startA, startB, startC, endPos, endA, endB, endC;
 in vec4 pigment;
 uniform float tween,scaleMetres,bank,piloted;
 uniform vec2 bearing,grade;
-uniform vec3 detailOrigin,detailHeights[17];
+${mounted?'':`uniform vec3 detailOrigin,detailHeights[17];
 float detailAt(int i){return detailHeights[i/3][i%3];}
 uniform vec3 footprint, heights[27];
-out vec3 surfaceNormal;
-flat out float fine;
+
 float groundAt(int i){return heights[i/3][i%3];}
 float sampleFloor(vec2 q){
   vec2 uv=clamp(4.+4.*(q+footprint.xy)/footprint.z,0.,7.999);
@@ -32,6 +31,9 @@ float sampleFloor(vec2 q){
   float h=mix(mix(detailAt(j),detailAt(j+1),f.x),mix(detailAt(j+7),detailAt(j+8),f.x),f.y);
   return mix(h,coarse,smoothstep(2.,3.,edge));
 }
+`}
+out vec3 surfaceNormal;
+flat out float fine;
 #define origin mix(startPos,endPos,tween)
 #define a mix(startA,endA,tween)
 #define b mix(startB,endB,tween)
@@ -41,18 +43,18 @@ float sampleFloor(vec2 q){
   n.xy=rot(bank)*n.xy;
   mat2 yaw=mat2(bearing.y,-bearing.x,bearing.x,bearing.y);
   vec3 local=vec3(yaw*p.xz,p.y)*scaleMetres;
-  float contactHeight=mix(-13.,0.,isRabbit);
+  ${mounted?'':`float contactHeight=mix(-13.,0.,isRabbit);
   float weight=(1.-smoothstep(contactHeight,contactHeight+13.,p.y))*(1.-flight);
   if(piloted<.5||isRabbit>.5){
     float support=sampleFloor(local.xy);
     local.z=max(support,local.z+mix(dot(grade,local.xy),support-contactHeight*scaleMetres,weight));
-  }
+  }`}
   surfaceNormal=mat3(czm_model)*vec3(yaw*n.xz-grade*n.y,n.y);
   color=ao*pigment.rgb;
   fine=(id==3||id==7)?1.:0.;
   gl_Position=czm_modelViewProjection*vec4(local,1.);
 }`;
-const fs=`
+const fragmentSource=mounted=>`
 in vec3 surfaceNormal;
 in vec3 color;
 flat in float fine;
@@ -60,10 +62,10 @@ uniform vec4 lightDir;
 uniform vec2 coverage;
 uniform float piloted;
 void main(){
-  if(piloted<.5){
+  ${mounted?'':`if(piloted<.5){
     float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
     if(mask>=coverage.x*mix(1.,coverage.y,fine))discard;
-  }
+  }`}
   float sun=max(0.,dot(normalize(surfaceNormal),lightDir.xyz));
   float lit=clamp(lightDir.w,.13,1.);
   vec3 light=vec3(.4,.48,.62)*(.59+.64*lit)+vec3(.65,.57,.45)*sun*lit;
@@ -83,11 +85,16 @@ function corners(){
 export function wildView(C,scene,mobile){
   const {context}=scene,live=new Map(),active=[];
   const V=C.Cartesian3;
-  const shader=C.ShaderProgram.fromCache({context,vertexShaderSource:vs,fragmentShaderSource:fs,attributeLocations:locations});
+  // Keep the ridden flight pass independent of terrain arrays and
+  // population dither. Use separate commands for Cesium derived passes.
+  const program=mounted=>C.ShaderProgram.fromCache({context,vertexShaderSource:vertexSource(mounted),
+    fragmentShaderSource:fragmentSource(mounted),attributeLocations:locations});
+  const shader=program(false),flight=program(true);
   const state=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
   const buffer=(typedArray,dynamic=false)=>C.Buffer.createVertexBuffer({context,typedArray,
     usage:dynamic?C.BufferUsage.DYNAMIC_DRAW:C.BufferUsage.STATIC_DRAW});
   const box=buffer(corners());
+  const trace=scene.traceMount?traceFlight(scene):null;
   box.vertexArrayDestroyable=false;
   let worker,destroyed=false,light;
   let serial=0;
@@ -121,14 +128,21 @@ export function wildView(C,scene,mobile){
     const draw=new C.DrawCommand({vertexArray:arrays[0],shaderProgram:shader,pass:C.Pass.OPAQUE,
       renderState:state,boundingVolume:v.bounds,count:36,primitiveType:C.PrimitiveType.TRIANGLES,
       uniformMap:v.uniformMap});
+    const rider=new C.DrawCommand({owner:moving?undefined:trace,vertexArray:arrays[0],shaderProgram:flight,pass:C.Pass.OPAQUE,
+      renderState:state,boundingVolume:v.bounds,count:36,primitiveType:C.PrimitiveType.TRIANGLES,
+      cull:false,occlude:false,uniformMap:v.uniformMap});
     let current=0;
     return {
       upload(next){
         current=1-current;
         buffers[current].copyFromArrayView(next);
-        draw.vertexArray=arrays[1-current];
+        rider.vertexArray=draw.vertexArray=arrays[1-current];
       },
       submit(frame){
+        if(v.u.piloted&&!v.u.isRabbit){
+          rider.instanceCount=data.length/16;rider.modelMatrix=v.matrix;
+          frame.commandList.push(rider);return;
+        }
         draw.instanceCount=v.u.coverage.y>0?data.length/16:core;
         draw.cull=!v.u.piloted;draw.occlude=!v.u.piloted;
         draw.modelMatrix=v.matrix;frame.commandList.push(draw);
@@ -159,13 +173,24 @@ export function wildView(C,scene,mobile){
     const jobs=[];
     const camera=scene.camera;
     const frustum=camera.frustum.computeCullingVolume(camera.positionWC,camera.directionWC,camera.upWC);
-    for(const {a,s,d,fade,base,piloted,platform} of list){
+    for(const {a,s,d,fade,base,piloted,platform,bend} of list){
       keep.add(a.id);
       const v=live.get(a.id)||start(a),{u,spine,back}=v;
       v.survey=s;
       u.piloted=+!!piloted;
       const dt=clamp(a.clock-v.last,0,.25);v.last=a.clock;
       spine.step(dt,a.heading);
+      if(piloted&&bend){
+        spine.links.set(bend);spine.yaw=a.heading;
+      }else if(a.rabbit&&a.mode==='walk'){
+        // Phase the head and pelvis against the planted paws.
+        const swing=Math.min(.105,Math.abs(a.speed)*.004);
+        const yaws=v.rest??=new Float64Array(7);
+        yaws.set(spine.yaws);
+        for(let i=0;i<7;i++)spine.yaws[i]+=swing*(2-i)*.22*Math.sin(a.phase-i*.74);
+        spine.rebuild();
+        spine.yaws.set(yaws);
+      }
       spine.links[2]+=a.glance||0;
       spine.links[5]+=(a.glance||0)*.36;
       const k=u.scaleMetres=size(a);
@@ -174,9 +199,9 @@ export function wildView(C,scene,mobile){
       if(!piloted&&frustum.computeVisibility(v.bounds)===C.Intersect.OUTSIDE)continue;
       // Mounting before a worker reply must not produce an empty frame.
       // Rebuild once on the main thread, then resume the streamed poses.
-      if(piloted&&!a.rabbit&&!v.body&&!v.ready?.body){
+      if(piloted&&(a.rabbit?!v.dynamic&&!v.ready:!v.body&&!v.ready?.body)){
         v.job=++serial;v.pending=false;
-        v.ready=poseJob({...a,links:spine.links,body:true,gait:{survey:s,scale:k,yaw:spine.yaw}},v.rig);
+        v.ready=poseJob({...a,links:spine.links,body:!a.rabbit,gait:{survey:s,scale:k,yaw:spine.yaw}},v.rig);
         v.next=a.clock+v.interval;
       }
       if(v.ready&&(!v.dynamic||u.tween>=1)){
@@ -265,8 +290,48 @@ export function wildView(C,scene,mobile){
     destroy(){
       destroyed=true;
       for(const [id,v] of live)release(id,v);
-      worker?.terminate();shader.destroy();box.destroy();
+      trace?.stop();worker?.terminate();shader.destroy();flight.destroy();box.destroy();
     }
   });
   return {tick,pose:a=>live.get(a.id)};
+}
+
+// Opt-in WebGL 2 diagnostic. Cesium copies the owner to log-depth and
+// split-frustum variants, so measure the executed command, not submission.
+// A passing sample is before the sky/water composite, not a final pixel.
+function traceFlight(scene){
+  const ctx=scene.context,gl=ctx._gl,draw=ctx.draw;
+  const hud=document.createElement('output');
+  hud.style.cssText='position:fixed;top:19%;right:8px;pointer-events:none;z-index:190;padding:6px;background:#051920dd;color:#fff;font:12px monospace;white-space:pre';
+  document.body.append(hud);
+  let queries=[],next=0,report='esperando vuelo',issued=0;
+  const trace={stop(){
+    remove();ctx.draw=draw;hud.remove();
+    for(const q of queries)gl.deleteQuery(q);
+  }};
+  const target=gl.ANY_SAMPLES_PASSED;
+  ctx.draw=function(command,...rest){
+    if(command.owner!==trace||performance.now()<next||queries.length>=6||gl.getQuery(target,gl.CURRENT_QUERY))
+      return draw.call(this,command,...rest);
+    const q=gl.createQuery();
+    if(!q)return draw.call(this,command,...rest);
+    issued=command.instanceCount;
+    gl.beginQuery(target,q);
+    try{return draw.call(this,command,...rest)}
+    finally{gl.endQuery(target);queries.push(q)}
+  };
+  const remove=scene.postRender.addEventListener(()=>{
+    const now=performance.now();
+    if(now<next)return;
+    if(queries.length){
+      if(queries.every(q=>gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))){
+        const hit=queries.some(q=>gl.getQueryParameter(q,gl.QUERY_RESULT));
+        report=issued+' piezas · '+(hit?'pasó profundidad':'sin muestras');
+        for(const q of queries)gl.deleteQuery(q);
+        queries=[];next=now+400;
+      }else next=now+40;
+    }else{report='sin dibujo de montura';next=now+400}
+    hud.textContent='Polilla · WebGL 2\n'+report+'\nInmersión '+(scene.diveDepth||0).toFixed(1)+' m';
+  });
+  return trace;
 }

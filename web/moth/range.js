@@ -1,7 +1,7 @@
 import {recallStep} from './recall.js';
 import {plan,followRoute} from './routes.js';
 import {immersionStep} from './habitat.js';
-import {jumpFraction,jumpRise,jumpDuration} from './locomotion.js';
+import {jumpFraction,jumpRise,jumpDuration,rabbitCruise} from './locomotion.js';
 // The giants live in kilometre-scale territories, independently of the
 // 168 m wildlife cells. Only plain records are written to the wildlife DB.
 import {delta,distance,shift,M,season} from '../fauna/ecology.js';
@@ -99,7 +99,7 @@ export function refine(s,player,ground){
   }
   s.fine={grid,step,dx,dy};
 }
-const rabbitCruise=36;
+const mountedCruise=36;
 const radius=a=>size(a)*(a.rabbit?35:89);
 // Same takeoff and landing fractions as the bestiary's procedural pose.
 export function bodyBase(a){
@@ -308,7 +308,7 @@ function decide(c,a,ctx,s,v){
   plan(a,ctx,v,target,radius(a));
   if(a.avoid>0)return;
   if(a.rabbit&&s.dry&&distance(a,target)>radius(a)+120&&a.speed>9&&a.time>3&&a.jumpWait<=0&&Math.abs(a.turn)<.24){
-    const landing=forward(a,a.heading,jumpDuration*(rabbitCruise*.41+58*.59));
+    const landing=forward(a,a.heading,jumpDuration*rabbitCruise);
     if(!survey({...a,...landing},land)?.stable||overlap(a,landing,others)||ctx.blocked?.(a,landing,radius(a))||
       !pathClear(a,landing,radius(a),s,land))return;
     a.course=a.heading;a.leap=.001;a.jumpWait=12+6*a.genes;
@@ -348,7 +348,7 @@ export function syncPilotedMoth(a,pilot,dt=0){
   a.air=pilot.walking?0:pilot.air??1;a.phase+=dt*a.speed/(16*size(a));
 }
 export function mountSurvey(a,pilot){
-  const h=Number.isFinite(pilot.floor)?pilot.floor-13*size(a):a.z-13*size(a);
+  const h=a.rabbit?a.z:Number.isFinite(pilot.floor)?pilot.floor-13*size(a):a.z-13*size(a);
   // For a piloted moth this is only a shader/pose fallback; the flight
   // solver still refuses to move into terrain it cannot legally sample.
   return survey(a,()=>({h,top:h,wet:false}));
@@ -430,7 +430,7 @@ export function step(c,a,ctx,dt){
   if(a.leap){a.leap+=dt/jumpDuration;if(a.leap>=1)a.leap=0}
   const slope=s.east*Math.sin(a.heading)+s.north*Math.cos(a.heading);
   const airborne=a.rabbit&&a.leap>.19&&a.leap<.78;
-  const pace=airborne?58:manual&&pilot.input?.boost?48:rabbitCruise;
+  const pace=!manual?rabbitCruise:airborne?58:pilot.input?.boost?48:mountedCruise;
   const cruise=a.rabbit?pace/(1+.8*Math.abs(slope)):flying?(a.mode==='migrate'?82:59):4.2*k;
   let speed=travel?cruise*(a.rabbit?1:Math.sqrt(a.genes))*Math.max(0,Math.cos(angle))*smooth(1-a.avoid/4):0;
   if(airborne)speed=pace;

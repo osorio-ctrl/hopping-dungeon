@@ -8,7 +8,7 @@ export function hills(chart,layers,hash,shade){
  const index=(x,z)=>floor(x/16)*1000+floor(z/16);
  function load(x,z,step,rim){
    const c=chart.pigment(x+8,z+8),n=16/step;
-   if(!chart.elevation(x+8,z+8)&&
+   if(!chart.vault&&!chart.elevation(x+8,z+8)&&
       ![[.25,.25],[15.75,.25],[.25,15.75],[15.75,15.75]].some(([a,b])=>chart.elevation(x+a,z+b)))return {step,rim};
    // Match the original outer wall exactly. A submerged opening may
    // still carry a pigment from the survey, but has no solid tread.
@@ -27,7 +27,7 @@ export function hills(chart,layers,hash,shade){
      if(!y){data[p+3]=0;continue}
      const gap=!h[i-1]||!h[i+1]||!h[i-stride]||!h[i+stride];
      const base=gap?chart.sample(a,b).base:undefined;
-     data[p+3]=max(.26,y-low+.06,Number.isFinite(base)?y-base:0);
+     data[p+3]=max(.26,y-low+.08,Number.isFinite(base)?y-base:0);
      const tile=chart.town?.paving?.(a,b,y)||0;
      data[p+4]=shade(c,155+hash(a*2,b*2,75)*42);
      data[p+5]=-1-tile;
@@ -56,7 +56,7 @@ export function hills(chart,layers,hash,shade){
        if(!tile.data)continue;
        const offset=tile.offset=layer.instances*6;
        layer.roots.set(tile.data,offset);
-       if(d===r-8||d===inner+8||d===reach-24)joins.push({layer,offset,tile});
+       if(chart.vault&&step<=1||d===r-8||d===inner+8||d===reach-24)joins.push({layer,offset,tile});
        layer.instances+=tile.n*tile.n;
      }
    }
@@ -73,7 +73,9 @@ export function hills(chart,layers,hash,shade){
          if(a>0&&j!==n-1||a<0&&j||b>0&&k!==n-1||b<0&&k)continue;
          const u=x+a*(step*.5+.125),v=z+b*(step*.5+.125);
          const adjacent=tiles.get(index(u,v)),s=adjacent?.step??16;
-         if(s===step&&adjacent.rim===rim)continue;
+         // Even same-resolution neighbours can have different cached
+         // elevations after a change of datum at a tile boundary.
+         if(s===step&&adjacent.rim===rim&&!chart.vault)continue;
          for(let t=(min(s,step)-step)/2;t<step/2;t+=s){
            const y=height(u+b*t,v+a*t);
            if(y&&Number.isFinite(y))data[p+3]=max(data[p+3],h-y+.06);

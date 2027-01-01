@@ -12,6 +12,8 @@ const arc=x=>atan2(sin(x),cos(x));
 // surface. The same path in reverse lets a moth descend head first.
 function cliffStep(a,dt,input,r,sample){
  const w=a.cliff;
+ const reach=r;
+ r=w.radius??r;
  const top=PI*r/2,bottom=w.low+r-w.high;
  w.path=clamp(w.path+a.speed*dt*w.sign,bottom,top);
  const angle=clamp((top-w.path)/r,0,PI/2);
@@ -27,7 +29,7 @@ function cliffStep(a,dt,input,r,sample){
  const candidate=relative({...anchor,heading:a.heading},offset);
  a.lon=candidate.lon;a.lat=candidate.lat;
  w.lon=anchor.lon;w.lat=anchor.lat;
- a.altitude=w.high+min(0,w.path)+r*cos(angle);
+ a.altitude=w.high+(reach-r)+min(0,w.path)+r*cos(angle);
  a.pitch=lag(a.pitch,angle*w.sign,dt*7);
  if(w.path===bottom||w.path===top){
    const side=w.path===top?1:-1;
@@ -49,7 +51,10 @@ export function stride(a,dt,input,k,sample){
  const h=sample(a),range=r+abs(step)+.25;
  const ahead=sample(relative(a,dir*range));
  if(!Number.isFinite(h+ahead)){a.speed=0;return}
- if(abs(ahead-h)>.65*r&&abs(a.speed)>.08){
+ // Probe nearby risers too. A low wall can be shorter than the
+ // chest clearance, while a long smooth slope is not a vertical face.
+ const rise=abs(ahead-h);
+ if(rise>1.2&&abs(a.speed)>.08){
    let lo=0,hi=range;
    for(let i=0;i<10;i++){
      const mid=(lo+hi)/2,probe=sample(relative(a,dir*mid));
@@ -57,10 +62,13 @@ export function stride(a,dt,input,k,sample){
      if(abs(probe-h)<abs(ahead-probe))lo=mid;else hi=mid;
    }
    const up=ahead>h;
-   if((up||lo<=abs(step)+.15)&&abs(ahead-h)>r){
+   const lip=sample(relative(a,dir*(hi+.5)))-sample(relative(a,dir*(lo-.5)));
+   const radius=min(r,rise*.7);
+   const steep=abs(lip)>1.1||rise>range;
+   if(steep&&lo<=(up?radius:0)+abs(step)+.15){
      const edge=relative(a,dir*(up?lo:hi));
      a.cliff={lon:edge.lon,lat:edge.lat,high:max(h,ahead),low:min(h,ahead),
-       sign:up?dir:-dir,path:up?h+r-ahead:PI*r/2};
+       radius,sign:up?dir:-dir,path:up?h+radius-ahead:PI*radius/2};
      a.turn=0;cliffStep(a,dt,input,r,sample);return;
    }
  }
@@ -128,6 +136,7 @@ export function rideMoth(a,dt,input,k,ground){
      a.groundYaw=a.orbitYaw;a.groundPitch=a.orbitPitch;
    }
  }
+ a.bend=a.walking?null:pilot.spine.links;
  a.vertical=dt?(a.altitude-z0)/dt:0;
  const pad=sample(a)+13*k;
  if(Number.isFinite(pad))a.floor=pad;

@@ -28,6 +28,7 @@ export function landVertex(globe,fixed=null){
  uniform vec3 roomEye;
  uniform vec2 deckWind;
  uniform float clock,deckAltitude;`:`layout(std140) uniform Spine{mat4 chain[${count}];};`}
+ uniform bool localDeckSea;
  uniform sampler2D waterTile;
  out vec3 tint,chart,surfaceView;
  out vec4 detail;
@@ -162,6 +163,9 @@ export function landVertex(globe,fixed=null){
    if(kind==4){
      // Clip per fragment so a pitching whale can be partly submerged.
      detail.z=${globe?'deckAltitude+(basis*world).z':'world.y'};
+     // A small inset behind the local wave pass leaves a watertight
+     // fallback where the wave mask ends, including across LOD seams.
+     if(localDeckSea)world-=frame[1]*(.42*(1.-smoothstep(40.,78.,length(cam-world))));
    }
    if(kind==31){
      offset=spray.yz;
@@ -275,7 +279,7 @@ export function landFragment(globe){
      ${globe?openings:''}
    }else if(kind==4){
      ${globe?'if(insideLake)discard;':''}
-     if(detail.z<0.||(localDeckSea&&length(surfaceView)<41.))discard;
+     if(detail.z<0.)discard;
      // Use optical depth in the open lake instead of treating every
      // fragment as a shallow shelf, even above the shaft to the heart.
      float bank=1.-smoothstep(.02,.65,detail.w);

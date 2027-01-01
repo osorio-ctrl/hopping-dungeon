@@ -1,5 +1,5 @@
 import {district} from './district.js';
-import {boundary,feather,pavement,sections,streetGrade} from './paving.js';
+import {frontage,boundary,feather,pavement,sections,streetGrade} from './paving.js';
 import {footpaths} from './streetPaths.js';
 import {walkup} from './walkup.js';
 import {connections} from './connections.js';
@@ -54,7 +54,7 @@ export async function survey(raw,withFootpaths=true){
      const [x,y,z]=r.path[i-1],[u,v,w]=r.path[i],dx=u-x,dz=w-z,len=hypot(dx,dz);
      if(!Number.isFinite(y+v)||len<=.02&&abs(y-v)<.02)continue;
      if(!r.kind){const k=[[x,y,z],[u,v,w]].map(a=>a.map(v=>v.toFixed(3)).join('/')).sort().join('|');if(seenWalks.has(k))continue;seenWalks.add(k)}
-     const seg={street:r.from!=null,approach:r.id?.startsWith('PASEO-'),vertical:len<=.02,walk:r.walk,guide:r.guide,x,y,z,dx,dz,dy:v-y,len,width:r.width||4,kind:r.kind,id:r.id};
+     const seg={street:r.from!=null,frontage:r.frontage,approach:r.frontage||r.id?.startsWith('PASEO-'),vertical:len<=.02,walk:r.walk,guide:r.guide,x,y,z,dx,dz,dy:v-y,len,width:r.width||4,kind:r.kind,id:r.id};
      roads.push(seg);
      if(grade){seg.tread=grade[i-1];seg.rise=grade[i]-grade[i-1]}
      if(cross){seg.start=cross[i-1];seg.end=cross[i]}
@@ -84,14 +84,29 @@ export async function survey(raw,withFootpaths=true){
     if(abs(p.floor-y)<(found?abs(found.floor-y):45)&&Trial.inside(x,z,p.parcel))found=p;
    return found;
  }
+ // The 16 m atlas is a guide, not a collision box. Extend foundations
+ // across missing survey cells and blend from the kerb into the relief.
+ function shoulder(x,z,y){
+   let best=10,target;
+   for(const p of skirts.get(cell(x,z))||[]){
+     if(abs(p.floor-y)>4)continue;
+     const d=boundary(p.parcel,x,z);
+     if(d<best){best=d;target=p.floor}
+   }
+   if(target!=null)return {d:best,h:target};
+ }
  function apron(x,z,h){
    let distance=10,grade=h;
    for(const p of skirts.get(cell(x,z))||[]){
-     if(abs(p.floor-h)>18)continue;
+     if(abs(p.floor-h)>40||abs(p.floor-datum)>4)continue;
      const d=boundary(p.parcel,x,z);
      if(d<distance){distance=d;grade=p.floor}
    }
-   return feather(h,grade,distance,10);
+   // A 16 m survey edge must not become a wall beside a house.
+   // Ease the remaining difference beyond the walkable strip.
+   const verge=feather(h,grade,distance-2.5,7.5);
+   const limit=max(0,distance-2)*.85;
+   return feather(min(grade+limit,max(grade-limit,verge)),verge,10-distance,4);
  }
  let datum=0,zone='',special=null;
  const arena=extra.arena;
@@ -109,6 +124,12 @@ export async function survey(raw,withFootpaths=true){
  function sample(x,z,planning=false){
    if(special&&special.contains(x,z))return special.sample(x,z);
    const p=at(x,z,datum);
+   // Overlapping neighbourhoods may be only one survey layer apart.
+   // Keep the selected street while beside a vertically separate lot.
+   if(p&&!planning&&abs(p.floor-datum)>4){
+     const own=shoulder(x,z,datum);
+     if(own&&own.d<=7)return {height:own.h,base:own.h-4,terrain:true,ceiling:Infinity};
+   }
    if(p)return {height:p.floor,base:p.floor-4,ceiling:p.ceiling??Infinity,terrain:true,level:surface(x,z)};
    let h,base,best=Infinity,edge,terrace;
    for(let t of map.get(cell(x,z))||[]){
@@ -144,13 +165,22 @@ export async function survey(raw,withFootpaths=true){
    }
    // A surveyed street may straddle the last half metre of a source
    // tile. Carry its foundation to that edge without extruding a guide.
-   if(best>135||!Number.isFinite(h)){
+   // A valid sample from a different storey can be more than
+   // 100 m away. Do not build that floor through an occupied verge.
+   if(best>24||!Number.isFinite(h)||abs(h-datum)>24){
+     const border=shoulder(x,z,datum);
+
      const road=pavement(paths.get(cell(x,z)),x,z,datum,1);
-     if(road?.street)return {height:road.h,base:road.h-4,edge:true,ceiling:Infinity};
+     if(road&&(road.street||road.frontage))return {height:road.h,base:road.h-4,edge:true,ceiling:Infinity};
+     if(border&&border.d<=7)return {height:border.h,base:border.h-4,terrain:true,ceiling:Infinity};
    }
    if(best>135||!Number.isFinite(h))return {height:Infinity,ceiling:Infinity,base:0};
    h=apron(x,z,h);
-   const street=pavement(paths.get(cell(x,z)),x,z,h,4);
+   let street=pavement(paths.get(cell(x,z)),x,z,h,4);
+   if(street&&abs(street.h-datum)>4){
+     const own=shoulder(x,z,datum);
+     if(own&&own.d<=7&&abs(own.h-street.h)>4)street=null;
+   }
    if(street){
      edge=street.d<=0;
      h=feather(h,street.h,street.d,4);
@@ -168,7 +198,13 @@ export async function survey(raw,withFootpaths=true){
    const p=at(x,z,y);
    if(p&&(!all.has(p)&&!/Parque|Jardín|Campo|agua|inmersión|Fuente/.test(p.use)))return 1;
    const street=pavement(paths.get(cell(x,z)),x,z,y);
-   return street?(street.d>-.52?2:1):0;
+   if(street)return street.d>-.52?2:1;
+   for(const lot of skirts.get(cell(x,z))||[]){
+     if(!all.has(lot)||abs(lot.floor-y)>2)continue;
+     const d=boundary(lot.foot,x,z);
+     if(d<=.65)return d>.45?2:1;
+   }
+   return 0;
  }
  function reserved(x,z,r=.15){
    const g=sample(x,z);
@@ -176,13 +212,13 @@ export async function survey(raw,withFootpaths=true){
    for(const p of skirts.get(cell(x,z))||[]){
      if(abs(p.floor-g.height)>4)continue;
      if(all.has(p)){
-       if(Trial.inside(x,z,p.foot)||boundary(p.foot,x,z)<r+.28)return true;
+       if(Trial.inside(x,z,p.foot)||boundary(p.foot,x,z)<r+.65)return true;
      }else if(!/Parque|Jardín|Campo/.test(p.use)&&Trial.inside(x,z,p.parcel))return true;
    }
    return false;
  }
  let deckWater;
- const chart={vault,sample,groundAt:sample,elevation,pigment,surface,soil,town:{paving,reserved,occupied:reserved},get zone(){return zone},connect(surface){deckWater=surface}};
+ const chart={vault,sample,groundAt:sample,elevation,pigment,surface,soil,town:{paving,reserved,occupied:reserved},get zone(){return zone},get datum(){return datum},connect(surface){deckWater=surface}};
  // Retain the V3 streets and approach each urban bridge on sampled ground.
  // Route to a local platform entrance or the adjacent cardiac landing.
  const before=transit.roads.length;
@@ -199,6 +235,17 @@ export async function survey(raw,withFootpaths=true){
    }
  }
  indexRoads(transit.roads.slice(before));focus(0,0,0);
+ const driveways=[];
+ for(const p of plots){
+  const [x,z]=p.center;
+  const t=frontage(p,near(paths,x,z,65),(a,b,h)=>{
+    for(const l of lots.get(cell(a,b))||[])if(all.has(l)&&abs(l.floor-h)<6&&Trial.inside(a,b,l.foot))return true;
+    return false;
+  });
+  if(t&&t.len>.1)driveways.push({frontage:true,walk:true,width:t.width,
+    path:[[t.x,t.y,t.z],[t.x+t.dx,t.y+t.dy,t.z+t.dz]]});
+ }
+ indexRoads(driveways);
  if(withFootpaths&&footpaths){
   const bytes=Uint8Array.from(atob(footpaths),v=>v.charCodeAt(0));
   const data=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();

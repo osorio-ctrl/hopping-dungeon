@@ -1,3 +1,4 @@
+import {foliageStencil,apertureMap,apertureSource} from '../../mage/visibility.js';
 import './gabinete/light.js';
 import {carveRuns} from './breach.js';
 import './gabinete/food.js';
@@ -39,7 +40,9 @@ void main(){
  gl_Position=czm_modelViewProjection*vec4(w.x,-w.z,w.y,1.);
 }
 `;
-const fs=`in vec3 normal,p,c,local,side,uvw;
+const fs=`uniform vec4 mageWindow;
+${apertureSource}
+in vec3 normal,p,c,local,side,uvw;
 flat in int mat;
 uniform vec3 eye;
 uniform vec3 lit;
@@ -48,6 +51,7 @@ const float unit=.043,edge=0.;
 ${globalThis.V7Light.shader}
 float hash(vec2 v){vec3 a=fract(vec3(v.xyx)*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 void main(){
+ if(switches.z<.5&&hdForeground(mageWindow))discard;
  vec3 n=normalize(normal);
  vec2 f=abs(side.y)>.5?local.xz:abs(side.x)>.5?local.zy:local.xy;
  vec2 q=floor(f/.043),uv=f/.043;
@@ -100,6 +104,7 @@ void main(){
  vec3 cam=czm_inverseModelView[3].xyz;
  vec3 ray=normalize(vec3(cam.x,cam.z,-cam.y)-p);
  base=illuminate(base,a,p,n,ray,night,k,mat==6&&switches.x>.5);
+ if(switches.z>.5)base=max(base,a*vec3(.61,.63,.69)*(.92+.13*n.y));
  if(mat==10)base*=.97+.1*hash(floor(p.xz*5.));
  out_FragColor=vec4(base,mat==5?.52:1.);
 }`;
@@ -114,10 +119,10 @@ export function intact(rec,level){
 }
 export function gabineteView(C,scene,source=liveCabinet){
  const ctx=scene.context,M=C.Matrix4,V=C.Cartesian3;
- const states=new Map(),maxCache=11;
+ const states=new Map(),maxCache=15;
  let shader,dead=false,programFailed=false;
  const eye=new V(0,0,1),avatar=new V();
- const rs=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:true},blending:C.BlendingState.ALPHA_BLEND});
+ const rs=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:true},blending:C.BlendingState.ALPHA_BLEND});
  const names=['vert','nn','anchor','dim','rgb','props','bias'];
  const attributes=(buffer,sizes,start,div)=>{
    const stride=sizes.reduce((a,b)=>a+b)*4;let off=0;
@@ -177,7 +182,7 @@ export function gabineteView(C,scene,source=liveCabinet){
      slot.texture=new C.Texture({context:ctx,flipY:false,source:{width:f.width,height:f.height,arrayBufferView:f.bytes},
        sampler:new C.Sampler({minificationFilter:C.TextureMinificationFilter.LINEAR,magnificationFilter:C.TextureMagnificationFilter.LINEAR})});
      return new C.DrawCommand({vertexArray:va,shaderProgram:shader,renderState:rs,pass:C.Pass.OPAQUE,cull:false,count:36,instanceCount:slot.kit.live.length/16,
-       uniformMap:{avatar:()=>avatar,eye:()=>eye,clipMode:()=>inside?1:0,night:()=>night,lit:()=>lit,radianceMap:()=>slot.texture,volumeGrid:()=>grid,volumeBase:()=>base,switches:()=>switches}})
+       uniformMap:{...apertureMap(scene),avatar:()=>avatar,eye:()=>eye,clipMode:()=>inside?1:0,night:()=>night,lit:()=>lit,radianceMap:()=>slot.texture,volumeGrid:()=>grid,volumeBase:()=>base,switches:()=>switches}})
    }catch(e){
      slot.texture?.destroy();slot.texture=null;
      if(va)va.destroy();else{vb?.destroy();ib?.destroy()}
@@ -221,19 +226,19 @@ export function gabineteView(C,scene,source=liveCabinet){
    if(!v.cave&&(!v.ride||!v.cut||v.room)&&(!v.route||v.route.kind==='Puente')){
      if(v.room&&!v.room.fall)selected.push([v.room,v.level]);
      else if(!v.room){
-       const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&!r.fall&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<(v.dorsal?118:65));
+       const candidates=v.near.map(p=>v.loaded.get(p.id)).filter(r=>r&&!r.fall&&Math.hypot(r.p.center[0]-q.x,r.p.center[1]-q.z)<(v.dorsal?185:145));
        candidates.sort((a,b)=>Math.hypot(a.p.center[0]-q.x,a.p.center[1]-q.z)-Math.hypot(b.p.center[0]-q.x,b.p.center[1]-q.z));
        // A large landmark must never evict the entrance at the player's feet.
        const dist=r=>Math.min(...r.m.floors[0].scene.doors.filter(d=>d.kind==='entrada').map(d=>Math.hypot(q.x-r.m.originXYZ[0]-d.center[0],q.z-r.m.originXYZ[2]-d.center[1])));
        candidates.sort((a,b)=>Number(dist(b)<12)-Number(dist(a)<12));
-       for(const r of candidates.slice(0,8))selected.push([r,null]);
-       if(selected.length<8){
+       for(const r of candidates.slice(0,10))selected.push([r,null]);
+       if(selected.length<12){
         const range=p=>Math.hypot(p.center[0]-q.x,p.center[1]-q.z);
         const distance=p=>range(p)*(['temple','wheel','castle','church'].includes(p.kind)?.32:1);
         const far=v.near.filter(p=>!v.loaded.get(p.id)?.fall&&!v.loaded.get(p.id)?.damage&&
-          !selected.some(([r])=>p===r.p)&&range(p)<(v.dorsal?570:220));
+          !selected.some(([r])=>p===r.p)&&range(p)<(v.dorsal?720:425));
         far.sort((a,b)=>distance(a)-distance(b));
-        for(const p of far.slice(0,Math.min(3,8-selected.length)))selected.push([shell(p),null]);
+        for(const p of far.slice(0,Math.min(8,12-selected.length)))selected.push([shell(p),null]);
        }
      }
    }

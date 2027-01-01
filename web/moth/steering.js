@@ -28,7 +28,8 @@ export class Steering{
  }
  step(dt,yaw){
    const a=this.yaws;
-   a[0]=yaw;
+   const turn=yaw-a[1];
+   a[0]=a[1]+Math.atan2(Math.sin(turn),Math.cos(turn));
    for(let left=dt;left>0;){
      const h=Math.min(left,1/120),k=1-Math.exp(-this.rate*h);left-=h;
      for(let i=6;i>0;i--)a[i]+=(a[i-1]-a[i])*k;
@@ -88,7 +89,7 @@ export class MothBack{
      const steer=(yaw?.[3*i+2]||0)*1.69;
      const y=.91*tanh(steer/.91)+tail*(gait*sin(3.9*t-4*u)+F*.14*sin(2.65*t-4*u));
      const pitchLag=delta(a[2*i]-a[4]),rollLag=delta(a[2*i+1]-a[5]);
-     const p=F*(.78*tanh(pitchLag/.78)+tail*(.42*sin(wave)+.08)+Math.min(0,u)*.15*sin(wave+1.1))
+     const p=(walking?1:F)*.78*tanh(pitchLag/.78)+F*(tail*(.42*sin(wave)+.08)+Math.min(0,u)*.15*sin(wave+1.1))
        +tail*(.042-.019*sleep)*cos(t*2.7-4*u)-.24*thrust*Math.exp(-i*.83)
        +(pilot?.curl||0)*u;
      const r=F*(.89*tanh(rollLag/.89)+.24*u*sin(wave-.72));

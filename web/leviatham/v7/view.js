@@ -2,7 +2,7 @@ import {skyline} from './skyline.js';
 import {drawStairs} from './stairs.js';
 import {gabineteView} from './gabineteView.js';
 import {vertex,fragment} from '../../caves/mesh.js';
-import {apertureMap} from '../../mage/visibility.js';
+import {foliageStencil,apertureMap,apertureSource} from '../../mage/visibility.js';
 import {triangles} from './tri.js';
 import {Trial} from './sim.js';
 const {abs,min,max,cos,sin,hypot,atan2}=Math;
@@ -10,20 +10,26 @@ const vs=`in vec3 pos, pigment;
 out vec3 tint;
 void main(){gl_Position=czm_modelViewProjection*vec4(pos,1.0);tint=pigment;}`;
 const fs=`in vec3 tint;
-void main(){out_FragColor=vec4(tint,1.);}`;
+uniform vec4 mageWindow;
+${apertureSource}
+void main(){
+  // A negative red component marks an exterior, never a street or rail.
+  if(tint.r<0.&&hdForeground(mageWindow))discard;
+  out_FragColor=vec4(abs(tint),1.);
+}`;
 function rgb(c){return typeof c==='string'?parseInt(c.slice(1),16):c}
 export function roomView(C,scene){
  const ctx=scene.context,M=C.Matrix4,V=C.Cartesian3;
  let buffer,vao,cmd,shade,caveCmd,caveShader,caveBuffer,oldMesh,clock=0;
  const gabinete=gabineteView(C,scene);
  // Reuse staging memory. Cesium consumes the active prefix only.
- let xyz=new Float32Array(65536),used=0,stable=null,fading=false;
+ let exterior=false,xyz=new Float32Array(65536),used=0,stable=null,fading=false;
  const quad=(a,b,c,d,col,k=1)=>{
  const n=rgb(col)||0x846449,r=(n>>16&255)*k/255,g=(n>>8&255)*k/255,l=(n&255)*k/255;
  if(used+36>xyz.length){const next=new Float32Array(xyz.length*2);next.set(xyz);xyz=next}
  for(let p of [a,b,c,c,d,a]){
    xyz[used++]=p[0];xyz[used++]=-p[2];xyz[used++]=p[1];
-   xyz[used++]=r;xyz[used++]=g;xyz[used++]=l;
+   xyz[used++]=exterior?-max(r,.0001):r;xyz[used++]=g;xyz[used++]=l;
  }
  };
  function box(x,y,z,w,h,d,col,a=0,slope=0){
@@ -34,7 +40,7 @@ export function roomView(C,scene){
  }
  const skins=new WeakMap();
  function facade(p,q){
-  const close=hypot(p.center[0]-q.x,p.center[1]-q.z)<230;
+  const close=hypot(p.center[0]-q.x,p.center[1]-q.z)<360;
   let cache=skins.get(p);
   if(!cache)skins.set(p,cache=[]);
   const tier=+close;
@@ -144,17 +150,24 @@ export function roomView(C,scene){
  for(let i=Math.floor(x/2)-38;i<=Math.floor(x/2)+38;i++)for(let j=Math.floor(z/2)-38;j<=Math.floor(z/2)+38;j++){
    const a=i*2+1,b=j*2+1,t=vault.at(a,b,y);
    if(!t||t.height>y+12||t.ceiling<y-3)continue;
+   // A vault can share the plan coordinates of an outdoor street.
+   // Emit side faces only for spans actually exposed on this floor.
+   const surface=v.chart.sample(a,b);
+   if(surface.edge||abs(surface.height-t.height)>.5)continue;
    const tint=0x84605c;
    if(t.ceiling>y+7&&t.ceiling<y+92)quad([a-1,t.ceiling,b-1],[a+1,t.ceiling,b-1],[a+1,t.ceiling,b+1],[a-1,t.ceiling,b+1],tint,.72);
    for(const [u,w] of [[1,0],[-1,0],[0,1],[0,-1]]){
     const next=vault.at(a+2*u,b+2*w,y),top=next?min(t.ceiling,next.height):min(t.ceiling,y+32);
     if(top<=t.height+.3)continue;
+    const adjacent=v.chart.sample(a+2*u,b+2*w);
+    if(Number.isFinite(adjacent.height)&&adjacent.height<=t.height+.5)continue;
     const X=a+u,Z=b+w;
     quad([X-w,t.height,Z-u],[X+w,t.height,Z+u],[X+w,top,Z+u],[X-w,top,Z-u],tint,u?.9:.76);
    }
  }
  }
  const underground=v.cave||v.route&&v.route.kind!=='Puente';
+ exterior=true;
  // Plaza and road materials are part of the terrain, including gardens.
  for(let p of v.near){
  if((underground||v.ride)&&p.floor>q.y+4)continue;
@@ -192,6 +205,7 @@ export function roomView(C,scene){
   }
  }
  }
+ exterior=false;
  // One continuous carriageway for both near and distant bridges.
  // The detailed kit contributes the balusters, arches and cables.
  for(const t of v.links){
@@ -259,11 +273,11 @@ export function roomView(C,scene){
  vao?.destroy();shade??=C.ShaderProgram.fromCache({context:ctx,attributeLocations:{pos:0,pigment:1},vertexShaderSource:vs,fragmentShaderSource:fs});
  buffer=C.Buffer.createVertexBuffer({context:ctx,sizeInBytes:2**Math.ceil(Math.log2(n)),usage:C.BufferUsage.DYNAMIC_DRAW});
  vao=makeVA(buffer);
- cmd=new C.DrawCommand({vertexArray:vao,shaderProgram:shade,renderState:rs,pass:C.Pass.OPAQUE,cull:false});
+ cmd=new C.DrawCommand({vertexArray:vao,shaderProgram:shade,uniformMap:apertureMap(scene),renderState:rs,pass:C.Pass.OPAQUE,cull:false});
  }
  buffer.copyFromArrayView(xyz.subarray(0,used));cmd.count=used/6;cmd.modelMatrix=matrix;list.push(cmd);
  }
  function makeVA(vertexBuffer,indexBuffer){return new C.VertexArray({context:ctx,indexBuffer,attributes:[0,1].map(index=>({index,vertexBuffer,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT,strideInBytes:24,offsetInBytes:index*12}))})}
- const section=new C.Cartesian4(),rs=C.RenderState.fromCache({depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
+ const section=new C.Cartesian4(),rs=C.RenderState.fromCache({...foliageStencil(C),depthTest:{enabled:true},depthMask:true,cull:{enabled:false}});
  return {render,destroy(){gabinete.destroy();vao?.destroy();shade?.destroy();caveCmd?.vertexArray.destroy();caveShader?.destroy()}}
 }

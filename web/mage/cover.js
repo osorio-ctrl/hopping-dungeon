@@ -1,16 +1,12 @@
-// Keep these depth samples intact while the aperture is open. Otherwise the
-// opening hides its own cause and the camera blinks between open and shut.
-// Sample the projected body instead of a fixed screen-wide grid. Pixels
-// used by the detector are kept intact even when the cutaway is open.
+// Preserve one original depth pixel per screen region for the next
+// measurement. The lens pass fills these sparse pixels from neighbours.
 export const probeGrid=`
 bool hdProbe(vec2 pixel,vec4 body){
-  vec2 dims=vec2(5.,7.);
-  vec2 cell=floor(((pixel-body.xy)/body.zw+1.)*.5*dims);
-  if(any(lessThan(cell,vec2(0.)))||any(greaterThanEqual(cell,dims)))return false;
-  vec2 offset=(cell+.5)*2./dims-1.;
-  return dot(offset,offset)<=1.&&all(equal(floor(pixel),floor(body.xy+offset*body.zw)));
+  vec2 dims=vec2(11.,9.),size=czm_viewport.zw;
+  vec2 cell=floor(pixel/size*dims);
+  return all(equal(floor(pixel),floor((cell+.5)*size/dims)));
 }`;
-export const coverThreshold=(hits,samples,open=false)=>hits>=3&&hits/Math.max(samples,1)>=(open?.12:.24);
+export const coverThreshold=(hits,samples,open=false)=>samples>0&&hits/samples>=(open?.66:.70);
 
 export const coverShader=`
 uniform sampler2D depthTexture;
@@ -22,11 +18,8 @@ void main(){
   if(subject.z<=0.||min(subjectBody.z,subjectBody.w)<=0.)return;
   vec2 size=vec2(textureSize(depthTexture,0));
   float hits=0.,samples=0.;
-  for(int j=0;j<7;j++)for(int i=0;i<5;i++){
-    vec2 offset=(vec2(i,j)+.5)*2./vec2(5.,7.)-1.;
-    if(dot(offset,offset)>1.)continue;
-    vec2 screen=floor(subjectBody.xy+offset*subjectBody.zw)+.5;
-    if(any(lessThan(screen,vec2(0.)))||any(greaterThanEqual(screen,size)))continue;
+  for(int j=0;j<9;j++)for(int i=0;i<11;i++){
+    vec2 screen=floor((vec2(i,j)+.5)*size/vec2(11.,9.))+.5;
     samples++;
     ivec2 pixel=ivec2(screen);
     float d=texelFetch(depthTexture,pixel,0).r;
@@ -38,7 +31,7 @@ void main(){
     hits++;
   }
   vec2 history=texelFetch(previousCover,ivec2(0),0).rg;
-  bool open=hits>=3.&&hits/max(1.,samples)>=(history.g>.5?.12:.24);
+  bool open=hits>=3.&&hits/max(1.,samples)>=(history.g>.5?.66:.70);
   float fade=clamp(history.r+elapsed*(open?7.:-5.),0.,1.);
   out_FragColor=vec4(fade,open?1.:0.,0.,1.);
 }`;

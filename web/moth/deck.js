@@ -14,7 +14,7 @@ const ground=(chart,x,z)=>{
 export function walkMoth(chart,q,body,input,dt){
  const m=q.mount;
  if(!m?.riding||m.a.rabbit)return;
- if(q.inside||q.wall||q.flank||body.ragdoll||body.lift||q.submerged||input.dive||body.ledge){
+ if(q.inside&&!q.v7||q.wall||q.flank||body.ragdoll||body.lift||q.submerged||input.dive||body.ledge){
   delete m.stride;return;
  }
  const current=(chart.groundAt??chart.sample)(q.x,q.z);

@@ -1,4 +1,4 @@
-import {boundary,pavement} from './paving.js';
+import {frontage,boundary,pavement} from './paving.js';
 import {crownPlan} from './crownPlan.js';
 import {session,boarded} from './runtime.js';
 import {townEnabled} from '../townSwitch.js';
@@ -45,12 +45,26 @@ export function crown(chart){
   }
   return out;
  }
- for(const t of towns)t.streets=links(t.x,t.z,1);
+ for(const t of towns){
+   t.streets=links(t.x,t.z,1);
+   for(const p of t.plots){
+     const drive=frontage(p,t.streets,(x,z)=>t.plots.some(a=>Trial.inside(x,z,a.foot)));
+     if(drive&&drive.len>.1)t.streets.push(drive);
+   }
+ }
+ function kerb(t,x,z){
+   for(const p of t.plots){
+    if(abs(p.center[0]-x)>p.w*.5+3||abs(p.center[1]-z)>p.d*.5+3)continue;
+    const d=boundary(p.foot,x,z);
+    if(d<=1.85)return d>1.4?2:1;
+   }
+   return 0;
+ }
  function paving(x,z,y){
    if(!townEnabled)return 0;
    const t=find(x,z);if(!t)return 0;
    const road=pavement(t.streets,x,z,y);
-   return road?(road.d>-.52?2:1):0;
+   return road?(road.d>-.52?2:1):kerb(t,x,z);
  }
  const sim=session({plots,chart,nearby,links,routes:[],focus(){},dorsal:true});
  const spawn=towns[5].arrival;
@@ -58,7 +72,7 @@ export function crown(chart){
    const t=find(x,z,r);if(!t)return false;
    if(t.icon==='temple')return abs(x-t.x)<81+r&&abs(z-t.z)<63+r;
    if(t.icon==='wheel'&&z<t.z+12)return true;
-   return !!pavement(t.streets,x,z,t.y,r)||
+   return !!kerb(t,x,z)||!!pavement(t.streets,x,z,t.y,r)||
      t.plots.some(p=>abs(p.center[0]-x)<p.w*.5+2+r&&abs(p.center[1]-z)<p.d*.5+2+r&&
        (Trial.inside(x,z,p.foot)||boundary(p.foot,x,z)<.35+r));
  }

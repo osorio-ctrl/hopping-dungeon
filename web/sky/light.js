@@ -10,7 +10,8 @@ import {common} from './volume.js';
 export const lightSource=common+whaleLight+`
 uniform sampler2D colorTexture;
 uniform float diveDepth,caveAmbient;
-uniform bool insideHull;
+uniform bool insideHull,inRoom;
+uniform float mountDistance;
 uniform vec3 caster0,caster1,caster2,caster3,caster4,caster5,caster6;
 float segmentDistance(vec3 p,vec3 a,vec3 b){
  vec3 v=b-a,d=p-a;
@@ -215,7 +216,7 @@ ${divePass}
     float haze=(1.-exp(-distanceKm*.054))*(1.-space);
     col=mix(col,atmosphere(ray,up,sun),haze*mix(.72,.28,deepView));
   }
-  if(!insideHull){
+  if(!insideHull&&!inRoom){
   // Bilinear reconstruction of the low-resolution, premultiplied volume.
   vec2 grid=vec2(textureSize(vapor,0)),texel=v_textureCoordinates*grid-.5;
   vec2 uv=(floor(texel)+.5)/grid,delta=1./grid,f=fract(texel);
@@ -238,6 +239,8 @@ ${divePass}
   col*=mix(vec3(1.),vec3(.76,.73,.77),caveAmbient);
   float d=float((int(gl_FragCoord.x)%2)*2+(int(gl_FragCoord.y)%2)-1)*.10;
   col=max(col,incandescent*.96);
+  // Cabinet materials already include their own daylight and lamp bake.
+  if(inRoom&&distanceKm<1.)col=max(col,layer.rgb*.92);
   // Preserve gradients in the blue end of the night palette.
   float levels=mix(83.,31.,smoothstep(-.1,.16,sun));
   vec3 graded=floor(clamp(col,0.,1.)*levels+.5+d)/levels;

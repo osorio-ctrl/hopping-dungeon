@@ -34,7 +34,10 @@ export function deckLayers(model){
      const mesh=terrain;terrain=null;
      return [{...p,mesh,count:mesh.indices.length}];
    }
-   if(kind===4)return p.roots[5]<0&&p.mesh.indices?[{...p,count:p.mesh.indices.length}]:[];
+   if(kind===4){
+     const mesh=chart?.sheetsByMesh.get(p.mesh)??p.mesh;
+     return p.roots[5]<0&&mesh.indices?[{...p,mesh,count:mesh.indices.length}]:[];
+   }
    if(kind===5||p.name==='jet'||p.name==='falls')return [];
    return [p];
  }).concat(chart?.reef??[],chart?(chart.town??londonDeck(chart)).layers:[]);
@@ -231,7 +234,7 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
  // Submit the original island underside inside the hull, without any
  // exterior foliage, water, props or crowd batches.
  const rock=batches.find(b=>b.p.mesh===chart?.mesh);
- let local=null,localView=[],localZone;
+ let local=null,localView=[],localZone,localDatum;
  return {
    island:{source:landVertex(true),attributes,draws:batches.filter(({p})=>p.name!=='lakeReef'&&!p.meadow&&!p.fragments&&castsIsland(p)).map(b=>b.cmd)},
    warmup:()=>Array.from(new Map(batches.filter(b=>b.cmd&&(b.p.meadow||b.p.town)).map(b=>[b.cmd.shaderProgram,b.cmd])).values()),
@@ -242,7 +245,10 @@ export function gardenGlobe(C,context,model,uniforms,modelMatrix,boundingVolume,
      const focus=q??exterior;
      if(q?.v7&&!local){local=meadows(q.v7.chart);localView=local.layers.map(upload)}
      const active=q?.v7?local:meadow;
-     if(q?.v7&&localZone!==q.v7.chart.zone){localZone=q.v7.chart.zone;local.update(0,0,false)}
+     if(q?.v7&&(localZone!==q.v7.chart.zone||Math.abs(localDatum-q.v7.chart.datum)>4)){
+       localZone=q.v7.chart.zone;localDatum=q.v7.chart.datum;
+       local.update(0,0,false);
+     }
      active.update(focus?.x??station,focus?.z??0,!!focus&&(!focus.inside||q?.v7?.column)&&!focus.flank,
        q?.v7?.column?Math.max(distance,Math.abs(q.y-q.v7.datum)):q?distance:exterior?.clearance??distance);
      if(!q?.v7)cuts?.update(dt,focus);

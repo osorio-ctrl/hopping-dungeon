@@ -50,7 +50,7 @@ vec3 seaBeam(vec3 ray,vec3 up,vec3 axis,vec3 hue,float reach,float t){
          *exp(-.034*diveDepth)*(1.-exp(-.21*reach));
 }
 `;
-export const divePass=`  if(diveDepth>.001){
+export const divePass=`  if(diveDepth>.001&&!inRoom){
     float t=clockInfo.x;
     vec2 uv=diveWarp(v_textureCoordinates,t,diveDepth);
     vec2 bend=(uv-v_textureCoordinates)*300.;
@@ -72,12 +72,17 @@ export const divePass=`  if(diveDepth>.001){
     // Past the first few metres, taper to 1 optical metre per 20 real ones.
     float cavityPath=distanceEye*(.05+19./(20.+distanceEye));
     float metres=min(400.,mix(distanceEye*scale,cavityPath,cavity));
+    // The eye may sit hundreds of metres behind a giant. Preserve the
+    // foreground up to the mount without revealing the remote seabed.
+    if(mountDistance>0.)metres=min(metres,distanceEye*min(1.,16./max(220.,mountDistance+130.)));
     float incidence=dot(ray,waterUp);
     float daylight=.43+.57*smoothstep(-.16,.3,sun);
     float energy=daylight*(.08+.92*exp(-diveDepth*.014))+.16*deepView+.25*combatWater;
     vec3 fog=blueScatter(diveDepth,incidence,daylight)*(1.-.76*caveAmbient);
     fog=mix(fog,vec3(.026,.21,.30)*(.85+.25*incidence),interior);
     fog+=cavity*vec3(.012,.095,.13)*(.85+.45*incidence);
+    fog=max(fog,vec3(.029,.133,.205)*(.9+.1*incidence));
+    energy=max(energy,.53);
     vec3 transmission=exp(-metres*vec3(.029,.020,.015)*mix(1.,.44,interior));
     // The enclosed lake has a longer sightline than open water. Both
     // converge to fog before a distant scene can leak through.
@@ -140,6 +145,8 @@ export const divePass=`  if(diveDepth>.001){
       vec3 shell=mix(vec3(.24,.67,.86),vec3(.94,1.,1.),air.b);
       c=mix(c,shell*(.32+.68*energy),coverage);
     }
+    vec3 fill=sqrt(max(raw,vec3(0.)))*vec3(.52,.69,.79);
+    c=max(c,mix(fog*.78,fill,transmission));
     out_FragColor=vec4(c,1.);return;
   }
 `;

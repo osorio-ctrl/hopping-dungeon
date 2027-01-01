@@ -153,6 +153,10 @@ export function strideOnDeck(map,q,body,input,dt){
  // tangent chart. A changing altitude or roll can never create a fall.
  const place={lon:0,lat:0,travel:q.travel};
  const chart=map===q.v7?null:map.chart;
+ if(map===q.v7&&!map.room&&!map.ride&&!map.cave&&!map.route&&q.mount?.riding){
+   const moved=walkMoth({groundAt:(x,z)=>map.sample(x,z,q.y)},q,body,input,dt);
+   if(moved!==undefined)return moved;
+ }
  if(chart){
    if(chart.town&&q.townOn!==townEnabled){
      if(q.townOn!==undefined&&!q.inside&&!q.flank){
@@ -191,7 +195,9 @@ export function strideOnDeck(map,q,body,input,dt){
      return {...h,water:h.water||(!q.lake&&!!q.submerged),grippable:!h.water};
    }
    const h=map.sample(q.x+u*metre,q.z-v*metre,q.y+body.lift,body.ragdoll?.07:undefined);
-   if(h.height<q.y-3&&!h.broken||h.height===Infinity)return {height:q.y+100};
+   // A supported downhill step is not a wall. Let advance integrate the
+   // drop. Keep a hard boundary only where the chart really ends.
+   if(!Number.isFinite(h.height))return {height:Infinity};
    return {...h,water:!!q.submerged,grippable:!q.submerged,ceiling:body.ragdoll?h.ceiling:h.ceiling-1.4};
  };
  const sprint=q.inside&&input.run&&!body.entry&&!body.stroke&&!input.jump;
@@ -225,7 +231,7 @@ export function deckCamera(C,camera,boss,state,pitch,dt=1/60){
  q.rotate=(x,y,z)=>{const v=M.multiplyByPointAsVector(q.axes,new V(x,y,z),new V());return [v.x,v.y,v.z]};
  const mount=q.mount;
  if(mount?.riding&&q.v7?.room)mount.riding=false;
- if(mount&&(!mount.riding||q.v7||q.inside))delete mount.stride;
+ if(mount&&(!mount.riding||q.v7?.room||q.v7?.ride||q.v7?.cave||q.v7?.route||q.inside&&!q.v7))delete mount.stride;
  const saddle=mount?.riding?mount.seat:0;
  if(mount?.riding)Object.assign(mount,{below:!!(q.inside||q.v7&&!q.v7.dorsal),x:q.x,y:q.y+state.body.lift,z:q.z});
  q.treeLift=state.body.lift+.025;

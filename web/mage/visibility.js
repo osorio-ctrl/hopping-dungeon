@@ -30,15 +30,19 @@ export const apertureHeader='uniform vec4 mageWindow;\nbool hdForeground(vec4 fo
 // One screen-space test for every layer of a selected tree. Holes in
 // overlapping leaves and the back of the trunk must line up pixel for pixel.
 export const treeAperture=`
+${probeGrid}
+uniform sampler2D hdCover;
+uniform vec4 hdBody;
 flat in float treeCut;
 bool treeHole(){
   if(treeCut<.5||mageWindow.z<=0.)return false;
   vec2 d=(gl_FragCoord.xy-mageWindow.xy)/mageWindow.z;
   float r2=dot(d,d);
-  if(r2<=.49)return true;
-  if(r2>=1.)return false;
+  if(r2>=1.||hdBody.z<=0.||hdProbe(gl_FragCoord.xy,hdBody))return false;
+  float fade=texelFetch(hdCover,ivec2(0),0).r;
+  if(fade<=0.)return false;
   float noise=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
-  return noise<1.-smoothstep(.49,1.,r2);
+  return noise<fade*(1.-smoothstep(.49,1.,r2));
 }`;
 const disabledBody={x:0,y:0,z:0,w:0};
 export const apertureMap=scene=>({
@@ -56,7 +60,7 @@ function occlusionFrame(C,scene,u,state,depth){
   const body=scene.mageOcclusionBody,plane=scene.mageOcclusionPlane;
   // placeWindow has already cleared the body probe. Keep the focal plane
   // and foliage silhouette live even when the circular cutaway is disabled.
-  if(!body||!plane||scene.foregroundFade===false)return;
+  if(!body||!plane||scene.foregroundFade===false||state.deck?.v7?.room||state.deck?.crown?.room||state.scout?.giant||state.deck?.mount?.riding)return;
   const {camera,drawingBufferWidth:w,drawingBufferHeight:h}=scene;
   const proj=camera.frustum.projectionMatrix,cut=u.mageWindow;
   const scale=state.scout?.giant?Math.max(1,depth*.065):1;

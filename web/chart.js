@@ -59,7 +59,7 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
  root.append(steps);
  let selected;
  function placeSteps(at,mark){
-   selected=mark;steps.hidden=!at||!mark;
+   selected=mark;steps.hidden=!open||!at||!mark;
    if(steps.hidden)return;
    const active=!!state.routePin&&identity(state.routePin)===identity(mark);
    if(active)state.routePin=mark;
@@ -305,6 +305,7 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
  canvas.onpointerup=e=>{
    if(!ptr.delete(e.pointerId)||dragged)return;
    const [x,y]=xy(e),p=view().point(x,y);
+   if(!open){expand();return}
    if(state.deck){
      if(whale.choose(x,y)||open)paint();
      else expand();
@@ -316,7 +317,6 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
      target=key===target?.key?null:{key,mark};
      tell(target?mark.name:'');paint();return;
    }
-   if(!open){expand();return}
    if(Math.abs(p.lat)>90)return;
    if(pins.length>=200){tell('Elimina un pin para añadir otro');return}
    pins.push(p);target={key:p,mark:{...p,ref:p,kind:'pin',name:'Pin '+pins.length}};tell(save()?'Pin '+pins.length+' guardado':'Pin guardado solo en esta sesión');paint();
@@ -330,7 +330,7 @@ export function installChart({state,boss,data,lakes,residentHeight,markers,expan
  function setOpen(next){
    if(next===open)return;
    const old=root.getBoundingClientRect();
-   open=next;root.classList.toggle('large',open);
+   open=next;steps.hidden=true;selected=null;root.classList.toggle('large',open);
    center=pos();follow=true;span=miniScale;notice=0;ptr.clear();
    whale.reset();
    canvas.setAttribute('aria-label',open?(state.deck?'Mapa del Leviathan. Selecciona un destino':'Mapa del mundo. Toca para colocar un pin'):'Ampliar mapa');

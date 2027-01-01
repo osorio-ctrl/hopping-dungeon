@@ -96,7 +96,7 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
         speed,air:0,vz:0,east:0,north:0,turn:0,heading:m.riding?q.travel:a.heading,
         mode:speed>.05?'walk':'idle',swimming:m.riding&&q.submerged});
       const s={lon:a.lon,lat:a.lat,r:200,grid:new Float32Array(81).fill(a.z-(a.rabbit?0:13*k))};
-      const visible=!q.v7?.room&&d<2000;
+      const visible=!q.v7?.room&&(m.riding||d<2000);
       const local=visible&&!a.rabbit?deckPose(m,q.v7?.chart??scene.boss?.streets?.chart,
         m.riding&&(q.submerged||q.inside)):{a,s};
       view.tick(visible?[{...local,d,fade:1,base,platform:true,piloted:m.riding}]:[],beam);
@@ -109,10 +109,10 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     }
     if(!flora.lookup||p.range>20500||Math.abs(p.lat)>73){
       const q=player.deck;
-      if(owned&&!owned.rabbit&&!owned.dead){
-        syncPilotedMoth(owned,scout,dt);
+      if(owned&&!owned.dead){
+        if(!owned.rabbit)syncPilotedMoth(owned,scout,dt);
         const s=cache.get(owned)?.s??mountSurvey(owned,scout);
-        view.tick([{a:owned,s,d:scout.range||0,fade:1,piloted:true}],beam);
+        view.tick([{a:owned,s,d:scout.range||0,fade:1,piloted:true,bend:scout.bend}],beam);
         const v=view.pose(owned);
         if(v?.pose)contact.mount(player,contactPatch(v,owned,player,s,true),dt);
         all=[owned];wind.clear();return;
@@ -157,13 +157,13 @@ export function giantPrey(C,scene,mobile,terrain,lakes,flora,scree,field,ground=
     if(owned&&!owned.rabbit&&!owned.dead)syncPilotedMoth(owned,scout,0);
     for(const a of all){
       if(owned&&a!==owned&&a.id===owned.id)continue;
-      const ridden=a===owned&&!a.rabbit;
+      const ridden=a===owned;
       const s=cache.get(a)?.s??(ridden?mountSurvey(a,scout):null);
       if(!s)continue;
       const d=Math.hypot(distance(camera,a),eye.height-a.z);
       const range=mobile?9000:13500;
       const fade=ridden?1:clamp((range-d)/3100,0,1)*clamp((20500-(p.range??0))/4500,0,1);
-      if(fade>0)list.push({a,s,d,fade,piloted:player.scout?.giant===a});
+      if(fade>0)list.push({a,s,d,fade,piloted:ridden,bend:ridden?scout.bend:null});
     }
     if(player.deck?.escort&&player.deck.frame)list.push(expedition(C,player.deck,player,dt));
     list.sort((a,b)=>a.d-b.d);

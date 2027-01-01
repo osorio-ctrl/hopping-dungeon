@@ -42,7 +42,10 @@ export async function installSky(C,scene,mat,state,climate,query,mobile,setSpin,
   const receivers=Object.fromEntries(spinePoints.map((p,i)=>['caster'+i,()=>p]));
   const lakeNormal=new V();
   const composite=new C.PostProcessStage({name:'HoppingPixel',fragmentShader:(mobile?'#define HD_LIGHT_MOBILE\n':'')+lightSource,
-    uniforms:{insideHull:()=>!!scene.v7Hidden,...receivers,...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),bubbleMap:()=>scene.bubbleMap||scene.context.defaultTexture,caveAmbient:()=>scene.caves?.dark??0,waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,combatWater:()=>scene.combatWater||0,deepView:()=>scene.boss?.tracking?1:0,
+    uniforms:{
+      inRoom:()=>!!(state.deck?.v7?.room||state.deck?.crown?.room),
+      mountDistance:()=>state.deck?.mount?.riding?state.deck.arm||0:state.scout?.giant?state.scout.range||0:0,
+      insideHull:()=>!!scene.v7Hidden,...receivers,...whale.uniforms,...link(shared),...link(light),...link(scene.localLights.uniforms),...link(forest),bubbleMap:()=>scene.bubbleMap||scene.context.defaultTexture,caveAmbient:()=>scene.caves?.dark??0,waterSlope:()=>scene.waterSlope,diveDepth:()=>scene.waterEffects?.immersion===false?0:scene.diveDepth||0,combatWater:()=>scene.combatWater||0,deepView:()=>scene.boss?.tracking?1:0,
       hullUp:()=>{
         const q=state.deck,f=q?.frame;
         return f&&Number.isFinite(q.lake)?V.fromElements(f[8],f[9],f[10],lakeNormal):V.ZERO;

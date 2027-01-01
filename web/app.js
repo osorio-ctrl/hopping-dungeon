@@ -136,8 +136,8 @@ async function boot(){
       $('message').textContent='Reintentando la conexión gráfica…';
     });
   const {scene}=widget,{camera,globe,canvas}=scene;
-  // Keep the old full-scene depth mask off, including on mounts.
-  scene.foregroundFade=false;
+  // Restrict the aperture to large foreground obstructions.
+  scene.foregroundFade=query.get('degrade')!=='0';
   scene.treeFade=query.get('degrade')!=='0';
   scene.screenSpaceCameraController.enableInputs=false;
   scene.screenSpaceCameraController.enableCollisionDetection=false;
@@ -254,6 +254,7 @@ async function boot(){
   const grass=grassLayer(C,scene,mobile,climate.info.shift,lakes.contains,field,runoff);
   grass.ready.catch(failure);
   const flora=vegetation(C,scene,mobile,climate.info.shift,lakes.contains,field);
+  scene.traceMount=query.get('diagnostico')==='polilla';
   const giants=scene.giantPrey=giantPrey(C,scene,mobile,residentHeight,lakes,flora,scree,field,ground,data);
   const shadows=characterShadow(C,scene,mat.uniforms,flora.lighting);
   flora.ready.catch(e=>console.warn('Atlas botánico',e));

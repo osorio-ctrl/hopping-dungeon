@@ -31,6 +31,34 @@ function mantle(model){
  for(const rows of sections)rows?.sort((a,b)=>a.lo-b.lo);
  return x=>sections[floor(x/72)];
 }
+// Keep the two river transitions. Replace only the level lake sheet
+// with horizontal runs of wet cells. Give each opening its entire cap
+// even where the original shoreline triangle missed a cell corner.
+export function lakeSheet(mesh,wet){
+ const {points,indices}=mesh,ids=[];
+ for(let i=0;i<indices.length;i+=3){
+   const a=indices[i],b=indices[i+1],c=indices[i+2];
+   if(points[a*11+1]!==948||points[b*11+1]!==948||points[c*11+1]!==948)ids.push(a,b,c);
+ }
+ if(ids.length===indices.length)return mesh;
+ const vertices=Array.from(points);
+ for(let z=-992;z<784;z+=2){
+   let start;
+   for(let x=6620;x<=8470;x+=2){
+     if(x<8470&&wet(x+1,z+1)){start??=x;continue}
+     if(start==null)continue;
+     // Split long runs at spine intervals to follow a turning whale.
+     while(start<x){
+       const end=min(x,start+32),a=vertices.length/11;
+       for(const u of [start,end])for(const v of [z,z+2])
+         vertices.push(u,948,v,.067,.525,.608,4,0,1,0,.78);
+       ids.push(a,a+1,a+2,a+2,a+1,a+3);start=end;
+     }
+     start=undefined;
+   }
+ }
+ return {points:new Float32Array(vertices),indices:new Uint32Array(ids)};
+}
 export function dorsal(model){
  if(!model.wild)return null;
  if(cache.has(model))return cache.get(model);
@@ -42,10 +70,14 @@ export function dorsal(model){
    if(/^(Valle|Islote)/.test(name))projectSurvey(mesh,top,grid,rgb);
    else projectSurvey(mesh,base,grid,null,true);
  }
+ let lake;
  function surface(x,z){
+   if(lake&&x>=6620&&x<8470&&z>=-992&&z<784){
+     if(lake[(floor(z/2)+496)*925+floor(x/2)-3310])return 948;
+   }
    for(const sheet of sheets){
      const y=sheet(x,z);
-     if(y!==undefined)return y;
+     if(y!==undefined&&!(lake&&y===948&&x>=6620&&x<8470))return y;
    }
  }
  // Cut through both faces of the rock wherever the flooded cell opens
@@ -86,6 +118,18 @@ export function dorsal(model){
      const r=shore[i-k]+(abs(k)===1||abs(k)===n?step:step*Math.SQRT2);
      if(r<shore[i]){shore[i]=r;datum[i]=datum[i-k]}
    }
+ }
+ const sheetsByMesh=new Map();
+ for(const p of model.landscape){
+   if(p.mesh.points[6]!==4||p.roots[5]>=0)continue;
+   const cells=new Uint8Array(925*888);
+   const result=lakeSheet(p.mesh,(x,z)=>{
+     const i=cell(x,z);
+     if(holes[i]!==948&&surface(x,z)!==948&&!(datum[i]===948&&shore[i]<=16&&top[i]&&top[i]<=948))return false;
+     cells[(floor(z/2)+496)*925+floor(x/2)-3310]=1;
+     return true;
+   });
+   if(result!==p.mesh){sheetsByMesh.set(p.mesh,result);lake=cells}
  }
  const mesh=localTerraces(grid,top,rgb,base);
  // Keep the underside of the island visible below the near detail patch.
@@ -175,7 +219,7 @@ export function dorsal(model){
    const height=elevation(x,z);
    if(y<=height+r)return {height,base:base[i],terrain:true};
  }
- const chart={open:(x,z)=>!!holes[cell(x,z)],soil,sample,groundAt,solidAt,elevation,pigment,interior,side,surface,mesh,skin};
+ const chart={open:(x,z)=>!!holes[cell(x,z)],soil,sample,groundAt,solidAt,elevation,pigment,interior,side,surface,mesh,skin,sheetsByMesh};
  chart.reef=lakeReef(grid,top,base,holes,sites,elevation).concat(anatomyReef(model));
  cache.set(model,chart);
  return chart;

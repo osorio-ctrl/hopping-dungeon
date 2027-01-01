@@ -30,6 +30,14 @@ export function skyline(p,quad,close){
   band(0,L,y-.32,h-y+.32,0,masonry);
   if(L<1.5)continue;
   band(0,L,h-.48,.49,.09,trim);
+  band(0,L,y,.54,.08,wall,.8);
+  band(0,.42,y,h-y,.12,trim,1.13);
+  band(L-.42,L,y,h-y,.12,trim,.97);
+  band(0,L,h-.78,.25,.14,wall,.75);
+  if(close&&!flat)for(let t=y+.96;t<h-.95;t+=1.36){
+    band(0,.66,t,.49,.16,trim);
+    band(L-.66,L,t,.49,.16,trim);
+  }
   const entry=(X-u)*c+(Z-v)*s,portal=entry>=0&&entry<=L&&Math.abs((X-u)*s-(Z-v)*c)<.09;
   if(portal){
    band(entry-2.25,entry+2.25,y,5.34,.18,trim);
@@ -50,12 +58,28 @@ export function skyline(p,quad,close){
     const top=H+pitch*.22,d=pitch*(flat?.55:.4);
     const col=(i*17+k*3+m*7+x|0)%6===0?0xf1c879:flat?0x76a4b4:0x416375;
     const l=r-w/2,e=r+w/2;
-    if(close)band(l-.17,e+.17,top-.18,d+.34,.07,trim);
+    band(l-.23,e+.23,top-.18,d+.42,.08,trim,1.18);
     band(l,e,top,d,.13,col);
-    if(close){
+    {
      band(r-.08,r+.08,top,d,.18,wall);
      band(l,e,top+d*.65,.16,.18,wall);
      band(l-.26,e+.26,top-.31,.24,.22,trim);
+     if(close){
+       band(l,e,top+d-.28,.28,.16,wall,.7);
+       band(l-.32,e+.32,top+d+.08,.25,.2,trim,1.26);
+       if(!flat){
+         band(l+.22,e-.22,top+d+.33,.25,.18,trim);
+         band(r-.41,r+.41,top+d+.17,.59,.25,wall);
+         if(k&&m%2===0){
+           quad(at(l-.32,top-.22,0),at(e+.32,top-.22,0),at(e+.32,top-.22,.8),at(l-.32,top-.22,.8),slate);
+           band(l-.32,e+.32,top+.62,.13,.8,slate);
+           for(let j=0;j<=6;j++){
+             const rail=l-.32+(w+.64)*j/6;
+             band(rail-.06,rail+.06,top-.22,.84,.8,slate);
+           }
+         }
+       }
+     }
     }
    }
   }
